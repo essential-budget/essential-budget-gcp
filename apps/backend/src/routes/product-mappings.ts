@@ -1,6 +1,9 @@
 /**
- * Product -> budget Item mapping routes (product-budget-item-mapping +
- * tracked-posting plan, Step 2).
+ * Product -> budget Flow mapping routes (product-budget-item-mapping +
+ * tracked-posting plan, Step 2). Route paths keep the
+ * `/product-mappings` name (wire contract); requests target the Flow by
+ * `flowId` only - slice 5.1 closed the slice 3.2 dual-key window, so a
+ * legacy `itemId` body fails Zod validation (400).
  *
  * Security on every route (CLAUDE.md rule 4): requireAuth -> requireBudgetAccess
  * (sets pgUserId + budgetId, 'view' for reads / 'edit' for mutations) -> Zod
@@ -9,9 +12,9 @@
  * firebaseUid for SSE routing travels via getRepositoryOptions, never as an arg.
  *
  * Mutations are idempotent (D15): the upsert is keyed by canonical (re-setting a
- * product replaces its Item), a repeat delete returns success. An upsert whose
- * target Item is not in this budget returns 404 (the repo's atomic guard rejects
- * cross-budget Items). The "just this time" override never reaches here - it is
+ * product replaces its Flow), a repeat delete returns success. An upsert whose
+ * target Flow is not in this budget returns 404 (the repo's atomic guard rejects
+ * cross-budget Flows). The "just this time" override never reaches here - it is
  * applied at posting time (Step 3); only "always" persists a rule.
  */
 
@@ -42,7 +45,7 @@ const productMappingsApp = new Hono<{
 
 productMappingsApp.use('*', authMiddleware);
 
-// GET all of a budget's product -> Item mappings (the picker resolves locally).
+// GET all of a budget's product -> Flow mappings (the picker resolves locally).
 productMappingsApp.get(
   '/budgets/:budgetId/product-mappings',
   requireBudgetAccess(),
@@ -72,7 +75,7 @@ productMappingsApp.put(
     try {
       const repo = createProductMappingRepository(getRepositoryOptions(c));
       const mapping = await repo.upsertMapping(pgUserId, budgetId, input);
-      if (!mapping) return c.json({ error: 'Item not found in budget' }, 404);
+      if (!mapping) return c.json({ error: 'Flow not found in budget' }, 404);
       return c.json(mapping);
     } catch (error) {
       console.error('Error saving product mapping:', error);
@@ -84,7 +87,7 @@ productMappingsApp.put(
 // PUT bulk upsert many mappings (the receipt "Needs mapping" map-many path; free
 // bulk-manual-map + premium accept-all both land here). One atomic transaction,
 // one SSE per saved row. Returns the saved mappings plus the canonicals skipped
-// because their target Item is not in this budget (a 200 with both sets, not a
+// because their target Flow is not in this budget (a 200 with both sets, not a
 // failure - the client re-targets those and retries).
 productMappingsApp.put(
   '/budgets/:budgetId/product-mappings/bulk',
@@ -105,9 +108,9 @@ productMappingsApp.put(
   },
 );
 
-// PUT reassign every mapping from one Item to another (M10, Step 5). Used before
-// deleting an Item so its products keep a budget home instead of cascade-
-// unmapping. 404 when access fails or either Item is not in this budget.
+// PUT reassign every mapping from one Flow to another (M10, Step 5). Used before
+// deleting a Flow so its products keep a budget home instead of cascade-
+// unmapping. 404 when access fails or either Flow is not in this budget.
 productMappingsApp.put(
   '/budgets/:budgetId/product-mappings/reassign',
   requireBudgetAccess('edit'),
@@ -118,13 +121,13 @@ productMappingsApp.put(
     const { from, to } = c.req.valid('json');
     try {
       const repo = createProductMappingRepository(getRepositoryOptions(c));
-      const result = await repo.reassignAllForItem(
+      const result = await repo.reassignAllForFlow(
         pgUserId,
         budgetId,
         from,
         to,
       );
-      if (!result) return c.json({ error: 'Item not found in budget' }, 404);
+      if (!result) return c.json({ error: 'Flow not found in budget' }, 404);
       return c.json(result);
     } catch (error) {
       console.error('Error reassigning product mappings:', error);
@@ -133,7 +136,7 @@ productMappingsApp.put(
   },
 );
 
-// POST AI placement suggestion (M4, Step 6, PREMIUM): suggest which budget Item
+// POST AI placement suggestion (M4, Step 6, PREMIUM): suggest which budget Flow
 // each unmapped product maps to. Suggest-only; the user confirms via the upsert
 // path. requireBudgetAccess('edit') -> requirePremium (403 for free) -> daily
 // rate limit -> the tracked Gemini call (draws the unified AI budget; a 429 from

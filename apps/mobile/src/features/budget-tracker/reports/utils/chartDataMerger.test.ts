@@ -6,19 +6,19 @@ import {
   filterScheduledEvents,
 } from './chartDataMerger';
 import type {
-  ItemEvent,
+  FlowEvent,
   HistoryItem,
   Category,
   Account,
-  GridItemEvent,
+  GridFlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 
-// Helper to create a minimal ItemEvent for testing
+// Helper to create a minimal FlowEvent for testing
 function createItemEvent(
-  overrides: Partial<ItemEvent> & { item: Partial<ItemEvent['item']> },
-): ItemEvent {
+  overrides: Partial<FlowEvent> & { item: Partial<FlowEvent['item']> },
+): FlowEvent {
   return {
     header: false,
     id: 'event-1',
@@ -33,7 +33,7 @@ function createItemEvent(
     remAmt: 100,
     actAmt: 100,
     txTotal: 0,
-    sts: ItemEventStatus.Scheduled,
+    sts: FlowEventStatus.Scheduled,
     stsFormatted: 'Scheduled',
     dueOn: new Date('2025-09-01'),
     payOn: new Date('2025-09-01'),
@@ -62,7 +62,7 @@ function createItemEvent(
 function createHistoryItem(overrides: Partial<HistoryItem>): HistoryItem {
   return {
     id: 'history1',
-    itmId: 'item1',
+    flowId: 'item1',
     pos: 0,
     nm: 'Test Item',
     amt: 100,
@@ -70,7 +70,7 @@ function createHistoryItem(overrides: Partial<HistoryItem>): HistoryItem {
     catId: 'cat1',
     catNm: 'Test Category',
     catTyp: 'E',
-    sts: ItemEventStatus.Resolved,
+    sts: FlowEventStatus.Resolved,
     bgtId: 'budget1',
     dt: new Date('2025-09-01'),
     upd: new Date('2025-09-01').toISOString(),
@@ -120,13 +120,13 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           amt: 100,
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
         }),
       ];
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           pos: 0,
           amt: 150, // Different amount
         }),
@@ -136,7 +136,7 @@ describe('chartDataMerger', () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].amt).toBe(150);
-      expect(result[0].sts).toBe(ItemEventStatus.Resolved);
+      expect(result[0].sts).toBe(FlowEventStatus.Resolved);
       expect(result[0].fromHistory).toBe(true);
     });
 
@@ -150,7 +150,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           pos: 0,
           payOn: new Date('2025-09-05'), // Effective/displayed date changed
           pd: new Date('2025-09-05'), // Paid date (separate from payOn)
@@ -177,7 +177,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           pos: 0,
           nm: 'Updated Name',
           des: 'Updated Description',
@@ -203,7 +203,7 @@ describe('chartDataMerger', () => {
       ];
 
       const historyItems = [
-        createHistoryItem({ itmId: 'item1', pos: 1, amt: 250 }), // Only matches pos: 1
+        createHistoryItem({ flowId: 'item1', pos: 1, amt: 250 }), // Only matches pos: 1
       ];
 
       const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
@@ -238,7 +238,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'income-item',
+          flowId: 'income-item',
           schId: 'schedule-A', // Matches first event
           pos: 1,
           amt: 1100, // Resolved with different amount
@@ -254,12 +254,12 @@ describe('chartDataMerger', () => {
 
       // Event A should be updated from history (resolved)
       expect(eventA?.amt).toBe(1100);
-      expect(eventA?.sts).toBe(ItemEventStatus.Resolved);
+      expect(eventA?.sts).toBe(FlowEventStatus.Resolved);
       expect(eventA?.fromHistory).toBe(true);
 
       // Event B should remain unchanged (no matching history)
       expect(eventB?.amt).toBe(2000);
-      expect(eventB?.sts).toBe(ItemEventStatus.Scheduled);
+      expect(eventB?.sts).toBe(FlowEventStatus.Scheduled);
       expect(eventB?.fromHistory).toBeUndefined();
     });
 
@@ -287,14 +287,14 @@ describe('chartDataMerger', () => {
       const historyItems = [
         createHistoryItem({
           id: 'history-A',
-          itmId: 'income-item',
+          flowId: 'income-item',
           schId: 'schedule-A',
           pos: 1,
           amt: 1100,
         }),
         createHistoryItem({
           id: 'history-B',
-          itmId: 'income-item',
+          flowId: 'income-item',
           schId: 'schedule-B',
           pos: 1,
           amt: 2100,
@@ -323,12 +323,12 @@ describe('chartDataMerger', () => {
     // history items are never fetched, so we only test resolved items here.
 
     it('should ADD new events for history items not matching any calculated events', () => {
-      const itemEvents: ItemEvent[] = [];
+      const itemEvents: FlowEvent[] = [];
 
       const historyItems = [
         createHistoryItem({
           id: 'history1',
-          itmId: 'orphan-item',
+          flowId: 'orphan-item',
           nm: 'Orphan Event',
           amt: 500,
         }),
@@ -339,7 +339,7 @@ describe('chartDataMerger', () => {
       expect(result).toHaveLength(1);
       expect(result[0].nm).toBe('Orphan Event');
       expect(result[0].amt).toBe(500);
-      expect(result[0].sts).toBe(ItemEventStatus.Resolved);
+      expect(result[0].sts).toBe(FlowEventStatus.Resolved);
       expect(result[0].fromHistory).toBe(true);
     });
 
@@ -349,8 +349,13 @@ describe('chartDataMerger', () => {
       ];
 
       const historyItems = [
-        createHistoryItem({ itmId: 'item1', pos: 0, amt: 150 }), // Updates existing
-        createHistoryItem({ itmId: 'item2', pos: 0, amt: 200, id: 'history2' }), // Adds new
+        createHistoryItem({ flowId: 'item1', pos: 0, amt: 150 }), // Updates existing
+        createHistoryItem({
+          flowId: 'item2',
+          pos: 0,
+          amt: 200,
+          id: 'history2',
+        }), // Adds new
       ];
 
       const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
@@ -370,12 +375,12 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item2',
+          flowId: 'item2',
           id: 'history2',
           due: new Date('2025-09-01'),
         }),
         createHistoryItem({
-          itmId: 'item3',
+          flowId: 'item3',
           id: 'history3',
           due: new Date('2025-09-10'),
         }),
@@ -432,7 +437,7 @@ describe('chartDataMerger', () => {
       const historyItems = [
         createHistoryItem({
           id: 'history-event',
-          itmId: 'item-a', // 'item-a' < 'item-b' alphabetically
+          flowId: 'item-a', // 'item-a' < 'item-b' alphabetically
           pos: 0,
           due: new Date('2025-09-15'),
           payOn: new Date('2025-09-15'), // Same date - will be normalized to noon
@@ -631,7 +636,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           actId: 'acc1',
           actNm: 'Old Account Name',
         }),
@@ -653,7 +658,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           actId: 'deleted-acc',
           actNm: 'Deleted Account',
         }),
@@ -675,7 +680,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           actId: 'deleted-acc',
           actNm: undefined,
         }),
@@ -711,7 +716,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'new-item',
+          flowId: 'new-item',
           actId: 'acc1',
           actNm: 'Old Name',
         }),
@@ -731,7 +736,7 @@ describe('chartDataMerger', () => {
     it('should create placeholder account for new events when not found', () => {
       const historyItems = [
         createHistoryItem({
-          itmId: 'new-item',
+          flowId: 'new-item',
           actId: 'deleted-acc',
           actNm: 'Old Savings',
         }),
@@ -746,7 +751,7 @@ describe('chartDataMerger', () => {
     it('should handle missing actId for new events', () => {
       const historyItems = [
         createHistoryItem({
-          itmId: 'new-item',
+          flowId: 'new-item',
           actId: undefined,
           actNm: undefined,
         }),
@@ -764,7 +769,7 @@ describe('chartDataMerger', () => {
 
     it('should set fromHistory flag on updated events', () => {
       const itemEvents = [createItemEvent({ item: { id: 'item1' } })];
-      const historyItems = [createHistoryItem({ itmId: 'item1', pos: 0 })];
+      const historyItems = [createHistoryItem({ flowId: 'item1', pos: 0 })];
 
       const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
 
@@ -772,7 +777,7 @@ describe('chartDataMerger', () => {
     });
 
     it('should set fromHistory flag on new events from history', () => {
-      const historyItems = [createHistoryItem({ itmId: 'new-item' })];
+      const historyItems = [createHistoryItem({ flowId: 'new-item' })];
 
       const result = mergeResolvedItemsIntoEvents([], historyItems);
 
@@ -789,7 +794,7 @@ describe('chartDataMerger', () => {
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           pos: 0,
           due: new Date('2025-09-05'), // Different due date in history
         }),
@@ -804,7 +809,7 @@ describe('chartDataMerger', () => {
     it('should use due date as payOn for new events when pd is missing', () => {
       const historyItems = [
         createHistoryItem({
-          itmId: 'new-item',
+          flowId: 'new-item',
           due: new Date('2025-09-01'),
           pd: undefined,
         }),
@@ -821,7 +826,7 @@ describe('chartDataMerger', () => {
     it('should use payOn for new events when payOn is provided', () => {
       const historyItems = [
         createHistoryItem({
-          itmId: 'new-item',
+          flowId: 'new-item',
           due: new Date('2025-09-01'),
           payOn: new Date('2025-09-05'), // Effective/displayed date
           pd: new Date('2025-09-05'), // Paid date (separate from payOn)
@@ -839,7 +844,7 @@ describe('chartDataMerger', () => {
     it('should handle history item with schId', () => {
       const historyItems = [
         createHistoryItem({
-          itmId: 'new-item',
+          flowId: 'new-item',
           schId: 'schedule-123',
         }),
       ];
@@ -852,7 +857,7 @@ describe('chartDataMerger', () => {
     it('should handle history item without schId (legacy records)', () => {
       const historyItems = [
         createHistoryItem({
-          itmId: 'new-item',
+          flowId: 'new-item',
           schId: undefined,
         }),
       ];
@@ -911,22 +916,22 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
         }),
       ];
 
       const historyItems = [
         createHistoryItem({
-          itmId: 'item1',
+          flowId: 'item1',
           pos: 0,
-          sts: ItemEventStatus.Deleted, // Deleted status
+          sts: FlowEventStatus.Deleted, // Deleted status
         }),
       ];
 
       const result = mergeResolvedItemsIntoEvents(itemEvents, historyItems);
 
       expect(result).toHaveLength(1);
-      expect(result[0].sts).toBe(ItemEventStatus.Deleted);
+      expect(result[0].sts).toBe(FlowEventStatus.Deleted);
       expect(result[0].stsFormatted).toBe('Deleted');
     });
 
@@ -935,9 +940,9 @@ describe('chartDataMerger', () => {
       // the item.del should contain the position, not item.res
       const historyItems = [
         createHistoryItem({
-          itmId: 'deleted-item',
+          flowId: 'deleted-item',
           pos: 3,
-          sts: ItemEventStatus.Deleted,
+          sts: FlowEventStatus.Deleted,
         }),
       ];
 
@@ -951,9 +956,9 @@ describe('chartDataMerger', () => {
     it('should populate item.res array for resolved history items (not item.del)', () => {
       const historyItems = [
         createHistoryItem({
-          itmId: 'resolved-item',
+          flowId: 'resolved-item',
           pos: 5,
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
         }),
       ];
 
@@ -968,16 +973,16 @@ describe('chartDataMerger', () => {
       const historyItems = [
         createHistoryItem({
           id: 'h1',
-          itmId: 'item1',
+          flowId: 'item1',
           pos: 1,
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           due: new Date('2025-09-01'),
         }),
         createHistoryItem({
           id: 'h2',
-          itmId: 'item2',
+          flowId: 'item2',
           pos: 2,
-          sts: ItemEventStatus.Deleted,
+          sts: FlowEventStatus.Deleted,
           due: new Date('2025-09-02'),
         }),
       ];
@@ -989,11 +994,11 @@ describe('chartDataMerger', () => {
       const resolvedEvent = result.find((e) => e.item.id === 'item1');
       const deletedEvent = result.find((e) => e.item.id === 'item2');
 
-      expect(resolvedEvent?.sts).toBe(ItemEventStatus.Resolved);
+      expect(resolvedEvent?.sts).toBe(FlowEventStatus.Resolved);
       expect(resolvedEvent?.item.res).toContain(1);
       expect(resolvedEvent?.item.del).toEqual([]);
 
-      expect(deletedEvent?.sts).toBe(ItemEventStatus.Deleted);
+      expect(deletedEvent?.sts).toBe(FlowEventStatus.Deleted);
       expect(deletedEvent?.item.del).toContain(2);
       expect(deletedEvent?.item.res).toEqual([]);
     });
@@ -1006,7 +1011,7 @@ describe('chartDataMerger', () => {
     // When an event is moved (dragged) to a different period and then resolved:
     // 1. Change record stores new payOn date
     // 2. Event is resolved → history created with correct payOn
-    // 3. Change record archived → ItemEventCalculator sets payOn = dueOn (wrong)
+    // 3. Change record archived → FlowEventCalculator sets payOn = dueOn (wrong)
     // 4. History is filtered by period → history in different period not found
     // 5. Solution: allHistoryLookup spans all cached years to correct payOn
 
@@ -1017,7 +1022,7 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Resolved, // Marked as resolved by ItemEventCalculator
+          sts: FlowEventStatus.Resolved, // Marked as resolved by FlowEventCalculator
           payOn: new Date('2025-09-15'), // Wrong - reverted to dueOn
           dueOn: new Date('2025-09-15'),
         }),
@@ -1032,7 +1037,7 @@ describe('chartDataMerger', () => {
           'item1_0',
           createHistoryItem({
             id: 'history-aug',
-            itmId: 'item1',
+            flowId: 'item1',
             pos: 0,
             payOn: new Date('2025-08-20'), // Correct payOn after drag
             due: new Date('2025-09-15'),
@@ -1062,7 +1067,7 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Deleted, // Deleted status
+          sts: FlowEventStatus.Deleted, // Deleted status
           payOn: new Date('2025-09-15'), // Wrong - reverted to dueOn
         }),
       ];
@@ -1072,9 +1077,9 @@ describe('chartDataMerger', () => {
           'item1_0',
           createHistoryItem({
             id: 'history-deleted',
-            itmId: 'item1',
+            flowId: 'item1',
             pos: 0,
-            sts: ItemEventStatus.Deleted,
+            sts: FlowEventStatus.Deleted,
             payOn: new Date('2025-08-10'), // Correct payOn
           }),
         ],
@@ -1101,7 +1106,7 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Scheduled, // Still scheduled
+          sts: FlowEventStatus.Scheduled, // Still scheduled
           payOn: new Date('2025-09-15'),
         }),
       ];
@@ -1111,7 +1116,7 @@ describe('chartDataMerger', () => {
           'item1_0',
           createHistoryItem({
             id: 'history-wrong',
-            itmId: 'item1',
+            flowId: 'item1',
             pos: 0,
             payOn: new Date('2025-08-20'),
           }),
@@ -1138,7 +1143,7 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
           payOn: new Date('2025-09-15'),
           amt: 100,
         }),
@@ -1148,7 +1153,7 @@ describe('chartDataMerger', () => {
       const historyItems = [
         createHistoryItem({
           id: 'history-correct',
-          itmId: 'item1',
+          flowId: 'item1',
           pos: 0,
           payOn: new Date('2025-09-18'),
           amt: 150,
@@ -1161,7 +1166,7 @@ describe('chartDataMerger', () => {
           'item1_0',
           createHistoryItem({
             id: 'history-ignored',
-            itmId: 'item1',
+            flowId: 'item1',
             pos: 0,
             payOn: new Date('2025-08-01'),
             amt: 999,
@@ -1191,7 +1196,7 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           payOn: new Date('2025-09-15'),
         }),
       ];
@@ -1216,7 +1221,7 @@ describe('chartDataMerger', () => {
         createItemEvent({
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           payOn: new Date('2025-09-15'),
         }),
       ];
@@ -1227,7 +1232,7 @@ describe('chartDataMerger', () => {
           'item1_0',
           createHistoryItem({
             id: 'history-no-payOn',
-            itmId: 'item1',
+            flowId: 'item1',
             pos: 0,
             payOn: undefined as any,
           }),
@@ -1253,21 +1258,21 @@ describe('chartDataMerger', () => {
           id: 'e1',
           item: { id: 'item1' },
           pos: 0,
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           payOn: new Date('2025-09-15'), // Wrong
         }),
         createItemEvent({
           id: 'e2',
           item: { id: 'item2' },
           pos: 0,
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           payOn: new Date('2025-09-20'), // Wrong
         }),
         createItemEvent({
           id: 'e3',
           item: { id: 'item3' },
           pos: 0,
-          sts: ItemEventStatus.Scheduled, // Should not be corrected
+          sts: FlowEventStatus.Scheduled, // Should not be corrected
           payOn: new Date('2025-09-25'),
         }),
       ];
@@ -1277,7 +1282,7 @@ describe('chartDataMerger', () => {
           'item1_0',
           createHistoryItem({
             id: 'h1',
-            itmId: 'item1',
+            flowId: 'item1',
             pos: 0,
             payOn: new Date('2025-08-10'), // Correct
           }),
@@ -1286,7 +1291,7 @@ describe('chartDataMerger', () => {
           'item2_0',
           createHistoryItem({
             id: 'h2',
-            itmId: 'item2',
+            flowId: 'item2',
             pos: 0,
             payOn: new Date('2025-08-15'), // Correct
           }),
@@ -1295,7 +1300,7 @@ describe('chartDataMerger', () => {
           'item3_0',
           createHistoryItem({
             id: 'h3',
-            itmId: 'item3',
+            flowId: 'item3',
             pos: 0,
             payOn: new Date('2025-08-20'), // Should be ignored (scheduled event)
           }),
@@ -1335,8 +1340,8 @@ describe('chartDataMerger', () => {
 
   describe('filterScheduledEvents', () => {
     it('should filter out header events', () => {
-      const events: GridItemEvent[] = [
-        { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
+      const events: GridFlowEvent[] = [
+        { header: true, payOn: new Date('2025-01-15') } as GridFlowEvent,
         createItemEvent({ id: 'event1', item: {} }),
       ];
 
@@ -1347,15 +1352,15 @@ describe('chartDataMerger', () => {
     });
 
     it('should filter out resolved events', () => {
-      const events: GridItemEvent[] = [
+      const events: GridFlowEvent[] = [
         createItemEvent({
           id: 'scheduled',
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
           item: {},
         }),
         createItemEvent({
           id: 'resolved',
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           item: {},
         }),
       ];
@@ -1367,19 +1372,19 @@ describe('chartDataMerger', () => {
     });
 
     it('should filter out both headers and resolved events', () => {
-      const events: GridItemEvent[] = [
-        { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
+      const events: GridFlowEvent[] = [
+        { header: true, payOn: new Date('2025-01-15') } as GridFlowEvent,
         createItemEvent({
           id: 'scheduled',
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
           item: {},
         }),
         createItemEvent({
           id: 'resolved',
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           item: {},
         }),
-        createItemEvent({ id: 'paid', sts: ItemEventStatus.Paid, item: {} }),
+        createItemEvent({ id: 'paid', sts: FlowEventStatus.Paid, item: {} }),
       ];
 
       const result = filterScheduledEvents(events);
@@ -1389,11 +1394,11 @@ describe('chartDataMerger', () => {
     });
 
     it('should return empty array when all events are headers or resolved', () => {
-      const events: GridItemEvent[] = [
-        { header: true, payOn: new Date('2025-01-15') } as GridItemEvent,
+      const events: GridFlowEvent[] = [
+        { header: true, payOn: new Date('2025-01-15') } as GridFlowEvent,
         createItemEvent({
           id: 'resolved',
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           item: {},
         }),
       ];
@@ -1414,7 +1419,7 @@ describe('chartDataMerger', () => {
         id: 'test-event',
         nm: 'Test Name',
         amt: 500,
-        sts: ItemEventStatus.Scheduled,
+        sts: FlowEventStatus.Scheduled,
         item: { id: 'item1', nm: 'Test Item' },
       });
 
@@ -1453,16 +1458,16 @@ describe('chartDataMerger', () => {
         item: { id: 'item-1' },
       });
       const history = createHistoryItem({
-        itmId: 'item-1',
+        flowId: 'item-1',
         pos: 0,
         amt: 40000, // $400 actuals (sum of resolved txs)
         bgtAmt: 30000, // $300 budget
-        sts: ItemEventStatus.Resolved,
+        sts: FlowEventStatus.Resolved,
       });
 
       const [merged] = mergeResolvedItemsIntoEvents([event], [history]);
 
-      expect(merged.sts).toBe(ItemEventStatus.Resolved);
+      expect(merged.sts).toBe(FlowEventStatus.Resolved);
       expect(merged.amt).toBe(30000); // budget reference (bgtAmt)
       expect(merged.effAmt).toBe(40000); // period spending = actuals (overspend visible)
       expect(merged.remAmt).toBe(0); // nothing left to project
@@ -1483,11 +1488,11 @@ describe('chartDataMerger', () => {
         item: { id: 'item-1' },
       });
       const history = createHistoryItem({
-        itmId: 'item-1',
+        flowId: 'item-1',
         pos: 0,
         amt: 3000, // $30 actuals — UNDER budget
         bgtAmt: 10000, // $100 budget
-        sts: ItemEventStatus.Resolved,
+        sts: FlowEventStatus.Resolved,
       });
 
       const [merged] = mergeResolvedItemsIntoEvents([event], [history]);
@@ -1500,14 +1505,14 @@ describe('chartDataMerger', () => {
     it('synthetic event from history (no matching calculated event): same field contract', () => {
       // When ALL positions of a schedule have resolved, the calculator
       // skips the schedule entirely. chartDataMerger's second pass adds
-      // a fresh ItemEvent from each unmatched history item.
+      // a fresh FlowEvent from each unmatched history item.
       const history = createHistoryItem({
         id: 'h-orphan',
-        itmId: 'item-orphan',
+        flowId: 'item-orphan',
         pos: 0,
         amt: 5000, // $50 actuals
         bgtAmt: 7500, // $75 budget
-        sts: ItemEventStatus.Resolved,
+        sts: FlowEventStatus.Resolved,
       });
 
       const merged = mergeResolvedItemsIntoEvents([], [history]);
@@ -1526,11 +1531,11 @@ describe('chartDataMerger', () => {
       // while still using history.amt for effAmt/actAmt.
       const history = createHistoryItem({
         id: 'h-old',
-        itmId: 'item-old',
+        flowId: 'item-old',
         pos: 0,
         amt: 4200,
         bgtAmt: undefined,
-        sts: ItemEventStatus.Resolved,
+        sts: FlowEventStatus.Resolved,
       });
 
       const merged = mergeResolvedItemsIntoEvents([], [history]);
@@ -1545,7 +1550,7 @@ describe('chartDataMerger', () => {
     it('unmatched calculated event (no history) preserves its calculator-set fields', () => {
       // The merge pass should leave non-resolved events alone. Their
       // effAmt/remAmt/actAmt/txTotal were already populated by
-      // ItemEventCalculator.createEvent.
+      // FlowEventCalculator.createEvent.
       const event = createItemEvent({
         id: 'event-unmatched',
         amt: 8000,

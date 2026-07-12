@@ -1782,16 +1782,16 @@ receiptsApp.post(
   },
 );
 
-// POST accept the "Always match {merchant} to {item}?" offer (D10)
+// POST accept the "Always match {merchant} to {flow}?" offer (D10)
 receiptsApp.post(
   '/budgets/:budgetId/receipts/:receiptId/accept-bnk-offer',
   requireBudgetAccess('edit'),
-  jsonValidator(z.object({ itemId: z.string().uuid() })),
+  jsonValidator(z.object({ flowId: z.string().uuid() })),
   async (c) => {
     const budgetId = c.req.param('budgetId');
     const receiptId = c.req.param('receiptId');
     const pgUserId = c.get('pgUserId');
-    const { itemId } = c.req.valid('json');
+    const { flowId } = c.req.valid('json');
     const options = getRepositoryOptions(c);
     const receiptRepository = createReceiptRepository(options);
 
@@ -1802,16 +1802,16 @@ receiptsApp.post(
     );
     if (!receipt?.mer) return c.json({ error: 'Receipt not found' }, 404);
 
-    const { createItemRepository } = await import(
-      '../repositories/item.repository'
+    const { createFlowRepository } = await import(
+      '../repositories/flow.repository'
     );
-    const updated = await createItemRepository(options).update(
+    const updated = await createFlowRepository(options).update(
       pgUserId,
-      itemId,
+      flowId,
       { bnk: receipt.mer },
     );
-    if (!updated) return c.json({ error: 'Item not found' }, 404);
-    return c.json({ success: true, itemId, bnk: receipt.mer });
+    if (!updated) return c.json({ error: 'Flow not found' }, 404);
+    return c.json({ success: true, flowId, bnk: receipt.mer });
   },
 );
 

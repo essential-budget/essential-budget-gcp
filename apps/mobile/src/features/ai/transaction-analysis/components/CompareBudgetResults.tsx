@@ -10,15 +10,15 @@ import {
 } from '@ionic/react';
 import { checkmarkCircleOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
-import { NumberUtils } from '@my-eb-app/shared';
+import FlowEditModal from '@/features/budget-tracker/items-mgmt/components/FlowEditModal';
+import { NumberUtils, buildCompareBudgetSummary } from '@my-eb-app/shared';
 import type {
   BudgetAnalysisResponse,
-  AnalysisNewItem,
+  AnalysisNewFlow,
 } from '@my-eb-app/shared';
 import { frequencyToSchedule } from '../utils/frequencyToSchedule';
 import type {
-  Item,
+  Flow,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -45,39 +45,22 @@ const formatFrequency = (freq: string): string => {
   }
 };
 
-// Derive a "Found N …" sentence from the live visible counts so the header
-// stays in sync as the user dismisses or processes rows. Returns '' when
-// nothing remains (the parent already hides the block in that case).
-export function buildCompareBudgetSummary(
-  newCount: number,
-  updateCount: number,
-  removalCount: number,
-): string {
-  const parts: string[] = [];
-  if (newCount > 0)
-    parts.push(`${newCount} new charge${newCount === 1 ? '' : 's'}`);
-  if (updateCount > 0)
-    parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
-  if (removalCount > 0)
-    parts.push(`${removalCount} inactive item${removalCount === 1 ? '' : 's'}`);
-  if (parts.length === 0) return '';
-  if (parts.length === 1) return `Found ${parts[0]}.`;
-  if (parts.length === 2) return `Found ${parts[0]} and ${parts[1]}.`;
-  return `Found ${parts[0]}, ${parts[1]}, and ${parts[2]}.`;
-}
+// The "Found N …" header sentence is the shared buildCompareBudgetSummary
+// (one builder for the backend deterministic path and this live header).
+export { buildCompareBudgetSummary } from '@my-eb-app/shared';
 
 interface CompareBudgetResultsProps {
   analysis: BudgetAnalysisResponse;
   accounts: Account[];
   categories: Category[];
-  items: Item[];
+  flows: Flow[];
   budgetId: string;
   currency: string;
 }
 
 /**
  * Results display for the "Compare Budget with Bank Activity" mode.
- * Shows new items, amount changes, and removals from AI budget analysis.
+ * Shows new flows, amount changes, and removals from AI budget analysis.
  *
  * Migrated from BudgetAnalysisModal — this is the content portion only,
  * without the StandardModalLayout wrapper (that's handled by ReconciliationDialog).
@@ -86,16 +69,16 @@ export function CompareBudgetResults({
   analysis,
   accounts,
   categories,
-  items,
+  flows,
   budgetId,
   currency,
 }: CompareBudgetResultsProps) {
   const { budgetTrackerService } = useApp();
   const { request } = useApiRequest();
-  const [editingNewItem, setEditingNewItem] = useState<AnalysisNewItem | null>(
+  const [editingNewFlow, setEditingNewFlow] = useState<AnalysisNewFlow | null>(
     null,
   );
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editingFlowId, setEditingFlowId] = useState<string | null>(null);
   const [dismissedNew, setDismissedNew] = useState<Set<number>>(new Set());
   const [dismissedUpdates, setDismissedUpdates] = useState<Set<string>>(
     new Set(),
@@ -105,17 +88,17 @@ export function CompareBudgetResults({
   );
 
   const visibleNew = useMemo(
-    () => (analysis.newItems ?? []).filter((_, i) => !dismissedNew.has(i)),
-    [analysis.newItems, dismissedNew],
+    () => (analysis.newFlows ?? []).filter((_, i) => !dismissedNew.has(i)),
+    [analysis.newFlows, dismissedNew],
   );
   const visibleUpdates = useMemo(
     () =>
-      (analysis.updates ?? []).filter((u) => !dismissedUpdates.has(u.itemId)),
+      (analysis.updates ?? []).filter((u) => !dismissedUpdates.has(u.flowId)),
     [analysis.updates, dismissedUpdates],
   );
   const visibleRemovals = useMemo(
     () =>
-      (analysis.removals ?? []).filter((r) => !dismissedRemovals.has(r.itemId)),
+      (analysis.removals ?? []).filter((r) => !dismissedRemovals.has(r.flowId)),
     [analysis.removals, dismissedRemovals],
   );
 
@@ -134,24 +117,24 @@ export function CompareBudgetResults({
     [visibleNew.length, visibleUpdates.length, visibleRemovals.length],
   );
 
-  // Pre-fill Item for "Add" flow
-  const prefillItem = useMemo((): Item | undefined => {
-    if (!editingNewItem) return undefined;
+  // Pre-fill Flow for the "Add" action
+  const prefillFlow = useMemo((): Flow | undefined => {
+    if (!editingNewFlow) return undefined;
     const schedule = frequencyToSchedule(
-      editingNewItem.freq,
-      editingNewItem.amt,
+      editingNewFlow.freq,
+      editingNewFlow.amt,
     );
     const accountId =
-      accounts.find((a) => a.nm === editingNewItem.act)?.id || '';
+      accounts.find((a) => a.nm === editingNewFlow.act)?.id || '';
 
     // Look up the AI-suggested category by name across the (potentially nested)
-    // category tree. Match the item's typ to avoid an income item landing in
+    // category tree. Match the flow's typ to avoid an income flow landing in
     // an expense-typed category with the same name.
     let categoryId = '';
-    if (editingNewItem.cat) {
+    if (editingNewFlow.cat) {
       const findByName = (cats: Category[]): Category | undefined => {
         for (const c of cats) {
-          if (c.nm === editingNewItem.cat && c.typ === editingNewItem.typ)
+          if (c.nm === editingNewFlow.cat && c.typ === editingNewFlow.typ)
             return c;
           const fromChild = c.children ? findByName(c.children) : undefined;
           if (fromChild) return fromChild;
@@ -164,48 +147,48 @@ export function CompareBudgetResults({
     return {
       id: '',
       bgt: budgetId,
-      nm: editingNewItem.nm,
+      nm: editingNewFlow.nm,
       des: '',
       act: accountId,
       cat: categoryId,
       auto: false,
       sort: 0,
-      bnk: editingNewItem.bnk,
-      plaidStreamId: editingNewItem.pld,
-      trk: editingNewItem.trk,
+      bnk: editingNewFlow.bnk,
+      plaidStreamId: editingNewFlow.pld,
+      trk: editingNewFlow.trk,
       upd: new Date().toISOString(),
       sch: [{ id: '', ...schedule }],
-    } as Item;
-  }, [editingNewItem, budgetId, accounts, categories]);
+    } as Flow;
+  }, [editingNewFlow, budgetId, accounts, categories]);
 
-  // Find item for "Review" flow
-  const reviewItem = useMemo(() => {
-    if (!editingItemId) return undefined;
-    return items.find((i) => i.id === editingItemId);
-  }, [editingItemId, items]);
+  // Find the flow for the "Review" action
+  const reviewFlow = useMemo(() => {
+    if (!editingFlowId) return undefined;
+    return flows.find((f) => f.id === editingFlowId);
+  }, [editingFlowId, flows]);
 
-  const handleNewItemSaved = () => {
-    if (editingNewItem) {
-      const idx = analysis.newItems.indexOf(editingNewItem);
+  const handleNewFlowSaved = () => {
+    if (editingNewFlow) {
+      const idx = analysis.newFlows.indexOf(editingNewFlow);
       if (idx >= 0) {
         setDismissedNew((prev) => new Set(prev).add(idx));
       }
     }
-    setEditingNewItem(null);
+    setEditingNewFlow(null);
   };
 
-  const handleUpdateAccept = async (itemId: string, suggestedAmt: number) => {
-    const item = items.find((i) => i.id === itemId);
-    if (!item?.sch?.[0]) return;
+  const handleUpdateAccept = async (flowId: string, suggestedAmt: number) => {
+    const flow = flows.find((f) => f.id === flowId);
+    if (!flow?.sch?.[0]) return;
 
     // Send the full schedules array (the backend treats sch as the canonical
     // set — schedules absent from the array are treated as deleted, see
-    // apps/backend/src/repositories/item.repository.ts:564-568) plus ver for
-    // optimistic locking. Skip top-level Item fields like sort that may fail
-    // UpdateItemSchema for legacy data (sortOrderSchema requires > 0). Strip
+    // apps/backend/src/repositories/flow.repository.ts) plus ver for
+    // optimistic locking. Skip top-level Flow fields like sort that may fail
+    // UpdateFlowSchema for legacy data (sortOrderSchema requires > 0). Strip
     // empty dts/dys arrays since the schedule schema requires min(1) when
     // those fields are present — see 2026-05-01 incident issue #1.
-    const updatedSchedules = item.sch.map((s, i) => {
+    const updatedSchedules = flow.sch.map((s, i) => {
       const next = { ...s, ...(i === 0 ? { amt: suggestedAmt } : {}) };
       if (next.dys !== undefined && next.dys.length === 0) {
         delete (next as { dys?: unknown }).dys;
@@ -216,18 +199,18 @@ export function CompareBudgetResults({
       return next;
     });
 
-    const updates: Partial<Item> = {
+    const updates: Partial<Flow> = {
       sch: updatedSchedules,
-      ...(item.ver !== undefined ? { ver: item.ver } : {}),
+      ...(flow.ver !== undefined ? { ver: flow.ver } : {}),
     };
 
     await request(
-      (opts) => budgetTrackerService.updateItem(itemId, updates, opts),
+      (opts) => budgetTrackerService.updateFlow(flowId, updates, opts),
       {
-        context: 'update item amount',
+        context: 'update flow amount',
         awaitSSEConfirmation: true,
         onSuccess: () => {
-          setDismissedUpdates((prev) => new Set(prev).add(itemId));
+          setDismissedUpdates((prev) => new Set(prev).add(flowId));
         },
       },
     );
@@ -263,7 +246,7 @@ export function CompareBudgetResults({
           {visibleNew.length > 0 && (
             <>
               <IonListHeader>
-                <IonLabel>New Items</IonLabel>
+                <IonLabel>New Flows</IonLabel>
               </IonListHeader>
               <IonNote
                 style={{
@@ -274,15 +257,18 @@ export function CompareBudgetResults({
               >
                 Recurring charges found in your transactions.
               </IonNote>
-              {visibleNew.map((item, idx) => (
+              {visibleNew.map((newFlow, idx) => (
                 <IonItem key={`new-${idx}`}>
                   <IonLabel>
-                    <h2>{item.nm}</h2>
+                    <h2>{newFlow.nm}</h2>
                     <p>
-                      {NumberUtils.formatCurrency(Math.abs(item.amt), currency)}
-                      {formatFrequency(item.freq)}
-                      {item.typ === 'I' ? ' · Income' : ''}
-                      {item.trk ? ' · Tracking' : ''}
+                      {NumberUtils.formatCurrency(
+                        Math.abs(newFlow.amt),
+                        currency,
+                      )}
+                      {formatFrequency(newFlow.freq)}
+                      {newFlow.typ === 'I' ? ' · Income' : ''}
+                      {newFlow.trk ? ' · Tracking' : ''}
                     </p>
                     <p
                       style={{
@@ -290,14 +276,14 @@ export function CompareBudgetResults({
                         color: 'var(--ion-color-medium)',
                       }}
                     >
-                      {item.reason}
+                      {newFlow.reason}
                     </p>
                   </IonLabel>
                   <IonButton
                     slot="end"
                     size="small"
                     fill="outline"
-                    onClick={() => setEditingNewItem(item)}
+                    onClick={() => setEditingNewFlow(newFlow)}
                   >
                     Add
                   </IonButton>
@@ -321,14 +307,14 @@ export function CompareBudgetResults({
                 Your actual spending differs from your budget.
               </IonNote>
               {visibleUpdates.map((update) => {
-                const item = items.find((i) => i.id === update.itemId);
-                if (!item) return null;
+                const flow = flows.find((f) => f.id === update.flowId);
+                if (!flow) return null;
                 const diff = update.suggestedAmt - update.currentAmt;
                 const isIncrease = diff > 0;
                 return (
-                  <IonItem key={`update-${update.itemId}`}>
+                  <IonItem key={`update-${update.flowId}`}>
                     <IonLabel>
-                      <h2>{item.nm}</h2>
+                      <h2>{flow.nm}</h2>
                       <p>
                         {NumberUtils.formatCurrency(
                           update.currentAmt,
@@ -366,7 +352,7 @@ export function CompareBudgetResults({
                         size="small"
                         fill="outline"
                         color="medium"
-                        onClick={() => setEditingItemId(update.itemId)}
+                        onClick={() => setEditingFlowId(update.flowId)}
                       >
                         Review
                       </IonButton>
@@ -374,7 +360,7 @@ export function CompareBudgetResults({
                         size="small"
                         fill="outline"
                         onClick={() =>
-                          handleUpdateAccept(update.itemId, update.suggestedAmt)
+                          handleUpdateAccept(update.flowId, update.suggestedAmt)
                         }
                       >
                         Update
@@ -389,7 +375,7 @@ export function CompareBudgetResults({
           {visibleRemovals.length > 0 && (
             <>
               <IonListHeader>
-                <IonLabel>Items to Review</IonLabel>
+                <IonLabel>Flows to Review</IonLabel>
               </IonListHeader>
               <IonNote
                 style={{
@@ -398,15 +384,15 @@ export function CompareBudgetResults({
                   fontSize: '0.8rem',
                 }}
               >
-                These items may no longer be active.
+                These flows may no longer be active.
               </IonNote>
               {visibleRemovals.map((removal) => {
-                const item = items.find((i) => i.id === removal.itemId);
-                if (!item) return null;
+                const flow = flows.find((f) => f.id === removal.flowId);
+                if (!flow) return null;
                 return (
-                  <IonItem key={`remove-${removal.itemId}`}>
+                  <IonItem key={`remove-${removal.flowId}`}>
                     <IonLabel>
-                      <h2>{item.nm}</h2>
+                      <h2>{flow.nm}</h2>
                       <p
                         style={{
                           fontSize: '0.75rem',
@@ -421,7 +407,7 @@ export function CompareBudgetResults({
                       size="small"
                       fill="outline"
                       color="medium"
-                      onClick={() => setEditingItemId(removal.itemId)}
+                      onClick={() => setEditingFlowId(removal.flowId)}
                     >
                       Review
                     </IonButton>
@@ -433,25 +419,25 @@ export function CompareBudgetResults({
         </IonList>
       )}
 
-      <ItemEditModal
-        isOpen={!!editingNewItem}
-        onClose={() => setEditingNewItem(null)}
-        item={prefillItem}
+      <FlowEditModal
+        isOpen={!!editingNewFlow}
+        onClose={() => setEditingNewFlow(null)}
+        flow={prefillFlow}
         accounts={accounts}
         categories={categories}
-        onSaved={handleNewItemSaved}
+        onSaved={handleNewFlowSaved}
       />
 
-      <ItemEditModal
-        isOpen={!!reviewItem}
+      <FlowEditModal
+        isOpen={!!reviewFlow}
         onClose={() => {
-          if (editingItemId) {
-            setDismissedUpdates((prev) => new Set(prev).add(editingItemId));
-            setDismissedRemovals((prev) => new Set(prev).add(editingItemId));
+          if (editingFlowId) {
+            setDismissedUpdates((prev) => new Set(prev).add(editingFlowId));
+            setDismissedRemovals((prev) => new Set(prev).add(editingFlowId));
           }
-          setEditingItemId(null);
+          setEditingFlowId(null);
         }}
-        item={reviewItem}
+        flow={reviewFlow}
         accounts={accounts}
         categories={categories}
       />

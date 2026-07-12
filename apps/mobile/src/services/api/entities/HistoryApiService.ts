@@ -13,7 +13,7 @@ import { EntityStateStore } from '../EntityStateStore';
 import { MutationPipeline } from '@eb-app/sse-client';
 import type {
   HistoryItem,
-  ItemEventStatus,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
 import { DateUtils } from '@my-eb-app/shared';
@@ -51,23 +51,23 @@ export class HistoryApiService {
     return HistoryApiService.instance;
   }
 
-  async getHistoryByItemId(itemId: string): Promise<HistoryItem[]> {
+  async getHistoryByFlowId(flowId: string): Promise<HistoryItem[]> {
     if (!this.stateManager.budgetId) return [];
 
     try {
       const items = await this.apiClient.request<Record<string, unknown>[]>(
         'GET',
-        `/api/budgets/${this.stateManager.budgetId}/history/item/${itemId}`,
+        `/api/budgets/${this.stateManager.budgetId}/history/flow/${flowId}`,
       );
       return items.map(transformHistoryItem);
     } catch (error) {
-      console.error('Failed to load history by item:', error);
+      console.error('Failed to load history by flow:', error);
       return [];
     }
   }
 
   async getHistory(options?: {
-    status?: ItemEventStatus[];
+    status?: FlowEventStatus[];
     searchText?: string;
     limit?: number;
     offset?: number;
@@ -243,7 +243,7 @@ export class HistoryApiService {
     reverseBalance: boolean = true,
   ): Promise<{
     success: boolean;
-    itemId: string;
+    flowId: string;
     position: number;
     changeRestored: boolean;
   }> {
@@ -261,7 +261,7 @@ export class HistoryApiService {
         apiCall: async () => {
           const result = await this.apiClient.request<{
             success: boolean;
-            itemId: string;
+            flowId: string;
             position: number;
             changeRestored: boolean;
           }>(

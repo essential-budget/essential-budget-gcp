@@ -12,25 +12,25 @@ import {
   matchesByPlaidStreamId,
   matchesByNormalizedMerchant,
   matchesByToleranceCandidate,
-  findExistingItemForStream,
-  findExistingItemForTransaction,
+  findExistingFlowForStream,
+  findExistingFlowForTransaction,
   hasStableHistory,
   medianAmount,
   driftExceedsThreshold,
   syncCoversRemovalWindow,
-  computeNewItems,
+  computeNewFlows,
   computeAmountChanges,
   computeInactive,
   computeCompareBudgetForPlaid,
   filterTransactionsForAIPrompt,
   computeAmountChangesForFile,
   computeInactiveForFile,
-  buildSummary,
-  type CompareBudgetItem,
+  type CompareBudgetFlow,
   type CompareBudgetTransaction,
   type PlaidAnalysisStream,
   type PlaidSyncStatus,
 } from '../compare-budget.deterministic';
+import { buildCompareBudgetSummary } from '@my-eb-app/shared';
 
 // ============================================================================
 // Test fixtures
@@ -41,8 +41,8 @@ const ACCOUNT_A = '11111111-1111-1111-1111-111111111111';
 const ACCOUNT_B = '22222222-2222-2222-2222-222222222222';
 
 function makeItem(
-  overrides: Partial<CompareBudgetItem> & { id: string; nm: string },
-): CompareBudgetItem {
+  overrides: Partial<CompareBudgetFlow> & { id: string; nm: string },
+): CompareBudgetFlow {
   return {
     act: ACCOUNT_A,
     bnk: null,
@@ -231,17 +231,17 @@ describe('matchesByToleranceCandidate', () => {
 });
 
 // ============================================================================
-// findExistingItemForStream — hierarchy
+// findExistingFlowForStream — hierarchy
 // ============================================================================
 
-describe('findExistingItemForStream', () => {
+describe('findExistingFlowForStream', () => {
   it('exact pld match wins', () => {
     const items = [
       makeItem({ id: 'i1', nm: 'A', bnk: 'spotify' }),
       makeItem({ id: 'i2', nm: 'B', plaidStreamId: 'sid' }),
     ];
     const stream = makeStream({ streamId: 'sid', merchantName: 'SPOTIFY' });
-    const result = findExistingItemForStream(stream, items);
+    const result = findExistingFlowForStream(stream, items);
     expect(result).not.toBeNull();
     if (result && 'match' in result) {
       expect(result.confidence).toBe('exact');
@@ -254,7 +254,7 @@ describe('findExistingItemForStream', () => {
       streamId: 's-new',
       merchantName: 'SPOTIFY USA',
     });
-    const result = findExistingItemForStream(stream, items);
+    const result = findExistingFlowForStream(stream, items);
     expect(result).not.toBeNull();
     if (result && 'match' in result) expect(result.confidence).toBe('semantic');
   });
@@ -267,7 +267,7 @@ describe('findExistingItemForStream', () => {
       merchantName: 'SPOTIFY',
       budgetAccountId: ACCOUNT_A,
     });
-    expect(findExistingItemForStream(stream, items)).toBeNull();
+    expect(findExistingFlowForStream(stream, items)).toBeNull();
   });
   it('tolerance-only match is candidate, not suppression', () => {
     const items = [
@@ -278,7 +278,7 @@ describe('findExistingItemForStream', () => {
       merchantName: 'TOTALLY DIFFERENT',
       lastAmount: 1050,
     });
-    const result = findExistingItemForStream(stream, items);
+    const result = findExistingFlowForStream(stream, items);
     expect(result).not.toBeNull();
     if (result && 'candidate' in result) {
       expect(result.confidence).toBe('tolerance');
@@ -291,49 +291,49 @@ describe('findExistingItemForStream', () => {
       makeItem({ id: 'i2', nm: 'Spotify Premium', bnk: 'spotify' }),
     ];
     const stream = makeStream({ streamId: 's', merchantName: 'SPOTIFY' });
-    const result = findExistingItemForStream(stream, items);
+    const result = findExistingFlowForStream(stream, items);
     if (result && 'match' in result) expect(result.match.id).toBe('i1');
   });
 });
 
 // ============================================================================
-// findExistingItemForTransaction — file path (rule 2 only)
+// findExistingFlowForTransaction — file path (rule 2 only)
 // ============================================================================
 
-describe('findExistingItemForTransaction', () => {
+describe('findExistingFlowForTransaction', () => {
   it('matches bnk-only items (no nm signal needed)', () => {
     const items = [makeItem({ id: 'i1', nm: '', bnk: 'starbucks' })];
     const tx = makeTx({ description: 'STARBUCKS #1234' });
-    const result = findExistingItemForTransaction(tx, items);
+    const result = findExistingFlowForTransaction(tx, items);
     expect(result).not.toBeNull();
     expect(result?.match.id).toBe('i1');
   });
   it('falls back to nm when bnk is missing', () => {
     const items = [makeItem({ id: 'i1', nm: 'Starbucks', bnk: null })];
     const tx = makeTx({ description: 'STARBUCKS COFFEE' });
-    expect(findExistingItemForTransaction(tx, items)).not.toBeNull();
+    expect(findExistingFlowForTransaction(tx, items)).not.toBeNull();
   });
   it('does NOT suppress across accounts', () => {
     const items = [
       makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify', act: ACCOUNT_B }),
     ];
     const tx = makeTx({ description: 'SPOTIFY', budgetAccountId: ACCOUNT_A });
-    expect(findExistingItemForTransaction(tx, items)).toBeNull();
+    expect(findExistingFlowForTransaction(tx, items)).toBeNull();
   });
   it('normalized whitespace/case variants suppress', () => {
     const items = [makeItem({ id: 'i1', nm: '', bnk: 'starbucks coffee' })];
     const tx = makeTx({ description: 'STARBUCKS  COFFEE' });
-    expect(findExistingItemForTransaction(tx, items)).not.toBeNull();
+    expect(findExistingFlowForTransaction(tx, items)).not.toBeNull();
   });
   it('min-length guard: 1-char bnk does NOT suppress', () => {
     const items = [makeItem({ id: 'i1', nm: '', bnk: 'X' })];
     const tx = makeTx({ description: 'X-FILES MAX BOOKSTORE' });
-    expect(findExistingItemForTransaction(tx, items)).toBeNull();
+    expect(findExistingFlowForTransaction(tx, items)).toBeNull();
   });
   it('min-length guard (fallback): 2-char nm does NOT suppress', () => {
     const items = [makeItem({ id: 'i1', nm: 'AB', bnk: null })];
     const tx = makeTx({ description: 'AB MARKETS' });
-    expect(findExistingItemForTransaction(tx, items)).toBeNull();
+    expect(findExistingFlowForTransaction(tx, items)).toBeNull();
   });
 
   // Documents intentional catch-all behavior — a 6-char generic bnk
@@ -349,7 +349,7 @@ describe('findExistingItemForTransaction', () => {
       makeTx({ description: 'BLUE BOTTLE COFFEE' }),
     ];
     for (const tx of txs) {
-      expect(findExistingItemForTransaction(tx, items)).not.toBeNull();
+      expect(findExistingFlowForTransaction(tx, items)).not.toBeNull();
     }
     const filtered = filterTransactionsForAIPrompt(txs, items);
     expect(filtered).toHaveLength(0);
@@ -461,21 +461,21 @@ describe('syncCoversRemovalWindow', () => {
 });
 
 // ============================================================================
-// computeNewItems
+// computeNewFlows
 // ============================================================================
 
-describe('computeNewItems', () => {
+describe('computeNewFlows', () => {
   it('suppresses streams with exact pld match', () => {
     const items = [makeItem({ id: 'i1', nm: 'Spotify', plaidStreamId: 'sid' })];
     const streams = [makeStream({ streamId: 'sid' })];
-    expect(computeNewItems(streams, items)).toHaveLength(0);
+    expect(computeNewFlows(streams, items)).toHaveLength(0);
   });
   it('suppresses streams with semantic match', () => {
     const items = [makeItem({ id: 'i1', nm: 'Spotify', bnk: 'spotify' })];
     const streams = [
       makeStream({ streamId: 'sid', merchantName: 'SPOTIFY USA' }),
     ];
-    expect(computeNewItems(streams, items)).toHaveLength(0);
+    expect(computeNewFlows(streams, items)).toHaveLength(0);
   });
   it('surfaces tolerance-only matches as new with mergeCandidate hint', () => {
     const items = [
@@ -488,9 +488,9 @@ describe('computeNewItems', () => {
         lastAmount: 1050,
       }),
     ];
-    const result = computeNewItems(streams, items);
+    const result = computeNewFlows(streams, items);
     expect(result).toHaveLength(1);
-    expect(result[0].mergeCandidate?.itemId).toBe('i1');
+    expect(result[0].mergeCandidate?.flowId).toBe('i1');
     expect(result[0].mergeCandidate?.confidence).toBe('tolerance');
   });
 });
@@ -677,7 +677,7 @@ describe('computeCompareBudgetForPlaid', () => {
         lastAmount: 385081,
       }),
     ];
-    const items: CompareBudgetItem[] = streams.map((s, i) => ({
+    const items: CompareBudgetFlow[] = streams.map((s, i) => ({
       id: `item-${i}`,
       nm: s.merchantName!.substring(0, 50),
       act: s.budgetAccountId,
@@ -690,7 +690,7 @@ describe('computeCompareBudgetForPlaid', () => {
 
     const result = computeCompareBudgetForPlaid(
       {
-        budgetItems: items,
+        budgetFlows: items,
         streams,
         recentTransactions: [],
         accountMap: new Map(),
@@ -699,7 +699,7 @@ describe('computeCompareBudgetForPlaid', () => {
       NOW,
     );
 
-    expect(result.newItems).toHaveLength(0);
+    expect(result.newFlows).toHaveLength(0);
     expect(result.updates).toHaveLength(0);
     expect(result.removals).toHaveLength(0);
     expect(result.summary).toBe('');
@@ -783,24 +783,24 @@ describe('computeInactiveForFile', () => {
 });
 
 // ============================================================================
-// buildSummary
+// summary (shared buildCompareBudgetSummary wiring)
 // ============================================================================
 
-describe('buildSummary', () => {
+describe('summary via shared buildCompareBudgetSummary', () => {
   it('empty string when all zero', () => {
-    expect(buildSummary(0, 0, 0)).toBe('');
+    expect(buildCompareBudgetSummary(0, 0, 0)).toBe('');
   });
   it('single category', () => {
-    expect(buildSummary(2, 0, 0)).toBe('Found 2 new charges.');
+    expect(buildCompareBudgetSummary(2, 0, 0)).toBe('Found 2 new charges.');
   });
   it('two categories', () => {
-    expect(buildSummary(1, 1, 0)).toBe(
+    expect(buildCompareBudgetSummary(1, 1, 0)).toBe(
       'Found 1 new charge and 1 budget update.',
     );
   });
   it('three categories', () => {
-    expect(buildSummary(1, 1, 1)).toBe(
-      'Found 1 new charge, 1 budget update, and 1 inactive item.',
+    expect(buildCompareBudgetSummary(1, 1, 1)).toBe(
+      'Found 1 new charge, 1 budget update, and 1 inactive flow.',
     );
   });
 });

@@ -80,7 +80,7 @@ function renderPicker(
     <ReceiptEventPickerDialog
       isOpen
       onClose={onClose}
-      itemNm="Groceries"
+      flowNm="Groceries"
       candidates={[may, june, july]}
       selected={june}
       defaultEvent={june}

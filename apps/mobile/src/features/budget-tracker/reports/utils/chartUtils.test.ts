@@ -7,16 +7,16 @@ import {
   filterEventsByPeriod,
 } from './chartUtils';
 import type {
-  ItemEvent,
+  FlowEvent,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@my-eb-app/shared';
+import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 
-// Helper to create a minimal ItemEvent for testing
+// Helper to create a minimal FlowEvent for testing
 function createItemEvent(
-  overrides: Partial<ItemEvent> & { item?: Partial<ItemEvent['item']> } = {},
-): ItemEvent {
+  overrides: Partial<FlowEvent> & { item?: Partial<FlowEvent['item']> } = {},
+): FlowEvent {
   return {
     header: false,
     id: 'event-1',
@@ -31,7 +31,7 @@ function createItemEvent(
     remAmt: 100,
     actAmt: 100,
     txTotal: 0,
-    sts: overrides.sts ?? ItemEventStatus.Scheduled,
+    sts: overrides.sts ?? FlowEventStatus.Scheduled,
     stsFormatted: 'Scheduled',
     dueOn: DateUtils.toDateAtNoon('2025-09-01'),
     payOn: overrides.payOn ?? DateUtils.toDateAtNoon('2025-09-01'),
@@ -59,8 +59,8 @@ function createItemEvent(
 // Helper to create income event
 function createIncomeEvent(
   dateString: string, // YYYY-MM-DD format
-  overrides: Partial<ItemEvent> = {},
-): ItemEvent {
+  overrides: Partial<FlowEvent> = {},
+): FlowEvent {
   const payOn = DateUtils.toDateAtNoon(dateString);
   return createItemEvent({
     ...overrides,
@@ -84,8 +84,8 @@ function createIncomeEvent(
 // Helper to create expense event
 function createExpenseEvent(
   dateString: string, // YYYY-MM-DD format
-  overrides: Partial<ItemEvent> = {},
-): ItemEvent {
+  overrides: Partial<FlowEvent> = {},
+): FlowEvent {
   const payOn = DateUtils.toDateAtNoon(dateString);
   return createItemEvent({
     ...overrides,
@@ -166,7 +166,7 @@ describe('chartUtils', () => {
         const deletedIncomeEvent = createIncomeEvent('2025-01-29', {
           item: { id: 'deleted-income' },
           pos: 2,
-          sts: ItemEventStatus.Deleted, // Deleted status
+          sts: FlowEventStatus.Deleted, // Deleted status
         });
 
         const events = [
@@ -953,7 +953,7 @@ describe('chartUtils', () => {
         createExpenseEvent('2025-03-15', {
           item: { id: 'expense-future' },
           pos: 1,
-          sts: ItemEventStatus.Deleted,
+          sts: FlowEventStatus.Deleted,
         }),
       ];
 
@@ -1042,5 +1042,95 @@ describe('chartUtils', () => {
       expect(filtered.map((e) => e.item.id)).toContain('item1');
       expect(filtered.map((e) => e.item.id)).toContain('item2');
     });
+  });
+});
+
+describe('getDateRangeForPeriod - pre-calculated incomeDates path', () => {
+  it('period -1 (before the first income) starts at the earliest scheduled event', () => {
+    // Today sits INSIDE the first income period; offset -1 asks for the
+    // synthetic period BEFORE the first income (targetIndex < 0).
+    const today = DateUtils.toDateAtNoon('2025-02-20');
+    const events = [
+      createExpenseEvent('2025-01-15', { item: { id: 'expense-1' }, pos: 1 }),
+      createIncomeEvent('2025-02-12', { item: { id: 'income-1' }, pos: 1 }),
+      createIncomeEvent('2025-02-26', { item: { id: 'income-2' }, pos: 2 }),
+    ];
+    const incomeDates = [
+      DateUtils.toDateAtNoon('2025-02-12'),
+      DateUtils.toDateAtNoon('2025-02-26'),
+    ];
+
+    const { startDate, endDate } = getDateRangeForPeriod(
+      'payperiod',
+      today,
+      events,
+      categories,
+      -1,
+      incomeDates,
+    );
+
+    expect(startDate).toEqual(DateUtils.toDateAtNoon('2025-01-15'));
+    expect(endDate).toEqual(DateUtils.toDateAtNoon('2025-02-12'));
+  });
+});
+
+describe('canNavigateToNextPeriod - deleted events do not count as future data', () => {
+  it('ignores Deleted events in the next period but accepts scheduled ones', () => {
+    const today = DateUtils.toDateAtNoon(new Date());
+    const inNextMonth = DateUtils.addTime(today, 35, TimeUnit.Day);
+    const iso = inNextMonth.toISOString().slice(0, 10);
+
+    const deletedOnly = [
+      createExpenseEvent(iso, { sts: FlowEventStatus.Deleted }),
+    ];
+    expect(canNavigateToNextPeriod(deletedOnly, 'monthly', 0)).toBe(false);
+
+    const scheduled = [
+      createExpenseEvent(iso, { sts: FlowEventStatus.Scheduled }),
+    ];
+    expect(canNavigateToNextPeriod(scheduled, 'monthly', 0)).toBe(true);
+  });
+
+  it('checkFutureData: false checks strictly WITHIN the next period and skips deleted events', () => {
+    const today = DateUtils.toDateAtNoon(new Date());
+    const iso = DateUtils.addTime(today, 35, TimeUnit.Day)
+      .toISOString()
+      .slice(0, 10);
+    const farFutureIso = DateUtils.addTime(today, 200, TimeUnit.Day)
+      .toISOString()
+      .slice(0, 10);
+
+    // In the next month, but deleted -> no.
+    expect(
+      canNavigateToNextPeriod(
+        [createExpenseEvent(iso, { sts: FlowEventStatus.Deleted })],
+        'monthly',
+        0,
+        undefined,
+        { checkFutureData: false },
+      ),
+    ).toBe(false);
+
+    // Scheduled but far beyond the next period -> no (within-period check).
+    expect(
+      canNavigateToNextPeriod(
+        [createExpenseEvent(farFutureIso, { sts: FlowEventStatus.Scheduled })],
+        'monthly',
+        0,
+        undefined,
+        { checkFutureData: false },
+      ),
+    ).toBe(false);
+
+    // Scheduled inside the next period -> yes.
+    expect(
+      canNavigateToNextPeriod(
+        [createExpenseEvent(iso, { sts: FlowEventStatus.Scheduled })],
+        'monthly',
+        0,
+        undefined,
+        { checkFutureData: false },
+      ),
+    ).toBe(true);
   });
 });

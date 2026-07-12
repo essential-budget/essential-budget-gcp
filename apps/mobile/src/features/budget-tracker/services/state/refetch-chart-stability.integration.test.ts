@@ -4,25 +4,25 @@ import type {
   Account,
   Budget,
   Category,
-  Item,
+  Flow,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { EntityStateStore } from '../../../../services/api/EntityStateStore';
-import { ItemEventState } from './ItemEventState';
+import { FlowEventState } from './FlowEventState';
 
 /**
  * End-to-end proof of the referentially-stable-refetch fix (S5).
  *
  * ChartsPage feeds its React.memo'd charts from a combineLatest over
- * items$/accounts$/categories$/itemEvents$/nonResolvedEvents$. This test wires
- * a REAL ItemEventState to a REAL EntityStateStore (no shared-module mock, so
+ * flows$/accounts$/categories$/flowEvents$/nonResolvedEvents$. This test wires
+ * a REAL FlowEventState to a REAL EntityStateStore (no shared-module mock, so
  * the actual recalculation runs) and shows that an unchanged refetch produces
- * NO new emission on itemEvents$ (the derived, chart-feeding stream). No
+ * NO new emission on flowEvents$ (the derived, chart-feeding stream). No
  * emission => ChartsPage's combineLatest never fires => the memoized charts
  * never re-render => their D3 effect never re-runs => no wipe/flash. A real
  * change still flows through.
  *
  * The store setters' skip/reconcile (S1/S2) stop the emit at the source; the
- * ItemEventState recalc gating (S3) means the derived stream stays quiet too.
+ * FlowEventState recalc gating (S3) means the derived stream stays quiet too.
  */
 
 function makeAccount(): Account {
@@ -49,7 +49,7 @@ function makeCategory(): Category {
   };
 }
 
-function makeItem(nm = 'Rent'): Item {
+function makeItem(nm = 'Rent'): Flow {
   return {
     id: 'i1',
     nm,
@@ -67,17 +67,17 @@ function makeItem(nm = 'Rent'): Item {
 
 describe('refetch chart-feeding stream stability (S5)', () => {
   let store: EntityStateStore;
-  let itemEventState: ItemEventState;
+  let flowEventState: FlowEventState;
 
   beforeEach(() => {
     (EntityStateStore as unknown as { instance?: EntityStateStore }).instance =
       undefined;
     store = EntityStateStore.getInstance();
-    itemEventState = new ItemEventState({
+    flowEventState = new FlowEventState({
       selectedBudget$: store.selectedBudget$,
       accounts$: store.accounts$,
       categories$: store.categories$,
-      items$: store.items$,
+      flows$: store.flows$,
       changes$: store.changes$,
       getBudgetId: () => 'b1',
       getHeaderType: () => PlannerHeaderType.PayPeriod,
@@ -87,11 +87,11 @@ describe('refetch chart-feeding stream stability (S5)', () => {
   });
 
   afterEach(() => {
-    itemEventState.dispose();
+    flowEventState.dispose();
     store.clearAllData();
   });
 
-  it('itemEvents$ stays quiet on an identical refetch and emits on a real change', async () => {
+  it('flowEvents$ stays quiet on an identical refetch and emits on a real change', async () => {
     vi.useFakeTimers();
     try {
       const budget = { id: 'b1', nm: 'Test Budget' } as Budget;
@@ -100,24 +100,24 @@ describe('refetch chart-feeding stream stability (S5)', () => {
       store.setSelectedBudget(budget);
       store.setAccounts([makeAccount()]);
       store.setCategories([makeCategory()]);
-      store.setItems([makeItem()]);
+      store.setFlows([makeItem()]);
       store.setChanges([]);
       await vi.advanceTimersByTimeAsync(300);
 
       let emissions = 0;
-      const sub = itemEventState.itemEvents$.subscribe(() => emissions++);
+      const sub = flowEventState.flowEvents$.subscribe(() => emissions++);
       expect(emissions).toBe(1); // BehaviorSubject replay of the settled value
 
       // The recalc trigger count after settling. The recalc (and thus any
-      // itemEvents$ emission) only fires when this bumps.
-      const triggersAfterSeed = itemEventState.getEntityEmissionCount();
+      // flowEvents$ emission) only fires when this bumps.
+      const triggersAfterSeed = flowEventState.getEntityEmissionCount();
 
       // Unchanged refetch: identical content, fresh references (as a real
       // server refetch delivers).
       store.setSelectedBudget({ ...budget });
       store.setAccounts([makeAccount()]);
       store.setCategories([makeCategory()]);
-      store.setItems([makeItem()]);
+      store.setFlows([makeItem()]);
       store.setChanges([]);
       await vi.advanceTimersByTimeAsync(300);
 
@@ -125,13 +125,13 @@ describe('refetch chart-feeding stream stability (S5)', () => {
       // never even triggered -> ChartsPage's combineLatest never fires -> the
       // memoized charts never re-render / redraw / flash.
       expect(emissions).toBe(1);
-      expect(itemEventState.getEntityEmissionCount()).toBe(triggersAfterSeed);
+      expect(flowEventState.getEntityEmissionCount()).toBe(triggersAfterSeed);
 
       // Control: a real change DOES trigger the recalc (so the test isn't
       // trivially always-quiet). Asserting the trigger rather than the recalc's
-      // output keeps this independent of calculateItemEvents' fixture needs.
-      store.setItems([makeItem('Groceries')]);
-      expect(itemEventState.getEntityEmissionCount()).toBe(
+      // output keeps this independent of calculateFlowEvents' fixture needs.
+      store.setFlows([makeItem('Groceries')]);
+      expect(flowEventState.getEntityEmissionCount()).toBe(
         triggersAfterSeed + 1,
       );
 

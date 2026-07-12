@@ -62,8 +62,8 @@ const ListInsights: React.FC<Props> = ({
     <div className="shopping-insights">
       {replenish && <ReplenishCard result={replenish} onAdd={onAddReplenish} />}
 
-      {/* Budget forecast: per-Item projected draw from the product->Item
-          mapping (M7). Shown once at least one product maps to a budget Item and
+      {/* Budget forecast: per-Flow projected draw from the product->Flow
+          mapping (M7). Shown once at least one product maps to a budget Flow and
           has a price. */}
       {forecast && forecast.state === 'ready' && (
         <div className="shopping-insight-card">
@@ -77,8 +77,8 @@ const ListInsights: React.FC<Props> = ({
             budget
           </p>
           <ul className="shopping-insight-card__forecast">
-            {forecast.items.map((it) => (
-              <li key={it.itemId}>
+            {forecast.flows.map((it) => (
+              <li key={it.flowId}>
                 <span>{it.nm}</span>
                 <span>
                   {money(it.draw, forecast.cur)}
@@ -96,7 +96,7 @@ const ListInsights: React.FC<Props> = ({
             <IonNote>
               {forecast.unmappedCount}{' '}
               {forecast.unmappedCount === 1 ? 'product is' : 'products are'} not
-              mapped to a budget item yet.
+              mapped to a budget flow yet.
             </IonNote>
           )}
         </div>

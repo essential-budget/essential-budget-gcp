@@ -22,7 +22,7 @@ import {
   HistoryRepository,
   createHistoryRepository,
 } from '../history.repository';
-import { ItemRepository } from '../item.repository';
+import { FlowRepository } from '../flow.repository';
 import { ReceiptRepository } from '../receipt.repository';
 
 const PG_USER = '11111111-1111-4111-8111-111111111111';
@@ -45,7 +45,7 @@ function stubSql(archivedRows: unknown[]): postgres.TransactionSql {
         {
           id: HISTORY,
           budget_id: BUDGET,
-          item_id: ITEM,
+          flow_id: ITEM,
           schedule_id: SCHEDULE,
           position: 2,
           status: 'D', // ItemEventStatus.Deleted
@@ -57,7 +57,7 @@ function stubSql(archivedRows: unknown[]): postgres.TransactionSql {
         },
       ]);
     }
-    if (/SELECT i\.id FROM items i/.test(q)) {
+    if (/SELECT i\.id FROM flows i/.test(q)) {
       return Promise.resolve([{ id: ITEM }]);
     }
     if (/SELECT s\.id FROM schedules s/.test(q)) {
@@ -71,10 +71,10 @@ function stubSql(archivedRows: unknown[]): postgres.TransactionSql {
           .map((r) => ({ hash: r.hash })),
       );
     }
-    if (/SELECT th\.item_id, th\.hash/.test(q)) {
+    if (/SELECT th\.flow_id, th\.hash/.test(q)) {
       return Promise.resolve([]); // no re-match conflicts
     }
-    if (/SELECT t\.item_id, t\.position, t\.amount/.test(q)) {
+    if (/SELECT t\.flow_id, t\.position, t\.amount/.test(q)) {
       return Promise.resolve(archivedRows);
     }
     if (/UPDATE transactions t\s+SET in_history = false/.test(q)) {
@@ -105,7 +105,7 @@ function archivedRow(
   overrides: Partial<{ hash: string | null; date: Date | string }> = {},
 ) {
   return {
-    item_id: ITEM,
+    flow_id: ITEM,
     position: 2,
     amount: 500,
     date: new Date('2026-03-08T00:00:00Z'),
@@ -126,7 +126,7 @@ const scheduleHashSpy = spyOn(
   'generateScheduleHash',
 ).mockResolvedValue('sched-hash-1');
 const findByIdSpy = spyOn(
-  ItemRepository.prototype,
+  FlowRepository.prototype,
   'findById',
 ).mockResolvedValue(null);
 const unstampSpy = spyOn(
@@ -138,6 +138,20 @@ afterAll(() => {
   scheduleHashSpy.mockRestore();
   findByIdSpy.mockRestore();
   unstampSpy.mockRestore();
+});
+
+describe('undoHistoryItem schedule-hash gate', () => {
+  it('rejects the undo with the status-worded error when the schedule hash changed', async () => {
+    reset();
+    scheduleHashSpy.mockResolvedValueOnce('a-different-hash');
+    await expect(
+      repo([archivedRow()]).undoHistoryItem(PG_USER, BUDGET, HISTORY),
+    ).rejects.toThrow(
+      "Cannot undo: The schedule's timing has been modified since this event was deleted.",
+    );
+    // The gate fires before any restore work.
+    expect(restoredInHistoryCleared).toBe(false);
+  });
 });
 
 describe('undoHistoryItem restores archived transactions and re-asserts hash guards', () => {
@@ -156,7 +170,7 @@ describe('undoHistoryItem restores archived transactions and re-asserts hash gua
 
     expect(result).toEqual({
       success: true,
-      itemId: ITEM,
+      flowId: ITEM,
       position: 2,
       changeRestored: false,
     });

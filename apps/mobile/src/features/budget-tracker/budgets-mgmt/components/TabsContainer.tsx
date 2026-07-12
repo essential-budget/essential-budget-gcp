@@ -31,7 +31,7 @@ import { combineLatest } from 'rxjs';
 import { ROUTES } from '@/core/features/app/Routes';
 import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
 import CategoriesPage from '@/features/budget-tracker/setup/pages/CategoriesPage';
-import ItemsPage from '@/features/budget-tracker/setup/pages/ItemsPage';
+import FlowsPage from '@/features/budget-tracker/setup/pages/FlowsPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import { MORE_MENU_ITEMS } from '@/features/budget-tracker/more/moreMenuItems';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
@@ -143,13 +143,13 @@ const TabsContainer: React.FC = () => {
     const subscription = combineLatest([
       budgetTrackerService.accounts$,
       budgetTrackerService.categories$,
-      budgetTrackerService.items$,
+      budgetTrackerService.flows$,
     ]).subscribe({
-      next: ([accounts, categories, items]) => {
+      next: ([accounts, categories, flows]) => {
         const hasAccounts = accounts !== null && accounts.length > 0;
         const hasCategories = categories !== null && categories.length > 0;
-        const hasItems = items !== null && items.length > 0;
-        setIsDataTabsEnabled(hasAccounts && hasCategories && hasItems);
+        const hasFlows = flows !== null && flows.length > 0;
+        setIsDataTabsEnabled(hasAccounts && hasCategories && hasFlows);
       },
       error: (error) => {
         console.error('Error subscribing to budget data:', error);
@@ -253,7 +253,7 @@ const TabsContainer: React.FC = () => {
             <Route
               exact
               path={ROUTES.BUDGET_TRACKER_ITEMS}
-              component={ItemsPage}
+              component={FlowsPage}
             />
             <Route
               exact

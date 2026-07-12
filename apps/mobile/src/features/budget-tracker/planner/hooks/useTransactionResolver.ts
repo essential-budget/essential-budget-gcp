@@ -4,7 +4,7 @@ import { take } from 'rxjs/operators';
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import {
   BulkResolveTransactionsSchema,
   type BulkResolveResponse,
@@ -21,7 +21,7 @@ export function formatBulkResolveError(code: string | undefined): string {
     case 'already_resolved':
       return 'Some transactions were already resolved. Refreshing.';
     case 'reference_not_found':
-      return "Some transactions referenced an item that's no longer there.";
+      return "Some transactions referenced a flow that's no longer there.";
     case 'concurrent_update':
       return 'Another change happened first. Please retry.';
     case 'transaction_failed':
@@ -40,9 +40,9 @@ export function useTransactionResolver() {
     presentApiError,
   } = useAppToast();
 
-  const resolveItems = async (
+  const resolveFlowEvents = async (
     resolutions: any[], // Matches with isTracking and transaction fields
-    itemEvents: ItemEvent[],
+    flowEvents: FlowEvent[],
   ) => {
     // Get current budget ID
     const budgetId = budgetTrackerService.getCurrentBudgetId();
@@ -59,20 +59,21 @@ export function useTransactionResolver() {
     // and letting Zod reject it with the unhelpful "Invalid UUID" toast.
     const requestData = {
       matches: resolutions.map((resolution) => {
-        // Find the matching item event to get the effective due date and schedule ID
-        const itemEvent = itemEvents.find(
+        // Find the matching flow event to get the effective due date and
+        // schedule ID (`resolution.itemId` is the wire key for the flow id)
+        const flowEvent = flowEvents.find(
           (e) =>
             e.item?.id === resolution.itemId && e.pos === resolution.eventPos,
         );
         // payOn is the effective date (dueOn if no change, or the overridden date if changed)
         // This matches what users see in the PlannerGrid's "Due" column
-        const eventDueDate = itemEvent?.payOn
-          ? new Date(itemEvent.payOn).toISOString()
+        const eventDueDate = flowEvent?.payOn
+          ? new Date(flowEvent.payOn).toISOString()
           : resolution.transaction.date; // Fallback to transaction date if not found
 
         // scheduleId is required for identifying which schedule's res/del array to update
-        // Prefer scheduleId from resolution (set by MatchReviewModal), fallback to itemEvent lookup
-        const scheduleId = resolution.scheduleId || itemEvent?.schId;
+        // Prefer scheduleId from resolution (set by MatchReviewModal), fallback to flowEvent lookup
+        const scheduleId = resolution.scheduleId || flowEvent?.schId;
         if (!scheduleId) {
           // Defense-in-depth: MatchReviewModal's enhancedMatches filter
           // should prevent us from ever reaching here, so if this fires we
@@ -86,7 +87,7 @@ export function useTransactionResolver() {
               eventPos: resolution.eventPos,
               transaction: resolution.transaction,
             },
-            itemEvents,
+            flowEvents,
             { source: 'resolver-guard', batchesResolved: -1 },
           );
           presentError(
@@ -163,7 +164,7 @@ export function useTransactionResolver() {
       presentSuccess(
         `Successfully resolved ${totalResolved} transaction${totalResolved > 1 ? 's' : ''}${
           totalAdded > totalResolved
-            ? `, added ${totalAdded - totalResolved} to tracking items`
+            ? `, added ${totalAdded - totalResolved} to tracking flows`
             : ''
         }`,
       );
@@ -171,7 +172,7 @@ export function useTransactionResolver() {
       presentWarning(`Resolved ${totalResolved}, ${totalErrors} failed`);
     } else if (totalAdded > 0 && totalResolved === 0 && totalErrors === 0) {
       presentSuccess(
-        `Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking items`,
+        `Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking flows`,
       );
     } else if (totalErrors > 0) {
       presentError(formatBulkResolveError(errors[0]), 'process transactions');
@@ -195,8 +196,8 @@ export function useTransactionResolver() {
     };
   };
 
-  const updateItemSchedule = async (
-    itemId: string,
+  const updateFlowSchedule = async (
+    flowId: string,
     updates: {
       scheduleAmount?: number;
       frequency?: string;
@@ -204,16 +205,16 @@ export function useTransactionResolver() {
     },
   ) => {
     try {
-      // Get the current item
-      const items = await budgetTrackerService.items$.pipe(take(1)).toPromise();
-      const item = items?.find((i) => i.id === itemId);
+      // Get the current flow
+      const flows = await budgetTrackerService.flows$.pipe(take(1)).toPromise();
+      const flow = flows?.find((f) => f.id === flowId);
 
-      if (!item) {
-        throw new Error('Item not found');
+      if (!flow) {
+        throw new Error('Flow not found');
       }
 
       // Update the schedule
-      const updatedSchedules = [...item.sch];
+      const updatedSchedules = [...flow.sch];
       if (updatedSchedules[0]) {
         if (updates.scheduleAmount !== undefined) {
           updatedSchedules[0].amt = updates.scheduleAmount;
@@ -245,21 +246,21 @@ export function useTransactionResolver() {
         }
       }
 
-      // Save the updated item
-      await budgetTrackerService.saveItem({
-        ...item,
+      // Save the updated flow
+      await budgetTrackerService.saveFlow({
+        ...flow,
         sch: updatedSchedules,
       });
 
       presentSuccess('Schedule updated successfully');
     } catch (error) {
-      console.error('Error updating item schedule:', error);
+      console.error('Error updating flow schedule:', error);
       presentApiError(error, 'update schedule');
     }
   };
 
   return {
-    resolveItems,
-    updateItemSchedule,
+    resolveFlowEvents,
+    updateFlowSchedule,
   };
 }

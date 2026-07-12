@@ -20,9 +20,17 @@ let callLog: string[] = [];
 let publishedEvents: Array<{ channel: string; event: DataChangeEvent }> = [];
 
 // Generic tagged-template sql fake for incidental queries (e.g. publishEvent's
-// isPublicBudget check); every query resolves to no rows.
+// isPublicBudget check); every query resolves to no rows except the bulk
+// composite's post-resolve history fetch, which returns the canned row below
+// (set by the resolve-path test).
+let compositeHistoryRows: unknown[] = [];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const mockTx = ((..._args: unknown[]) => Promise.resolve([])) as any;
+const mockTx = ((...args: unknown[]) => {
+  const strings = args[0] as readonly string[] | undefined;
+  const q = Array.isArray(strings) ? strings.join(' ') : '';
+  if (/FROM history h/.test(q)) return Promise.resolve(compositeHistoryRows);
+  return Promise.resolve([]);
+}) as any;
 
 // db/config and services/redis must be replaced via mock.module (not spyOn):
 // other test files in the aggregate run already mock.module these paths, and
@@ -57,8 +65,8 @@ mock.module('../../services/redis', () => ({
   },
 }));
 
-const { ItemEventChangeRepository } = await import(
-  '../../repositories/item-event-change.repository'
+const { FlowEventChangeRepository } = await import(
+  '../../repositories/flow-event-change.repository'
 );
 const { HistoryRepository } = await import(
   '../../repositories/history.repository'
@@ -66,7 +74,7 @@ const { HistoryRepository } = await import(
 const { BudgetRepository } = await import(
   '../../repositories/budget.repository'
 );
-const { ItemRepository } = await import('../../repositories/item.repository');
+const { FlowRepository } = await import('../../repositories/flow.repository');
 const { TransactionRepository } = await import(
   '../../repositories/transaction.repository'
 );
@@ -96,10 +104,10 @@ const CORRELATION_ID = 'corr-resolve-1';
 const FAKE_CHANGE_ROW = {
   id: 'change-1',
   budget_id: BUDGET_ID,
-  item_id: ITEM_ID,
+  flow_id: ITEM_ID,
   position: 3,
   name: 'Rent',
-  item_name: 'Rent',
+  flow_name: 'Rent',
   description: null,
   item_description: null,
   pay_on_date: new Date('2026-06-01T12:00:00Z'),
@@ -121,8 +129,8 @@ let capturedHistoryRepoContext: {
 } | null;
 
 const findChangeSpy = spyOn(
-  ItemEventChangeRepository.prototype,
-  'findChangeWithItemDataRaw',
+  FlowEventChangeRepository.prototype,
+  'findChangeWithFlowDataRaw',
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ).mockResolvedValue(FAKE_CHANGE_ROW as any);
 
@@ -196,10 +204,10 @@ beforeEach(() => {
   });
 });
 
-describe('AtomicOperations.resolveItemEvent SSE threading', () => {
+describe('AtomicOperations.resolveFlowEvent SSE threading', () => {
   test('publishes the history event AFTER commit, with firebaseUid and correlationId threaded', async () => {
     const ops = new AtomicOperations();
-    const result = await ops.resolveItemEvent(
+    const result = await ops.resolveFlowEvent(
       PG_USER_ID,
       BUDGET_ID,
       ITEM_ID,
@@ -236,7 +244,7 @@ describe('AtomicOperations.resolveItemEvent SSE threading', () => {
     });
 
     const ops = new AtomicOperations();
-    const result = await ops.resolveItemEvent(
+    const result = await ops.resolveFlowEvent(
       PG_USER_ID,
       BUDGET_ID,
       ITEM_ID,
@@ -257,7 +265,7 @@ describe('AtomicOperations.resolveItemEvent SSE threading', () => {
     findChangeSpy.mockResolvedValue(null as any);
 
     const ops = new AtomicOperations();
-    const result = await ops.resolveItemEvent(
+    const result = await ops.resolveFlowEvent(
       PG_USER_ID,
       BUDGET_ID,
       ITEM_ID,
@@ -277,7 +285,7 @@ describe('AtomicOperations.bulkRestore SSE threading', () => {
     budget: { nm: 'Restored Budget' },
     accounts: [],
     categories: [],
-    items: [],
+    flows: [],
   };
 
   test('publishes the composite event AFTER commit, routed by firebaseUid', async () => {
@@ -315,6 +323,57 @@ describe('AtomicOperations.bulkRestore SSE threading', () => {
     expect(result.success).toBe(false);
     expect(result.error).toBe('disk full');
     expect(publishedEvents).toHaveLength(0);
+  });
+
+  test('restores budget parents through FlowRepository.bulkCreate with resolved lookups (Item -> Flow rename, slice 2.1)', async () => {
+    const { CategoryRepository } = await import(
+      '../../repositories/category.repository'
+    );
+    const accountPairsSpy = spyOn(
+      AccountRepository.prototype,
+      'findIdNamePairs',
+    ).mockResolvedValue([{ id: 'acc-real-1', name: 'Checking' }]);
+    const categoryPairsSpy = spyOn(
+      CategoryRepository.prototype,
+      'findIdNamePairs',
+    ).mockResolvedValue([{ id: 'cat-real-1', name: 'Food' }]);
+    const bulkCreateSpy = spyOn(
+      FlowRepository.prototype,
+      'bulkCreate',
+    ).mockResolvedValue(undefined);
+
+    try {
+      const ops = new AtomicOperations();
+      const result = await ops.bulkRestore(
+        PG_USER_ID,
+        {
+          budget: { nm: 'Restored Budget' },
+          accounts: [],
+          categories: [],
+          flows: [{ nm: 'Groceries', act: 'Checking', cat: 'Food', sch: [] }],
+        },
+        CORRELATION_ID,
+        FIREBASE_UID,
+      );
+
+      expect(result.success).toBe(true);
+      expect(bulkCreateSpy).toHaveBeenCalledTimes(1);
+      const [pgUserId, budgetId, itemsToCreate] = bulkCreateSpy.mock
+        .calls[0] as unknown as [
+        string,
+        string,
+        Array<{ accountId: string | null; categoryId: string | null }>,
+      ];
+      expect(pgUserId).toBe(PG_USER_ID);
+      expect(budgetId).toBe('budget-restored-1');
+      // Name-based account/category keys resolved via the cached lookups.
+      expect(itemsToCreate[0].accountId).toBe('acc-real-1');
+      expect(itemsToCreate[0].categoryId).toBe('cat-real-1');
+    } finally {
+      accountPairsSpy.mockRestore();
+      categoryPairsSpy.mockRestore();
+      bulkCreateSpy.mockRestore();
+    }
   });
 });
 
@@ -359,41 +418,41 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
     // Data fetch returns one tracking item, no change record, budget 20000.
     add(
       spyOn(
-        ItemEventChangeRepository.prototype,
+        FlowEventChangeRepository.prototype,
         'findChangesWithFullDetailsRaw',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue([] as any),
     );
     add(
       spyOn(
-        ItemEventChangeRepository.prototype,
+        FlowEventChangeRepository.prototype,
         'bulkCreateMinimal',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue(undefined as any),
     );
     add(
       spyOn(
-        ItemEventChangeRepository.prototype,
-        'findByItemPositions',
+        FlowEventChangeRepository.prototype,
+        'findByFlowPositions',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue([] as any),
     );
     add(
       spyOn(
-        ItemRepository.prototype,
+        FlowRepository.prototype,
         'findByIdsWithFullDetailsRaw',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue([TRACKING_ITEM] as any),
     );
     add(
       spyOn(
-        ItemRepository.prototype,
-        'findScheduleAmountsByItemIds',
+        FlowRepository.prototype,
+        'findScheduleAmountsByFlowIds',
       ).mockResolvedValue(new Map([[ITEM_ID, 20000]])),
     );
     add(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      spyOn(ItemRepository.prototype, 'findById').mockResolvedValue(
+      spyOn(FlowRepository.prototype, 'findById').mockResolvedValue(
         null as any,
       ),
     );
@@ -409,9 +468,9 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
         async (_u: string, _b: string, rows: any) => {
           lastBulkInsertRows = rows;
           return rows.map(
-            (r: { itemId: string; amount: number }, i: number) => ({
+            (r: { flowId: string; amount: number }, i: number) => ({
               id: `tx-${i}`,
-              itemId: r.itemId,
+              flowId: r.flowId,
               amount: r.amount,
             }),
           );
@@ -428,7 +487,7 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
     add(
       spyOn(
         TransactionRepository.prototype,
-        'getSumsByItemPositions',
+        'getSumsByFlowPositions',
       ).mockResolvedValue(new Map<string, number>()),
     );
     add(
@@ -544,41 +603,41 @@ describe('AtomicOperations.bulkResolveTransactions balance-change signal', () =>
     };
     add(
       spyOn(
-        ItemEventChangeRepository.prototype,
+        FlowEventChangeRepository.prototype,
         'findChangesWithFullDetailsRaw',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue([] as any),
     );
     add(
       spyOn(
-        ItemEventChangeRepository.prototype,
+        FlowEventChangeRepository.prototype,
         'bulkCreateMinimal',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue(undefined as any),
     );
     add(
       spyOn(
-        ItemEventChangeRepository.prototype,
-        'findByItemPositions',
+        FlowEventChangeRepository.prototype,
+        'findByFlowPositions',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue([] as any),
     );
     add(
       spyOn(
-        ItemRepository.prototype,
+        FlowRepository.prototype,
         'findByIdsWithFullDetailsRaw',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ).mockResolvedValue([TRACKING_ITEM] as any),
     );
     add(
       spyOn(
-        ItemRepository.prototype,
-        'findScheduleAmountsByItemIds',
+        FlowRepository.prototype,
+        'findScheduleAmountsByFlowIds',
       ).mockResolvedValue(new Map([[ITEM_ID, 20000]])),
     );
     add(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      spyOn(ItemRepository.prototype, 'findById').mockResolvedValue(
+      spyOn(FlowRepository.prototype, 'findById').mockResolvedValue(
         null as any,
       ),
     );
@@ -592,9 +651,9 @@ describe('AtomicOperations.bulkResolveTransactions balance-change signal', () =>
       spyOn(TransactionRepository.prototype, 'bulkInsert').mockImplementation(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         async (_u: string, _b: string, rows: any) =>
-          rows.map((r: { itemId: string; amount: number }, i: number) => ({
+          rows.map((r: { flowId: string; amount: number }, i: number) => ({
             id: `tx-${i}`,
-            itemId: r.itemId,
+            flowId: r.flowId,
             amount: r.amount,
           })),
       ),
@@ -609,7 +668,7 @@ describe('AtomicOperations.bulkResolveTransactions balance-change signal', () =>
     add(
       spyOn(
         TransactionRepository.prototype,
-        'getSumsByItemPositions',
+        'getSumsByFlowPositions',
       ).mockResolvedValue(new Map<string, number>()),
     );
     add(
@@ -696,5 +755,214 @@ describe('AtomicOperations.bulkResolveTransactions balance-change signal', () =>
       FIREBASE_UID,
     );
     expect(compositeEvent().data.source).toBe('transaction');
+  });
+});
+
+/**
+ * Slice 6.1: the bulk-resolve engine's DB mirrors renamed with migration 107.
+ * This drives the full RESOLUTION path over the mocked repositories: the
+ * change map keys off the renamed `flow_id` row field, the history payload is
+ * built from the flow row, and the composite SSE's history records carry the
+ * renamed `flowId` wire key read from `history.flow_id`.
+ */
+describe('AtomicOperations.bulkResolveTransactions resolution path (flow_id mirrors)', () => {
+  const SCHEDULE_ID = '55555555-5555-4555-8555-555555555555';
+  const CHANGE_ID = '66666666-6666-4666-8666-666666666666';
+  const TRACKING_ITEM = {
+    id: ITEM_ID,
+    name: 'Groceries',
+    account_id: '77777777-7777-4777-8777-777777777777',
+    category_id: '88888888-8888-4888-8888-888888888888',
+    transfer_to_account_id: null,
+    track_actuals: true,
+    account_name: 'Checking',
+    category_name: 'Groceries',
+    category_type: 'expense',
+    icon_name: null,
+    description: null,
+  };
+
+  const spies: Array<{ mockRestore: () => void }> = [];
+
+  beforeEach(() => {
+    publishedEvents = [];
+    compositeHistoryRows = [
+      {
+        id: 'hist-1',
+        sts: 'R',
+        dt: new Date('2026-06-10T12:00:00Z'),
+        flowId: ITEM_ID,
+        pos: 5,
+        due: new Date('2026-06-10T12:00:00Z'),
+        nm: 'Groceries',
+        des: null,
+        amt: '760',
+        bgtAmt: '500',
+        pd: null,
+        actId: TRACKING_ITEM.account_id,
+        actNm: 'Checking',
+        catId: TRACKING_ITEM.category_id,
+        catTyp: 'E',
+        catNm: 'Groceries',
+        icn: null,
+      },
+    ];
+    const add = <T extends { mockRestore: () => void }>(x: T): T => {
+      spies.push(x);
+      return x;
+    };
+    add(
+      spyOn(
+        FlowEventChangeRepository.prototype,
+        'findChangesWithFullDetailsRaw',
+      ).mockResolvedValue([
+        {
+          id: CHANGE_ID,
+          budget_id: BUDGET_ID,
+          flow_id: ITEM_ID,
+          schedule_id: SCHEDULE_ID,
+          position: 5,
+          name: 'Groceries',
+          description: null,
+          category_id: TRACKING_ITEM.category_id,
+          account_id: TRACKING_ITEM.account_id,
+          transfer_to_account_id: null,
+          sort_order: null,
+          amount: 500,
+          status: 'P',
+          pay_on_date: null,
+          paid_date: null,
+          in_history: false,
+          flow_name: 'Groceries',
+          flow_description: null,
+          account_hash: null,
+          category_hash: null,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any,
+      ]),
+    );
+    add(
+      spyOn(
+        FlowEventChangeRepository.prototype,
+        'bulkCreateMinimal',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue(undefined as any),
+    );
+    add(
+      spyOn(
+        FlowEventChangeRepository.prototype,
+        'findByFlowPositions',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([] as any),
+    );
+    add(
+      spyOn(
+        FlowRepository.prototype,
+        'findByIdsWithFullDetailsRaw',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue([TRACKING_ITEM] as any),
+    );
+    add(
+      spyOn(
+        FlowRepository.prototype,
+        'findScheduleAmountsByFlowIds',
+      ).mockResolvedValue(new Map([[ITEM_ID, 500]])),
+    );
+    add(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      spyOn(FlowRepository.prototype, 'findById').mockResolvedValue(
+        null as any,
+      ),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'findExistingHashes',
+      ).mockResolvedValue(new Set<string>()),
+    );
+    add(
+      spyOn(TransactionRepository.prototype, 'bulkInsert').mockImplementation(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        async (_u: string, _b: string, rows: any) =>
+          rows.map((r: { flowId: string; amount: number }, i: number) => ({
+            id: `tx-${i}`,
+            flowId: r.flowId,
+            amount: r.amount,
+          })),
+      ),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'bulkInsertHashes',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue(undefined as any),
+    );
+    add(
+      spyOn(
+        TransactionRepository.prototype,
+        'getSumsByFlowPositions',
+      ).mockResolvedValue(new Map([[`${ITEM_ID}|5`, 760]])),
+    );
+    add(
+      spyOn(
+        AccountRepository.prototype,
+        'applyTransactionBalanceImpact',
+      ).mockResolvedValue({ affectedAccountIds: [], balanceChanges: [] }),
+    );
+    add(
+      spyOn(
+        HistoryRepository.prototype,
+        'createHistoryEntry',
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ).mockResolvedValue('hist-1' as any),
+    );
+  });
+
+  afterEach(() => {
+    compositeHistoryRows = [];
+    for (const x of spies.splice(0)) x.mockRestore();
+  });
+
+  test('resolves a tracked event over budget and publishes history records keyed by flowId', async () => {
+    const result = await new AtomicOperations().bulkResolveTransactions(
+      PG_USER_ID,
+      BUDGET_ID,
+      [
+        {
+          itemId: ITEM_ID,
+          scheduleId: SCHEDULE_ID,
+          eventPos: 5,
+          eventDueDate: '2026-06-10',
+          isTracking: true,
+          transaction: {
+            amount: 760,
+            date: '2026-06-10',
+            description: 'Walmart',
+            hash: 'resolvehash00001',
+            source: 'manual',
+          },
+          matchReason: 'test',
+          confidence: 1,
+        },
+      ],
+      CORRELATION_ID,
+      FIREBASE_UID,
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.resolvedCount).toBe(1);
+    expect(result.failedCount).toBe(0);
+
+    // The composite SSE carries the resolved history record under the renamed
+    // flowId wire key (read from history.flow_id).
+    const composite = publishedEvents
+      .map((p) => p.event)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .find((e: any) => e.eventType === 'composite') as any;
+    expect(composite).toBeDefined();
+    expect(composite.data.history).toHaveLength(1);
+    expect(composite.data.history[0].flowId).toBe(ITEM_ID);
+    expect(composite.data.history[0].nm).toBe('Groceries');
   });
 });

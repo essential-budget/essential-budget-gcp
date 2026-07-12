@@ -270,14 +270,14 @@ export class ResolvedHistoryCache {
   }
 
   /**
-   * Remove items from the cache by item ID (itmId).
+   * Remove items from the cache by item ID (flowId).
    * Called when an item is deleted - its history items should also be removed
    * since they're deleted via CASCADE in the database.
    */
-  public removeItemsByItemId(itemId: string): void {
+  public removeEntriesByFlowId(flowId: string): void {
     // Remove from all cached years
     for (const [year, items] of this.cache) {
-      const filtered = items.filter((item) => item.itmId !== itemId);
+      const filtered = items.filter((item) => item.flowId !== flowId);
       if (filtered.length !== items.length) {
         this.cache.set(year, filtered);
       }

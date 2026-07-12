@@ -1,6 +1,6 @@
 /**
- * AI product->Item placement (M4, Step 6, PREMIUM). Given unmapped products and
- * the budget's Items, asks Gemini which Item each product best maps to. SUGGEST
+ * AI product->Flow placement (M4, Step 6, PREMIUM). Given unmapped products and
+ * the budget's Flows, asks Gemini which Flow each product best maps to. SUGGEST
  * ONLY: nothing persists here - the user confirms via the normal upsert path.
  *
  * Premium gating + the daily rate limit live on the route; this service draws
@@ -11,7 +11,7 @@
  */
 
 import { z } from 'zod';
-import { createItemRepository } from '../../repositories/item.repository';
+import { createFlowRepository } from '../../repositories/flow.repository';
 import { createTrackedAIProvider } from '../../lib/services/ai-provider-tracked.service';
 import { stripBoundsForGemini } from '../receipt-parse.schema';
 import { MONTHLY_AI_BUDGET_CENTS } from '../../lib/config/ai-pricing.config';
@@ -19,7 +19,7 @@ import type {
   ProductMappingSuggestion,
   SuggestProductMappings,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import type { Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { Flow } from '@my-eb-app/shared/types/budget-tracker';
 import type { RepositoryOptions } from '../../repositories/base.repository';
 import {
   buildSuggestMessages,
@@ -47,22 +47,26 @@ export async function suggestProductMappings(opts: {
   const { pgUserId, budgetId, firebaseUid, products, correlationId, options } =
     opts;
 
-  // The budget's Items are the candidate list (RLS via findByBudgetId).
-  const items = (
-    await createItemRepository().findByBudgetId(pgUserId, budgetId)
-  ).filter((i): i is Item => i != null);
+  // The budget's Flows are the candidate list (RLS via findByBudgetId).
+  const flows = (
+    await createFlowRepository().findByBudgetId(pgUserId, budgetId)
+  ).filter((f): f is Flow => f != null);
   // Nothing to map to -> no suggestions; skip the model (no spend).
-  if (items.length === 0) {
-    return products.map((p) => ({ prod: p.prod, itemId: null, confidence: 0 }));
+  if (flows.length === 0) {
+    return products.map((p) => ({
+      prod: p.prod,
+      flowId: null,
+      confidence: 0,
+    }));
   }
 
-  const candidateItems = items.map((i) => ({
-    id: i.id,
-    nm: i.nm,
-    catNm: i.category.nm,
-    typ: i.category.typ,
+  const candidateFlows = flows.map((f) => ({
+    id: f.id,
+    nm: f.nm,
+    catNm: f.category.nm,
+    typ: f.category.typ,
   }));
-  const messages = buildSuggestMessages(candidateItems, products);
+  const messages = buildSuggestMessages(candidateFlows, products);
 
   const tracked = createTrackedAIProvider(options);
   const response = await tracked.getCompletion(
@@ -81,7 +85,7 @@ export async function suggestProductMappings(opts: {
 
   return parseAndValidateSuggestions(
     response.content,
-    candidateItems,
+    candidateFlows,
     products,
   );
 }

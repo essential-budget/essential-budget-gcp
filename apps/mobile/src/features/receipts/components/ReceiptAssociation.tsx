@@ -5,14 +5,14 @@
  * The association workspace on the receipt detail page. First in the column
  * sits the unified `ReceiptLineItemsCard` - the SOLE line-items surface (Track
  * 3 fold, DF1). It shows every product with its mapping status (joined from the
- * lines the page lifted out of the review body and the lineId -> Item lookup
+ * lines the page lifted out of the review body and the lineId -> Flow lookup
  * derived from the proposal here), and in EDIT mode it carries the folded-in
  * controls: a per-group Map picker, per-line name / price / Deductible inputs,
  * and a Suggest-with-AI toolbar. Mapping is per canonical product only (no
  * bulk multi-select). This component still OWNS the proposal, the mapping
  * handlers, and the draft state; it passes them into the card (`edit`). There
  * is NO separate "Transaction mapping" card. Below the
- * card sit the event-grouped bucket cards per budget Item (its product lines +
+ * card sit the event-grouped bucket cards per budget Flow (its product lines +
  * the synthetic "Receipt taxes/fees" line + a card total), and a sticky footer
  * with the running itemized total and the not-committable reason (the page's
  * toolbar Save commits the split into event transactions).
@@ -24,14 +24,14 @@
  * endpoint as the shopping list's remembered rules (so a saved pick still
  * auto-resolves future receipts), then posts the split; `reset()` (the toolbar
  * undo arrow / Back-discard) drops them.
- * Each card's event can be re-targeted to another of the Item's open events via
+ * Each card's event can be re-targeted to another of the Flow's open events via
  * the "Change" picker (D3 / slice 5c); the chosen overrides ride the Confirm.
  * Slice 7 adds a one-tap "Suggest with AI"
  * that (premium) asks the model where every unmapped product belongs and saves
  * the confident matches via the same atomic bulk path; free users tap into the
  * upgrade paywall instead. Slice 8 (D5): an optional `targetEvent` (set when the
  * receipt was scanned/opened from inside an event) pre-selects that event as the
- * owning Item's bucket default. An un-itemized receipt (no product lines)
+ * owning Flow's bucket default. An un-itemized receipt (no product lines)
  * renders nothing.
  */
 
@@ -84,7 +84,7 @@ interface ReceiptAssociationProps {
   receiptId: string;
   /**
    * Slice 8 (D5): the event this receipt was opened from (scanned / tapped
-   * inside an event-edit). The bucket whose Item owns this event pre-selects it
+   * inside an event-edit). The bucket whose Flow owns this event pre-selects it
    * as its target, so a scan from an event lands one tap from a confirm toward
    * that exact event. The user can still re-target via the picker.
    */
@@ -104,7 +104,7 @@ interface ReceiptAssociationProps {
   editing?: boolean;
   /**
    * The receipt's effective line items, lifted out of the review body by the
-   * host page (Track 3 D7). Joined here with the proposal's lineId -> Item
+   * host page (Track 3 D7). Joined here with the proposal's lineId -> Flow
    * mapping and rendered as the unified `ReceiptLineItemsCard` at the top of
    * this column. Null/absent while the receipt detail loads.
    */
@@ -121,7 +121,7 @@ interface ReceiptAssociationProps {
 export interface AssociationCommitState {
   /** The receipt has product lines to associate at all. */
   itemized: boolean;
-  /** Lines still missing a budget Item target (Save stays disabled while > 0). */
+  /** Lines still missing a budget Flow target (Save stays disabled while > 0). */
   unmappedCount: number;
   /** Ready to post (or re-post) the split to the budget right now. */
   canCommit: boolean;
@@ -206,27 +206,26 @@ const ReceiptAssociation = forwardRef<
       receiptId,
     );
     const mapping = useProductMappings(budgetId);
-    // The "Map to" pickers list only EXPENSE Items (a receipt line is a purchase,
-    // so income/transfer Items are never valid targets), sorted A-Z so a long list
-    // is scannable. The full `mapping.items` stays intact for resolving any existing
+    // The "Map to" pickers list only EXPENSE Flows (a receipt line is a purchase,
+    // so income/transfer Flows are never valid targets), sorted A-Z so a long list
+    // is scannable. The full `mapping.flows` stays intact for resolving any existing
     // mapping; only the picker is narrowed.
     const pickerItems = useMemo(
       () =>
-        mapping.items
+        mapping.flows
           .filter(
-            (it) =>
-              mapping.categories.find((c) => c.id === it.cat)?.typ === 'E',
+            (f) => mapping.categories.find((c) => c.id === f.cat)?.typ === 'E',
           )
           .sort((a, b) => a.nm.localeCompare(b.nm)),
-      [mapping.items, mapping.categories],
+      [mapping.flows, mapping.categories],
     );
-    // The Map/Move pickers split the items by Transaction Tracking: tracked
-    // items first (a receipt posts real transactions, so they are the natural
+    // The Map/Move pickers split the flows by Transaction Tracking: tracked
+    // flows first (a receipt posts real transactions, so they are the natural
     // targets), then the untracked ones under a note that picking one turns
     // tracking ON (the confirm does that, Q-c) - the split makes that
     // consequence visible at pick time. Headers are disabled options
     // (IonSelect has no option groups). `excludeItemId` drops the product's
-    // current item from a Move picker. Headers only render when both groups
+    // current flow from a Move picker. Headers only render when both groups
     // exist or a note is needed; an all-tracked budget gets a plain list.
     const itemPickerOptions = (excludeItemId?: string) => {
       const tracked = pickerItems.filter(
@@ -286,7 +285,7 @@ const ReceiptAssociation = forwardRef<
     const [mapBusy, setMapBusy] = useState(false);
     // Slice 7: free users who tap "Suggest with AI" open the upgrade paywall.
     const [showUpgrade, setShowUpgrade] = useState(false);
-    // D3: per-Item event re-targets the user picked, keyed by itemId. Kept across a
+    // D3: per-Flow event re-targets the user picked, keyed by flowId. Kept across a
     // reload (mapping another product must not reset an event choice); the page
     // re-keys this component per receipt, so it resets when the receipt changes.
     const [overrides, setOverrides] = useState<
@@ -294,17 +293,17 @@ const ReceiptAssociation = forwardRef<
     >({});
     // The bucket whose event picker is open (null = closed).
     const [pickerItemId, setPickerItemId] = useState<string | null>(null);
-    // Bucket cards open COLLAPSED (head + total only): this set holds the itemIds
+    // Bucket cards open COLLAPSED (head + total only): this set holds the flowIds
     // the user has expanded to reveal the line detail. Empty = every card
     // collapsed, so the split reads as a short summary until a card is opened.
     const [expandedBuckets, setExpandedBuckets] = useState<ReadonlySet<string>>(
       () => new Set(),
     );
-    const toggleBucket = useCallback((itemId: string) => {
+    const toggleBucket = useCallback((flowId: string) => {
       setExpandedBuckets((prev) => {
         const next = new Set(prev);
-        if (next.has(itemId)) next.delete(itemId);
-        else next.add(itemId);
+        if (next.has(flowId)) next.delete(flowId);
+        else next.add(flowId);
         return next;
       });
     }, []);
@@ -341,19 +340,19 @@ const ReceiptAssociation = forwardRef<
 
     // A single "Map to..." / "Move to..." pick becomes one draft rule.
     const handleMap = useCallback(
-      (prod: string, taxonomyVer: number, itemId: string) =>
-        applyDraftPicks([{ prod, taxonomyVer, itemId, src: 'M' }]),
+      (prod: string, taxonomyVer: number, flowId: string) =>
+        applyDraftPicks([{ prod, taxonomyVer, flowId, src: 'M' }]),
       [applyDraftPicks],
     );
 
     // "Map all" (D4): one draft rule per UNIQUE still-unmapped canonical
-    // product, every one pointed at the chosen Item. Read from the proposal's
+    // product, every one pointed at the chosen Flow. Read from the proposal's
     // needsMapping (the authoritative unmapped set, the same source the AI
     // accept-all uses), so already-mapped products are left untouched. Runs
     // through the same draft path: the preview moves now, nothing persists
     // until the page's Save.
     const handleMapAll = useCallback(
-      (itemId: string) => {
+      (flowId: string) => {
         if (!proposal) return;
         const seen = new Set<string>();
         const picks: SetProductMapping[] = [];
@@ -368,7 +367,7 @@ const ReceiptAssociation = forwardRef<
           picks.push({
             prod: l.prod,
             taxonomyVer: l.taxonomyVer,
-            itemId,
+            flowId,
             src: 'M',
           });
         }
@@ -378,7 +377,7 @@ const ReceiptAssociation = forwardRef<
     );
 
     // Slice 7 (premium): ask the model where every unmapped product belongs;
-    // the confident matches (the model returns itemId=null when it is unsure,
+    // the confident matches (the model returns flowId=null when it is unsure,
     // so a non-null id IS the confidence signal) become DRAFT picks tagged src
     // 'A' (AI-confirmed), persisting with everything else on the page's Save.
     // A read failure (offline / 403 / 429) is already toasted by the request
@@ -405,12 +404,12 @@ const ReceiptAssociation = forwardRef<
           const byProd = new Map(res.data.map((s) => [s.prod, s]));
           const picks: SetProductMapping[] = mappable.flatMap((l) => {
             const s = byProd.get(l.prod);
-            return s && s.itemId
+            return s && s.flowId
               ? [
                   {
                     prod: l.prod,
                     taxonomyVer: l.taxonomyVer,
-                    itemId: s.itemId,
+                    flowId: s.flowId,
                     src: 'A' as const,
                   },
                 ]
@@ -465,10 +464,10 @@ const ReceiptAssociation = forwardRef<
     }, [confirm, overrides]);
 
     // The event a bucket will actually post toward: the user's override (resolved
-    // against the Item's candidate events) when present, else the server default.
+    // against the Flow's candidate events) when present, else the server default.
     const effectiveEvent = useCallback(
       (b: ProposedBucket): ProposedEvent | null => {
-        const o = overrides[b.itemId];
+        const o = overrides[b.flowId];
         if (!o) return b.event;
         return (
           b.events.find((e) => e.schId === o.schId && e.pos === o.pos) ?? null
@@ -527,7 +526,7 @@ const ReceiptAssociation = forwardRef<
       };
     }, [proposal, dirty, effectiveEvent]);
 
-    // lineId -> mapped budget Item name (chip text) AND lineId -> Item id (the
+    // lineId -> mapped budget Flow name (chip text) AND lineId -> Flow id (the
     // card's Map-picker value), both for the unified line-items card (D15).
     // Derived from the proposal's buckets, which already have any draft picks
     // overlaid (the preview refetches with them), so a drafted map updates the
@@ -535,14 +534,14 @@ const ReceiptAssociation = forwardRef<
     const mappedItemByLineId = useMemo(() => {
       const byId = new Map<string, string>();
       for (const b of proposal?.buckets ?? []) {
-        for (const l of b.lines) byId.set(l.id, b.itemNm);
+        for (const l of b.lines) byId.set(l.id, b.flowNm);
       }
       return byId;
     }, [proposal]);
     const mappedItemIdByLineId = useMemo(() => {
       const byId = new Map<string, string>();
       for (const b of proposal?.buckets ?? []) {
-        for (const l of b.lines) byId.set(l.id, b.itemId);
+        for (const l of b.lines) byId.set(l.id, b.flowId);
       }
       return byId;
     }, [proposal]);
@@ -559,13 +558,13 @@ const ReceiptAssociation = forwardRef<
         }
         setDraftRules({});
         if (result.data.skipped.length > 0) {
-          // Persisted what it could; a skipped product (its target Item is not
+          // Persisted what it could; a skipped product (its target Flow is not
           // in this budget) stays unmapped, so surface it instead of posting a
           // split the user did not preview.
           void reload();
           const n = result.data.skipped.length;
           throw new Error(
-            `${n} product${n === 1 ? '' : 's'} couldn't be mapped to that item.`,
+            `${n} product${n === 1 ? '' : 's'} couldn't be mapped to that flow.`,
           );
         }
         if (!derived.canCommit) {
@@ -625,7 +624,7 @@ const ReceiptAssociation = forwardRef<
     }, [derived, dirty, hasDrafts, onStateChange]);
 
     // Slice 8 (D5): seed the pre-targeted event as the override for whichever
-    // bucket's Item owns it, so the scan/open context's event becomes that
+    // bucket's Flow owns it, so the scan/open context's event becomes that
     // bucket's default (even when no date-derived event covered the receipt). A
     // freshly scanned receipt usually has no buckets yet, so this re-runs as the
     // user maps products and the owning bucket appears. Only buckets without an
@@ -637,13 +636,13 @@ const ReceiptAssociation = forwardRef<
         let changed = false;
         const next = { ...prev };
         for (const b of proposal.buckets) {
-          if (next[b.itemId]) continue;
+          if (next[b.flowId]) continue;
           const match = b.events.find(
             (e) => e.schId === targetEvent.schId && e.pos === targetEvent.pos,
           );
           if (match) {
-            next[b.itemId] = {
-              itemId: b.itemId,
+            next[b.flowId] = {
+              flowId: b.flowId,
               schId: targetEvent.schId,
               pos: targetEvent.pos,
             };
@@ -702,14 +701,14 @@ const ReceiptAssociation = forwardRef<
     // resolved event(s) are undone.
     const canEdit = editing && !splitLocked;
 
-    // Cards sort alphabetically by budget item name (the server emits them in
+    // Cards sort alphabetically by budget flow name (the server emits them in
     // first-mapped order, which reads as random), matching the pickers' A-Z
     // order so a just-mapped product lands where the eye expects it.
     const orderedBuckets = [...buckets].sort((a, b) =>
-      a.itemNm.localeCompare(b.itemNm),
+      a.flowNm.localeCompare(b.flowNm),
     );
 
-    const pickerBucket = buckets.find((b) => b.itemId === pickerItemId) ?? null;
+    const pickerBucket = buckets.find((b) => b.flowId === pickerItemId) ?? null;
 
     // The unmapped product lines the card's "Suggest with AI" asks the model
     // about (its canonical + display name). This list stays here because the AI
@@ -730,10 +729,10 @@ const ReceiptAssociation = forwardRef<
           editing: canEdit,
           mappedItemIdByLineId,
           itemPickerOptions,
-          onMap: (prod: string, taxonomyVer: number, itemId: string) => {
-            void handleMap(prod, taxonomyVer, itemId);
+          onMap: (prod: string, taxonomyVer: number, flowId: string) => {
+            void handleMap(prod, taxonomyVer, flowId);
           },
-          onMapAll: (itemId: string) => handleMapAll(itemId),
+          onMapAll: (flowId: string) => handleMapAll(flowId),
           onSuggestAI: () => handleAiTap(mappableLines),
           onEditLine: (lineId: string, patch: ReceiptLinePatch) =>
             onEditLine?.(lineId, patch),
@@ -777,12 +776,12 @@ const ReceiptAssociation = forwardRef<
 
         {orderedBuckets.map((b) => {
           const ev = effectiveEvent(b);
-          const isExpanded = expandedBuckets.has(b.itemId);
+          const isExpanded = expandedBuckets.has(b.flowId);
           return (
             <div
-              key={b.itemId}
+              key={b.flowId}
               className="receipt-association__card"
-              data-testid={`bucket-${b.itemId}`}
+              data-testid={`bucket-${b.flowId}`}
             >
               <div className="receipt-association__card-head">
                 <button
@@ -790,10 +789,10 @@ const ReceiptAssociation = forwardRef<
                   className="receipt-association__card-toggle"
                   aria-expanded={isExpanded}
                   aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${
-                    b.itemNm
+                    b.flowNm
                   }`}
-                  data-testid={`bucket-toggle-${b.itemId}`}
-                  onClick={() => toggleBucket(b.itemId)}
+                  data-testid={`bucket-toggle-${b.flowId}`}
+                  onClick={() => toggleBucket(b.flowId)}
                 >
                   <IonIcon
                     aria-hidden="true"
@@ -803,14 +802,14 @@ const ReceiptAssociation = forwardRef<
                     }
                   />
                   <span className="receipt-association__card-item">
-                    {b.itemNm}
-                    {(proposal.resolvedItemIds ?? []).includes(b.itemId) && (
-                      /* This Item's amount from the receipt sits in a completed
+                    {b.flowNm}
+                    {(proposal.resolvedFlowIds ?? []).includes(b.flowId) && (
+                      /* This Flow's amount from the receipt sits in a completed
                          event: the badge names exactly which part of the split
                          the filed-to-History lock is about. */
                       <span
                         className="receipt-association__filed-chip"
-                        data-testid={`filed-badge-${b.itemId}`}
+                        data-testid={`filed-badge-${b.flowId}`}
                       >
                         Filed to History
                       </span>
@@ -818,11 +817,11 @@ const ReceiptAssociation = forwardRef<
                   </span>
                 </button>
                 <div className="receipt-association__card-event">
-                  <span data-testid={`bucket-event-${b.itemId}`}>
+                  <span data-testid={`bucket-event-${b.flowId}`}>
                     {/* A chosen event shows its DUE DATE, not its display label:
-                        the label is "{item} ({n})", so next to the card's item
+                        the label is "{flow} ({n})", so next to the card's flow
                         title it read as a duplicate ("Groceries  Groceries (6)").
-                        Three honest states when no event is selected: the item
+                        Three honest states when no event is selected: the flow
                         has no open events at all (dead end until one exists); no
                         open event covers the receipt's date (NAMED, so "this
                         date" never reads as "today" - Change can target any open
@@ -830,7 +829,7 @@ const ReceiptAssociation = forwardRef<
                     {ev
                       ? DateUtils.formatDate(DateUtils.toDateAtNoon(ev.dueOn))
                       : b.events.length === 0
-                        ? 'No open events for this item'
+                        ? 'No open events for this flow'
                         : proposal.receiptDateIso
                           ? `No open event covers ${DateUtils.formatDate(
                               DateUtils.toDateAtNoon(proposal.receiptDateIso),
@@ -841,8 +840,8 @@ const ReceiptAssociation = forwardRef<
                     <IonButton
                       fill="clear"
                       size="small"
-                      onClick={() => setPickerItemId(b.itemId)}
-                      data-testid={`change-event-${b.itemId}`}
+                      onClick={() => setPickerItemId(b.flowId)}
+                      data-testid={`change-event-${b.flowId}`}
                     >
                       Change
                     </IonButton>
@@ -871,30 +870,30 @@ const ReceiptAssociation = forwardRef<
                           </span>
                           <span className="receipt-association__line-end">
                             <span>{formatCents(g.total)}</span>
-                            {/* Re-map this PRODUCT to a different budget item (not
+                            {/* Re-map this PRODUCT to a different budget flow (not
                           just a different event). The rule is per-product, so
                           the dropdown sits on the canonical group row and moves
-                          every member line together; the current item is
+                          every member line together; the current flow is
                           excluded from the choices. */}
                             {canEdit && g.prod && (
                               <IonSelect
                                 className="receipt-association__move"
-                                aria-label={`Move ${d.label} to a different item`}
+                                aria-label={`Move ${d.label} to a different flow`}
                                 placeholder="Move"
                                 value={null}
                                 disabled={mapBusy}
                                 onIonChange={(e) => {
-                                  const itemId = e.detail.value as string;
-                                  if (itemId && g.prod) {
+                                  const flowId = e.detail.value as string;
+                                  if (flowId && g.prod) {
                                     void handleMap(
                                       g.prod,
                                       g.taxonomyVer,
-                                      itemId,
+                                      flowId,
                                     );
                                   }
                                 }}
                               >
-                                {itemPickerOptions(b.itemId)}
+                                {itemPickerOptions(b.flowId)}
                               </IonSelect>
                             )}
                           </span>
@@ -920,16 +919,16 @@ const ReceiptAssociation = forwardRef<
               )}
               <div className="receipt-association__card-total">
                 <span>Total</span>
-                <span data-testid={`bucket-total-${b.itemId}`}>
+                <span data-testid={`bucket-total-${b.flowId}`}>
                   {formatCents(b.amt)}
                 </span>
               </div>
               {isExpanded && !b.trk && (
                 <IonNote
                   className="receipt-association__track-note"
-                  data-testid={`track-note-${b.itemId}`}
+                  data-testid={`track-note-${b.flowId}`}
                 >
-                  Adding to your budget will turn on tracking for this item.
+                  Adding to your budget will turn on tracking for this flow.
                 </IonNote>
               )}
             </div>
@@ -974,7 +973,7 @@ const ReceiptAssociation = forwardRef<
           <ReceiptEventPickerDialog
             isOpen={pickerItemId !== null}
             onClose={() => setPickerItemId(null)}
-            itemNm={pickerBucket.itemNm}
+            flowNm={pickerBucket.flowNm}
             candidates={pickerBucket.events}
             selected={effectiveEvent(pickerBucket)}
             defaultEvent={pickerBucket.event}
@@ -982,8 +981,8 @@ const ReceiptAssociation = forwardRef<
               setDirty(true);
               setOverrides((prev) => ({
                 ...prev,
-                [pickerBucket.itemId]: {
-                  itemId: pickerBucket.itemId,
+                [pickerBucket.flowId]: {
+                  flowId: pickerBucket.flowId,
                   schId,
                   pos,
                 },

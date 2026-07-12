@@ -19,7 +19,7 @@ interface CategoryDeleteConfirmDialogProps {
 }
 
 interface DeleteAnalysisResult {
-  affectedItemsCount: number;
+  affectedFlowsCount: number;
   subcategoriesCount: number;
   canDeleteWithoutReplacement: boolean;
   isAnalyzing: boolean;
@@ -30,7 +30,7 @@ const CategoryDeleteConfirmDialog: React.FC<
 > = ({ isOpen, onClose, onConfirm, category }) => {
   const { budgetTrackerService } = useApp();
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult>({
-    affectedItemsCount: 0,
+    affectedFlowsCount: 0,
     subcategoriesCount: 0,
     canDeleteWithoutReplacement: true,
     isAnalyzing: true,
@@ -50,8 +50,8 @@ const CategoryDeleteConfirmDialog: React.FC<
 
       try {
         // Get current values from observables with a 2-second timeout
-        const [items, categories] = await Promise.all([
-          firstValueFrom(budgetTrackerService.items$.pipe(timeout(2000))).catch(
+        const [flows, categories] = await Promise.all([
+          firstValueFrom(budgetTrackerService.flows$.pipe(timeout(2000))).catch(
             () => [],
           ),
           firstValueFrom(
@@ -59,11 +59,11 @@ const CategoryDeleteConfirmDialog: React.FC<
           ).catch(() => []),
         ]);
 
-        // Calculate affected items
-        const affectedItems = (items || []).filter(
-          (item) => item.cat === category.id,
+        // Calculate affected flows
+        const affectedFlows = (flows || []).filter(
+          (flow) => flow.cat === category.id,
         );
-        const affectedItemsCount = affectedItems.length;
+        const affectedFlowsCount = affectedFlows.length;
 
         // Count subcategories (categories that have this category as parent)
         const subcategories = (categories || []).filter(
@@ -80,15 +80,15 @@ const CategoryDeleteConfirmDialog: React.FC<
         );
         setAvailableCategories(replacementOptions);
 
-        // Don't auto-select - let user choose to delete items or reassign them
+        // Don't auto-select - let user choose to delete flows or reassign them
         setSelectedReplacementId('');
 
-        // Can delete without replacement if no items (subcategories still block)
+        // Can delete without replacement if no flows (subcategories still block)
         const canDeleteWithoutReplacement =
-          affectedItemsCount === 0 && subcategoriesCount === 0;
+          affectedFlowsCount === 0 && subcategoriesCount === 0;
 
         setAnalysis({
-          affectedItemsCount,
+          affectedFlowsCount,
           subcategoriesCount,
           canDeleteWithoutReplacement,
           isAnalyzing: false,
@@ -96,7 +96,7 @@ const CategoryDeleteConfirmDialog: React.FC<
       } catch (error) {
         console.error('Error analyzing category deletion impact:', error);
         setAnalysis({
-          affectedItemsCount: 0,
+          affectedFlowsCount: 0,
           subcategoriesCount: 0,
           canDeleteWithoutReplacement: true,
           isAnalyzing: false,
@@ -162,16 +162,16 @@ const CategoryDeleteConfirmDialog: React.FC<
         </IonText>
       )}
 
-      {/* Replacement Selection - only show if there are items AND other categories */}
+      {/* Replacement Selection - only show if there are flows AND other categories */}
       {!hasBlockingSubcategories &&
         !analysis.canDeleteWithoutReplacement &&
         availableCategories.length > 0 && (
           <>
             <IonText>
               <p>
-                {analysis.affectedItemsCount} item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''} currently{' '}
-                {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
+                {analysis.affectedFlowsCount} flow
+                {analysis.affectedFlowsCount !== 1 ? 's' : ''} currently{' '}
+                {analysis.affectedFlowsCount === 1 ? 'uses' : 'use'} this
                 category.
               </p>
             </IonText>
@@ -196,21 +196,21 @@ const CategoryDeleteConfirmDialog: React.FC<
             <IonText color="medium">
               <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
                 {selectedReplacementId
-                  ? 'Items will be reassigned to the selected category.'
-                  : 'If no replacement is selected, all items will be permanently deleted.'}
+                  ? 'Flows will be reassigned to the selected category.'
+                  : 'If no replacement is selected, all flows will be permanently deleted.'}
               </p>
             </IonText>
           </>
         )}
 
-      {/* Warning when items will be deleted */}
+      {/* Warning when flows will be deleted */}
       {!hasBlockingSubcategories &&
         !analysis.canDeleteWithoutReplacement &&
         availableCategories.length === 0 && (
           <IonText color="danger">
             <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-              Warning: {analysis.affectedItemsCount} item
-              {analysis.affectedItemsCount !== 1 ? 's' : ''} will be permanently
+              Warning: {analysis.affectedFlowsCount} flow
+              {analysis.affectedFlowsCount !== 1 ? 's' : ''} will be permanently
               deleted with this category.
             </p>
           </IonText>
@@ -223,8 +223,8 @@ const CategoryDeleteConfirmDialog: React.FC<
         !selectedReplacementId && (
           <IonText color="warning">
             <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-              Warning: {analysis.affectedItemsCount} item
-              {analysis.affectedItemsCount !== 1 ? 's' : ''} will be permanently
+              Warning: {analysis.affectedFlowsCount} flow
+              {analysis.affectedFlowsCount !== 1 ? 's' : ''} will be permanently
               deleted if you proceed without selecting a replacement.
             </p>
           </IonText>

@@ -6,7 +6,7 @@
  * only changes a row's status (D15).
  *
  * VIEW mode (chips only): name, the collapsed quantity note ("6 x $5.38"), a
- * right-aligned price, and status chips - a "-> {Item}" chip when mapped (an
+ * right-aligned price, and status chips - a "-> {Flow}" chip when mapped (an
  * unmapped product shows no badge), a "Deductible" tag on flagged member lines,
  * and a "Reduction" chip on discount rows (not mappable, shown as a credit).
  *
@@ -19,7 +19,7 @@
  * row stands for. A header toolbar carries an Auto-map-with-AI action (one tap
  * maps every product the model is confident about) and the premium note, and a
  * "Map all" picker beside the counts maps every still-unmapped product to one
- * chosen item in a tap. Mapping is still per canonical product -
+ * chosen flow in a tap. Mapping is still per canonical product -
  * there is no per-row multi-select (no select-all, no per-row selection
  * checkbox). Reductions show their amount as a credit with the Deductible
  * control disabled and no mapping (a reduction is never a deduction). The
@@ -91,14 +91,14 @@ type DisplayLine = ReceiptLineItem & { nm: string };
 export interface ReceiptLineItemsEdit {
   /** The page edit session is on; false renders the chips-only view. */
   editing: boolean;
-  /** lineId -> mapped budget Item id, for the group Map picker's value. */
+  /** lineId -> mapped budget Flow id, for the group Map picker's value. */
   mappedItemIdByLineId: ReadonlyMap<string, string>;
   /** Option nodes for the Map / bulk pickers (association's itemPickerOptions). */
   itemPickerOptions: () => React.ReactNode;
-  /** Map a whole product group (its canonical rule) to a budget Item. */
-  onMap: (prod: string, taxonomyVer: number, itemId: string) => void;
-  /** Map every still-unmapped canonical product to one Item (the "Map all"). */
-  onMapAll: (itemId: string) => void;
+  /** Map a whole product group (its canonical rule) to a budget Flow. */
+  onMap: (prod: string, taxonomyVer: number, flowId: string) => void;
+  /** Map every still-unmapped canonical product to one Flow (the "Map all"). */
+  onMapAll: (flowId: string) => void;
   /** Ask the model to map every unmapped product (premium) / open the paywall. */
   onSuggestAI: () => void;
   /** A per-line field edit (name / price / deductible) rides the toolbar Save. */
@@ -110,7 +110,7 @@ export interface ReceiptLineItemsEdit {
 }
 
 interface ReceiptLineItemsCardProps extends ReceiptLineItemsView {
-  /** lineId -> mapped budget Item name, derived from the split proposal. */
+  /** lineId -> mapped budget Flow name, derived from the split proposal. */
   mappedItemByLineId: ReadonlyMap<string, string>;
   /** Edit-mode controls; absent (or `editing: false`) keeps the chips-only view. */
   edit?: ReceiptLineItemsEdit;
@@ -234,7 +234,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       ? undefined
       : mappedItemByLineId.get(g.ids[0] ?? '');
     const groupDed = !reduction && g.ids.some((id) => dedLineIds.has(id));
-    // Mapped rows carry a "→ {Item}" chip and reductions a "Reduction" chip; an
+    // Mapped rows carry a "→ {Flow}" chip and reductions a "Reduction" chip; an
     // unmapped product shows NO badge (the header's "N of M mapped" count already
     // reports what remains, so a per-row "Unmapped" tag is just noise).
     const statusChip = reduction ? (
@@ -381,9 +381,9 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
               value={currentItemId || undefined}
               disabled={edit!.mapBusy}
               onIonChange={(e) => {
-                const itemId = e.detail.value as string;
-                if (itemId && g.prod) {
-                  edit!.onMap(g.prod, g.taxonomyVer, itemId);
+                const flowId = e.detail.value as string;
+                if (flowId && g.prod) {
+                  edit!.onMap(g.prod, g.taxonomyVer, flowId);
                 }
               }}
             >
@@ -435,7 +435,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         <FieldLabel
           label="Receipt Line Items"
           stacked
-          info="Every product the scan read off this receipt, with its mapping status. Start editing to map products to budget items or mark lines tax-deductible."
+          info="Every product the scan read off this receipt, with its mapping status. Start editing to map products to budget flows or mark lines tax-deductible."
         />
         <div className="receipt-line-items__status-row">
           <IonNote
@@ -454,7 +454,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           </IonNote>
           {/* "Map all" (D4): a value-less ACTION picker (never bound, so it
               returns to reading "Map all" after a pick) that maps every
-              still-unmapped canonical product to the chosen Item in one tap.
+              still-unmapped canonical product to the chosen Flow in one tap.
               Shown only in edit mode while something is still unmapped. */}
           {editMode && mappableGroups.length > 0 && (
             <IonSelect
@@ -465,8 +465,8 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
               disabled={edit!.mapBusy}
               data-testid="map-all"
               onIonChange={(e) => {
-                const itemId = e.detail.value as string;
-                if (itemId) edit!.onMapAll(itemId);
+                const flowId = e.detail.value as string;
+                if (flowId) edit!.onMapAll(flowId);
               }}
             >
               {edit!.itemPickerOptions()}

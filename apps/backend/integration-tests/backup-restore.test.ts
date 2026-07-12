@@ -35,7 +35,9 @@ interface BudgetBackupData {
     des?: string;
     par?: string; // parent category NAME (not id)
   }>;
-  items: Array<{
+  // Export format array key since slice 5.1 (import also accepts legacy
+  // `items`-keyed files, L7)
+  flows: Array<{
     nm: string;
     cat: string; // category NAME
     act: string; // account NAME
@@ -137,7 +139,7 @@ describe('Backup & Restore', () => {
     // Create item with schedule (beg is required for export)
     await apiRequest<{ id: string }>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user: testUser,
       body: {
         nm: 'Weekly Groceries',
@@ -226,10 +228,10 @@ describe('Backup & Restore', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(response.data.items).toBeArray();
-      expect(response.data.items.length).toBeGreaterThanOrEqual(1);
+      expect(response.data.flows).toBeArray();
+      expect(response.data.flows.length).toBeGreaterThanOrEqual(1);
 
-      const item = response.data.items.find((i) => i.nm === 'Weekly Groceries');
+      const item = response.data.flows.find((i) => i.nm === 'Weekly Groceries');
       expect(item).toBeDefined();
       expect(item?.sch).toBeArray();
     });
@@ -285,7 +287,7 @@ describe('Backup & Restore', () => {
       const importResponse = await apiRequest<{
         success: boolean;
         budgetId: string;
-        itemCount: number;
+        flowCount: number;
         accountCount: number;
         categoryCount: number;
       }>({
@@ -505,7 +507,7 @@ describe('Backup & Restore', () => {
       const importResponse = await apiRequest<{
         success: boolean;
         budgetId: string;
-        itemCount: number;
+        flowCount: number;
         accountCount: number;
         categoryCount: number;
       }>({
@@ -536,8 +538,8 @@ describe('Backup & Restore', () => {
       expect(reExportResponse.data.categories.length).toBe(
         exportResponse.data.categories.length,
       );
-      expect(reExportResponse.data.items.length).toBe(
-        exportResponse.data.items.length,
+      expect(reExportResponse.data.flows.length).toBe(
+        exportResponse.data.flows.length,
       );
 
       // Compare account names
@@ -559,10 +561,10 @@ describe('Backup & Restore', () => {
       expect(importedCategoryNames).toEqual(originalCategoryNames);
 
       // Compare item names
-      const originalItemNames = exportResponse.data.items
+      const originalItemNames = exportResponse.data.flows
         .map((i) => i.nm)
         .sort();
-      const importedItemNames = reExportResponse.data.items
+      const importedItemNames = reExportResponse.data.flows
         .map((i) => i.nm)
         .sort();
       expect(importedItemNames).toEqual(originalItemNames);
@@ -595,17 +597,17 @@ describe('Backup & Restore', () => {
 
       // Get items from imported budget
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+        flows: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
 
       // Find the groceries item and verify schedule
-      const groceriesItem = itemsResponse.data.items.find(
+      const groceriesItem = itemsResponse.data.flows.find(
         (i) => i.nm === 'Weekly Groceries',
       );
       expect(groceriesItem).toBeDefined();
@@ -703,7 +705,7 @@ describe('Backup & Restore', () => {
       const importResponse = await apiRequest<{
         success: boolean;
         budgetId: string;
-        itemCount: number;
+        flowCount: number;
       }>({
         method: 'POST',
         path: '/api/backup/budget',
@@ -720,16 +722,16 @@ describe('Backup & Restore', () => {
 
       // Get items and check schedules
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+        flows: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(
+      const item = itemsResponse.data.flows.find(
         (i) => i.nm === 'Expired Recurring Bill',
       );
       expect(item).toBeDefined();
@@ -790,19 +792,19 @@ describe('Backup & Restore', () => {
 
       // Get items and check schedules
       const itemsResponse = await apiRequest<{
-        items: Array<{
+        flows: Array<{
           nm: string;
           sch?: Array<{ amt: number; hasEnd?: boolean }>;
         }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(
+      const item = itemsResponse.data.flows.find(
         (i) => i.nm === 'Active Recurring Bill',
       );
       expect(item).toBeDefined();
@@ -858,16 +860,16 @@ describe('Backup & Restore', () => {
       expect(importResponse.status).toBe(200);
 
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+        flows: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(
+      const item = itemsResponse.data.flows.find(
         (i) => i.nm === 'Past One-Time Bill',
       );
       expect(item).toBeDefined();
@@ -925,16 +927,16 @@ describe('Backup & Restore', () => {
       expect(importResponse.status).toBe(200);
 
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+        flows: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(
+      const item = itemsResponse.data.flows.find(
         (i) => i.nm === 'Forever Recurring Bill',
       );
       expect(item).toBeDefined();
@@ -1028,16 +1030,16 @@ describe('Backup & Restore', () => {
       expect(importResponse.status).toBe(200);
 
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+        flows: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
 
-      const item = itemsResponse.data.items.find(
+      const item = itemsResponse.data.flows.find(
         (i) => i.nm === 'Item With Mixed Schedules',
       );
       expect(item).toBeDefined();
@@ -1064,14 +1066,14 @@ describe('Backup & Restore', () => {
       expect(exportResponse.status).toBe(200);
 
       // Duplicate an item by copying the first item with the same name
-      const firstItem = exportResponse.data.items[0];
+      const firstItem = exportResponse.data.flows[0];
       const duplicateItem = { ...firstItem }; // Same name, same structure
-      exportResponse.data.items.push(duplicateItem);
+      exportResponse.data.flows.push(duplicateItem);
 
       const importResponse = await apiRequest<{
         success: boolean;
         budgetId: string;
-        itemCount: number;
+        flowCount: number;
       }>({
         method: 'POST',
         path: '/api/backup/budget',
@@ -1084,17 +1086,17 @@ describe('Backup & Restore', () => {
 
       // Get items and verify the duplicate was renamed
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string }>;
+        flows: Array<{ nm: string }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
 
       // Find items matching the duplicated name
-      const matchingNames = itemsResponse.data.items
+      const matchingNames = itemsResponse.data.flows
         .map((i) => i.nm)
         .filter((nm) => nm.toLowerCase().startsWith(firstItem.nm.toLowerCase()))
         .sort();
@@ -1117,7 +1119,7 @@ describe('Backup & Restore', () => {
       });
       expect(exportResponse.status).toBe(200);
 
-      const originalNames = exportResponse.data.items.map((i) => i.nm).sort();
+      const originalNames = exportResponse.data.flows.map((i) => i.nm).sort();
 
       // Import
       const importResponse = await apiRequest<{
@@ -1137,15 +1139,15 @@ describe('Backup & Restore', () => {
 
       // Get imported items
       const itemsResponse = await apiRequest<{
-        items: Array<{ nm: string }>;
+        flows: Array<{ nm: string }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        path: `/api/budgets/${importResponse.data.budgetId}/flows`,
         user: testUser,
       });
 
       expect(itemsResponse.status).toBe(200);
-      const importedNames = itemsResponse.data.items.map((i) => i.nm).sort();
+      const importedNames = itemsResponse.data.flows.map((i) => i.nm).sort();
 
       // Names should be identical — no dedup happened
       expect(importedNames).toEqual(originalNames);

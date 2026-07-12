@@ -27,12 +27,12 @@ import {
   baseMonthlyScheduleSchema,
   baseOneTimeScheduleSchema,
   baseRecurringScheduleSchema,
-  baseItemSchema,
+  baseFlowSchema,
   baseAccountSchema,
   baseCategorySchema,
   type BaseWeeklySchedule,
   type BaseMonthlySchedule,
-  type BaseItem,
+  type BaseFlow,
 } from './ai-flexible-helpers';
 
 // =============================================================================
@@ -721,7 +721,7 @@ describe('Schedule Schemas with AI Quirks', () => {
 // =============================================================================
 
 describe('Entity Schemas with AI Quirks', () => {
-  describe('baseItemSchema', () => {
+  describe('baseFlowSchema', () => {
     const validItem = {
       nm: 'Rent',
       act: 'Checking',
@@ -738,14 +738,14 @@ describe('Entity Schemas with AI Quirks', () => {
     };
 
     it('should parse valid item', () => {
-      const result = baseItemSchema.parse(validItem);
+      const result = baseFlowSchema.parse(validItem);
       expect(result.nm).toBe('Rent');
       expect(result.act).toBe('Checking');
       expect(result.cat).toBe('Housing');
     });
 
     it('should trim whitespace from name', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         nm: '  Rent  ',
       });
@@ -753,7 +753,7 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should default auto to false when null', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         auto: null,
       });
@@ -761,12 +761,12 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should default auto to false when undefined', () => {
-      const result = baseItemSchema.parse(validItem);
+      const result = baseFlowSchema.parse(validItem);
       expect(result.auto).toBe(false);
     });
 
     it('should default trk to false when null', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         trk: null,
       });
@@ -774,7 +774,7 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should pass through auto: true', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         auto: true,
       });
@@ -782,7 +782,7 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should handle des: null', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         des: null,
       });
@@ -790,7 +790,7 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should handle des with whitespace', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         des: '  Monthly rent payment  ',
       });
@@ -798,7 +798,7 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should handle xfr: null', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         xfr: null,
       });
@@ -806,7 +806,7 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should handle bnk: null', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         bnk: null,
       });
@@ -814,7 +814,7 @@ describe('Entity Schemas with AI Quirks', () => {
     });
 
     it('should handle schedule with string amounts', () => {
-      const result = baseItemSchema.parse({
+      const result = baseFlowSchema.parse({
         ...validItem,
         sch: [
           {
@@ -856,7 +856,7 @@ describe('Entity Schemas with AI Quirks', () => {
         ],
       };
 
-      const result = baseItemSchema.parse(aiResponse);
+      const result = baseFlowSchema.parse(aiResponse);
 
       // Verify all transformations
       expect(result.nm).toBe('Monthly Rent'); // Trimmed
@@ -876,7 +876,7 @@ describe('Entity Schemas with AI Quirks', () => {
 
     // Type assertion: output is strictly typed
     it('should produce strictly typed output', () => {
-      const result: BaseItem = baseItemSchema.parse({
+      const result: BaseFlow = baseFlowSchema.parse({
         nm: 'Test',
         act: 'Account',
         cat: 'Category',
@@ -1032,8 +1032,8 @@ describe('Type Safety Verification', () => {
     expect(typeof assertType(schema.parse('42'))).toBe('number');
   });
 
-  it('BaseItem has correctly typed boolean fields', () => {
-    const item = baseItemSchema.parse({
+  it('BaseFlow has correctly typed boolean fields', () => {
+    const item = baseFlowSchema.parse({
       nm: 'Test',
       act: 'Account',
       cat: 'Category',

@@ -9,12 +9,12 @@ import type {
   Budget,
   Account,
   Category,
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
 import {
-  normalizeItemDates,
+  normalizeFlowDates,
   normalizeChangeDates,
   normalizeHistoryDates,
 } from '../dateNormalizers';
@@ -80,9 +80,11 @@ export function handleBulkUpdate(
   const categoryChanges = event.changes.filter(
     (c) => c.entityType === 'category',
   );
-  const itemChanges = event.changes.filter((c) => c.entityType === 'item');
-  const itemEventChanges = event.changes.filter(
-    (c) => c.entityType === 'item-event',
+  const flowChanges = event.changes.filter((c) => c.entityType === 'flow');
+  // 'flow-event' is the wire string for Flow Event Change records
+  // (FLOW_EVENT_CHANGE_SSE_TYPE); it must match the backend in lockstep.
+  const flowEventChanges = event.changes.filter(
+    (c) => c.entityType === 'flow-event',
   );
 
   if (budgetChanges.length > 0) {
@@ -142,34 +144,34 @@ export function handleBulkUpdate(
     }
   }
 
-  if (itemChanges.length > 0) {
-    const current = store.currentItems;
+  if (flowChanges.length > 0) {
+    const current = store.currentFlows;
     if (current) {
-      const updated = current.map((item) => {
-        const change = itemChanges.find((c) => c.entityId === item.id);
-        if (!change?.data) return item;
-        const incoming = normalizeItemDates(change.data as Item);
-        if (store.isStaleVersion(incoming.ver, item.ver)) {
+      const updated = current.map((flow) => {
+        const change = flowChanges.find((c) => c.entityId === flow.id);
+        if (!change?.data) return flow;
+        const incoming = normalizeFlowDates(change.data as Flow);
+        if (store.isStaleVersion(incoming.ver, flow.ver)) {
           console.debug(
-            `[SSE] Skipping stale item in bulk update: event v${incoming.ver} <= local v${item.ver}`,
+            `[SSE] Skipping stale flow in bulk update: event v${incoming.ver} <= local v${flow.ver}`,
           );
-          return item;
+          return flow;
         }
         return incoming;
       });
-      store.setItems(updated);
+      store.setFlows(updated);
     }
   }
 
-  if (itemEventChanges.length > 0) {
+  if (flowEventChanges.length > 0) {
     const current = store.rawChanges;
     if (current) {
       let updated = [...current];
 
-      for (const change of itemEventChanges) {
+      for (const change of flowEventChanges) {
         if (change.data) {
           const changeData = normalizeChangeDates(
-            change.data as ItemEventChange,
+            change.data as FlowEventChange,
           );
 
           const index = updated.findIndex(
@@ -179,7 +181,7 @@ export function handleBulkUpdate(
           if (index >= 0) {
             if (store.isStaleVersion(changeData.ver, updated[index].ver)) {
               console.debug(
-                `[SSE] Skipping stale item-event in bulk update: event v${changeData.ver} <= local v${updated[index].ver}`,
+                `[SSE] Skipping stale flow-event in bulk update: event v${changeData.ver} <= local v${updated[index].ver}`,
               );
             } else {
               updated[index] = changeData;
@@ -215,16 +217,16 @@ export function handleCompositeUpdate(
       budgets?: string[];
       accounts?: string[];
       categories?: string[];
-      items?: string[];
+      flows?: string[];
       history?: string[];
-      itemEvents?: string[];
+      flowEvents?: string[];
       changeRecords?: string[];
     };
     data?: {
-      items?: Item[];
+      flows?: Flow[];
       accounts?: Account[];
       history?: HistoryItem[];
-      updatedChangeRecords?: ItemEventChange[];
+      updatedChangeRecords?: FlowEventChange[];
     };
     metadata?: { eventId?: string };
   },
@@ -273,9 +275,9 @@ export function handleCompositeUpdate(
     budgets: budgetIds,
     accounts: accountIds,
     categories: categoryIds,
-    items: itemIds,
+    flows: flowIds,
     history: historyIds,
-    itemEvents: itemEventIds,
+    flowEvents: flowEventIds,
     changeRecords: changeRecordKeys,
   } = event.affectedEntities;
 
@@ -329,31 +331,31 @@ export function handleCompositeUpdate(
     }
   }
 
-  const isItemRemoval = event.operation === 'deleted';
+  const isFlowRemoval = event.operation === 'deleted';
 
-  if (itemIds && itemIds.length > 0 && isItemRemoval) {
-    const items = store.currentItems;
-    if (items) {
-      const updatedItems = items.filter((i) => !itemIds.includes(i.id));
-      store.setItems(updatedItems);
+  if (flowIds && flowIds.length > 0 && isFlowRemoval) {
+    const flows = store.currentFlows;
+    if (flows) {
+      const updatedFlows = flows.filter((f) => !flowIds.includes(f.id));
+      store.setFlows(updatedFlows);
 
       if (
-        store.currentSelectedItem &&
-        itemIds.includes(store.currentSelectedItem.id)
+        store.currentSelectedFlow &&
+        flowIds.includes(store.currentSelectedFlow.id)
       ) {
-        store.setSelectedItem(null);
+        store.setSelectedFlow(null);
       }
     }
   }
 
   if (
-    itemEventIds &&
-    itemEventIds.length > 0 &&
+    flowEventIds &&
+    flowEventIds.length > 0 &&
     event.operation === 'deleted'
   ) {
     const changes = store.rawChanges;
     if (changes) {
-      const idsToRemove = new Set(itemEventIds);
+      const idsToRemove = new Set(flowEventIds);
       const updated = changes.filter((c) => !idsToRemove.has(c.id));
       store.setChanges(updated);
     }
@@ -362,34 +364,34 @@ export function handleCompositeUpdate(
   // Handle data updates
   const hasDataUpdates =
     event.data &&
-    ((event.data.items && event.data.items.length > 0) ||
+    ((event.data.flows && event.data.flows.length > 0) ||
       (event.data.accounts && event.data.accounts.length > 0) ||
       (event.data.history && event.data.history.length > 0));
+  // Note: the wire operation is always created/updated/deleted - the backend's
+  // createCompositeEvent coerces its internal labels (flowResolved/flowDeleted/
+  // historyUndone) before publishing, so only these three can arrive.
   if (
     event.operation === 'updated' ||
     event.operation === 'created' ||
-    event.operation === 'historyUndone' ||
-    event.operation === 'itemResolved' ||
-    event.operation === 'itemDeleted' ||
     (event.operation === 'deleted' && hasDataUpdates)
   ) {
     if (event.data) {
-      if (event.data.items && event.data.items.length > 0) {
-        const items = store.currentItems || [];
-        const incomingItems = (event.data.items as Item[]).map(
-          normalizeItemDates,
+      if (event.data.flows && event.data.flows.length > 0) {
+        const flows = store.currentFlows || [];
+        const incomingFlows = (event.data.flows as Flow[]).map(
+          normalizeFlowDates,
         );
 
-        const itemMap = new Map(items.map((i) => [i.id, i]));
-        incomingItems.forEach((item) => {
-          itemMap.set(item.id, item);
+        const flowMap = new Map(flows.map((f) => [f.id, f]));
+        incomingFlows.forEach((flow) => {
+          flowMap.set(flow.id, flow);
         });
 
-        const updated = Array.from(itemMap.values()).sort(
+        const updated = Array.from(flowMap.values()).sort(
           (a, b) => (a.sort || 0) - (b.sort || 0),
         );
 
-        store.setItems(updated);
+        store.setFlows(updated);
       }
 
       if (event.data.accounts && event.data.accounts.length > 0) {
@@ -438,7 +440,7 @@ export function handleCompositeUpdate(
       ) {
         const changes = store.rawChanges || [];
         const incomingChanges = (
-          event.data.updatedChangeRecords as ItemEventChange[]
+          event.data.updatedChangeRecords as FlowEventChange[]
         ).map(normalizeChangeDates);
 
         const changeMap = new Map(
@@ -464,13 +466,13 @@ export function handleCompositeUpdate(
       // up in logs at any frequency, the backend emitter is missing data.
       console.warn(
         '[SSE] Composite event without payload; falling back to refetch',
-        { itemIds: itemIds?.length ?? 0, accountIds: accountIds?.length ?? 0 },
+        { flowIds: flowIds?.length ?? 0, accountIds: accountIds?.length ?? 0 },
       );
 
       const reloadPromises: Promise<void>[] = [];
 
-      if (itemIds && itemIds.length > 0) {
-        reloadPromises.push(entityLoader.loadItems());
+      if (flowIds && flowIds.length > 0) {
+        reloadPromises.push(entityLoader.loadFlows());
       }
 
       if (accountIds && accountIds.length > 0) {

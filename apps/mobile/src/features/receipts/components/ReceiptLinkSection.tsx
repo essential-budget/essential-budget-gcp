@@ -45,8 +45,8 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
   const { request } = useApiRequest();
   const [suggestions, setSuggestions] = useState<ReceiptSuggestion[]>([]);
   const [bnkOffer, setBnkOffer] = useState<{
-    itemId: string;
-    itemName: string;
+    flowId: string;
+    flowName: string;
     merchant: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,7 +95,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
         ),
       {
         context: 'link receipt',
-        successMessage: `Linked to ${top.itemName}`,
+        successMessage: `Linked to ${top.flowName}`,
         awaitSSEConfirmation: true,
         onSuccess: (updated) => updated && onChanged(updated as Receipt),
         onSettled: () => setBusy(false),
@@ -133,11 +133,11 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
     await request(
       (opts) =>
         receiptApiService
-          .acceptBnkOffer(receipt.bgt, receipt.id, bnkOffer.itemId, opts)
+          .acceptBnkOffer(receipt.bgt, receipt.id, bnkOffer.flowId, opts)
           .then(() => setBnkOffer(null)),
       {
         context: 'set merchant match',
-        successMessage: `${bnkOffer.merchant} will always match ${bnkOffer.itemName}`,
+        successMessage: `${bnkOffer.merchant} will always match ${bnkOffer.flowName}`,
         awaitSSEConfirmation: true,
       },
     );
@@ -177,7 +177,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
         <IonItem lines="none" data-testid="suggestion-card">
           <IonLabel>
             <h3>
-              Link to {top.itemName}
+              Link to {top.flowName}
               {top.eventDate
                 ? `, ${new Date(`${top.eventDate}T12:00:00Z`).toLocaleDateString()}`
                 : ''}
@@ -209,7 +209,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
           data-testid="bnk-offer-chip"
         >
           <IonLabel>
-            Always match {bnkOffer.merchant} to {bnkOffer.itemName}?
+            Always match {bnkOffer.merchant} to {bnkOffer.flowName}?
           </IonLabel>
         </IonChip>
       )}

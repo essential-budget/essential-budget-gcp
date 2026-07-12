@@ -149,9 +149,9 @@ export const baseCategorySchema = z
   .strip();
 
 /**
- * Item schema - budget line items with recurring schedules only (for AI)
+ * Flow schema - budget flows with recurring schedules only (for AI)
  */
-export const baseItemSchema = z
+export const baseFlowSchema = z
   .object({
     nm: z.string().min(1).max(50),
     des: z.string().max(1000).optional(),
@@ -167,9 +167,9 @@ export const baseItemSchema = z
   .strip();
 
 /**
- * Item schema for backup - supports both recurring and one-time schedules
+ * Flow schema for backup - supports both recurring and one-time schedules
  */
-export const baseBackupItemSchema = z
+export const baseBackupFlowSchema = z
   .object({
     nm: z.string().min(1).max(50),
     des: z.string().max(1000).optional(),
@@ -193,6 +193,13 @@ export const baseBackupItemSchema = z
  * Use this with z.toJSONSchema() for Gemini structured outputs.
  * Only supports recurring schedules.
  * All schemas are raw (no transforms) so JSON Schema is properly generated.
+ *
+ * NOTE (Item -> Flow rename, slice 5.1 / decision L7): this RAW shape keeps
+ * the legacy `items` array key - it IS the AI budget-creation output protocol
+ * (the creation prompt teaches it, Gemini structured outputs are generated
+ * from it). Parsing normalizes it onto the canonical `flows` key via
+ * {@link legacyItemsKeyToFlows}, so everything downstream of a parse speaks
+ * `flows`.
  */
 export const aiBudgetDataRawSchema = z
   .object({
@@ -201,18 +208,52 @@ export const aiBudgetDataRawSchema = z
     budget: baseBudgetSchema,
     accounts: z.array(baseAccountSchema).min(1),
     categories: z.array(baseCategorySchema).min(1),
-    items: z.array(baseItemSchema),
+    items: z.array(baseFlowSchema),
   })
   .strip();
 
 /**
+ * Canonical (parsed) AI budget data shape: the Flow-named `flows` key.
+ * Not exported: parse through {@link baseBudgetDataSchema}.
+ */
+const aiBudgetDataCanonicalSchema = z
+  .object({
+    backupDate: rawDateStringSchema,
+    backupType: z.enum(['partial', 'complete']),
+    budget: baseBudgetSchema,
+    accounts: z.array(baseAccountSchema).min(1),
+    categories: z.array(baseCategorySchema).min(1),
+    flows: z.array(baseFlowSchema),
+  })
+  .strip();
+
+/**
+ * Legacy-key normalizer (Item -> Flow rename, slice 5.1 / locked decision L7):
+ * maps the old `items`-keyed budget-data/backup shape onto the canonical
+ * `flows` key before validation. Exported backup files outlive app sessions
+ * and the AI budget-creation protocol still emits `items`, so parsing accepts
+ * BOTH keys forever; when both are somehow present, `flows` wins and the
+ * schema's `.strip()` drops the stray `items`.
+ */
+export function legacyItemsKeyToFlows(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return value;
+  }
+  const obj = value as Record<string, unknown>;
+  if (obj.flows !== undefined || obj.items === undefined) return value;
+  const { items, ...rest } = obj;
+  return { ...rest, flows: items };
+}
+
+/**
  * AI budget data schema with preprocessing.
  * Use this for parsing/validating AI responses.
- * The preprocess function normalizes AI quirks before Zod validates.
+ * The preprocess function normalizes AI quirks before Zod validates, then
+ * maps the legacy `items` key onto the canonical `flows` key (L7).
  */
 export const baseBudgetDataSchema = z.preprocess(
-  normalizeAIResponse,
-  aiBudgetDataRawSchema,
+  (val) => legacyItemsKeyToFlows(normalizeAIResponse(val)),
+  aiBudgetDataCanonicalSchema,
 );
 
 // =============================================================================
@@ -288,39 +329,50 @@ export const baseMerchantAliasBackupSchema = z
   .strip();
 
 /**
- * Raw backup data schema - supports both recurring and one-time schedules.
- * Use for backup/restore where users may have one-time items.
+ * Backup data schema - supports both recurring and one-time schedules.
+ * Use for backup/restore where users may have one-time flows.
+ *
+ * Wire format (slice 5.1 / locked decision L7): EXPORT emits the Flow-named
+ * `flows` array key; IMPORT accepts both `flows` and the legacy `items` key
+ * (old exported files outlive sessions; AI-created budget data also still
+ * arrives `items`-keyed). Parsed output always carries `flows`.
  */
-export const baseBackupDataSchema = z
-  .object({
-    backupDate: rawDateStringSchema,
-    backupType: z.enum(['partial', 'complete']),
-    budget: baseBudgetSchema,
-    accounts: z.array(baseAccountSchema).min(1),
-    categories: z.array(baseCategorySchema).min(1),
-    items: z.array(baseBackupItemSchema),
-    // Optional for backward compatibility with pre-receipt backups
-    receipts: z.array(baseReceiptBackupSchema).optional(),
-    merchantAliases: z.array(baseMerchantAliasBackupSchema).optional(),
-  })
-  .strip();
+export const baseBackupDataSchema = z.preprocess(
+  legacyItemsKeyToFlows,
+  z
+    .object({
+      backupDate: rawDateStringSchema,
+      backupType: z.enum(['partial', 'complete']),
+      budget: baseBudgetSchema,
+      accounts: z.array(baseAccountSchema).min(1),
+      categories: z.array(baseCategorySchema).min(1),
+      flows: z.array(baseBackupFlowSchema),
+      // Optional for backward compatibility with pre-receipt backups
+      receipts: z.array(baseReceiptBackupSchema).optional(),
+      merchantAliases: z.array(baseMerchantAliasBackupSchema).optional(),
+    })
+    .strip(),
+);
 
 // =============================================================================
 // Type Exports
 // =============================================================================
 
-// AI schema types (recurring only)
-export type BaseBudgetData = z.infer<typeof aiBudgetDataRawSchema>;
+// AI schema types (recurring only). BaseBudgetData is the PARSED (canonical,
+// `flows`-keyed) shape; the raw `items`-keyed AI protocol shape stays available
+// as BaseBudgetDataRaw for code that builds/teaches the wire format.
+export type BaseBudgetData = z.infer<typeof aiBudgetDataCanonicalSchema>;
+export type BaseBudgetDataRaw = z.infer<typeof aiBudgetDataRawSchema>;
 export type BaseRecurringSchedule = z.infer<typeof baseRecurringScheduleSchema>;
 export type BaseWeeklySchedule = z.infer<typeof baseWeeklyScheduleSchema>;
 export type BaseMonthlySchedule = z.infer<typeof baseMonthlyScheduleSchema>;
-export type BaseItem = z.infer<typeof baseItemSchema>;
+export type BaseFlow = z.infer<typeof baseFlowSchema>;
 
 // Backup schema types (supports one-time schedules too)
 export type BaseBackupData = z.infer<typeof baseBackupDataSchema>;
 export type BaseFullSchedule = z.infer<typeof baseFullScheduleSchema>;
 export type BaseOneTimeSchedule = z.infer<typeof baseOneTimeScheduleSchema>;
-export type BaseBackupItem = z.infer<typeof baseBackupItemSchema>;
+export type BaseBackupFlow = z.infer<typeof baseBackupFlowSchema>;
 export type BaseReceiptBackup = z.infer<typeof baseReceiptBackupSchema>;
 export type BaseReceiptLineItemBackup = z.infer<
   typeof baseReceiptLineItemBackupSchema
@@ -332,3 +384,7 @@ export type BaseMerchantAliasBackup = z.infer<
 // Shared types
 export type BaseAccount = z.infer<typeof baseAccountSchema>;
 export type BaseCategory = z.infer<typeof baseCategorySchema>;
+
+// NOTE (Item -> Flow rename): backup EXPORT and parsed data speak `flows`
+// (slice 5.1); the raw AI-creation protocol and legacy backup files stay
+// `items`-keyed and are normalized on parse (locked decision L7).

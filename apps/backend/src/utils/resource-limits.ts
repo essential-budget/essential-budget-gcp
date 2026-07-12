@@ -66,7 +66,7 @@ export async function checkBudgetCreationLimit(
 export async function checkResourceLimit(
   sql: Sql,
   budgetId: string,
-  resourceType: 'accounts' | 'categories' | 'items',
+  resourceType: 'accounts' | 'categories' | 'flows',
 ): Promise<LimitCheckResult> {
   const [row] = await sql<
     Array<{ allowed: boolean; current_count: number; max_count: number }>

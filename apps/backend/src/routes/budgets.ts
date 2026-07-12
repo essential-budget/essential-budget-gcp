@@ -3,8 +3,8 @@ import {
   createAccountRepository,
   createBudgetRepository,
   createCategoryRepository,
-  createItemEventChangeRepository,
-  createItemRepository,
+  createFlowEventChangeRepository,
+  createFlowRepository,
 } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
@@ -43,8 +43,8 @@ import type {
   Budget,
   BudgetPermission,
   Category,
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
 } from '@my-eb-app/shared';
 
 // Type for user context from auth middleware
@@ -71,7 +71,7 @@ const BudgetBootstrapIncludeSchema = z.enum([
   'permission',
   'accounts',
   'categories',
-  'items',
+  'flows',
   'changes',
 ]);
 
@@ -81,7 +81,7 @@ const DEFAULT_BUDGET_BOOTSTRAP_INCLUDES: readonly BudgetBootstrapInclude[] = [
   'permission',
   'accounts',
   'categories',
-  'items',
+  'flows',
   'changes',
 ];
 
@@ -90,8 +90,8 @@ interface BudgetBootstrapResponse {
   permission?: BudgetPermission;
   accounts?: Account[];
   categories?: Category[];
-  items?: Item[];
-  changes?: ItemEventChange[];
+  flows?: Flow[];
+  changes?: FlowEventChange[];
 }
 
 class InvalidBootstrapIncludeError extends Error {
@@ -193,25 +193,25 @@ budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
       );
     }
 
-    if (includes.has('items')) {
-      const itemRepository = createItemRepository(options);
+    if (includes.has('flows')) {
+      const flowRepository = createFlowRepository(options);
       // stripBankFields filters nulls, which also normalises the
-      // (Item | null)[] shape returned by findByPublicBudget. For public
-      // budgets we always strip — same rule as the /items route.
-      const loadItems = usePublicPath
-        ? itemRepository.findByPublicBudget(pgUserId, budgetId)
-        : itemRepository.findByBudgetId(pgUserId, budgetId);
+      // (Flow | null)[] shape returned by findByPublicBudget. For public
+      // budgets we always strip — same rule as the /flows route.
+      const loadFlows = usePublicPath
+        ? flowRepository.findByPublicBudget(pgUserId, budgetId)
+        : flowRepository.findByBudgetId(pgUserId, budgetId);
       tasks.push(
-        loadItems.then((items) => {
-          response.items = isPublic
-            ? stripBankFields(items)
-            : (items as Item[]);
+        loadFlows.then((flows) => {
+          response.flows = isPublic
+            ? stripBankFields(flows)
+            : (flows as Flow[]);
         }),
       );
     }
 
     if (includes.has('changes')) {
-      const changeRepository = createItemEventChangeRepository(options);
+      const changeRepository = createFlowEventChangeRepository(options);
       tasks.push(
         (usePublicPath
           ? changeRepository.findByPublicBudget(pgUserId, budgetId)

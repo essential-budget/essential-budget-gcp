@@ -3,7 +3,7 @@
  * Handles conversion between frontend abbreviated formats and backend snake_case formats
  */
 
-import type { Account, Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { Account, Flow } from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * Mask account names for public budgets
@@ -56,10 +56,10 @@ export function maskAccountNames(accounts: Account[]): Account[] {
  * public. Also filters out nulls (defensive — some callers pass partially
  * populated arrays).
  */
-export function stripBankFields(items: (Item | null)[]): Item[] {
+export function stripBankFields(items: (Flow | null)[]): Flow[] {
   return items
-    .filter((item): item is Item => item !== null)
-    .map(({ bnk: _bnk, ...rest }) => rest as Item);
+    .filter((item): item is Flow => item !== null)
+    .map(({ bnk: _bnk, ...rest }) => rest as Flow);
 }
 
 /**

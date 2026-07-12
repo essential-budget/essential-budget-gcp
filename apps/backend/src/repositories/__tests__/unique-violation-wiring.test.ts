@@ -6,7 +6,7 @@ import { describe, test, expect } from 'bun:test';
 process.env.DATABASE_URL ||= 'postgres://test:test@localhost:5432/test';
 const { AccountRepository } = await import('../account.repository');
 const { CategoryRepository } = await import('../category.repository');
-const { ItemRepository } = await import('../item.repository');
+const { FlowRepository } = await import('../flow.repository');
 
 /**
  * Wiring tests for the rethrowUniqueViolation consolidation: each create
@@ -97,8 +97,8 @@ describe('unique-violation wiring: category.create', () => {
 });
 
 describe('unique-violation wiring: item.create', () => {
-  test('maps 23505 to the item-specific message', async () => {
-    const repo = new ItemRepository({
+  test('maps 23505 to the flow-specific message', async () => {
+    const repo = new FlowRepository({
       transactionClient: makeThrowingSql(make23505()),
       suppressEvents: true,
       firebaseUid: 'firebase-uid',
@@ -112,7 +112,7 @@ describe('unique-violation wiring: item.create', () => {
     } as never;
 
     await expect(repo.create(PG_USER_ID, BUDGET_ID, data)).rejects.toThrow(
-      'An item named "Rent" already exists in this budget',
+      'A flow named "Rent" already exists in this budget',
     );
   });
 });

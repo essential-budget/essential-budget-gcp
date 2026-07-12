@@ -9,17 +9,17 @@ import type {
   Budget,
   Account,
   Category,
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type {
   BudgetChangeEvent,
   AccountChangeEvent,
   CategoryChangeEvent,
-  ItemChangeEvent,
-  ItemEventChangeEvent,
+  FlowChangeEvent,
+  FlowEventChangeEvent,
 } from '../../DataSyncSSEService';
-import { normalizeItemDates, normalizeChangeDates } from '../dateNormalizers';
+import { normalizeFlowDates, normalizeChangeDates } from '../dateNormalizers';
 import type { EntityStateStore } from '../EntityStateStore';
 import { acknowledgeEvent } from './SSESystemSync';
 
@@ -334,15 +334,15 @@ export function handleCategoryUpdate(
   acknowledgeEvent(event);
 }
 
-export function handleItemUpdate(
+export function handleFlowUpdate(
   store: EntityStateStore,
-  event: ItemChangeEvent,
+  event: FlowChangeEvent,
 ): void {
-  if (!shouldProcessEvent(store, event, 'item')) {
+  if (!shouldProcessEvent(store, event, 'flow')) {
     return;
   }
 
-  const items = store.currentItems;
+  const items = store.currentFlows;
   if (!items) {
     // Deliberate skip: items not loaded yet; the initial load fetches
     // current data, so replaying this event would never apply. ACK it.
@@ -350,16 +350,16 @@ export function handleItemUpdate(
     return;
   }
 
-  const rawData = event.data as Item | null;
-  const data = rawData ? normalizeItemDates(rawData) : null;
+  const rawData = event.data as Flow | null;
+  const data = rawData ? normalizeFlowDates(rawData) : null;
 
   const correlationId = (event as { correlationId?: string }).correlationId;
   if (correlationId && store.hasPendingOptimistic(correlationId)) {
     store.confirmOptimistic(correlationId, data);
     if (event.operation === 'updated' && data) {
-      store.setItems(items.map((i) => (i.id === data.id ? data : i)));
-      if (store.currentSelectedItem?.id === data.id) {
-        store.setSelectedItem(data);
+      store.setFlows(items.map((i) => (i.id === data.id ? data : i)));
+      if (store.currentSelectedFlow?.id === data.id) {
+        store.setSelectedFlow(data);
       }
     }
     acknowledgeEvent(event);
@@ -369,7 +369,7 @@ export function handleItemUpdate(
   switch (event.operation) {
     case 'created':
       if (data && !items.find((i) => i.id === data.id)) {
-        store.setItems([...items, data]);
+        store.setFlows([...items, data]);
       }
       break;
 
@@ -378,36 +378,40 @@ export function handleItemUpdate(
         const localItem = items.find((i) => i.id === data.id);
         if (localItem && store.isStaleVersion(data.ver, localItem.ver)) {
           console.debug(
-            `[SSE] Skipping stale item update: event v${data.ver} <= local v${localItem.ver}`,
+            `[SSE] Skipping stale flow update: event v${data.ver} <= local v${localItem.ver}`,
           );
           acknowledgeEvent(event);
           return;
         }
 
-        store.setItems(items.map((i) => (i.id === data.id ? data : i)));
-        if (store.currentSelectedItem?.id === data.id) {
-          store.setSelectedItem(data);
+        store.setFlows(items.map((i) => (i.id === data.id ? data : i)));
+        if (store.currentSelectedFlow?.id === data.id) {
+          store.setSelectedFlow(data);
         }
       }
       break;
 
     case 'deleted':
-      store.setItems(items.filter((i) => i.id !== event.entityId));
-      if (store.currentSelectedItem?.id === event.entityId) {
-        store.setSelectedItem(null);
+      store.setFlows(items.filter((i) => i.id !== event.entityId));
+      if (store.currentSelectedFlow?.id === event.entityId) {
+        store.setSelectedFlow(null);
       }
-      store.emitItemDeleted(event.entityId);
+      store.emitFlowDeleted(event.entityId);
       break;
   }
 
   acknowledgeEvent(event);
 }
 
-export function handleItemEventUpdate(
+/**
+ * Handles SSE 'flow-event' events: changes to FlowEventChange records
+ * (FLOW_EVENT_CHANGE_SSE_TYPE).
+ */
+export function handleFlowEventChangeUpdate(
   store: EntityStateStore,
-  event: ItemEventChangeEvent,
+  event: FlowEventChangeEvent,
 ): void {
-  if (!shouldProcessEvent(store, event, 'item-event')) {
+  if (!shouldProcessEvent(store, event, 'flow-event')) {
     return;
   }
 
@@ -419,7 +423,7 @@ export function handleItemEventUpdate(
     return;
   }
 
-  const data = normalizeChangeDates(event.data as ItemEventChange);
+  const data = normalizeChangeDates(event.data as FlowEventChange);
 
   const correlationId = (event as { correlationId?: string }).correlationId;
   if (correlationId && store.hasPendingOptimistic(correlationId)) {
@@ -452,7 +456,7 @@ export function handleItemEventUpdate(
 
         if (store.isStaleVersion(data.ver, existing.ver)) {
           console.debug(
-            `[SSE] Skipping stale item-event update: event v${data.ver} <= local v${existing.ver}`,
+            `[SSE] Skipping stale flow-event update: event v${data.ver} <= local v${existing.ver}`,
           );
           acknowledgeEvent(event);
           return;

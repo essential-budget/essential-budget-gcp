@@ -1,7 +1,7 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
 import ProgressBar from '@/core/components/ProgressBar';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { parseItemName, formatBadgeText } from '@/utils/itemNameUtils';
 import { DateUtils } from '@my-eb-app/shared';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -11,7 +11,7 @@ import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
 const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const { currency } = useApp();
   const displayName = params.value || '';
-  const itemEvent = params.data as ItemEvent;
+  const itemEvent = params.data as FlowEvent;
 
   const { name, number } = parseItemName(displayName);
 
@@ -35,7 +35,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const isIncome = itemEvent?.item?.category?.typ === 'I';
 
   // Calculate spending progress from the cached txTotal on the event
-  // (populated by ItemEventCalculator).
+  // (populated by FlowEventCalculator).
   const txTotal = itemEvent?.txTotal ?? 0;
   const hasTransactions = isTracked && txTotal > 0;
   const spendingProgress =

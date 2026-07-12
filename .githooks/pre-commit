@@ -8,7 +8,9 @@
 # Runs:
 # 1. docs/user-documentation screenshot coverage check (only when staged
 #    changes touch the docs or the check itself).
-# 2. Lint, format check, and type-check whenever staged changes touch
+# 2. docs/user-documentation internal link check (file + anchor integrity,
+#    scripts/docs/check-doc-links.ts) on the same trigger, plus deletions.
+# 3. Lint, format check, and type-check whenever staged changes touch
 #    code, so a commit that would fail CI fails here first. Turbo and
 #    prettier caching keep repeat runs fast.
 #
@@ -24,6 +26,23 @@ cd "$(git rev-parse --show-toplevel)"
 if git diff --cached --name-only --diff-filter=ACMR \
   | grep -qE '^(docs/user-documentation/.*\.md|scripts/docs/check-screenshot-coverage\.sh)$'; then
   bash scripts/docs/check-screenshot-coverage.sh
+fi
+
+# Internal doc links must resolve (file + heading anchor) whenever user docs
+# change or the checker itself changes. Deletions count: removing a page can
+# orphan inbound links, so ACMRD here where the screenshot check uses ACMR.
+if git diff --cached --name-only --diff-filter=ACMRD \
+  | grep -qE '^(docs/user-documentation/.*\.md|scripts/docs/check-doc-links\.ts)$'; then
+  bun scripts/docs/check-doc-links.ts
+fi
+
+# Item -> Flow sweep artifacts (wrong articles like "an flow" / "a item") are
+# unambiguous prose errors; check the whole docs tree whenever any docs page or
+# the checker itself changes. docs/plans is excluded inside the script (rename
+# plans and loop run logs legitimately quote the artifacts they document).
+if git diff --cached --name-only --diff-filter=ACMR \
+  | grep -qE '^(docs/.*\.md|scripts/docs/check-terminology-artifacts\.ts)$'; then
+  bun scripts/docs/check-terminology-artifacts.ts
 fi
 
 # Fast CI quality gates: run when anything outside docs/ is staged.

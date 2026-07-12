@@ -8,7 +8,7 @@ import DatePicker from '@/core/components/DatePicker/DatePicker';
 
 /**
  * Shape of the in-progress transaction the form is editing. The parent
- * (ItemEventEditModal) owns this state because the keyboard shortcuts
+ * (FlowEventEditModal) owns this state because the keyboard shortcuts
  * (Enter to save, Escape to cancel) are wired at the modal level.
  */
 export interface TransactionFormData {

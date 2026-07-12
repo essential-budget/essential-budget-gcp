@@ -23,22 +23,22 @@ vi.mock('@/services/DataSyncSSEService', () => ({
 
 import { ProductMappingStore } from './ProductMappingStore';
 import { ProductMappingApiService } from './ProductMappingApiService';
-import type { ProductBudgetMapping } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { ProductFlowMapping } from '@my-eb-app/shared/schemas/budget-tracker';
 
 const BUDGET = 'budget-1';
 
 function mapping(
   id: string,
   prod: string,
-  itemId: string,
-  over: Partial<ProductBudgetMapping> = {},
-): ProductBudgetMapping {
+  flowId: string,
+  over: Partial<ProductFlowMapping> = {},
+): ProductFlowMapping {
   return {
     id,
     bgt: BUDGET,
     prod,
     taxonomyVer: 1,
-    itemId,
+    flowId,
     src: 'M',
     cre: new Date(),
     upd: new Date(),
@@ -47,11 +47,11 @@ function mapping(
   };
 }
 
-function rows(store: ProductMappingStore): ProductBudgetMapping[] {
+function rows(store: ProductMappingStore): ProductFlowMapping[] {
   return store.currentMappings ?? [];
 }
 function itemFor(store: ProductMappingStore, prod: string): string | undefined {
-  return rows(store).find((m) => m.prod === prod)?.itemId;
+  return rows(store).find((m) => m.prod === prod)?.flowId;
 }
 
 describe('product mapping refetch-reconciliation guard (D15)', () => {
@@ -81,7 +81,7 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
 
   it('a new mapping is optimistic, confirmed to the server id, and survives a stale refetch', async () => {
     mockRequest.mockResolvedValueOnce(mapping('real-1', 'milk', 'item-A'));
-    await svc.setMapping(BUDGET, { prod: 'milk', itemId: 'item-A', src: 'M' });
+    await svc.setMapping(BUDGET, { prod: 'milk', flowId: 'item-A', src: 'M' });
     expect(itemFor(store, 'milk')).toBe('item-A');
     expect(rows(store).map((m) => m.id)).toContain('real-1'); // temp swapped
 
@@ -97,7 +97,7 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
   it('a failed new mapping rolls back and re-throws', async () => {
     mockRequest.mockRejectedValueOnce(new Error('boom'));
     await expect(
-      svc.setMapping(BUDGET, { prod: 'milk', itemId: 'item-A', src: 'M' }),
+      svc.setMapping(BUDGET, { prod: 'milk', flowId: 'item-A', src: 'M' }),
     ).rejects.toThrow('boom');
     expect(rows(store)).toEqual([]); // temp removed
   });
@@ -107,7 +107,7 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
     mockRequest.mockResolvedValueOnce(
       mapping('m1', 'milk', 'item-B', { ver: 2 }),
     );
-    await svc.setMapping(BUDGET, { prod: 'milk', itemId: 'item-B', src: 'M' });
+    await svc.setMapping(BUDGET, { prod: 'milk', flowId: 'item-B', src: 'M' });
     expect(itemFor(store, 'milk')).toBe('item-B');
 
     // Stale refetch with the OLD Item must not revert it.
@@ -123,7 +123,7 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
     store.hydrate(BUDGET, [mapping('m1', 'milk', 'item-A')]);
     mockRequest.mockRejectedValueOnce(new Error('nope'));
     await expect(
-      svc.setMapping(BUDGET, { prod: 'milk', itemId: 'item-B', src: 'M' }),
+      svc.setMapping(BUDGET, { prod: 'milk', flowId: 'item-B', src: 'M' }),
     ).rejects.toThrow('nope');
     expect(itemFor(store, 'milk')).toBe('item-A');
   });
@@ -155,14 +155,14 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
 
   it('"just this time" overrides the rule for display without changing it (M8)', () => {
     store.hydrate(BUDGET, [mapping('m1', 'milk', 'item-A')]);
-    expect(store.resolveItemId('milk', 1)).toEqual({
-      itemId: 'item-A',
+    expect(store.resolveFlowId('milk', 1)).toEqual({
+      flowId: 'item-A',
       viaOverride: false,
     });
 
     svc.setJustThisTime('milk', 1, 'item-B');
-    expect(store.resolveItemId('milk', 1)).toEqual({
-      itemId: 'item-B',
+    expect(store.resolveFlowId('milk', 1)).toEqual({
+      flowId: 'item-B',
       viaOverride: true,
     });
     // The saved rule is untouched.
@@ -172,15 +172,15 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
   it('persisting a rule ("always") clears any one-off override for that product', async () => {
     store.hydrate(BUDGET, [mapping('m1', 'milk', 'item-A')]);
     svc.setJustThisTime('milk', 1, 'item-B');
-    expect(store.resolveItemId('milk', 1)?.viaOverride).toBe(true);
+    expect(store.resolveFlowId('milk', 1)?.viaOverride).toBe(true);
 
     mockRequest.mockResolvedValueOnce(
       mapping('m1', 'milk', 'item-C', { ver: 2 }),
     );
-    await svc.setMapping(BUDGET, { prod: 'milk', itemId: 'item-C', src: 'M' });
+    await svc.setMapping(BUDGET, { prod: 'milk', flowId: 'item-C', src: 'M' });
 
-    const resolved = store.resolveItemId('milk', 1);
-    expect(resolved).toEqual({ itemId: 'item-C', viaOverride: false }); // rule, not override
+    const resolved = store.resolveFlowId('milk', 1);
+    expect(resolved).toEqual({ flowId: 'item-C', viaOverride: false }); // rule, not override
   });
 
   it('setMany bulk-adds new mappings optimistically, confirms server ids, and survives a stale refetch (slice 6)', async () => {
@@ -192,8 +192,8 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
       skipped: [],
     });
     const result = await svc.setMany(BUDGET, [
-      { prod: 'milk', itemId: 'item-A', src: 'M' },
-      { prod: 'eggs', itemId: 'item-A', src: 'M' },
+      { prod: 'milk', flowId: 'item-A', src: 'M' },
+      { prod: 'eggs', flowId: 'item-A', src: 'M' },
     ]);
     expect(result.skipped).toEqual([]);
     expect(itemFor(store, 'milk')).toBe('item-A');
@@ -215,8 +215,8 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
     mockRequest.mockRejectedValueOnce(new Error('bulk boom'));
     await expect(
       svc.setMany(BUDGET, [
-        { prod: 'milk', itemId: 'item-A', src: 'M' },
-        { prod: 'eggs', itemId: 'item-A', src: 'M' },
+        { prod: 'milk', flowId: 'item-A', src: 'M' },
+        { prod: 'eggs', flowId: 'item-A', src: 'M' },
       ]),
     ).rejects.toThrow('bulk boom');
     expect(rows(store)).toEqual([]); // both temps removed
@@ -228,8 +228,8 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
       skipped: ['eggs'], // its target Item was not in this budget
     });
     const result = await svc.setMany(BUDGET, [
-      { prod: 'milk', itemId: 'item-A', src: 'M' },
-      { prod: 'eggs', itemId: 'item-X', src: 'M' },
+      { prod: 'milk', flowId: 'item-A', src: 'M' },
+      { prod: 'eggs', flowId: 'item-X', src: 'M' },
     ]);
     expect(result.skipped).toEqual(['eggs']);
     expect(itemFor(store, 'milk')).toBe('item-A'); // saved
@@ -243,12 +243,12 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
       skipped: [],
     });
     await svc.setMany(BUDGET, [
-      { prod: 'milk', itemId: 'item-A', src: 'M' },
-      { prod: 'milk', itemId: 'item-B', src: 'M' }, // same canonical -> wins
+      { prod: 'milk', flowId: 'item-A', src: 'M' },
+      { prod: 'milk', flowId: 'item-B', src: 'M' }, // same canonical -> wins
     ]);
     const body = mockRequest.mock.calls[0][2] as { mappings: unknown[] };
     expect(body.mappings).toHaveLength(1);
-    expect((body.mappings[0] as { itemId: string }).itemId).toBe('item-B');
+    expect((body.mappings[0] as { flowId: string }).flowId).toBe('item-B');
     expect(itemFor(store, 'milk')).toBe('item-B');
     expect(rows(store)).toHaveLength(1);
   });
@@ -259,7 +259,7 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
       mappings: [mapping('m1', 'milk', 'item-B', { ver: 2 })],
       skipped: [],
     });
-    await svc.setMany(BUDGET, [{ prod: 'milk', itemId: 'item-B', src: 'M' }]);
+    await svc.setMany(BUDGET, [{ prod: 'milk', flowId: 'item-B', src: 'M' }]);
     expect(itemFor(store, 'milk')).toBe('item-B');
 
     // Stale refetch with the OLD Item must not revert the re-point.
@@ -305,12 +305,12 @@ describe('product mapping refetch-reconciliation guard (D15)', () => {
 
   it('suggestMappings posts the products and returns the AI suggestions (M4)', async () => {
     mockRequest.mockResolvedValueOnce({
-      suggestions: [{ prod: 'milk', itemId: 'item-A', confidence: 0.9 }],
+      suggestions: [{ prod: 'milk', flowId: 'item-A', confidence: 0.9 }],
     });
     const out = await svc.suggestMappings(BUDGET, [
       { prod: 'milk', nm: 'Whole Milk' },
     ]);
-    expect(out).toEqual([{ prod: 'milk', itemId: 'item-A', confidence: 0.9 }]);
+    expect(out).toEqual([{ prod: 'milk', flowId: 'item-A', confidence: 0.9 }]);
     expect(mockRequest).toHaveBeenCalledWith(
       'POST',
       `/api/budgets/${BUDGET}/product-mappings/suggest`,

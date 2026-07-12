@@ -59,7 +59,7 @@ describe('Bulk Operations Integration Tests', () => {
     for (let i = 0; i < 5; i++) {
       const itemRes = await apiRequest<{ id: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: bulkUser,
         body: {
           nm: `Bulk Item ${i}`,
@@ -94,7 +94,7 @@ describe('Bulk Operations Integration Tests', () => {
     it('should require authentication', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/resolve`,
+        path: `/api/budgets/${budgetId}/flows/resolve`,
         body: { items: [] },
         testName: 'bulk-resolve-no-auth',
       });
@@ -113,7 +113,7 @@ describe('Bulk Operations Integration Tests', () => {
         resolvedCount?: number;
       }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/resolve`,
+        path: `/api/budgets/${budgetId}/flows/resolve`,
         user: bulkUser,
         body: {
           items: itemIds.slice(0, 3).map((id, i) => ({
@@ -138,7 +138,7 @@ describe('Bulk Operations Integration Tests', () => {
 
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/resolve`,
+        path: `/api/budgets/${budgetId}/flows/resolve`,
         user: otherUser,
         body: {
           items: [{ itemId: itemIds[0], eventPos: 1, actualAmount: 1000 }],
@@ -220,7 +220,7 @@ describe('Bulk Operations Integration Tests', () => {
         itemIds.slice(0, 2).map((itemId) =>
           apiRequest({
             method: 'PUT',
-            path: `/api/budgets/${budgetId}/items/${itemId}`,
+            path: `/api/budgets/${budgetId}/flows/${itemId}`,
             user: bulkUser,
             body: { cat: newCategoryId },
           }),
@@ -259,7 +259,7 @@ describe('Bulk Operations Integration Tests', () => {
         itemIds.slice(2, 4).map((itemId) =>
           apiRequest({
             method: 'PUT',
-            path: `/api/budgets/${budgetId}/items/${itemId}`,
+            path: `/api/budgets/${budgetId}/flows/${itemId}`,
             user: bulkUser,
             body: { act: newAccountId },
           }),
@@ -279,7 +279,7 @@ describe('Bulk Operations Integration Tests', () => {
       for (let i = 0; i < 3; i++) {
         const itemRes = await apiRequest<{ id: string }>({
           method: 'POST',
-          path: `/api/budgets/${budgetId}/items`,
+          path: `/api/budgets/${budgetId}/flows`,
           user: bulkUser,
           body: {
             nm: `Delete Item ${i}`,
@@ -305,7 +305,7 @@ describe('Bulk Operations Integration Tests', () => {
         deleteItemIds.map((itemId) =>
           apiRequest({
             method: 'DELETE',
-            path: `/api/budgets/${budgetId}/items/${itemId}`,
+            path: `/api/budgets/${budgetId}/flows/${itemId}`,
             user: bulkUser,
           }),
         ),
@@ -325,7 +325,7 @@ describe('Bulk Operations Integration Tests', () => {
 
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/reorder`,
+        path: `/api/budgets/${budgetId}/flows/reorder`,
         user: bulkUser,
         body: {
           itemId: itemIds[0],

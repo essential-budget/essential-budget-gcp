@@ -8,7 +8,7 @@ import { TestUser } from './test-auth';
 import type {
   Budget,
   Category,
-  Item,
+  Flow,
   Account,
   Schedule,
   BudgetPermission,
@@ -226,7 +226,7 @@ export async function rejectBudgetInvite(
 
 import type {
   CreateCategory,
-  CreateItem,
+  CreateFlow,
   CreateAccount,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
@@ -482,10 +482,10 @@ export const testData = {
   /**
    * Generate a random item
    */
-  item(): Partial<CreateItem> {
+  item(): Partial<CreateFlow> {
     const timestamp = Date.now();
     return {
-      nm: `Item ${timestamp}`,
+      nm: `Flow ${timestamp}`,
       des: `Test item ${timestamp}`,
       auto: false,
       sort: 0,
@@ -1351,7 +1351,7 @@ export const scenarios = {
   async createFullBudget(user: TestUser): Promise<{
     budget: Budget;
     categories: Category[];
-    items: Item[];
+    items: Flow[];
     accounts: Account[];
   }> {
     // Create budget
@@ -1399,7 +1399,7 @@ export const scenarios = {
         sch: [testData.schedule()],
       };
 
-      const itemRes = await apiRequest<Item>({
+      const itemRes = await apiRequest<Flow>({
         method: 'POST',
         path: '/api/items',
         user,

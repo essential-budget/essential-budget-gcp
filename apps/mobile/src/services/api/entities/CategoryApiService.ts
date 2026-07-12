@@ -335,17 +335,17 @@ export class CategoryApiService {
     const currentCategories = this.stateManager.currentCategories ?? [];
     const deletedCategory = currentCategories.find((c) => c.id === id);
     const currentSelectedCategory = this.stateManager.currentSelectedCategory;
-    const currentItems = this.stateManager.currentItems ?? [];
+    const currentFlows = this.stateManager.currentFlows ?? [];
 
     // Apply optimistic update if enabled
     if (opts?.optimistic && opts?.correlationId) {
       // Optimistic update: update items FIRST, then remove category
-      // This prevents ItemEventCalculator crashes from items referencing deleted category
+      // This prevents FlowEventCalculator crashes from items referencing deleted category
       if (replacementCategoryId) {
-        const updatedItems = currentItems.map((item) =>
+        const updatedFlows = currentFlows.map((item) =>
           item.cat === id ? { ...item, cat: replacementCategoryId } : item,
         );
-        this.stateManager.setItems(updatedItems);
+        this.stateManager.setFlows(updatedFlows);
       }
 
       // Remove category from state
@@ -370,7 +370,7 @@ export class CategoryApiService {
           this.stateManager.setCategories(currentCategories);
           // Restore items if they were modified
           if (replacementCategoryId) {
-            this.stateManager.setItems(currentItems);
+            this.stateManager.setFlows(currentFlows);
           }
           // Restore selected category
           if (currentSelectedCategory?.id === id) {
@@ -392,12 +392,12 @@ export class CategoryApiService {
     if (!opts?.optimistic) {
       // Update items if replacement category was specified
       if (replacementCategoryId) {
-        const items = this.stateManager.currentItems;
+        const items = this.stateManager.currentFlows;
         if (items) {
-          const updatedItems = items.map((item) =>
+          const updatedFlows = items.map((item) =>
             item.cat === id ? { ...item, cat: replacementCategoryId } : item,
           );
-          this.stateManager.setItems(updatedItems);
+          this.stateManager.setFlows(updatedFlows);
         }
       }
 

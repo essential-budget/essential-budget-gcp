@@ -32,7 +32,7 @@ interface SampleBudgetResult {
   budgetId: string;
   accountCount: number;
   categoryCount: number;
-  itemCount: number;
+  flowCount: number;
 }
 
 // Community theme and icon set for sample budget
@@ -851,7 +851,7 @@ export async function createSampleBudget(
       budgetId: result.budgetId,
       accountCount: result.accountCount,
       categoryCount: result.categoryCount,
-      itemCount: result.itemCount,
+      flowCount: result.flowCount,
     };
   });
 }

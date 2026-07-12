@@ -2,8 +2,15 @@
  * Receipt -> event itemized association schemas (receipt itemized-association
  * plan, slice 3a). The "proposed association" is the READ-side preview shown when
  * a user opens a scanned receipt: how its product lines would split across budget
- * Items + events, with every non-product charge (tax, tip, fees, rounding)
+ * Flows + events, with every non-product charge (tax, tip, fees, rounding)
  * allocated proportionally as one labeled "Receipt taxes/fees" line per bucket.
+ *
+ * Terminology (flow rename slices 3.1/5.1): the budget parent is a Flow. The
+ * wire speaks Flow keys only (`flowId`/`flowNm`/`flowsTracked`/
+ * `resolvedFlowIds`); the legacy `item*` twins from slice 3.1's transition
+ * window were removed by slice 5.1 (complete-rename decision L5, no deployed
+ * clients). Receipt LINE items keep their industry vocabulary (`ProposedLine`
+ * is a receipt line, not a budget parent - its names do not rename).
  *
  * Scanning still posts NOTHING (plan D1); this is a preview the user confirms in a
  * separate step (slice 3b owns the confirm request + the commit). The preview is
@@ -42,16 +49,18 @@ export const ProposedEventSchema = z.object({
 });
 export type ProposedEvent = z.infer<typeof ProposedEventSchema>;
 
-/** One proposal card: a mapped Item + its chosen event + its lines + fee share. */
+/** One proposal card: a mapped Flow + its chosen event + its lines + fee share. */
 export const ProposedBucketSchema = z.object({
-  itemId: z.string(),
-  itemNm: z.string(),
-  /** Current track_actuals on the Item. When false, confirming turns it ON (Q-c). */
+  /** The mapped Flow's id. */
+  flowId: z.string(),
+  /** The mapped Flow's display name. */
+  flowNm: z.string(),
+  /** Current track_actuals on the Flow. When false, confirming turns it ON (Q-c). */
   trk: z.boolean(),
   /** The date-derived open event, or null when no event covers the receipt date. */
   event: ProposedEventSchema.nullable(),
   /**
-   * The Item's open events the user can re-target this bucket to (D3 "Show more"
+   * The Flow's open events the user can re-target this bucket to (D3 "Show more"
    * candidates), chronologically sorted. The picker shows the date-matched
    * `event` by default and reveals the rest on "Show more". These are exactly the
    * events the confirm commit will accept as a per-bucket override, so the picker
@@ -117,18 +126,18 @@ export const ProposedAssociationSchema = z.object({
    */
   resolvedPostings: z.boolean().default(false),
   /**
-   * The budget Item ids whose postings from this receipt are filed to History
-   * (each receipt posts at most one transaction per Item, so per Item this is
+   * The budget Flow ids whose postings from this receipt are filed to History
+   * (each receipt posts at most one transaction per Flow, so per Flow this is
    * binary). Drives the per-card "Filed to History" badge so the lock names
    * exactly which parts of the split are frozen. Empty when nothing is filed.
    */
-  resolvedItemIds: z.array(z.string()).default([]),
+  resolvedFlowIds: z.array(z.string()).default([]),
 });
 export type ProposedAssociation = z.infer<typeof ProposedAssociationSchema>;
 
 // ---------------------------------------------------------------------------
 // Confirm (commit) - slice 3b. Confirming the proposal posts one transaction per
-// mapped Item toward its chosen event, turns tracking ON for every involved Item
+// mapped Flow toward its chosen event, turns tracking ON for every involved Flow
 // (D4), and rejects unless every real product line is mapped. The CLIENT sends
 // only its per-bucket event overrides; the server recomputes the proposal
 // authoritatively (grouping, allocation, amounts) so a client can never inject an
@@ -137,12 +146,13 @@ export type ProposedAssociation = z.infer<typeof ProposedAssociationSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * One per-bucket event choice (D3). Re-targets an Item's bucket away from its
- * date-derived default to another of that Item's open events. Omit a bucket to
- * accept its default event.
+ * One per-bucket event choice (D3). Re-targets a Flow's bucket away from its
+ * date-derived default to another of that Flow's open events. Omit a bucket to
+ * accept its default event. The bucket's Flow is identified by `flowId`.
  */
 export const AssociationEventChoiceSchema = z.object({
-  itemId: z.string(),
+  /** The bucket's Flow id. */
+  flowId: z.string(),
   schId: z.string(),
   pos: z.number().int(),
 });
@@ -174,7 +184,7 @@ export type ProposedAssociationPreviewRequest = z.infer<
 
 /** Why a confirm was rejected (the screen keeps the user mapping until cleared). */
 export const ConfirmRejectReasonSchema = z.enum([
-  'unmapped', // a real product line still has no mapped Item (D4b)
+  'unmapped', // a real product line still has no mapped Flow (D4b)
   'missing-event', // a bucket has no chosen/open event to post toward (D3/D4)
   // Part of the receipt's postings are filed to History (resolved). History is
   // immutable: a re-confirm would leave the resolved actual in place AND post
@@ -190,8 +200,8 @@ export const ConfirmAssociationResponseSchema = z.object({
   posted: z.number().int(),
   /** Events that filled (sum reached budgeted) during this commit. */
   resolved: z.number().int(),
-  /** Item ids tracking was turned ON for by this confirm (D4). */
-  itemsTracked: z.array(z.string()),
+  /** Flow ids tracking was turned ON for by this confirm (D4). */
+  flowsTracked: z.array(z.string()),
 });
 export type ConfirmAssociationResponse = z.infer<
   typeof ConfirmAssociationResponseSchema

@@ -30,7 +30,14 @@ vi.mock('../utils/receiptMoney', () => ({
     Math.abs(Math.round(parseFloat(v || '0') * 100)),
 }));
 vi.mock('@/core/components/FieldLabel', () => ({
-  default: ({ label }: { label: string }) => <span>{label}</span>,
+  default: ({ label, info }: { label: string; info?: React.ReactNode }) => (
+    <span>
+      {label}
+      {typeof info === 'string' && (
+        <span data-testid="field-label-info">{info}</span>
+      )}
+    </span>
+  ),
 }));
 vi.mock('@ionic/react', () => ({
   IonNote: ({ children, ...rest }: any) => (
@@ -201,6 +208,13 @@ it('renders every group alphabetically by canonical, reductions last (D14b)', ()
     'line-group-u1',
     'line-group-c1',
   ]);
+});
+
+it('the header info copy speaks budget flows, not budget items (rename slice 3.1)', () => {
+  renderCard();
+  const info = screen.getByTestId('field-label-info').textContent ?? '';
+  expect(info).toContain('map products to budget flows');
+  expect(info).not.toMatch(/budget items?/i);
 });
 
 it('keeps mapped groups in the list with a "-> Item" chip; unmapped groups show no badge (D15)', () => {

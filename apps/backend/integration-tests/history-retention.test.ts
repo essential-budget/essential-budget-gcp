@@ -54,7 +54,7 @@ describe('History Retention', () => {
       const itemId = randomUUID();
       testItemIds.push(itemId);
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, sort_order)
         VALUES (${itemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, ${'Test Item ' + i}, ${i})
       `;
     }
@@ -86,7 +86,7 @@ describe('History Retention', () => {
       const recordName = `Old Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
-          budget_id, item_id, position, status, due_date,
+          budget_id, flow_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
           ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R', ${oldDate},
@@ -101,7 +101,7 @@ describe('History Retention', () => {
       const recordName = `Recent Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
-          budget_id, item_id, position, status, due_date,
+          budget_id, flow_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
           ${testBudgetId}, ${testItemIds[10 + i]}, ${100 + i}, 'R', ${recentDate},
@@ -115,7 +115,7 @@ describe('History Retention', () => {
     // Trigger retention by inserting one more record
     await sql`
       INSERT INTO history (
-        budget_id, item_id, position, status, due_date,
+        budget_id, flow_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
         ${testBudgetId}, ${testItemIds[30]}, 1000, 'R', NOW(),
@@ -167,7 +167,7 @@ describe('History Retention', () => {
       const recordName = `Old Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
-          budget_id, item_id, position, status, due_date,
+          budget_id, flow_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
           ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R', ${oldDate},
@@ -182,7 +182,7 @@ describe('History Retention', () => {
       const recordName = `Recent Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
-          budget_id, item_id, position, status, due_date,
+          budget_id, flow_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
           ${testBudgetId}, ${testItemIds[10 + i]}, ${100 + i}, 'R', ${recentDate},
@@ -196,7 +196,7 @@ describe('History Retention', () => {
     // Trigger retention by inserting one more record
     await sql`
       INSERT INTO history (
-        budget_id, item_id, position, status, due_date,
+        budget_id, flow_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
         ${testBudgetId}, ${testItemIds[30]}, 1000, 'R', NOW(),
@@ -241,7 +241,7 @@ describe('History Retention', () => {
           const recordName = `Record ${i}`;
           batchPromises.push(tx`
             INSERT INTO history (
-              budget_id, item_id, position, status, due_date,
+              budget_id, flow_id, position, status, due_date,
               name, amount, category_id, category_type, category_name, created_at
             ) VALUES (
               ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
@@ -258,7 +258,7 @@ describe('History Retention', () => {
     // Trigger retention check
     await sql`
       INSERT INTO history (
-        budget_id, item_id, position, status, due_date,
+        budget_id, flow_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
         ${testBudgetId}, ${testItemIds[1500]}, 2000, 'R', NOW(),
@@ -295,7 +295,7 @@ describe('History Retention', () => {
           const recordName = `Override Record ${i}`;
           batchPromises.push(tx`
             INSERT INTO history (
-              budget_id, item_id, position, status, due_date,
+              budget_id, flow_id, position, status, due_date,
               name, amount, category_id, category_type, category_name, created_at
             ) VALUES (
               ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
@@ -312,7 +312,7 @@ describe('History Retention', () => {
     // Trigger retention
     await sql`
       INSERT INTO history (
-        budget_id, item_id, position, status, due_date,
+        budget_id, flow_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
         ${testBudgetId}, ${testItemIds[1200]}, 5000, 'R', NOW(),

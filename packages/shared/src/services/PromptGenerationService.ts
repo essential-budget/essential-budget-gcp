@@ -55,6 +55,11 @@ export interface FileSection {
 
 export interface PlannerFileSection extends FileSection {
   accountId?: string;
+  /**
+   * Wire key: this exact field name is sent to POST /api/budgets/match-transactions
+   * (see backend `auto-resolve.input.ts` AccountSectionSchema). The entries are
+   * scheduled Flow Events; do not rename the key without a protocol migration.
+   */
   scheduledItemEvents: any[];
 }
 
@@ -195,7 +200,7 @@ Checking → Savings = TRANSFER (money stayed in your accounts)`;
    * Contains persona and high-level philosophy only. Detailed instructions are in the standard prompt.
    */
   static getTransactionMatchingSystemContext(): string {
-    return `You are an expert at matching bank transactions to scheduled budget items.
+    return `You are an expert at matching bank transactions to scheduled budget flows.
 
 CRITICAL OUTPUT RULES:
 - Your ENTIRE response must be ONLY the JSON array - nothing else
@@ -442,12 +447,16 @@ ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: 
 
   /**
    * Generate prompt for AI budget analysis.
-   * Compares actual spending (transactions) against budget items to find
-   * new items, amount changes, and stale items.
+   * Compares actual spending (transactions) against budget flows to find
+   * new flows, amount changes, and inactive flows.
+   *
+   * Wire note: the model's OUTPUT keys are `newFlows`/`flowId` and the
+   * per-flow prompt label is `flowId` (renamed from `newItems`/`itemId` in
+   * slice 5.1, complete-rename decision L5).
    */
   static generateBudgetAnalysisPrompt(
-    budgetItems: Array<{
-      itemId: string;
+    budgetFlows: Array<{
+      flowId: string;
       name: string;
       amount: number; // cents
       frequency: string; // human-readable: "monthly", "weekly", etc.
@@ -473,18 +482,18 @@ ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: 
       type: 'I' | 'E' | 'T'; // Income / Expense / Transfer
     }>,
   ): string {
-    const itemsList = budgetItems
-      .map((item) => {
-        const amt = `$${Math.abs(item.amount / 100).toFixed(2)}`;
+    const flowsList = budgetFlows
+      .map((flow) => {
+        const amt = `$${Math.abs(flow.amount / 100).toFixed(2)}`;
         const parts = [
-          `"${sanitizeForPrompt(item.name)}"`,
-          `${amt}/${item.frequency}`,
-          `account: "${sanitizeForPrompt(item.accountName)}"`,
-          `itemId: ${item.itemId}`,
+          `"${sanitizeForPrompt(flow.name)}"`,
+          `${amt}/${flow.frequency}`,
+          `account: "${sanitizeForPrompt(flow.accountName)}"`,
+          `flowId: ${flow.flowId}`,
         ];
-        if (item.bnk) parts.push(`bnk: "${sanitizeForPrompt(item.bnk)}"`);
-        if (item.isTracking) parts.push('tracking');
-        if (item.plaidStreamId) parts.push(`pld: ${item.plaidStreamId}`);
+        if (flow.bnk) parts.push(`bnk: "${sanitizeForPrompt(flow.bnk)}"`);
+        if (flow.isTracking) parts.push('tracking');
+        if (flow.plaidStreamId) parts.push(`pld: ${flow.plaidStreamId}`);
         return `- ${parts.join(' | ')}`;
       })
       .join('\n');
@@ -516,8 +525,8 @@ ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: 
 
     return `TASK: Analyze recent bank transactions against this budget and suggest improvements.
 
-=== CURRENT BUDGET ITEMS ===
-${itemsList || '(no items)'}
+=== CURRENT BUDGET FLOWS ===
+${flowsList || '(no flows)'}
 
 === KNOWN RECURRING CHARGES (from bank detection) ===
 ${streamsList || '(none detected)'}
@@ -533,38 +542,38 @@ ${transactionData || '(no transactions)'}
 Return a JSON object with:
 
 {
-  "newItems": [
-    {"nm": "Item Name", "bnk": "MERCHANT DESC", "act": "Account Name", "cat": "Category Name", "amt": 1599, "freq": "monthly", "trk": false, "typ": "E", "pld": "streamId-if-from-bank-detection", "reason": "Brief explanation"}
+  "newFlows": [
+    {"nm": "Flow Name", "bnk": "MERCHANT DESC", "act": "Account Name", "cat": "Category Name", "amt": 1599, "freq": "monthly", "trk": false, "typ": "E", "pld": "streamId-if-from-bank-detection", "reason": "Brief explanation"}
   ],
   "updates": [
-    {"itemId": "existing-item-uuid", "currentAmt": 40000, "suggestedAmt": 62000, "reason": "Grocery spending averaged $620/mo over last 3 months"}
+    {"flowId": "existing-flow-uuid", "currentAmt": 40000, "suggestedAmt": 62000, "reason": "Grocery spending averaged $620/mo over last 3 months"}
   ],
   "removals": [
-    {"itemId": "existing-item-uuid", "reason": "No matching transactions found in last 90 days"}
+    {"flowId": "existing-flow-uuid", "reason": "No matching transactions found in last 90 days"}
   ],
-  "summary": "Found 2 new charges, 1 amount increase, 1 inactive item"
+  "summary": "Found 2 new charges, 1 amount increase, 1 inactive flow"
 }
 
 === RULES ===
 
-1. NEW ITEMS: Recurring patterns (2+ occurrences) in transactions that do NOT match any existing budget item (by bnk field or name similarity). Detect ALL frequencies:
+1. NEW FLOWS (the "newFlows" array): Recurring patterns (2+ occurrences) in transactions that do NOT match any existing budget flow (by bnk field or name similarity). Detect ALL frequencies:
    - Weekly (~7 days): groceries, gas, coffee
    - Biweekly (~14 days): some paychecks
    - Semi-monthly (1st and 15th): some paychecks
    - Monthly (~30 days): subscriptions, bills, rent
    - Quarterly (~90 days): insurance premiums
    - Annually (~365 days): annual renewals
-   Also include known recurring charges (bank-detected) that have no matching budget item. Include "pld" with the streamId for those.
+   Also include known recurring charges (bank-detected) that have no matching budget flow. Include "pld" with the streamId for those.
 
-2. AMOUNT CHANGES: Compare actual spending to budgeted amounts over recent months. Flag if actual differs by >15% from budget. For tracking items, sum all transactions matching the merchant/category over the period. Compare at the item's own frequency (weekly items weekly, monthly items monthly).
+2. AMOUNT CHANGES (the "updates" array): Compare actual spending to budgeted amounts over recent months. Flag if actual differs by >15% from budget. For tracking flows, sum all transactions matching the merchant/category over the period. Compare at the flow's own frequency (weekly flows weekly, monthly flows monthly).
 
-3. ITEMS TO REVIEW: Budget items where no matching transactions appear in recent history (3+ months), suggesting the charge stopped. Match by bnk field or name similarity to transaction descriptions. IMPORTANT: Items with a "pld" field came from bank-detected recurring charges. Check these against the KNOWN RECURRING CHARGES section by matching the pld value to a streamId. If the stream is still listed there, the item is still active — do NOT flag it for removal.
+3. FLOWS TO REVIEW (the "removals" array): Budget flows where no matching transactions appear in recent history (3+ months), suggesting the charge stopped. Match by bnk field or name similarity to transaction descriptions. IMPORTANT: Flows with a "pld" field came from bank-detected recurring charges. Check these against the KNOWN RECURRING CHARGES section by matching the pld value to a streamId. If the stream is still listed there, the flow is still active — do NOT flag it for removal.
 
-4. Do NOT suggest items that already exist in the budget. Match by bnk field or name.
+4. Do NOT suggest flows that already exist in the budget. Match by bnk field or name.
 
 5. Amounts: transactions are in DOLLARS. Return all amounts in CENTS (integer). $15.99 = 1599.
 
-6. Reference existing itemId exactly for updates and removals.
+6. Reference existing flowId exactly for updates and removals.
 
 7. TRACKING & AUTO-PAY (these go together):
    - "trk": true + "auto": false → Discretionary variable spending (groceries, gas, dining, rideshare, coffee, fast food)
@@ -576,7 +585,7 @@ Return a JSON object with:
 
 10. freq values: "weekly", "biweekly", "semi_monthly", "monthly", "quarterly", "annually"
 
-11. CATEGORY ("cat" field on newItems): Pick the single best match from AVAILABLE CATEGORIES based on the item name and merchant. Use the EXACT category name as listed (case-sensitive). Match the type: income items must use a category with [income], expense items must use [expense]. Prefer the most specific subcategory available; only fall back to a parent if no subcategory fits. If no listed category is a reasonable fit, OMIT the "cat" field — do NOT invent a category name.
+11. CATEGORY ("cat" field on newFlows): Pick the single best match from AVAILABLE CATEGORIES based on the flow name and merchant. Use the EXACT category name as listed (case-sensitive). Match the type: income flows must use a category with [income], expense flows must use [expense]. Prefer the most specific subcategory available; only fall back to a parent if no subcategory fits. If no listed category is a reasonable fit, OMIT the "cat" field — do NOT invent a category name.
 
 12. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No explanation, no markdown. Start with { end with }.`;
   }
@@ -594,12 +603,13 @@ Return a JSON object with:
           section.accountId || 'unknown'
         }]
 
-SCHEDULED ITEMS (use itmId and pos values exactly as shown):
+SCHEDULED FLOWS (use flowId and pos values exactly as shown):
 ${
   section.scheduledItemEvents?.length > 0
     ? section.scheduledItemEvents
         .map((event: any, i: number) => {
-          // Support both transformed format (from usePlannerMode) and raw ItemEvent
+          // Support both transformed format (from usePlannerMode) and raw
+          // FlowEvent (wire fields itemName/itemId/item are protocol keys)
           const name = event.itemName || event.nm || 'Unknown';
           const amount = event.amount || event.amt || 0;
           // date field from transformed format, or extract from dueOn
@@ -610,8 +620,9 @@ ${
                 ? event.dueOn.split('T')[0]
                 : event.dueOn.toISOString().split('T')[0]
               : 'Unknown');
-          // itemId from transformed format, or from nested item object
-          const itmId = event.itemId || event.item?.id || event.id;
+          // Flow id from the transformed request format (its `itemId` key is
+          // the request wire contract), or from a nested item object.
+          const flowId = event.itemId || event.item?.id || event.id;
           const pos = event.pos ?? 0;
           // bnk from transformed format or nested item
           const bnk = event.bnk || event.item?.bnk;
@@ -620,7 +631,7 @@ ${
 
           return `${i + 1}. ${name} | $${(amount / 100).toFixed(
             2,
-          )} | ${date} | itmId:${itmId} | pos:${pos}${
+          )} | ${date} | flowId:${flowId} | pos:${pos}${
             bnk ? ` | BNK:${bnk}` : ''
           }${trk ? ' | trk:true' : ''}${
             event.periodStart
@@ -637,7 +648,7 @@ ${section.content}`,
       )
       .join('\n\n');
 
-    return `TASK: Match bank transactions to scheduled budget items.
+    return `TASK: Match bank transactions to scheduled budget flows.
 
 ${sectionsText}
 
@@ -646,25 +657,25 @@ ${sectionsText}
 All three criteria are equally important for a confident match:
 
 1. DATE - Transaction must be within tolerance of the scheduled date
-   - Weekly items: ±2 days
-   - Bi-weekly items: ±3 days
-   - Monthly items: ±5 days
+   - Weekly flows: ±2 days
+   - Bi-weekly flows: ±3 days
+   - Monthly flows: ±5 days
 
 2. AMOUNT - Transaction amount must be within tolerance
    - ±$5 OR ±5%, whichever is greater
-   - Example: $100 item matches $95-$105; $20 item matches $15-$25
+   - Example: $100 flow matches $95-$105; $20 flow matches $15-$25
 
-3. BNK PATTERN - If the item has a BNK field, the transaction description must contain it
+3. BNK PATTERN - If the flow has a BNK field, the transaction description must contain it
    - BNK is the merchant/company name extracted from bank transactions when the budget was created
    - Case-insensitive substring match (e.g., BNK "ACME ELECTRIC" matches "ACME ELECTRIC COMPANY PAYMENT")
    - If no BNK field, match on date and amount only
 
-=== ITEM TYPES ===
+=== FLOW TYPES ===
 
-FIXED ITEMS (no trk flag): Match ONE transaction per scheduled occurrence
+FIXED FLOWS (no trk flag): Match ONE transaction per scheduled occurrence
 - All applicable criteria must align (date, amount, and BNK if present)
 
-TRACKING ITEMS (trk=true): Match ALL transactions in the period by category
+TRACKING FLOWS (trk=true): Match ALL transactions in the period by category
 - Match by category type (groceries→supermarkets, gas→stations, dining→restaurants)
 - Budget amount represents spending limit, not exact match
 
@@ -675,10 +686,10 @@ TRANSFERS: Match debits from source account OR credits to destination account
 
 [
   {
-    "actId": "account_uuid_from_scheduled_items",
+    "actId": "account_uuid_from_scheduled_flows",
     "events": [
       {
-        "itmId": "item_uuid_from_scheduled_item",
+        "flowId": "flow_uuid_from_scheduled_flow",
         "pos": 1,
         "trk": false,
         "matches": [{"hash": "hash_from_transaction"}]
@@ -687,7 +698,7 @@ TRANSFERS: Match debits from source account OR credits to destination account
   }
 ]
 
-Field abbreviations: actId=account ID, itmId=item ID, pos=position, trk=tracking
+Field abbreviations: actId=account ID, flowId=flow ID, pos=position, trk=tracking
 
 === CRITICAL RULES ===
 
@@ -700,10 +711,10 @@ Field abbreviations: actId=account ID, itmId=item ID, pos=position, trk=tracking
 
 2. ACCOUNT SEPARATION:
    - Each account section contains transactions from a SEPARATE bank account
-   - NEVER match a transaction from one account to an item belonging to a different account
+   - NEVER match a transaction from one account to a flow belonging to a different account
    - The output must organize matches by the correct account name
 
-3. PREFER OLDER EVENTS: If a transaction could match multiple overlapping events, always match to the OLDEST event first (resolve older scheduled items before newer ones)
+3. PREFER OLDER EVENTS: If a transaction could match multiple overlapping events, always match to the OLDEST event first (resolve older scheduled flows before newer ones)
 
 4. ONE TRANSACTION, ONE MATCH: Each transaction can only be matched once - do not match the same transaction to multiple events
 

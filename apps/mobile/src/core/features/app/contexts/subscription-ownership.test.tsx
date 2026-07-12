@@ -156,12 +156,12 @@ vi.mock(
   () => ({ ApiCategoryService: vi.fn() }),
 );
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/repositories/ApiItemService',
-  () => ({ ApiItemService: vi.fn() }),
+  '@/features/budget-tracker/items-mgmt/repositories/ApiFlowService',
+  () => ({ ApiFlowService: vi.fn() }),
 );
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/repositories/ApiItemChangeService',
-  () => ({ ApiItemChangeService: vi.fn() }),
+  '@/features/budget-tracker/items-mgmt/repositories/ApiFlowEventChangeService',
+  () => ({ ApiFlowEventChangeService: vi.fn() }),
 );
 vi.mock(
   '@/features/budget-tracker/history/repositories/ApiHistoryService',

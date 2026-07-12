@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { createItemEventChangeRepository } from '../repositories';
+import { createFlowEventChangeRepository } from '../repositories/flow-event-change.repository';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import {
@@ -35,17 +35,17 @@ changesApp.get(
       const pgUserId = c.get('pgUserId')!;
       const usePublicPath = c.get('usePublicPath');
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
       const { includeInHistory } = c.req.query();
       const changes = usePublicPath
-        ? await itemEventChangeRepository.findByPublicBudget(
+        ? await flowEventChangeRepository.findByPublicBudget(
             pgUserId,
             budgetId,
             includeInHistory === 'true',
           )
-        : await itemEventChangeRepository.findByBudgetId(
+        : await flowEventChangeRepository.findByBudgetId(
             pgUserId,
             budgetId,
             includeInHistory === 'true',
@@ -59,41 +59,41 @@ changesApp.get(
   },
 );
 
-// GET /api/budgets/:budgetId/items/:itemId/changes - Get changes for a specific item
+// GET /api/budgets/:budgetId/flows/:flowId/changes - Get changes for a specific flow
 changesApp.get(
-  '/budgets/:budgetId/items/:itemId/changes',
+  '/budgets/:budgetId/flows/:flowId/changes',
   requireBudgetAccess(),
   async (c) => {
     const budgetId = c.get('budgetId')!;
     const pgUserId = c.get('pgUserId')!;
-    const itemId = c.req.param('itemId');
+    const flowId = c.req.param('flowId');
 
     try {
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
-      const changes = await itemEventChangeRepository.findByItemId(
+      const changes = await flowEventChangeRepository.findByFlowId(
         pgUserId,
-        itemId,
+        flowId,
         budgetId,
       );
       return c.json(changes);
     } catch (error) {
-      console.error('Error fetching item changes:', error);
-      return c.json({ error: 'Failed to fetch item changes' }, 500);
+      console.error('Error fetching flow changes:', error);
+      return c.json({ error: 'Failed to fetch flow changes' }, 500);
     }
   },
 );
 
-// GET /api/budgets/:budgetId/items/:itemId/changes/:position - Get change for specific position
+// GET /api/budgets/:budgetId/flows/:flowId/changes/:position - Get change for specific position
 changesApp.get(
-  '/budgets/:budgetId/items/:itemId/changes/:position',
+  '/budgets/:budgetId/flows/:flowId/changes/:position',
   requireBudgetAccess(),
   async (c) => {
     const budgetId = c.get('budgetId')!;
     const pgUserId = c.get('pgUserId')!;
-    const itemId = c.req.param('itemId');
+    const flowId = c.req.param('flowId');
     const position = parseInt(c.req.param('position'));
 
     if (isNaN(position)) {
@@ -102,12 +102,12 @@ changesApp.get(
 
     try {
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
-      const change = await itemEventChangeRepository.findByPosition(
+      const change = await flowEventChangeRepository.findByPosition(
         pgUserId,
-        itemId,
+        flowId,
         position,
         budgetId,
       );
@@ -136,12 +136,12 @@ changesApp.post(
       const validated = UpsertChangeSchema.parse(body);
 
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
       // If changing category, validate Transfer requirements
       if (validated.cat) {
-        const { createCategoryRepository, createItemRepository } = await import(
+        const { createCategoryRepository, createFlowRepository } = await import(
           '../repositories'
         );
         const categoryRepository = createCategoryRepository(options);
@@ -154,8 +154,8 @@ changesApp.post(
           // Check if xfr is provided in the change, or if it exists on the item
           if (!validated.xfr) {
             // Need to check if the item already has xfr
-            const itemRepository = createItemRepository(options);
-            const item = await itemRepository.findById(
+            const flowRepository = createFlowRepository(options);
+            const item = await flowRepository.findById(
               pgUserId,
               validated.itemId,
               budgetId,
@@ -180,7 +180,7 @@ changesApp.post(
       const changePayload = {
         budgetId,
         ...changeData,
-      } as Parameters<typeof itemEventChangeRepository.upsert>[1];
+      } as Parameters<typeof flowEventChangeRepository.upsert>[1];
 
       let change;
       if (txs !== undefined) {
@@ -191,7 +191,7 @@ changesApp.post(
           date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
           description: tx.description || '',
         }));
-        change = await itemEventChangeRepository.upsertWithTransactions(
+        change = await flowEventChangeRepository.upsertWithTransactions(
           pgUserId,
           changePayload,
           txsWithStringDates,
@@ -200,7 +200,7 @@ changesApp.post(
         change.txs = txs;
       } else {
         // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-        change = await itemEventChangeRepository.upsert(
+        change = await flowEventChangeRepository.upsert(
           pgUserId,
           changePayload,
         );
@@ -234,10 +234,10 @@ changesApp.put(
       const validated = UpdateChangeSchema.parse(body);
 
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
-      const existingChange = await itemEventChangeRepository.findById(
+      const existingChange = await flowEventChangeRepository.findById(
         pgUserId,
         changeId,
         budgetId,
@@ -256,7 +256,7 @@ changesApp.put(
         schId: existingChange.schId,
         pos: existingChange.pos,
         ...changeData,
-      } as Parameters<typeof itemEventChangeRepository.upsert>[1];
+      } as Parameters<typeof flowEventChangeRepository.upsert>[1];
 
       let change;
       if (txs !== undefined) {
@@ -267,7 +267,7 @@ changesApp.put(
           date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
           description: tx.description || '',
         }));
-        change = await itemEventChangeRepository.upsertWithTransactions(
+        change = await flowEventChangeRepository.upsertWithTransactions(
           pgUserId,
           changePayload,
           txsWithStringDates,
@@ -276,7 +276,7 @@ changesApp.put(
         change.txs = txs;
       } else {
         // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-        change = await itemEventChangeRepository.upsert(
+        change = await flowEventChangeRepository.upsert(
           pgUserId,
           changePayload,
         );
@@ -310,10 +310,10 @@ changesApp.post(
       const validated = AddTransactionSchema.parse(body);
 
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
-      await itemEventChangeRepository.addTransaction(
+      await flowEventChangeRepository.addTransaction(
         pgUserId,
         changeId,
         budgetId,
@@ -341,11 +341,11 @@ changesApp.post(
 
     try {
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
       // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-      await itemEventChangeRepository.markAsInHistory(
+      await flowEventChangeRepository.markAsInHistory(
         pgUserId,
         changeId,
         budgetId,
@@ -369,11 +369,11 @@ changesApp.post(
 
     try {
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
       // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-      await itemEventChangeRepository.restoreFromHistory(
+      await flowEventChangeRepository.restoreFromHistory(
         pgUserId,
         changeId,
         budgetId,
@@ -397,11 +397,11 @@ changesApp.delete(
 
     try {
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
       // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-      await itemEventChangeRepository.delete(pgUserId, budgetId, changeId);
+      await flowEventChangeRepository.delete(pgUserId, budgetId, changeId);
       return c.json({ success: true });
     } catch (error) {
       console.error('Error deleting change:', error);
@@ -410,14 +410,14 @@ changesApp.delete(
   },
 );
 
-// DELETE /api/budgets/:budgetId/items/:itemId/changes/:position - Delete change by position
+// DELETE /api/budgets/:budgetId/flows/:flowId/changes/:position - Delete change by position
 changesApp.delete(
-  '/budgets/:budgetId/items/:itemId/changes/:position',
+  '/budgets/:budgetId/flows/:flowId/changes/:position',
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
     const pgUserId = c.get('pgUserId')!;
-    const itemId = c.req.param('itemId');
+    const flowId = c.req.param('flowId');
     const position = parseInt(c.req.param('position'));
 
     if (isNaN(position)) {
@@ -426,14 +426,14 @@ changesApp.delete(
 
     try {
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
       // pgUserId for RLS, firebaseUid passed via repository options for SSE routing
-      await itemEventChangeRepository.deleteByPosition(
+      await flowEventChangeRepository.deleteByPosition(
         pgUserId,
         budgetId,
-        itemId,
+        flowId,
         position,
       );
       return c.json({ success: true });
@@ -444,9 +444,9 @@ changesApp.delete(
   },
 );
 
-// POST /api/budgets/:budgetId/items/events/changes/bulk - Bulk upsert changes
+// POST /api/budgets/:budgetId/flows/events/changes/bulk - Bulk upsert changes
 changesApp.post(
-  '/budgets/:budgetId/items/events/changes/bulk',
+  '/budgets/:budgetId/flows/events/changes/bulk',
   requireBudgetAccess('edit'),
   async (c) => {
     const budgetId = c.get('budgetId')!;
@@ -466,8 +466,8 @@ changesApp.post(
       );
 
       const options = getRepositoryOptions(c);
-      const itemEventChangeRepository =
-        createItemEventChangeRepository(options);
+      const flowEventChangeRepository =
+        createFlowEventChangeRepository(options);
 
       // Batch-size telemetry: the frontend diff minimizer should usually
       // produce small batches (often 1 row); sustained large batches mean it
@@ -475,7 +475,7 @@ changesApp.post(
       console.info('[changes/bulk] batch size:', validatedChanges.length);
 
       // Perform bulk upsert - pgUserId for RLS, firebaseUid via repository options for SSE
-      const result = await itemEventChangeRepository.bulkUpsert(
+      const result = await flowEventChangeRepository.bulkUpsert(
         pgUserId,
         validatedChanges.map((change) => ({
           budgetId,

@@ -14,6 +14,7 @@ import {
   coverageExemptLines,
   isBranchFreeTemplateLine,
   isDeclarativeRouteShellLine,
+  parseAddedLinesByFile,
 } from './diff-coverage-check';
 
 describe('coverageExemptLines', () => {
@@ -461,6 +462,97 @@ describe('isDeclarativeRouteShellLine', () => {
     // so it must stay gated (a no-op expression statement still needs a test).
     expect(isDeclarativeRouteShellLine('  someBareStatement;')).toBe(false);
     expect(isDeclarativeRouteShellLine('  doWork()')).toBe(false);
+  });
+});
+
+/**
+ * `parseAddedLinesByFile` - the rename-aware changed-line parser. The gate used
+ * to diff each file by pathspec, which broke `git mv` rename pairing and marked
+ * EVERY line of a renamed file as added (demanding full-file coverage for a
+ * mechanical rename). The safety guarantee (asserted below) is that genuinely
+ * added/edited lines - including ones inside a renamed file - are STILL
+ * reported, so real gaps keep failing.
+ */
+describe('parseAddedLinesByFile', () => {
+  it('reports only the genuinely edited lines of a renamed file (rename-aware)', () => {
+    const diff = [
+      'diff --git a/src/OldName.ts b/src/NewName.ts',
+      'similarity index 92%',
+      'rename from src/OldName.ts',
+      'rename to src/NewName.ts',
+      'index 1111111..2222222 100644',
+      '--- a/src/OldName.ts',
+      '+++ b/src/NewName.ts',
+      '@@ -10 +10 @@ export class NewName {',
+      '-  oldMember(): void {',
+      '+  newMember(): void {',
+      '@@ -25,0 +26,2 @@ export class NewName {',
+      '+  addedLineOne();',
+      '+  addedLineTwo();',
+    ].join('\n');
+    const parsed = parseAddedLinesByFile(diff);
+    // SAFETY: the edited + added lines in the renamed file are still reported.
+    expect(parsed.get('src/NewName.ts')).toEqual(new Set([10, 26, 27]));
+    // The unchanged remainder of the renamed file is NOT reported.
+    expect(parsed.get('src/NewName.ts')!.size).toBe(3);
+    expect(parsed.has('src/OldName.ts')).toBe(false);
+  });
+
+  it('reports nothing for a pure rename (100% similarity, no hunks)', () => {
+    const diff = [
+      'diff --git a/src/OldName.ts b/src/NewName.ts',
+      'similarity index 100%',
+      'rename from src/OldName.ts',
+      'rename to src/NewName.ts',
+    ].join('\n');
+    expect(parseAddedLinesByFile(diff).size).toBe(0);
+  });
+
+  it('reports every line of a NEW file and nothing for a DELETED file', () => {
+    const diff = [
+      'diff --git a/src/Fresh.ts b/src/Fresh.ts',
+      'new file mode 100644',
+      'index 0000000..3333333',
+      '--- /dev/null',
+      '+++ b/src/Fresh.ts',
+      '@@ -0,0 +1,3 @@',
+      '+line one',
+      '+line two',
+      '+line three',
+      'diff --git a/src/Gone.ts b/src/Gone.ts',
+      'deleted file mode 100644',
+      'index 4444444..0000000',
+      '--- a/src/Gone.ts',
+      '+++ /dev/null',
+      '@@ -1,2 +0,0 @@',
+      '-old line one',
+      '-old line two',
+    ].join('\n');
+    const parsed = parseAddedLinesByFile(diff);
+    expect(parsed.get('src/Fresh.ts')).toEqual(new Set([1, 2, 3]));
+    expect(parsed.has('src/Gone.ts')).toBe(false);
+  });
+
+  it('keys hunks to the right file across a multi-file diff (plain modifications)', () => {
+    const diff = [
+      'diff --git a/src/a.ts b/src/a.ts',
+      'index 1..2 100644',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -5,0 +6 @@',
+      '+inserted into a',
+      'diff --git a/src/b.ts b/src/b.ts',
+      'index 3..4 100644',
+      '--- a/src/b.ts',
+      '+++ b/src/b.ts',
+      '@@ -1 +1,2 @@',
+      '-replaced',
+      '+replacement line',
+      '+second line',
+    ].join('\n');
+    const parsed = parseAddedLinesByFile(diff);
+    expect(parsed.get('src/a.ts')).toEqual(new Set([6]));
+    expect(parsed.get('src/b.ts')).toEqual(new Set([1, 2]));
   });
 });
 

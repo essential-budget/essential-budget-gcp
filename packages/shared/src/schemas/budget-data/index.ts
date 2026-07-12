@@ -18,14 +18,16 @@ export {
   baseBudgetDataSchema as aiBudgetDataSchema, // Alias for backward compatibility
   // Backup schema (supports one-time schedules)
   baseBackupDataSchema,
-  baseBackupItemSchema,
+  // Legacy-key normalizer: import accepts `items`-keyed files forever (L7)
+  legacyItemsKeyToFlows,
   baseFullScheduleSchema,
   baseOneTimeScheduleSchema,
   // Entity schemas
   baseBudgetSchema,
   baseAccountSchema,
   baseCategorySchema,
-  baseItemSchema,
+  baseFlowSchema,
+  baseBackupFlowSchema,
   baseRecurringScheduleSchema,
   baseWeeklyScheduleSchema,
   baseMonthlyScheduleSchema,
@@ -40,10 +42,10 @@ export {
   type BaseMonthlySchedule as AIMonthlySchedule, // Alias
   type BaseAccount,
   type BaseCategory,
-  type BaseItem,
+  type BaseFlow,
   // Types - Backup (supports one-time)
   type BaseBackupData,
-  type BaseBackupItem,
+  type BaseBackupFlow,
   type BaseFullSchedule,
   type BaseOneTimeSchedule,
   // Receipt backup schemas + types (receipt plan 1 section 6)
@@ -65,8 +67,8 @@ export {
   validParentReferences,
   noSelfReferencingCategories,
   noCircularParentReferences,
-  validItemReferences,
-  validTransferItems,
+  validFlowReferences,
+  validTransferFlows,
   validScheduleDateRange,
   validRepeatConfiguration,
   // Composite refinement

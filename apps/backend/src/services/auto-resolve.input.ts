@@ -22,9 +22,10 @@ import {
 // ============================================================================
 
 /**
- * Scheduled item events as sent from the frontend. Two shapes arrive in
- * practice: the mapped shape from `usePlannerMode.ts` (itemId/amount/bnk at
- * the top level) and the raw ItemEvent shape (nested under `item`); the
+ * Scheduled flow events as sent from the frontend (wire shape - the payload
+ * key is `scheduledItemEvents` and the id field `itemId`). Two shapes arrive
+ * in practice: the mapped shape from `usePlannerMode.ts` (itemId/amount/bnk
+ * at the top level) and the raw FlowEvent shape (nested under `item`); the
  * builder resolves both, preferring the mapped fields.
  */
 export const ScheduledItemEventSchema = z
@@ -51,7 +52,7 @@ export const ScheduledItemEventSchema = z
       .passthrough()
       .optional(),
   })
-  .passthrough(); // Allow additional fields from raw ItemEvent format
+  .passthrough(); // Allow additional fields from raw FlowEvent format
 
 export const AccountSectionSchema = z.object({
   accountId: z.string().max(100).optional(),

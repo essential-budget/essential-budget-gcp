@@ -151,7 +151,7 @@ export class TransactionAnalysisService {
               'You MUST create accounts with the EXACT names provided because:',
               '- Each account name corresponds to a specific uploaded file',
               '- Transactions from each file must be associated with the correct account',
-              '- Budget items must reference the correct accountName to track properly',
+              '- Budget flows (the "items" array) must reference the correct accountName to track properly',
               '- You have the context of which transactions belong to which account',
               '',
               `Required account names that MUST be used exactly: ${expectedAccountNames.join(', ')}`,
@@ -167,12 +167,12 @@ export class TransactionAnalysisService {
       // Adding sort values here causes validation failures because the schema
       // doesn't expect these fields in the AI response.
 
-      // Handle duplicate item names across accounts
+      // Handle duplicate flow names across accounts
       // Cast to ValidatedBackupData - the AI schema normalizes nulls to undefined,
       // making the data compatible with the backup schema structure
       const backupCompatibleData =
         validatedData as unknown as ValidatedBackupData;
-      this.handleDuplicateItemNames(backupCompatibleData);
+      this.handleDuplicateFlowNames(backupCompatibleData);
 
       return { data: backupCompatibleData };
     } catch (error) {
@@ -187,47 +187,42 @@ export class TransactionAnalysisService {
   }
 
   /**
-   * Detects duplicate item names across different accounts and suffixes them with account names.
-   * For example, if there are two "Groceries" items in different accounts, they become:
-   * "Groceries - Chase Checking" and "Groceries - Wells Fargo Checking"
+   * Detects duplicate flow names across different accounts and suffixes them
+   * with account names. For example, two "Groceries" flows in different
+   * accounts become "Groceries - Chase Checking" and
+   * "Groceries - Wells Fargo Checking". (The backup wire format keeps its
+   * `items` array key.)
    */
-  private handleDuplicateItemNames(validatedData: ValidatedBackupData): void {
-    // Create a map to track item names and their occurrences across accounts
-    const itemNameOccurrences = new Map<
+  private handleDuplicateFlowNames(validatedData: ValidatedBackupData): void {
+    // Track flow names and their occurrences across accounts
+    const flowNameOccurrences = new Map<
       string,
-      Array<{ item: any; accountName: string }>
+      Array<{ flow: any; accountName: string }>
     >();
 
-    // Build a map of account IDs to account names for quick lookup
-    const accountMap = new Map<string, string>();
-    validatedData.accounts.forEach((account) => {
-      accountMap.set(account.nm, account.nm); // Using nm as both key and value since items reference by act
-    });
+    validatedData.flows.forEach((flow) => {
+      const flowName = flow.nm;
+      const accountName = flow.act || 'Unknown Account';
 
-    // Track all items and their associated accounts
-    validatedData.items.forEach((item) => {
-      const itemName = item.nm;
-      const accountName = item.act || 'Unknown Account';
-
-      if (!itemNameOccurrences.has(itemName)) {
-        itemNameOccurrences.set(itemName, []);
+      if (!flowNameOccurrences.has(flowName)) {
+        flowNameOccurrences.set(flowName, []);
       }
 
-      itemNameOccurrences.get(itemName)!.push({ item, accountName });
+      flowNameOccurrences.get(flowName)!.push({ flow, accountName });
     });
 
     // Find and rename duplicates
-    itemNameOccurrences.forEach((occurrences, originalName) => {
+    flowNameOccurrences.forEach((occurrences, originalName) => {
       // Only process if there are duplicates across different accounts
       if (occurrences.length > 1) {
         // Check if they are in different accounts
         const uniqueAccounts = new Set(occurrences.map((o) => o.accountName));
 
-        // If items with the same name exist in different accounts, suffix them
+        // If flows with the same name exist in different accounts, suffix them
         if (uniqueAccounts.size > 1) {
-          occurrences.forEach(({ item, accountName }) => {
+          occurrences.forEach(({ flow, accountName }) => {
             const newName = `${originalName} - ${accountName}`;
-            item.nm = newName;
+            flow.nm = newName;
           });
         }
       }

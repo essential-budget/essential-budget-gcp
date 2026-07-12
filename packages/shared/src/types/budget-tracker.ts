@@ -4,6 +4,11 @@
  *
  * IMPORTANT: Types are inferred from Zod schemas in packages/shared/src/schemas/budget-tracker/
  * This ensures a single source of truth and eliminates type duplication.
+ *
+ * A Flow is the budget parent object: the named income, expense, or transfer
+ * definition that owns one or more schedules. Schedules generate Flow Events;
+ * Flow Events may own Transactions. (Item -> Flow rename completed; the
+ * deprecated Item-named aliases were removed in slice 7.1.)
  */
 
 // Both frontend and backend use Date objects
@@ -25,13 +30,17 @@ export type {
   AccountType,
 } from '../schemas/budget-tracker/account.schema';
 export type { Category } from '../schemas/budget-tracker/category.schema';
-export type { Schedule } from '../schemas/budget-tracker/schedule.schema';
-export type { ItemEventChange } from '../schemas/budget-tracker/change.schema';
+export type {
+  Schedule,
+  // A Flow's schedule; same type, Flow-qualified name.
+  Schedule as FlowSchedule,
+} from '../schemas/budget-tracker/schedule.schema';
+export type { FlowEventChange } from '../schemas/budget-tracker/change.schema';
 export type { HistoryItem } from '../schemas/budget-tracker/history.schema';
 export type {
-  ItemTopic,
-  ItemPersisted,
-} from '../schemas/budget-tracker/item.schema';
+  FlowTopic,
+  FlowPersisted,
+} from '../schemas/budget-tracker/flow.schema';
 export type {
   LocalSettings,
   Settings,
@@ -42,47 +51,51 @@ export type {
   DashboardData,
 } from '../schemas/budget-tracker/dashboard.schema';
 export type {
-  ItemEventHeader,
-  ItemEvent,
-  GridItemEvent,
-} from '../schemas/budget-tracker/item-event.schema';
+  FlowEventHeader,
+  FlowEvent,
+  GridFlowEvent,
+} from '../schemas/budget-tracker/flow-event.schema';
 export type {
   AISession,
   AIMessage,
   AISessionMode,
 } from '../schemas/budget-tracker/ai.schema';
 export type { Transaction } from '../schemas/budget-tracker/transaction.schema';
-export { ItemEventStatusSchema } from '../schemas/budget-tracker/history.schema';
-export type { ItemEventStatus as ItemEventStatusType } from '../schemas/budget-tracker/history.schema';
+export { FlowEventStatusSchema } from '../schemas/budget-tracker/history.schema';
+export type { FlowEventStatusType } from '../schemas/budget-tracker/history.schema';
 
-// Import these for use in the Item type below (runtime-only properties)
-import type { ItemPersisted } from '../schemas/budget-tracker/item.schema';
+// Import these for use in the Flow type below (runtime-only properties)
+import type { FlowPersisted } from '../schemas/budget-tracker/flow.schema';
 import type { Category } from '../schemas/budget-tracker/category.schema';
 import type { Account } from '../schemas/budget-tracker/account.schema';
-import type { ItemEventStatus as SchemaItemEventStatus } from '../schemas/budget-tracker/history.schema';
+import type { FlowEventStatusType as SchemaFlowEventStatus } from '../schemas/budget-tracker/history.schema';
 
 /**
- * Item - Runtime type that extends the persisted schema with runtime-only properties
- * The schema (ItemPersisted) doesn't include category/account because they're not persisted
+ * Flow - Runtime type that extends the persisted schema with runtime-only properties
+ * The schema (FlowPersisted) doesn't include category/account because they're not persisted
  * These are hydrated at runtime from separate collections
  */
-export interface Item extends ItemPersisted {
+export interface Flow extends FlowPersisted {
   // This object is for runtime use only, it is not persisted to the database.
   category: Category; //not for saving
   // This object is for runtime use only, it is not persisted to the database.
   account: Account; //not for saving
 }
 
-// ItemEventStatus enum for easier usage
-export enum ItemEventStatus {
+/**
+ * FlowEventStatus RUNTIME enum for easier usage (the schema union type is
+ * exported separately as FlowEventStatusType, mirroring the long-standing
+ * enum/union disambiguation).
+ */
+export enum FlowEventStatus {
   Scheduled = 'S',
   Paid = 'P',
   Resolved = 'R',
   Deleted = 'D',
 }
 
-export const formatItemEventStatus = (
-  status: ItemEventStatus | SchemaItemEventStatus,
+export const formatFlowEventStatus = (
+  status: FlowEventStatus | SchemaFlowEventStatus,
 ): string => {
   switch (status) {
     case 'S':

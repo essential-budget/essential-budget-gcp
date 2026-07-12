@@ -20,12 +20,13 @@ import {
   handleBudgetUpdate,
   handleAccountUpdate,
   handleCategoryUpdate,
-  handleItemUpdate,
-  handleItemEventUpdate,
+  handleFlowUpdate,
+  handleFlowEventChangeUpdate,
   handleHistoryUpdate,
 } from './SSEEntitySync';
 import { handleBulkUpdate, handleCompositeUpdate } from './SSEBatchSync';
 import { initializeMutationConfirmationTracker } from '../../sse/MutationConfirmationTracker';
+import { FLOW_EVENT_CHANGE_SSE_TYPE } from '../../sse/EventTypes';
 
 let initialized = false;
 
@@ -63,8 +64,12 @@ export function initializeSSESync(): void {
   dataSyncSSE.subscribe('budget', (e) => handleBudgetUpdate(store, e));
   dataSyncSSE.subscribe('account', (e) => handleAccountUpdate(store, e));
   dataSyncSSE.subscribe('category', (e) => handleCategoryUpdate(store, e));
-  dataSyncSSE.subscribe('item', (e) => handleItemUpdate(store, e));
-  dataSyncSSE.subscribe('item-event', (e) => handleItemEventUpdate(store, e));
+  dataSyncSSE.subscribe('flow', (e) => handleFlowUpdate(store, e));
+  // 'flow-event' is the wire string for Flow Event Change events
+  // (FLOW_EVENT_CHANGE_SSE_TYPE); it must match the backend constant.
+  dataSyncSSE.subscribe(FLOW_EVENT_CHANGE_SSE_TYPE, (e) =>
+    handleFlowEventChangeUpdate(store, e),
+  );
   dataSyncSSE.subscribe('history', (e) => handleHistoryUpdate(store, e));
 
   // Batch events

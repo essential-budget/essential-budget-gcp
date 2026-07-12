@@ -7,7 +7,7 @@ import {
 describe('BudgetAnalysisResponseSchema', () => {
   it('should validate a complete response', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Gym Membership',
           bnk: 'PLANET FITNESS',
@@ -22,7 +22,7 @@ describe('BudgetAnalysisResponseSchema', () => {
       ],
       updates: [
         {
-          itemId: 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5',
+          flowId: 'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5',
           currentAmt: 40000,
           suggestedAmt: 62000,
           reason: 'Grocery spending averaged $620/mo over last 3 months',
@@ -30,7 +30,7 @@ describe('BudgetAnalysisResponseSchema', () => {
       ],
       removals: [
         {
-          itemId: 'b2c3d4e5-f6a7-4b8c-9d0e-f1a2b3c4d5e6',
+          flowId: 'b2c3d4e5-f6a7-4b8c-9d0e-f1a2b3c4d5e6',
           reason: 'No matching transactions in last 90 days',
         },
       ],
@@ -43,7 +43,7 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should validate empty suggestions', () => {
     const data = {
-      newItems: [],
+      newFlows: [],
       updates: [],
       removals: [],
       summary: 'Your budget is up to date.',
@@ -65,7 +65,7 @@ describe('BudgetAnalysisResponseSchema', () => {
 
     for (const freq of frequencies) {
       const data = {
-        newItems: [
+        newFlows: [
           {
             nm: 'Test',
             act: 'Checking',
@@ -86,7 +86,7 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should reject invalid frequency', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Test',
           act: 'Checking',
@@ -108,7 +108,7 @@ describe('BudgetAnalysisResponseSchema', () => {
   it('should accept income and expense types', () => {
     for (const typ of ['I', 'E']) {
       const data = {
-        newItems: [
+        newFlows: [
           {
             nm: 'Test',
             act: 'Checking',
@@ -129,7 +129,7 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should allow optional fields on new items', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Test',
           act: 'Checking',
@@ -151,7 +151,7 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should accept an optional cat (category name) on new items', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Netflix',
           act: 'Checking',
@@ -170,13 +170,13 @@ describe('BudgetAnalysisResponseSchema', () => {
     const result = BudgetAnalysisResponseSchema.safeParse(data);
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.newItems[0].cat).toBe('Streaming');
+      expect(result.data.newFlows[0].cat).toBe('Streaming');
     }
   });
 
   it('should reject an empty cat string (cat is min 1 when present)', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Netflix',
           act: 'Checking',
@@ -198,7 +198,7 @@ describe('BudgetAnalysisResponseSchema', () => {
   it('should require reason on all suggestion types', () => {
     // Missing reason on new item
     const data1 = {
-      newItems: [
+      newFlows: [
         { nm: 'Test', act: 'Checking', amt: 1000, freq: 'monthly', typ: 'E' },
       ],
       updates: [],
@@ -209,10 +209,10 @@ describe('BudgetAnalysisResponseSchema', () => {
 
     // Missing reason on update
     const data2 = {
-      newItems: [],
+      newFlows: [],
       updates: [
         {
-          itemId: 'c3d4e5f6-a7b8-4c9d-ae0f-1a2b3c4d5e6f',
+          flowId: 'c3d4e5f6-a7b8-4c9d-ae0f-1a2b3c4d5e6f',
           currentAmt: 100,
           suggestedAmt: 200,
         },
@@ -224,9 +224,9 @@ describe('BudgetAnalysisResponseSchema', () => {
 
     // Missing reason on removal
     const data3 = {
-      newItems: [],
+      newFlows: [],
       updates: [],
-      removals: [{ itemId: 'c3d4e5f6-a7b8-4c9d-ae0f-1a2b3c4d5e6f' }],
+      removals: [{ flowId: 'c3d4e5f6-a7b8-4c9d-ae0f-1a2b3c4d5e6f' }],
       summary: 'Test',
     };
     expect(BudgetAnalysisResponseSchema.safeParse(data3).success).toBe(false);
@@ -234,7 +234,7 @@ describe('BudgetAnalysisResponseSchema', () => {
 
   it('should require summary', () => {
     const data = {
-      newItems: [],
+      newFlows: [],
       updates: [],
       removals: [],
     };
@@ -247,7 +247,7 @@ describe('BudgetAnalysisResponseSchema', () => {
     // Demonstrates the underlying Gemini failure mode that BudgetAnalysisAIResponseSchema fixes:
     // the model returns `null` for optional fields rather than omitting them.
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Heartland Dental Payroll',
           bnk: null,
@@ -270,7 +270,7 @@ describe('BudgetAnalysisResponseSchema', () => {
 describe('BudgetAnalysisAIResponseSchema', () => {
   it('should accept null on optional bnk by stripping it', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Heartland Dental Payroll',
           bnk: null,
@@ -290,13 +290,13 @@ describe('BudgetAnalysisAIResponseSchema', () => {
     expect(result.success).toBe(true);
     if (result.success) {
       // null was stripped, not preserved
-      expect(result.data.newItems[0]).not.toHaveProperty('bnk');
+      expect(result.data.newFlows[0]).not.toHaveProperty('bnk');
     }
   });
 
   it('should strip null on optional pld and trk fields', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Test',
           bnk: 'MERCHANT',
@@ -321,7 +321,7 @@ describe('BudgetAnalysisAIResponseSchema', () => {
   it('should still reject null on required fields', () => {
     // Required strings being null is a real error — the lenient schema should not paper over it.
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Test',
           act: 'Checking',
@@ -341,7 +341,7 @@ describe('BudgetAnalysisAIResponseSchema', () => {
 
   it('should strip nulls inside nested arrays', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'A',
           bnk: null,
@@ -372,7 +372,7 @@ describe('BudgetAnalysisAIResponseSchema', () => {
 
   it('should preserve valid values unchanged', () => {
     const data = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Gym',
           bnk: 'PLANET FITNESS',
@@ -393,9 +393,9 @@ describe('BudgetAnalysisAIResponseSchema', () => {
     const result = BudgetAnalysisAIResponseSchema.safeParse(data);
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.newItems[0].bnk).toBe('PLANET FITNESS');
-      expect(result.data.newItems[0].pld).toBe('stream-123');
-      expect(result.data.newItems[0].trk).toBe(false);
+      expect(result.data.newFlows[0].bnk).toBe('PLANET FITNESS');
+      expect(result.data.newFlows[0].pld).toBe('stream-123');
+      expect(result.data.newFlows[0].trk).toBe(false);
     }
   });
 });

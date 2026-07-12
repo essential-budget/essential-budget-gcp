@@ -25,19 +25,19 @@ vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({ request: mockRequest }),
 }));
 
-const mockBudgetTrackerService = { saveItem: vi.fn(), updateItem: vi.fn() };
+const mockBudgetTrackerService = { saveFlow: vi.fn(), updateFlow: vi.fn() };
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ budgetTrackerService: mockBudgetTrackerService }),
 }));
 
-const { mockItemEditModalProps } = vi.hoisted(() => ({
-  mockItemEditModalProps: vi.fn(),
+const { mockFlowEditModalProps } = vi.hoisted(() => ({
+  mockFlowEditModalProps: vi.fn(),
 }));
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/components/ItemEditModal',
+  '@/features/budget-tracker/items-mgmt/components/FlowEditModal',
   () => ({
-    default: ({ isOpen, onClose, onSaved, item }: any) => {
-      if (isOpen) mockItemEditModalProps({ item });
+    default: ({ isOpen, onClose, onSaved, flow }: any) => {
+      if (isOpen) mockFlowEditModalProps({ flow });
       return isOpen ? (
         <div data-testid="item-edit-modal">
           <button onClick={onClose}>Close</button>
@@ -66,7 +66,7 @@ import {
 } from './CompareBudgetResults';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
 import type {
-  Item,
+  Flow,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -86,7 +86,7 @@ const mockCategories: Category[] = [
   { id: 'cat-salary', nm: 'Salary', typ: 'I' } as Category,
 ];
 
-const mockItems: Item[] = [
+const mockFlows: Flow[] = [
   {
     id: 'item-1',
     bgt: 'budget-1',
@@ -99,7 +99,7 @@ const mockItems: Item[] = [
     sch: [
       { id: 'sch-1', amt: 1599, rep: true, weekly: false, evy: 1, dts: [1] },
     ],
-  } as Item,
+  } as Flow,
   {
     id: 'item-2',
     bgt: 'budget-1',
@@ -112,7 +112,7 @@ const mockItems: Item[] = [
     sch: [
       { id: 'sch-2', amt: 5000, rep: true, weekly: false, evy: 1, dts: [1] },
     ],
-  } as Item,
+  } as Flow,
 ];
 
 describe('CompareBudgetResults', () => {
@@ -122,7 +122,7 @@ describe('CompareBudgetResults', () => {
 
   it('should show empty state when no suggestions', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [],
+      newFlows: [],
       updates: [],
       removals: [],
       summary: '',
@@ -133,7 +133,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -148,7 +148,7 @@ describe('CompareBudgetResults', () => {
 
   it('should render new items with Add button', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Spotify',
           amt: 999,
@@ -168,7 +168,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -183,7 +183,7 @@ describe('CompareBudgetResults', () => {
 
   it('should render income items with Income label', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Salary',
           amt: 300000,
@@ -203,7 +203,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -213,12 +213,12 @@ describe('CompareBudgetResults', () => {
   });
 
   describe('Update click → partial update payload (P2.7)', () => {
-    it('sends only the schedules array and ver — no top-level Item fields like sort', async () => {
+    it('sends only the schedules array and ver — no top-level Flow fields like sort', async () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [],
+        newFlows: [],
         updates: [
           {
-            itemId: 'item-1',
+            flowId: 'item-1',
             currentAmt: 1599,
             suggestedAmt: 2299,
             reason: 'Price increased',
@@ -229,9 +229,9 @@ describe('CompareBudgetResults', () => {
       };
 
       // Give the existing item a `ver` so we can assert it carries through.
-      const itemsWithVersion: Item[] = [
-        { ...mockItems[0], ver: 7 } as Item,
-        mockItems[1],
+      const flowsWithVersion: Flow[] = [
+        { ...mockFlows[0], ver: 7 } as Flow,
+        mockFlows[1],
       ];
 
       render(
@@ -239,7 +239,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={itemsWithVersion}
+          flows={flowsWithVersion}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -250,10 +250,10 @@ describe('CompareBudgetResults', () => {
       // Wait for the mock request to flush.
       await new Promise((r) => setTimeout(r, 0));
 
-      expect(mockBudgetTrackerService.updateItem).toHaveBeenCalledTimes(1);
-      const [itemId, partial, opts] =
-        mockBudgetTrackerService.updateItem.mock.calls[0];
-      expect(itemId).toBe('item-1');
+      expect(mockBudgetTrackerService.updateFlow).toHaveBeenCalledTimes(1);
+      const [flowId, partial, opts] =
+        mockBudgetTrackerService.updateFlow.mock.calls[0];
+      expect(flowId).toBe('item-1');
       expect(opts).toEqual({ correlationId: 'test-correlation-id' });
       // Full schedules array (so the backend doesn't treat omitted ones as deleted),
       // with index-0 amt updated to the suggested value.
@@ -261,23 +261,23 @@ describe('CompareBudgetResults', () => {
         { id: 'sch-1', amt: 2299, rep: true, weekly: false, evy: 1, dts: [1] },
       ]);
       expect(partial.ver).toBe(7);
-      // Top-level Item fields that legacy data could fail validation on must
+      // Top-level Flow fields that legacy data could fail validation on must
       // not be sent.
       expect(partial.sort).toBeUndefined();
       expect(partial.id).toBeUndefined();
       expect(partial.bgt).toBeUndefined();
       expect(partial.upd).toBeUndefined();
-      // saveItem must NOT be invoked — that's the path that previously failed
+      // saveFlow must NOT be invoked — that's the path that previously failed
       // with "Validation failed".
-      expect(mockBudgetTrackerService.saveItem).not.toHaveBeenCalled();
+      expect(mockBudgetTrackerService.saveFlow).not.toHaveBeenCalled();
     });
 
-    it('strips empty dts/dys arrays from schedules so the partial passes UpdateItemSchema', async () => {
+    it('strips empty dts/dys arrays from schedules so the partial passes UpdateFlowSchema', async () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [],
+        newFlows: [],
         updates: [
           {
-            itemId: 'item-1',
+            flowId: 'item-1',
             currentAmt: 1599,
             suggestedAmt: 2299,
             reason: 'Price increased',
@@ -287,9 +287,9 @@ describe('CompareBudgetResults', () => {
         summary: '',
       };
 
-      const itemsWithEmptyArrays: Item[] = [
+      const flowsWithEmptyArrays: Flow[] = [
         {
-          ...mockItems[0],
+          ...mockFlows[0],
           sch: [
             {
               id: 'sch-1',
@@ -301,7 +301,7 @@ describe('CompareBudgetResults', () => {
               dys: [],
             },
           ],
-        } as Item,
+        } as Flow,
       ];
 
       render(
@@ -309,7 +309,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={itemsWithEmptyArrays}
+          flows={flowsWithEmptyArrays}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -318,7 +318,7 @@ describe('CompareBudgetResults', () => {
       fireEvent.click(screen.getByText('Update'));
       await new Promise((r) => setTimeout(r, 0));
 
-      const [, partial] = mockBudgetTrackerService.updateItem.mock.calls[0];
+      const [, partial] = mockBudgetTrackerService.updateFlow.mock.calls[0];
       expect(partial.sch[0]).not.toHaveProperty('dts');
       expect(partial.sch[0]).not.toHaveProperty('dys');
       expect(partial.sch[0].amt).toBe(2299);
@@ -327,10 +327,10 @@ describe('CompareBudgetResults', () => {
 
   it('should render amount changes with Update and Review buttons', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [],
+      newFlows: [],
       updates: [
         {
-          itemId: 'item-1',
+          flowId: 'item-1',
           currentAmt: 1599,
           suggestedAmt: 2299,
           reason: 'Price increased',
@@ -345,7 +345,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -359,10 +359,10 @@ describe('CompareBudgetResults', () => {
 
   it('wraps Review/Update buttons in the action-stack class so they render vertically', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [],
+      newFlows: [],
       updates: [
         {
-          itemId: 'item-1',
+          flowId: 'item-1',
           currentAmt: 1599,
           suggestedAmt: 2299,
           reason: 'Price increased',
@@ -377,7 +377,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -396,9 +396,9 @@ describe('CompareBudgetResults', () => {
 
   it('should render removals with Review button', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [],
+      newFlows: [],
       updates: [],
-      removals: [{ itemId: 'item-2', reason: 'No transactions in 3 months' }],
+      removals: [{ flowId: 'item-2', reason: 'No transactions in 3 months' }],
       summary: '',
     };
 
@@ -407,7 +407,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -420,16 +420,16 @@ describe('CompareBudgetResults', () => {
 
   it('should not render item content for invalid itemIds', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [],
+      newFlows: [],
       updates: [
         {
-          itemId: 'nonexistent-id',
+          flowId: 'nonexistent-id',
           currentAmt: 100,
           suggestedAmt: 200,
           reason: 'Ghost item',
         },
       ],
-      removals: [{ itemId: 'also-nonexistent', reason: 'Ghost removal' }],
+      removals: [{ flowId: 'also-nonexistent', reason: 'Ghost removal' }],
       summary: '',
     };
 
@@ -438,7 +438,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -450,9 +450,61 @@ describe('CompareBudgetResults', () => {
     expect(screen.queryByText('Ghost removal')).toBeNull();
   });
 
-  it('should open ItemEditModal when Add is clicked', () => {
+  it('Review opens the FlowEditModal with the mapped flow and dismisses the row on close', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [
+      newFlows: [],
+      updates: [
+        {
+          flowId: 'item-1',
+          currentAmt: 1599,
+          suggestedAmt: 2299,
+          reason: 'Price increased',
+        },
+      ],
+      removals: [{ flowId: 'item-2', reason: 'No transactions in 3 months' }],
+      summary: '',
+    };
+
+    render(
+      <CompareBudgetResults
+        analysis={analysis}
+        accounts={mockAccounts}
+        categories={mockCategories}
+        flows={mockFlows}
+        budgetId="budget-1"
+        currency="USD"
+      />,
+    );
+
+    // Review on the amount-change row opens the editor with the REAL flow
+    // (the reviewFlow lookup, not the new-flow prefill).
+    fireEvent.click(screen.getAllByText('Review')[0]);
+    expect(screen.getByTestId('item-edit-modal')).toBeTruthy();
+    const lastCall =
+      mockFlowEditModalProps.mock.calls[
+        mockFlowEditModalProps.mock.calls.length - 1
+      ][0];
+    expect(lastCall.flow.id).toBe('item-1');
+
+    // Closing dismisses the reviewed row; the removal row is still there.
+    fireEvent.click(screen.getByText('Close'));
+    expect(screen.queryByText('Price increased')).toBeNull();
+    expect(screen.getByText('No transactions in 3 months')).toBeTruthy();
+
+    // Review on the removal row opens the editor with that flow.
+    fireEvent.click(screen.getByText('Review'));
+    const removalCall =
+      mockFlowEditModalProps.mock.calls[
+        mockFlowEditModalProps.mock.calls.length - 1
+      ][0];
+    expect(removalCall.flow.id).toBe('item-2');
+    fireEvent.click(screen.getByText('Close'));
+    expect(screen.queryByText('No transactions in 3 months')).toBeNull();
+  });
+
+  it('should open FlowEditModal when Add is clicked', () => {
+    const analysis: BudgetAnalysisResponse = {
+      newFlows: [
         {
           nm: 'Hulu',
           amt: 1799,
@@ -472,7 +524,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,
@@ -480,12 +532,17 @@ describe('CompareBudgetResults', () => {
 
     fireEvent.click(screen.getByText('Add'));
     expect(screen.getByTestId('item-edit-modal')).toBeTruthy();
+
+    // Closing WITHOUT saving keeps the suggestion row (only Save dismisses).
+    fireEvent.click(screen.getByText('Close'));
+    expect(screen.queryByTestId('item-edit-modal')).toBeNull();
+    expect(screen.getByText('Hulu')).toBeTruthy();
   });
 
   describe('prefill category lookup', () => {
     it('resolves the AI-suggested cat name to the matching category id (nested)', () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [
+        newFlows: [
           {
             nm: 'Netflix',
             amt: 1599,
@@ -506,7 +563,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={mockItems}
+          flows={mockFlows}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -514,15 +571,15 @@ describe('CompareBudgetResults', () => {
 
       fireEvent.click(screen.getByText('Add'));
       const lastCall =
-        mockItemEditModalProps.mock.calls[
-          mockItemEditModalProps.mock.calls.length - 1
+        mockFlowEditModalProps.mock.calls[
+          mockFlowEditModalProps.mock.calls.length - 1
         ][0];
-      expect(lastCall.item.cat).toBe('cat-streaming');
+      expect(lastCall.flow.cat).toBe('cat-streaming');
     });
 
     it('matches on type — an income item should NOT pick up an expense category of the same name', () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [
+        newFlows: [
           // Same name as an expense category but different type — should not match.
           {
             nm: 'Test',
@@ -544,7 +601,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={mockItems}
+          flows={mockFlows}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -552,15 +609,15 @@ describe('CompareBudgetResults', () => {
 
       fireEvent.click(screen.getByText('Add'));
       const lastCall =
-        mockItemEditModalProps.mock.calls[
-          mockItemEditModalProps.mock.calls.length - 1
+        mockFlowEditModalProps.mock.calls[
+          mockFlowEditModalProps.mock.calls.length - 1
         ][0];
-      expect(lastCall.item.cat).toBe('');
+      expect(lastCall.flow.cat).toBe('');
     });
 
     it('falls back to empty cat when the AI did not suggest one', () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [
+        newFlows: [
           {
             nm: 'Hulu',
             amt: 1799,
@@ -580,7 +637,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={mockItems}
+          flows={mockFlows}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -588,15 +645,15 @@ describe('CompareBudgetResults', () => {
 
       fireEvent.click(screen.getByText('Add'));
       const lastCall =
-        mockItemEditModalProps.mock.calls[
-          mockItemEditModalProps.mock.calls.length - 1
+        mockFlowEditModalProps.mock.calls[
+          mockFlowEditModalProps.mock.calls.length - 1
         ][0];
-      expect(lastCall.item.cat).toBe('');
+      expect(lastCall.flow.cat).toBe('');
     });
 
     it('falls back to empty cat when the AI suggests a category name that does not exist locally', () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [
+        newFlows: [
           {
             nm: 'Hulu',
             amt: 1799,
@@ -617,7 +674,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={mockItems}
+          flows={mockFlows}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -625,10 +682,63 @@ describe('CompareBudgetResults', () => {
 
       fireEvent.click(screen.getByText('Add'));
       const lastCall =
-        mockItemEditModalProps.mock.calls[
-          mockItemEditModalProps.mock.calls.length - 1
+        mockFlowEditModalProps.mock.calls[
+          mockFlowEditModalProps.mock.calls.length - 1
         ][0];
-      expect(lastCall.item.cat).toBe('');
+      expect(lastCall.flow.cat).toBe('');
+    });
+  });
+
+  describe('Flow copy (Item -> Flow rename, slice 3.3)', () => {
+    it('section headers and the update toast context speak Flow', async () => {
+      const analysis: BudgetAnalysisResponse = {
+        newFlows: [
+          {
+            nm: 'Spotify',
+            amt: 999,
+            freq: 'monthly',
+            act: 'Checking',
+            typ: 'E',
+            reason: 'Found recurring charge',
+          },
+        ],
+        updates: [
+          {
+            flowId: 'item-1',
+            currentAmt: 1599,
+            suggestedAmt: 2299,
+            reason: 'Price increased',
+          },
+        ],
+        removals: [{ flowId: 'item-2', reason: 'No transactions' }],
+        summary: '',
+      };
+
+      render(
+        <CompareBudgetResults
+          analysis={analysis}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          flows={mockFlows}
+          budgetId="budget-1"
+          currency="USD"
+        />,
+      );
+
+      expect(screen.getByText('New Flows')).toBeTruthy();
+      expect(screen.getByText('Flows to Review')).toBeTruthy();
+      expect(
+        screen.getByText('These flows may no longer be active.'),
+      ).toBeTruthy();
+      expect(screen.queryByText('New Items')).toBeNull();
+      expect(screen.queryByText('Items to Review')).toBeNull();
+      expect(screen.queryByText(/budget items?/i)).toBeNull();
+
+      // Accepting an update reports the flow-worded toast context.
+      fireEvent.click(screen.getByText('Update'));
+      await new Promise((r) => setTimeout(r, 0));
+      const [, opts] = mockRequest.mock.calls[0];
+      expect(opts.context).toBe('update flow amount');
     });
   });
 
@@ -638,18 +748,18 @@ describe('CompareBudgetResults', () => {
       expect(buildCompareBudgetSummary(1, 0, 0)).toBe('Found 1 new charge.');
       expect(buildCompareBudgetSummary(2, 0, 0)).toBe('Found 2 new charges.');
       expect(buildCompareBudgetSummary(0, 1, 0)).toBe('Found 1 budget update.');
-      expect(buildCompareBudgetSummary(0, 0, 1)).toBe('Found 1 inactive item.');
+      expect(buildCompareBudgetSummary(0, 0, 1)).toBe('Found 1 inactive flow.');
       expect(buildCompareBudgetSummary(3, 2, 0)).toBe(
         'Found 3 new charges and 2 budget updates.',
       );
       expect(buildCompareBudgetSummary(5, 5, 2)).toBe(
-        'Found 5 new charges, 5 budget updates, and 2 inactive items.',
+        'Found 5 new charges, 5 budget updates, and 2 inactive flows.',
       );
     });
 
     it('updates the summary when an item is dismissed via Save', () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [
+        newFlows: [
           {
             nm: 'Hulu',
             amt: 1799,
@@ -669,7 +779,7 @@ describe('CompareBudgetResults', () => {
         ],
         updates: [
           {
-            itemId: 'item-1',
+            flowId: 'item-1',
             currentAmt: 1599,
             suggestedAmt: 2299,
             reason: 'Price increased',
@@ -686,7 +796,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={mockItems}
+          flows={mockFlows}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -707,7 +817,7 @@ describe('CompareBudgetResults', () => {
 
     it('hides the summary block when every item has been dismissed', () => {
       const analysis: BudgetAnalysisResponse = {
-        newItems: [
+        newFlows: [
           {
             nm: 'Hulu',
             amt: 1799,
@@ -727,7 +837,7 @@ describe('CompareBudgetResults', () => {
           analysis={analysis}
           accounts={mockAccounts}
           categories={mockCategories}
-          items={mockItems}
+          flows={mockFlows}
           budgetId="budget-1"
           currency="USD"
         />,
@@ -742,7 +852,7 @@ describe('CompareBudgetResults', () => {
 
   it('should dismiss new item after saving', () => {
     const analysis: BudgetAnalysisResponse = {
-      newItems: [
+      newFlows: [
         {
           nm: 'Hulu',
           amt: 1799,
@@ -762,7 +872,7 @@ describe('CompareBudgetResults', () => {
         analysis={analysis}
         accounts={mockAccounts}
         categories={mockCategories}
-        items={mockItems}
+        flows={mockFlows}
         budgetId="budget-1"
         currency="USD"
       />,

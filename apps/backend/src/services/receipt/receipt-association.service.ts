@@ -8,8 +8,8 @@
  * `confirmAssociation` (3b) is the COMMIT: it rebuilds the proposal server-side
  * (so a client can never inject an amount or an event it has no access to),
  * validates it (D4: every real product line mapped; every bucket has a chosen
- * event), turns tracking ON for every involved Item (D4), and posts one
- * transaction per Item toward its chosen event through the shared
+ * event), turns tracking ON for every involved Flow (D4), and posts one
+ * transaction per Flow toward its chosen event through the shared
  * accumulate-then-resolve engine. Re-confirming reverses the prior postings then
  * reposts (idempotent via the existing hash + receipt_id).
  *
@@ -30,14 +30,14 @@
  * Provenance (slice 3d / Q-b'): after posting, the confirm snapshots each posted
  * transaction's per-line composition (its product lines + the synthetic
  * "Receipt taxes/fees" line) into `receipt_transaction_lines`, keyed by
- * (budget, receipt, item). That key is 1:1 with each posting and decoupled from
+ * (budget, receipt, flow). That key is 1:1 with each posting and decoupled from
  * the transaction's in_history lifecycle, so the record survives the event
  * resolving to history AND an undo, answering durably "which products composed
- * this event's spend". The receipt reversal drops the rows for the items it
+ * this event's spend". The receipt reversal drops the rows for the flows it
  * un-posts; a full receipt delete cascades them.
  *
  * I/O is isolated behind injectable `deps` seams (default = the real repositories
- * + the canonical `loadBudgetItemEvents` helper + the real reverse/track/post
+ * + the canonical `loadBudgetFlowEvents` helper + the real reverse/track/post
  * commit): the orchestration logic is unit-tested with injected fakes, the thin
  * default fetchers by the route test, and the real commit by integration tests.
  * The grouping / event-selection / allocation / validation lives in the pure
@@ -62,24 +62,25 @@ import { EntityHasher } from '@my-eb-app/shared';
 import {
   buildProposedAssociation,
   buildCommitPlan,
+  toCommitEventOverrides,
   type BuildProposalInput,
   type ProposalEvent,
-  type ProposalItem,
-  type CommitEventOverride,
+  type ProposalFlow,
   type CommitMatch,
   type CommitLineComposition,
 } from './receipt-association.core';
 import {
-  loadBudgetItemEvents,
-  type BudgetItemEvents,
-} from './budget-item-events.loader';
+  loadBudgetFlowEvents,
+  type BudgetFlowEvents,
+} from './budget-flow-events.loader';
 import type {
+  AssociationEventChoice,
   ProposedAssociation,
   ConfirmAssociationResponse,
   ConfirmRejectReason,
   Receipt,
   ReceiptLineItem,
-  ProductBudgetMapping,
+  ProductFlowMapping,
   SetProductMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
@@ -116,25 +117,25 @@ export interface ProposalDeps {
     opts: ComputeProposalOpts,
     canonicals: string[],
     repoOptions?: RepositoryOptions,
-  ) => Promise<ProductBudgetMapping[]>;
+  ) => Promise<ProductFlowMapping[]>;
   loadEvents: (
     pgUserId: string,
     budgetId: string,
     opts: { forecastMonths: number },
     repoOptions?: RepositoryOptions,
-  ) => Promise<BudgetItemEvents>;
+  ) => Promise<BudgetFlowEvents>;
   /** Whether this receipt already has posted transactions (its split was confirmed
    * and not since reversed) - drives the UI's settled "Added to budget" state. */
   hasPostings: (
     opts: ComputeProposalOpts,
     repoOptions?: RepositoryOptions,
   ) => Promise<boolean>;
-  /** The Item ids of this receipt's postings RESOLVED into History. History
+  /** The Flow ids of this receipt's postings RESOLVED into History. History
    * is immutable, so a non-empty list locks the split (UI, with a per-card
-   * badge naming the filed Items) and rejects a confirm (server) until the
+   * badge naming the filed Flows) and rejects a confirm (server) until the
    * resolved event(s) are undone. Read off the transactions table (durable),
    * never the TTL'd transaction_hashes registry. */
-  resolvedPostingItemIds: (
+  resolvedPostingFlowIds: (
     opts: ComputeProposalOpts,
     repoOptions?: RepositoryOptions,
   ) => Promise<string[]>;
@@ -155,15 +156,17 @@ const DEFAULT_DEPS: ProposalDeps = {
       o.budgetId,
       canonicals,
     ),
-  loadEvents: loadBudgetItemEvents,
+  loadEvents: loadBudgetFlowEvents,
   hasPostings: (o, ro) =>
     createReceiptTransactionLinesRepository(ro).hasForReceipt(
       o.pgUserId,
       o.budgetId,
       o.receiptId,
     ),
-  resolvedPostingItemIds: (o, ro) =>
-    createTransactionRepository(ro).resolvedReceiptPostingItemIds(
+  // The repository method keeps its DB-mirroring item name until the DB rename
+  // slice; the ids it returns are the budget parent (Flow) ids.
+  resolvedPostingFlowIds: (o, ro) =>
+    createTransactionRepository(ro).resolvedReceiptPostingFlowIds(
       o.pgUserId,
       o.budgetId,
       o.receiptId,
@@ -173,17 +176,18 @@ const DEFAULT_DEPS: ProposalDeps = {
 /**
  * Overlay preview-only draft picks on the persisted rules, one rule per
  * canonical (a draft re-points an existing rule or adds a new one). A draft
- * whose target Item is not in the budget needs no filtering here: the pure
- * builder already treats such a rule as unmapped.
+ * whose target Flow is not in the budget needs no filtering here: the pure
+ * builder already treats such a rule as unmapped. Mappings and drafts both
+ * carry `flowId` (the legacy `itemId` window closed in slice 5.1).
  */
 function overlayDraftRules(
-  mappings: ProductBudgetMapping[],
+  mappings: ProductFlowMapping[],
   draftRules: SetProductMapping[] | undefined,
 ): BuildProposalInput['rules'] {
   const rules = mappings.map((m) => ({
     prod: m.prod,
     taxonomyVer: m.taxonomyVer,
-    itemId: m.itemId,
+    flowId: m.flowId,
   }));
   if (!draftRules?.length) return rules;
   const byKey = new Map(rules.map((r) => [`${r.taxonomyVer}|${r.prod}`, r]));
@@ -191,9 +195,13 @@ function overlayDraftRules(
     const taxonomyVer = d.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
     const existing = byKey.get(`${taxonomyVer}|${d.prod}`);
     if (existing) {
-      existing.itemId = d.itemId;
+      existing.flowId = d.flowId;
     } else {
-      const added = { prod: d.prod, taxonomyVer, itemId: d.itemId };
+      const added = {
+        prod: d.prod,
+        taxonomyVer,
+        flowId: d.flowId,
+      };
       rules.push(added);
       byKey.set(`${taxonomyVer}|${d.prod}`, added);
     }
@@ -235,7 +243,7 @@ async function loadProposalInput(
   ];
   const mappings = await deps.resolveMappings(opts, canonicals, repoOptions);
 
-  const { items, events } = await deps.loadEvents(
+  const { flows, events } = await deps.loadEvents(
     opts.pgUserId,
     opts.budgetId,
     { forecastMonths: FORECAST_MONTHS },
@@ -267,8 +275,8 @@ async function loadProposalInput(
       ...(l.nm && { nm: l.nm }),
     })),
     rules: overlayDraftRules(mappings, opts.draftRules),
-    items: items.map(
-      (i): ProposalItem => ({ id: i.id, nm: i.nm, trk: i.trk ?? undefined }),
+    flows: flows.map(
+      (f): ProposalFlow => ({ id: f.id, nm: f.nm, trk: f.trk ?? undefined }),
     ),
     events: events as ProposalEvent[],
   };
@@ -295,20 +303,20 @@ export async function computeProposedAssociation(
   if (!loaded) return null;
   // The builder is a pure preview (associated:false); the DB knows whether this
   // receipt's split has already posted / been filed, so stamp the real values.
-  const [associated, resolvedItemIds] = await Promise.all([
+  const [associated, resolvedFlowIds] = await Promise.all([
     deps.hasPostings(opts, repoOptions),
-    deps.resolvedPostingItemIds(opts, repoOptions),
+    deps.resolvedPostingFlowIds(opts, repoOptions),
   ]);
   const built = buildProposedAssociation(loaded.input);
   return {
     ...built,
     associated,
-    resolvedPostings: resolvedItemIds.length > 0,
-    resolvedItemIds,
+    resolvedPostings: resolvedFlowIds.length > 0,
+    resolvedFlowIds,
     // History is immutable: a receipt with resolved postings cannot be
     // re-confirmed (the server rejects it too), no matter how complete the
     // mapping is. Undo the resolved event(s) first.
-    canConfirm: built.canConfirm && resolvedItemIds.length === 0,
+    canConfirm: built.canConfirm && resolvedFlowIds.length === 0,
   };
 }
 
@@ -317,8 +325,11 @@ export async function computeProposedAssociation(
 // ---------------------------------------------------------------------------
 
 export interface ConfirmAssociationOpts extends ComputeProposalOpts {
-  /** Per-bucket event re-targets (D3); omit to accept each bucket's default. */
-  overrides?: CommitEventOverride[];
+  /**
+   * Per-bucket event re-targets (D3) in their wire shape (`flowId` per
+   * choice); omit to accept each bucket's default.
+   */
+  overrides?: AssociationEventChoice[];
 }
 
 /** The discriminated outcome the route maps to HTTP (null -> 404). */
@@ -331,7 +342,7 @@ interface CommitArgs {
   budgetId: string;
   receiptId: string;
   matches: CommitMatch[];
-  itemsToTrack: string[];
+  flowsToTrack: string[];
   /** Slice 3d (Q-b'): per-line composition to snapshot for each posted transaction. */
   compositions: CommitLineComposition[];
   receiptDateIso: string;
@@ -361,7 +372,7 @@ export interface ConfirmDeps {
 
 /**
  * The real commit: reverse any prior postings for this receipt AND turn tracking
- * ON for the involved Items in ONE transaction (a clean re-confirm baseline),
+ * ON for the involved Flows in ONE transaction (a clean re-confirm baseline),
  * then post the allocated per-event transactions through the shared engine.
  *
  * Balance (D8): the engine applies the bank-balance impact unless the receipt is
@@ -378,18 +389,18 @@ async function defaultCommit(
   args: CommitArgs,
   repoOptions?: RepositoryOptions,
 ): Promise<{ posted: number; resolved: number }> {
-  const { pgUserId, budgetId, receiptId, matches, itemsToTrack } = args;
+  const { pgUserId, budgetId, receiptId, matches, flowsToTrack } = args;
   const correlationId = repoOptions?.correlationId;
   const firebaseUid = repoOptions?.firebaseUid;
 
   // Phase 1: reverse prior postings (idempotent re-confirm) + enable tracking on
-  // every involved Item (D4a). Re-targeting an event changes (schedule, position)
-  // but not the deterministic hash(receiptId, itemId), so reverse-first is what
+  // every involved Flow (D4a). Re-targeting an event changes (schedule, position)
+  // but not the deterministic hash(receiptId, flowId), so reverse-first is what
   // lets a re-confirm move the transaction instead of colliding on the old hash.
   await BaseRepository.withTransaction(
     async (tx, txOptions) => {
       // Slice 7b-3 / D9: pass this transaction's SSE context so a re-confirm that
-      // moves an Item's spend to a DIFFERENT account broadcasts the VACATED
+      // moves a Flow's spend to a DIFFERENT account broadcasts the VACATED
       // account's restored balance (phase 2's composite only carries the accounts
       // it re-posts to). Own-action only; queued into this transaction.
       const reversal = await reverseReceiptPostings({
@@ -403,11 +414,11 @@ async function defaultCommit(
       });
 
       // VACATED events: tuples the reversal emptied that this commit does NOT
-      // re-post (a product moved to a different Item, or an event re-target).
+      // re-post (a product moved to a different Flow, or an event re-target).
       // Phase 2's composite only refreshes the events it posts to, so without
-      // this the old Item's event keeps showing the deleted transaction on
+      // this the old Flow's event keeps showing the deleted transaction on
       // every connected client until a full refetch.
-      const reposted = new Set(matches.map((m) => `${m.itemId}|${m.pos}`));
+      const reposted = new Set(matches.map((m) => `${m.flowId}|${m.pos}`));
       await queueVacatedEventsComposite({
         pgUserId,
         budgetId,
@@ -417,17 +428,17 @@ async function defaultCommit(
         correlationId: txOptions.correlationId,
         eventQueue: txOptions.eventQueue,
         vacated: reversal.reversedEvents.filter(
-          (e) => !reposted.has(`${e.itemId}|${e.position}`),
+          (e) => !reposted.has(`${e.flowId}|${e.position}`),
         ),
       });
 
-      if (itemsToTrack.length > 0) {
-        // RLS-atomic: only flips Items in this budget the user can edit; the
+      if (flowsToTrack.length > 0) {
+        // RLS-atomic: only flips Flows in this budget the user can edit; the
         // track-already-on rows are no-ops via the `= false` guard.
         await tx`
-          UPDATE items i
+          UPDATE flows i
           SET track_actuals = true, version = i.version + 1, updated_at = now()
-          WHERE i.id = ANY(${itemsToTrack}::uuid[])
+          WHERE i.id = ANY(${flowsToTrack}::uuid[])
             AND i.budget_id = ${budgetId}::uuid
             AND i.track_actuals = false
             AND EXISTS (
@@ -445,9 +456,11 @@ async function defaultCommit(
 
   // Phase 2: post the allocated per-event transactions. Each carries the
   // deterministic hash + receipt_id so reversal/idempotency can find them.
+  // The engine keeps its legacy `itemId` input key (and the hash keeps its
+  // `i` field NAME and Flow-id VALUE - the hash bytes must never change).
   const engineMatches = await Promise.all(
     matches.map(async (m) => ({
-      itemId: m.itemId,
+      itemId: m.flowId,
       scheduleId: m.schId,
       eventPos: m.pos,
       eventDueDate: m.dueDate,
@@ -456,7 +469,7 @@ async function defaultCommit(
         amount: m.amountCents,
         date: args.receiptDateIso,
         description: args.description,
-        hash: (await EntityHasher.hash({ r: receiptId, i: m.itemId })).slice(
+        hash: (await EntityHasher.hash({ r: receiptId, i: m.flowId })).slice(
           0,
           16,
         ),
@@ -482,9 +495,9 @@ async function defaultCommit(
   );
 
   // Phase 3 (slice 3d / Q-b'): snapshot the per-line composition for each posted
-  // transaction, keyed by (budget, receipt, item) so it survives the event
+  // transaction, keyed by (budget, receipt, flow) so it survives the event
   // resolving to history and an undo. The upsert overwrites a re-confirm's prior
-  // snapshot in place; phase 1's reverse already dropped the rows for any item it
+  // snapshot in place; phase 1's reverse already dropped the rows for any flow it
   // un-posted. This is provenance, not money: it runs after the balance-bearing
   // post so a posted transaction is never missing because of a snapshot failure
   // (the reverse-then-repost guarantees money correctness on its own).
@@ -496,7 +509,7 @@ async function defaultCommit(
     budgetId,
     receiptId,
     args.compositions.map((c) => ({
-      itemId: c.itemId,
+      flowId: c.flowId,
       schId: c.schId,
       pos: c.pos,
       amountCents: c.amountCents,
@@ -523,7 +536,7 @@ const DEFAULT_CONFIRM_DEPS: ConfirmDeps = {
   loadInput: (opts, repoOptions) =>
     loadProposalInput(opts, DEFAULT_DEPS, repoOptions),
   hasResolvedPostings: async (opts, repoOptions) =>
-    (await DEFAULT_DEPS.resolvedPostingItemIds(opts, repoOptions)).length > 0,
+    (await DEFAULT_DEPS.resolvedPostingFlowIds(opts, repoOptions)).length > 0,
   commit: defaultCommit,
 };
 
@@ -546,6 +559,8 @@ export async function confirmAssociation(
     repoOptions,
   );
   if (!loaded) return null;
+  // Wire choices target a bucket by `flowId`.
+  const overrides = toCommitEventOverrides(opts.overrides ?? []);
 
   // History is immutable: once any of this receipt's postings resolve into
   // History, the reversal can no longer move them, so a re-confirm would leave
@@ -556,15 +571,19 @@ export async function confirmAssociation(
     return { status: 'rejected', reason: 'resolved-postings' };
   }
 
-  const plan = buildCommitPlan(loaded.input, opts.overrides ?? []);
+  const plan = buildCommitPlan(loaded.input, overrides);
   if (!plan.valid) {
-    // 'empty' (nothing maps to an Item) is a benign no-op, not a user-facing
+    // 'empty' (nothing maps to a Flow) is a benign no-op, not a user-facing
     // error; the UI never offers Confirm for it. 'unmapped'/'missing-event'
     // block the confirm and surface a reason.
     if (plan.reason === 'empty') {
       return {
         status: 'ok',
-        response: { posted: 0, resolved: 0, itemsTracked: [] },
+        response: {
+          posted: 0,
+          resolved: 0,
+          flowsTracked: [],
+        },
       };
     }
     return { status: 'rejected', reason: plan.reason as ConfirmRejectReason };
@@ -576,7 +595,7 @@ export async function confirmAssociation(
       budgetId: opts.budgetId,
       receiptId: opts.receiptId,
       matches: plan.matches,
-      itemsToTrack: plan.itemsToTrack,
+      flowsToTrack: plan.flowsToTrack,
       compositions: plan.compositions, // slice 3d (Q-b')
       // valid plan => every bucket resolved an event => a receipt date exists.
       receiptDateIso: loaded.receiptDateIso as string,
@@ -588,6 +607,10 @@ export async function confirmAssociation(
 
   return {
     status: 'ok',
-    response: { posted, resolved, itemsTracked: plan.itemsToTrack },
+    response: {
+      posted,
+      resolved,
+      flowsTracked: plan.flowsToTrack,
+    },
   };
 }

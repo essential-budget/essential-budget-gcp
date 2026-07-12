@@ -1,0 +1,67 @@
+/**
+ * DeleteAccountConfirmDialog copy (flow-terminology slice 2.2).
+ *
+ * The deletion consequences list names the budget children; the budget parent
+ * is "flows", not "items". The dialog body is rendered real; only the modal
+ * shell and Ionic primitives are stubbed.
+ */
+
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+
+vi.mock('@/core/components/StandardModalLayout', () => ({
+  default: ({ children, isOpen, title }: any) =>
+    isOpen ? (
+      <div>
+        <h1>{title}</h1>
+        {children}
+      </div>
+    ) : null,
+}));
+vi.mock('@ionic/react', () => ({
+  IonContent: ({ children }: any) => <div>{children}</div>,
+  IonText: ({ children }: any) => <div>{children}</div>,
+  IonButton: ({ children, onClick, disabled }: any) => (
+    <button onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  ),
+}));
+
+import DeleteAccountConfirmDialog from './DeleteAccountConfirmDialog';
+
+describe('DeleteAccountConfirmDialog copy', () => {
+  it('lists the deleted budget children as "flows", not "items"', () => {
+    render(
+      <DeleteAccountConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        isDeleting={false}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        'Budgets where you are the only owner (including all accounts, categories, flows, and history)',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/categories, items, and history/)).toBeNull();
+  });
+
+  it('confirms through the Delete My Account button', () => {
+    const onConfirm = vi.fn();
+    render(
+      <DeleteAccountConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+        isDeleting={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete My Account' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});

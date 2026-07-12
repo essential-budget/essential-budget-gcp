@@ -90,7 +90,9 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 20m: the suite passed 8m on main and the Flow-rename PR added ~400 tests,
+    # which tripped the old 10m cap mid-run (no test failure, just the timeout).
+    timeout-minutes: 20
     needs: quality # Only run if quality checks pass
 
     steps:

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import ScheduleForm from './ScheduleForm';
-import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
+import type { ScheduleForFlowUpdate } from '@my-eb-app/shared/schemas';
 
 type ScheduleFormProps = ComponentProps<typeof ScheduleForm>;
 
@@ -108,7 +108,7 @@ describe('ScheduleForm - res/del preservation', () => {
    */
   describe('preserves res/del arrays when timing does not change', () => {
     it('should preserve res array when only amount changes', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-123',
         amt: 10000,
         rep: true,
@@ -143,7 +143,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should preserve res array when schedule has resolved positions and amount is edited', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-456',
         amt: 50000,
         rep: true,
@@ -182,7 +182,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should preserve del array when schedule has deleted positions', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-789',
         amt: 25000,
         rep: true,
@@ -212,7 +212,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should preserve both res and del when both exist', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-both',
         amt: 15000,
         rep: true,
@@ -244,7 +244,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should preserve schedule id from original', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'unique-schedule-id',
         amt: 10000,
         rep: true,
@@ -277,7 +277,7 @@ describe('ScheduleForm - res/del preservation', () => {
   describe('clears res/del arrays when timing changes', () => {
     it('should clear res/del when schedule timing has changed', async () => {
       // Original schedule with resolved and deleted positions
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-123',
         amt: 10000,
         rep: true,
@@ -290,7 +290,7 @@ describe('ScheduleForm - res/del preservation', () => {
       };
 
       // Modified schedule with different timing (different dates)
-      const modifiedSchedule: ScheduleForItemUpdate = {
+      const modifiedSchedule: ScheduleForFlowUpdate = {
         ...originalSchedule,
         dts: [1, 15], // Changed to 1st AND 15th - timing change!
       };
@@ -317,7 +317,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should clear res/del when switching from monthly to weekly', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-456',
         amt: 20000,
         rep: true,
@@ -330,7 +330,7 @@ describe('ScheduleForm - res/del preservation', () => {
       };
 
       // Changed to weekly
-      const modifiedSchedule: ScheduleForItemUpdate = {
+      const modifiedSchedule: ScheduleForFlowUpdate = {
         ...originalSchedule,
         weekly: true,
         dys: [1], // Monday
@@ -357,7 +357,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should clear res/del when frequency interval changes', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-789',
         amt: 15000,
         rep: true,
@@ -369,7 +369,7 @@ describe('ScheduleForm - res/del preservation', () => {
       };
 
       // Changed to every 2 months
-      const modifiedSchedule: ScheduleForItemUpdate = {
+      const modifiedSchedule: ScheduleForFlowUpdate = {
         ...originalSchedule,
         evy: 2,
       };
@@ -395,7 +395,7 @@ describe('ScheduleForm - res/del preservation', () => {
 
   describe('handles new schedules correctly', () => {
     it('should not fail when originalSchedule is undefined', async () => {
-      const newSchedule: ScheduleForItemUpdate = {
+      const newSchedule: ScheduleForFlowUpdate = {
         amt: 10000,
         rep: true,
         weekly: false,
@@ -423,7 +423,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should not add res/del to new schedule without originalSchedule', async () => {
-      const newSchedule: ScheduleForItemUpdate = {
+      const newSchedule: ScheduleForFlowUpdate = {
         amt: 5000,
         rep: false,
         on: new Date('2025-06-15'),
@@ -452,7 +452,7 @@ describe('ScheduleForm - res/del preservation', () => {
 
   describe('eventChangesCount warning display', () => {
     it('should display event changes count in status when no timing change', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-with-changes',
         amt: 10000,
         rep: true,
@@ -485,7 +485,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should display only event changes count when no res/del', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-only-changes',
         amt: 10000,
         rep: true,
@@ -516,7 +516,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should show warning with event changes count when timing changes', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-timing-change',
         amt: 10000,
         rep: true,
@@ -529,7 +529,7 @@ describe('ScheduleForm - res/del preservation', () => {
       };
 
       // Modified schedule with different timing
-      const modifiedSchedule: ScheduleForItemUpdate = {
+      const modifiedSchedule: ScheduleForFlowUpdate = {
         ...originalSchedule,
         dts: [1, 15], // Changed timing
       };
@@ -555,7 +555,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should show warning with both event changes and res/del when timing changes', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-full-warning',
         amt: 10000,
         rep: true,
@@ -568,7 +568,7 @@ describe('ScheduleForm - res/del preservation', () => {
       };
 
       // Modified schedule with different timing
-      const modifiedSchedule: ScheduleForItemUpdate = {
+      const modifiedSchedule: ScheduleForFlowUpdate = {
         ...originalSchedule,
         evy: 2, // Changed frequency
       };
@@ -595,7 +595,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should show singular form for single customization', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-singular',
         amt: 10000,
         rep: true,
@@ -635,7 +635,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('shows the manual-balance-fixup tail when timing changes and active transactions exist', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-with-txs',
         amt: 10000,
         rep: true,
@@ -647,7 +647,7 @@ describe('ScheduleForm - res/del preservation', () => {
         del: [],
       };
 
-      const modifiedSchedule: ScheduleForItemUpdate = {
+      const modifiedSchedule: ScheduleForFlowUpdate = {
         ...originalSchedule,
         dts: [1, 15], // Timing change
       };
@@ -687,7 +687,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('omits the manual-balance-fixup tail when there are no active transactions', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-no-txs',
         amt: 10000,
         rep: true,
@@ -699,7 +699,7 @@ describe('ScheduleForm - res/del preservation', () => {
         del: [],
       };
 
-      const modifiedSchedule: ScheduleForItemUpdate = {
+      const modifiedSchedule: ScheduleForFlowUpdate = {
         ...originalSchedule,
         dts: [1, 15],
       };
@@ -728,7 +728,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('omits the manual-balance-fixup tail when timing has not changed', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-no-timing-change',
         amt: 10000,
         rep: true,
@@ -765,7 +765,7 @@ describe('ScheduleForm - res/del preservation', () => {
     });
 
     it('should not show warning section when eventChangesCount is 0 and no res/del', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-no-warning',
         amt: 10000,
         rep: true,
@@ -800,7 +800,7 @@ describe('ScheduleForm - res/del preservation', () => {
 
   describe('preserves empty arrays correctly', () => {
     it('should preserve empty res array (not convert to undefined)', async () => {
-      const originalSchedule: ScheduleForItemUpdate = {
+      const originalSchedule: ScheduleForFlowUpdate = {
         id: 'schedule-empty-res',
         amt: 10000,
         rep: true,

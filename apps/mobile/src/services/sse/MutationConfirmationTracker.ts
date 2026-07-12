@@ -8,6 +8,7 @@
 import { MutationConfirmationTracker, type SSEEvent } from '@eb-app/sse-client';
 import { dataSyncSSE } from '../DataSyncSSEService';
 import { EntityStateStore } from '../api/EntityStateStore';
+import { FLOW_EVENT_CHANGE_SSE_TYPE } from './EventTypes';
 
 export { MutationConfirmationTracker };
 
@@ -36,12 +37,17 @@ export function initializeMutationConfirmationTracker(): void {
   // MutationConfirmationTracker.handleTimeout. Half-dead-stream detection is
   // owned by HeartbeatMonitor. These subscriptions are now confirmation
   // bookkeeping only, a candidate for removal in a follow-up.
+  // Wire strings, not code names: 'flow' (budget parent) and
+  // FLOW_EVENT_CHANGE_SSE_TYPE ('flow-event', the Flow Event Change echo) are
+  // SSE contracts renamed in slice 5.2; the protected shopping/recipe entries
+  // are NOT the budget parent. A missed entry here makes mutation
+  // confirmations silently stop matching, so edit surgically.
   const budgetEntityTypes = [
     'budget',
     'account',
     'category',
-    'item',
-    'item-event',
+    'flow',
+    FLOW_EVENT_CHANGE_SSE_TYPE,
     'history',
     'bulk',
     'composite',

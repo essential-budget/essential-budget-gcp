@@ -30,23 +30,23 @@ import {
 import { closeTestDatabaseConnection } from '../utils/rls-test-helpers';
 import { AccountRepository } from '../../src/repositories/account.repository';
 import { CategoryRepository } from '../../src/repositories/category.repository';
-import { ItemRepository } from '../../src/repositories/item.repository';
-import { ItemEventChangeRepository } from '../../src/repositories/item-event-change.repository';
+import { FlowRepository } from '../../src/repositories/flow.repository';
+import { FlowEventChangeRepository } from '../../src/repositories/flow-event-change.repository';
 import { apiRequest } from '../utils/test-helpers';
 
 describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
   let fixture: RLSTestFixture;
   let accountRepo: AccountRepository;
   let categoryRepo: CategoryRepository;
-  let itemRepo: ItemRepository;
-  let changeRepo: ItemEventChangeRepository;
+  let itemRepo: FlowRepository;
+  let changeRepo: FlowEventChangeRepository;
 
   beforeAll(async () => {
     fixture = await createRLSTestFixture('PublicBudgetDataRLS');
     accountRepo = new AccountRepository({});
     categoryRepo = new CategoryRepository({});
-    itemRepo = new ItemRepository({});
-    changeRepo = new ItemEventChangeRepository({});
+    itemRepo = new FlowRepository({});
+    changeRepo = new FlowEventChangeRepository({});
   });
 
   afterAll(async () => {
@@ -158,7 +158,7 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
   // ITEM REPOSITORY - PUBLIC BUDGET ACCESS
   // ==========================================================================
 
-  describe('PBD-R05: ItemRepository.findByPublicBudget', () => {
+  describe('PBD-R05: FlowRepository.findByPublicBudget', () => {
     describe('Allowed: owner, publicViewer', () => {
       it.each(PERMISSION_MATRIX.publicReadAllowed)(
         '%s can read public budget items via findByPublicBudget',
@@ -206,7 +206,7 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
   // ITEM REPOSITORY - PUBLIC BUDGET FILTERED QUERIES
   // ==========================================================================
 
-  describe('PBD-R07: ItemRepository.findByPublicBudgetAccountId', () => {
+  describe('PBD-R07: FlowRepository.findByPublicBudgetAccountId', () => {
     describe('Allowed: owner, publicViewer', () => {
       it.each(PERMISSION_MATRIX.publicReadAllowed)(
         '%s can read public budget items by account',
@@ -247,7 +247,7 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
     });
   });
 
-  describe('PBD-R08: ItemRepository.findByPublicBudgetCategoryId', () => {
+  describe('PBD-R08: FlowRepository.findByPublicBudgetCategoryId', () => {
     describe('Allowed: owner, publicViewer', () => {
       it.each(PERMISSION_MATRIX.publicReadAllowed)(
         '%s can read public budget items by category',
@@ -292,7 +292,7 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
   // ITEM EVENT CHANGE REPOSITORY - PUBLIC BUDGET ACCESS
   // ==========================================================================
 
-  describe('PBD-R10: ItemEventChangeRepository.findByPublicBudget', () => {
+  describe('PBD-R10: FlowEventChangeRepository.findByPublicBudget', () => {
     // The shared fixture creates items without schedules and never seeds change
     // records. Seed a tracked item + a change here so R10 has something to read
     // without affecting prior describe blocks.
@@ -306,7 +306,7 @@ describe('Public Budget Data Access RLS (PBD-R01 to PBD-R09)', () => {
         sch: Array<{ id: string }>;
       }>({
         method: 'POST',
-        path: `/api/budgets/${fixture.publicBudget.id}/items`,
+        path: `/api/budgets/${fixture.publicBudget.id}/flows`,
         user: fixture.owner,
         body: {
           nm: 'PBD-R10 Tracked Item',

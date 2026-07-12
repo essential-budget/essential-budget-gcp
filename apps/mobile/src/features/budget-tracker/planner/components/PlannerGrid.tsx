@@ -5,9 +5,9 @@ import {
   GridSettingsTab,
 } from '@/core/components/DataGrid';
 import {
-  GridItemEvent,
-  ItemEvent,
-  ItemEventHeader,
+  GridFlowEvent,
+  FlowEvent,
+  FlowEventHeader,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { OrderedEntityWithId } from '@/core/types';
@@ -24,13 +24,13 @@ import {
 import { Icon } from '@/core/components/Icon';
 
 // Type guard to check if an item is a header
-function isItemEventHeader(item: GridItemEvent): item is ItemEventHeader {
+function isFlowEventHeader(item: GridFlowEvent): item is FlowEventHeader {
   return 'header' in item && item.header === true;
 }
 
 // Export getColumns for use in PlannerPage
 export const getColumns = (
-  events: GridItemEvent[] = [],
+  events: GridFlowEvent[] = [],
   currency: string,
   accounts: { id: string; nm: string; bal: number }[] = [],
   onAccountDoubleClick?: (accountId: string) => void,
@@ -104,52 +104,11 @@ export const getColumns = (
       cellRenderer: 'PlannerAutoPayCellRenderer',
       flex: 1,
     },
-    // TODO: Remove
-    // {
-    //   key: 'ix',
-    //   field: 'index',
-    //   headerName: 'Index',
-    //   width: 220,
-    //   align: 'right',
-    // },
-    // TODO: Remove
-    // {
-    //   key: 'id',
-    //   field: 'id',
-    //   headerName: 'ID',
-    //   width: 220,
-    //   align: 'right',
-    // },
-    // TODO: Remove
-    // {
-    //   field: 'payOn',
-    //   headerName: 'Timestamp',
-    //   width: 180,
-    //   align: 'right',
-    //   valueFormatter: (params: { value: Timestamp }) =>
-    //     params.value.toMillis().toString(),
-    // },
-    // TODO: Remove
-    // {
-    //   key: 'item',
-    //   field: 'item',
-    //   headerName: 'Item Sort',
-    //   width: 120,
-    //   align: 'right',
-    //   valueFormatter: (params: { value: Item }) => params.value.sort.toString(),
-    // },
-    // TODO: Remove
-    // {
-    //   field: 'sort',
-    //   headerName: 'Sort',
-    //   width: 120,
-    //   align: 'right',
-    // },
   ];
 
   // Find first non-header event
-  const firstEvent = events.find((event) => !isItemEventHeader(event)) as
-    | ItemEvent
+  const firstEvent = events.find((event) => !isFlowEventHeader(event)) as
+    | FlowEvent
     | undefined;
 
   if (!firstEvent || !firstEvent.totals?.length) {
@@ -185,10 +144,10 @@ export const getColumns = (
       align: 'right' as const,
       valueFormatter: (params: any) => {
         // Hide the running balance if this is not the account associated with the event
-        const rowData = params.data as GridItemEvent;
+        const rowData = params.data as GridFlowEvent;
 
         // If it's a header, we don't show balances in these columns
-        if (!rowData || isItemEventHeader(rowData)) {
+        if (!rowData || isFlowEventHeader(rowData)) {
           return '';
         }
 
@@ -217,7 +176,7 @@ export const getColumns = (
 // Shared popover state for all headers
 let setPopoverData: React.Dispatch<
   React.SetStateAction<{
-    headerData: ItemEventHeader | null;
+    headerData: FlowEventHeader | null;
     event: Event | null;
   }>
 > | null = null;
@@ -226,8 +185,8 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
   const { currency, isMobile } = useApp();
   const triggerRef = useRef<HTMLDivElement>(null);
 
-  // Use type assertion to ensure 'data' is treated as ItemEventHeader
-  const headerData = data as ItemEventHeader;
+  // Use type assertion to ensure 'data' is treated as FlowEventHeader
+  const headerData = data as FlowEventHeader;
 
   const handleClick = (e: React.MouseEvent) => {
     if (isMobile && setPopoverData) {
@@ -299,12 +258,12 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
 };
 
 interface PlannerGridProps {
-  events?: GridItemEvent[];
+  events?: GridFlowEvent[];
   categories: Category[];
-  selectedItemEvent?: ItemEvent;
+  selectedFlowEvent?: FlowEvent;
   onReorder?: (draggedData: OrderedEntityWithId, toIndex: number) => void;
-  onSelect?: (itemEvent: ItemEvent) => void;
-  onRowDoubleClick?: (itemEvent: ItemEvent) => void;
+  onSelect?: (flowEvent: FlowEvent) => void;
+  onRowDoubleClick?: (flowEvent: FlowEvent) => void;
   className?: string;
   columns: DataGridColumn[];
   disableDragging: boolean;
@@ -317,7 +276,7 @@ interface PlannerGridProps {
 const PlannerGrid: React.FC<PlannerGridProps> = ({
   events = [],
   categories,
-  selectedItemEvent,
+  selectedFlowEvent,
   onReorder,
   onSelect,
   onRowDoubleClick,
@@ -331,7 +290,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   const { currency } = useApp();
   const { palette, backgroundColor } = useTheme();
   const [popoverData, setPopoverDataState] = useState<{
-    headerData: ItemEventHeader | null;
+    headerData: FlowEventHeader | null;
     event: Event | null;
   }>({
     headerData: null,
@@ -368,7 +327,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
     const context = { palette, backgroundColor };
 
     return events.map((event, index) => {
-      if (isItemEventHeader(event)) {
+      if (isFlowEventHeader(event)) {
         return {
           ...event,
           header: true,
@@ -426,11 +385,11 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         columns={columns}
         rows={preparedRows}
         onReorder={onReorder}
-        onRowClick={(row) => onSelect?.(row as ItemEvent)}
-        onRowDoubleClick={(row) => onRowDoubleClick?.(row as ItemEvent)}
+        onRowClick={(row) => onSelect?.(row as FlowEvent)}
+        onRowDoubleClick={(row) => onRowDoubleClick?.(row as FlowEvent)}
         className={className}
         groupHeaderRenderer={GroupHeader}
-        selectedRow={selectedItemEvent}
+        selectedRow={selectedFlowEvent}
         disableDragging={disableDragging}
         gridId="planner"
         scrollToSelection={scrollToSelection}

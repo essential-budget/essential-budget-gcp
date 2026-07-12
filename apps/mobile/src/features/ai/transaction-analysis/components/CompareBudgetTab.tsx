@@ -2,7 +2,7 @@ import React from 'react';
 import { IonButton, IonCard, IonCardContent, IonText } from '@ionic/react';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
 import type {
-  Item,
+  Flow,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -28,7 +28,7 @@ interface CompareBudgetTabProps {
   /** Budget data for CompareBudgetResults */
   accounts: Account[];
   categories: Category[];
-  items: Item[];
+  flows: Flow[];
   budgetId: string;
   currency: string;
 
@@ -58,7 +58,7 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
   onClose,
   accounts,
   categories,
-  items,
+  flows,
   budgetId,
   currency,
   inputPanelProps,
@@ -105,7 +105,7 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
           analysis={analysis}
           accounts={accounts}
           categories={categories}
-          items={items}
+          flows={flows}
           budgetId={budgetId}
           currency={currency}
         />
@@ -163,11 +163,11 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
                 but haven't added to your budget yet.
               </p>
               <p style={{ margin: '0 0 12px 0' }}>
-                <strong>Amount changes:</strong> Items where your actual
+                <strong>Amount changes:</strong> Flows where your actual
                 spending no longer matches what you budgeted.
               </p>
               <p style={{ margin: 0 }}>
-                <strong>Inactive items:</strong> Budget items you may no longer
+                <strong>Inactive flows:</strong> Budget flows you may no longer
                 need because no recent transactions match them.
               </p>
             </HelpAccordion>

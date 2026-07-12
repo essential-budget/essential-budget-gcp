@@ -5,7 +5,7 @@ import React, {
   useCallback,
   useRef,
 } from 'react';
-import { IonContent, IonText, IonButton } from '@ionic/react';
+import { IonContent, IonText } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useVisibilityGate } from '@/core/hooks/useVisibilityGate';
 import { useParams } from 'react-router-dom';
@@ -18,18 +18,18 @@ import { combineLatest } from 'rxjs';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
-  ItemEvent,
+  FlowEvent,
   Account,
   Category,
   Budget,
-  Item,
-  ItemEventStatus,
+  Flow,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { type EBToolbarItem } from '@/core/components/EBToolbar';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
-import StandardModalLayout from '@/core/components/StandardModalLayout';
+import ResolveConfirmDialog from '@/features/budget-tracker/components/ResolveConfirmDialog';
 import D3CashFlowChart from '../components/charts/D3CashFlowChart';
 import D3CashFlowSankeyChart, {
   type SankeySelection,
@@ -67,9 +67,9 @@ import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
-import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
-import ItemEventEditModals from '../components/ItemEventEditModals';
-import { useItemEventEditing } from '../hooks/useItemEventEditing';
+import FlowEditModal from '@/features/budget-tracker/items-mgmt/components/FlowEditModal';
+import FlowEventEditModals from '../components/FlowEventEditModals';
+import { useFlowEventEditing } from '../hooks/useFlowEventEditing';
 import './ChartsPage.scss';
 import '../components/charts/ChartLayout.scss';
 
@@ -95,15 +95,15 @@ const ChartsPage: React.FC = () => {
   const { navigate, replace } = useNavigation();
   const { request } = useApiRequest();
   const [resolveConfirmEvent, setResolveConfirmEvent] =
-    useState<ItemEvent | null>(null);
+    useState<FlowEvent | null>(null);
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
 
-  const [items, setItems] = useState<Item[]>([]);
+  const [flows, setFlows] = useState<Flow[]>([]);
 
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('payperiod');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
-  const [itemEvents, setItemEvents] = useState<ItemEvent[]>([]);
-  const [nonResolvedEvents, setNonResolvedEvents] = useState<ItemEvent[]>([]);
+  const [flowEvents, setFlowEvents] = useState<FlowEvent[]>([]);
+  const [nonResolvedEvents, setNonResolvedEvents] = useState<FlowEvent[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
@@ -132,7 +132,7 @@ const ChartsPage: React.FC = () => {
   const hasNormalizedUrl = useRef(!!chartName || isSubscriptionsRoute);
   const [currency, setCurrency] = useState<string>('USD');
   const reconciliation = useReconciliationLauncher({
-    plannerItems: nonResolvedEvents,
+    plannerFlowEvents: nonResolvedEvents,
     initialDefaultMode: 'compare-budget',
   });
   const [dateRangeText, setDateRangeText] = useState<string>('');
@@ -161,7 +161,7 @@ const ChartsPage: React.FC = () => {
   const upcomingExpensesChartRef = useRef<D3UpcomingBillsChartHandle>(null);
 
   // Modal states for Sankey actions
-  const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
+  const [isAddFlowModalOpen, setIsAddFlowModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [isSavingAccount, setIsSavingAccount] = useState(false);
@@ -173,14 +173,14 @@ const ChartsPage: React.FC = () => {
 
   const { canEditContent } = useBudgetPermission();
 
-  // The single item-event / item edit controller for this page. Rendered through
-  // <ItemEventEditModals>, which bakes in the "Go to parent item" bridge so it
-  // can never be dropped. editItemEvent/editItem are useCallback-stable.
-  const editing = useItemEventEditing({
+  // The single flow-event / flow edit controller for this page. Rendered through
+  // <FlowEventEditModals>, which bakes in the "Go to parent flow" bridge so it
+  // can never be dropped. editFlowEvent/editFlow are useCallback-stable.
+  const editing = useFlowEventEditing({
     budgetTrackerService,
-    fullItems: items,
+    fullFlows: flows,
   });
-  const { editItemEvent, editItem } = editing;
+  const { editFlowEvent, editFlow } = editing;
 
   // URL normalization: if entering via /reports without chartName, use saved chart or default
   // This only runs once on mount - not a bidirectional sync
@@ -256,10 +256,10 @@ const ChartsPage: React.FC = () => {
     // Use combineLatest to ensure all core data arrives together
     // This prevents chart calculations with mismatched data
     const coreDataSubscription = combineLatest([
-      budgetTrackerService.items$,
+      budgetTrackerService.flows$,
       budgetTrackerService.accounts$,
       budgetTrackerService.categories$,
-      budgetTrackerService.itemEvents$,
+      budgetTrackerService.flowEvents$,
       budgetTrackerService.nonResolvedEvents$,
     ]).subscribe({
       next: ([itms, accts, cats, events, nonResolved]) =>
@@ -267,14 +267,14 @@ const ChartsPage: React.FC = () => {
         // (R-H2) so background SSE traffic does not re-render the charts.
         gate('coreData', () => {
           // Update all state atomically
-          setItems(itms || []);
+          setFlows(itms || []);
           setAccounts(accts || []);
           setCategories(cats || []);
-          setItemEvents(events || []);
+          setFlowEvents(events || []);
           setNonResolvedEvents(nonResolved || []);
           // Loaded means every stream has EMITTED (null = not yet loaded,
           // an empty array = loaded with no data). Requiring non-empty
-          // arrays here left budgets without items or categories on an
+          // arrays here left budgets without flows or categories on an
           // infinite spinner: the "No Data Available" empty state below
           // was unreachable.
           const loaded = itms !== null && accts !== null && cats !== null;
@@ -305,7 +305,7 @@ const ChartsPage: React.FC = () => {
 
   // Select appropriate events based on chart type:
   // - Account balance & upcoming expenses: use nonResolvedEvents (no resolved, has totals)
-  // - Cash flow & sunburst: use itemEvents (includes resolved for pay period boundaries)
+  // - Cash flow & sunburst: use flowEvents (includes resolved for pay period boundaries)
   const filteredEvents = useMemo(() => {
     if (
       selectedChart === 'account-balance' ||
@@ -313,8 +313,8 @@ const ChartsPage: React.FC = () => {
     ) {
       return nonResolvedEvents;
     }
-    return itemEvents;
-  }, [nonResolvedEvents, itemEvents, selectedChart]);
+    return flowEvents;
+  }, [nonResolvedEvents, flowEvents, selectedChart]);
 
   const currentChartTitle = useMemo(() => {
     // Search in top-level charts
@@ -344,7 +344,7 @@ const ChartsPage: React.FC = () => {
             <p style={{ margin: '0 0 12px 0' }}>
               <strong>History:</strong> This chart does NOT include completed
               transactions. It shows projected balances based on your scheduled
-              items.
+              flows.
             </p>
             <p style={{ margin: 0 }}>
               <strong>Tip:</strong> Click the gear icon to hide accounts you
@@ -370,7 +370,7 @@ const ChartsPage: React.FC = () => {
               beyond what's shown.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Tip:</strong> Click the gear icon to change how items are
+              <strong>Tip:</strong> Click the gear icon to change how flows are
               grouped and what details are shown.
             </p>
           </>
@@ -582,12 +582,12 @@ const ChartsPage: React.FC = () => {
 
   // Handle double-click on upcoming expense to edit. The controller selects the
   // event in the service and opens the shared modal (which now supplies the
-  // previously-missing "Go to parent item" bridge for this chart).
+  // previously-missing "Go to parent flow" bridge for this chart).
   const handleUpcomingExpenseDoubleClick = useCallback(
-    (event: ItemEvent) => {
-      editItemEvent(event);
+    (event: FlowEvent) => {
+      editFlowEvent(event);
     },
-    [editItemEvent],
+    [editFlowEvent],
   );
 
   // Handle click on chart container background to deselect
@@ -620,9 +620,9 @@ const ChartsPage: React.FC = () => {
   );
 
   // Action handlers for Sankey toolbar
-  const handleAddItem = useCallback(() => {
-    budgetTrackerService.selectItem(null);
-    setIsAddItemModalOpen(true);
+  const handleAddFlow = useCallback(() => {
+    budgetTrackerService.selectFlow(null);
+    setIsAddFlowModalOpen(true);
   }, [budgetTrackerService]);
 
   const handlePayEvent = useCallback(async () => {
@@ -632,11 +632,11 @@ const ChartsPage: React.FC = () => {
     // History items (sunburst only) cannot be paid
     if ('fromHistory' in selection && selection.fromHistory) return;
     if (selection.type === 'itemEvent' || selection.type === 'event') {
-      const itemEvent = selection.entity as ItemEvent;
-      budgetTrackerService.selectItemEvent(itemEvent);
-      await request((opts) => budgetTrackerService.payItemEvent(opts), {
+      const flowEvent = selection.entity as FlowEvent;
+      budgetTrackerService.selectFlowEvent(flowEvent);
+      await request((opts) => budgetTrackerService.payFlowEvent(opts), {
         context:
-          itemEvent.sts === ItemEventStatus.Paid
+          flowEvent.sts === FlowEventStatus.Paid
             ? 'mark as unpaid'
             : 'mark as paid',
         awaitSSEConfirmation: true,
@@ -661,7 +661,7 @@ const ChartsPage: React.FC = () => {
       return;
     }
     if (selection.type === 'itemEvent' || selection.type === 'event') {
-      const event = selection.entity as ItemEvent;
+      const event = selection.entity as FlowEvent;
 
       // Validate event has required data for resolve
       if (!event.schId) {
@@ -676,9 +676,9 @@ const ChartsPage: React.FC = () => {
       if (budgetTrackerService.needsBalanceConfirmation(event)) {
         setResolveConfirmEvent(event);
       } else {
-        budgetTrackerService.selectItemEvent(event);
+        budgetTrackerService.selectFlowEvent(event);
         await new Promise((resolve) => setTimeout(resolve, 50));
-        await request((opts) => budgetTrackerService.resolveItemEvent(opts), {
+        await request((opts) => budgetTrackerService.resolveFlowEvent(opts), {
           context: 'resolve',
           optimistic: true,
           awaitSSEConfirmation: true,
@@ -710,21 +710,21 @@ const ChartsPage: React.FC = () => {
         setEditingCategory(selection.entity as Category);
         break;
       case 'item':
-        editItem(selection.entity as Item);
+        editFlow(selection.entity as Flow);
         break;
       case 'itemEvent':
       case 'event':
         // The controller selects the event in the service (required for resolve/
         // pay) and opens the shared modal.
-        editItemEvent(selection.entity as ItemEvent);
+        editFlowEvent(selection.entity as FlowEvent);
         break;
     }
   }, [
     sankeySelection,
     sunburstSelection,
     upcomingExpenseSelection,
-    editItem,
-    editItemEvent,
+    editFlow,
+    editFlowEvent,
   ]);
 
   const handleDeleteSelection = useCallback(async () => {
@@ -732,7 +732,7 @@ const ChartsPage: React.FC = () => {
       sankeySelection || sunburstSelection || upcomingExpenseSelection;
     if (!selection) return;
 
-    // Cannot delete items from history (sunburst only) or with missing entity data
+    // Cannot delete flows from history (sunburst only) or with missing entity data
     if (!selection.entity) return;
     if ('fromHistory' in selection && selection.fromHistory) return;
 
@@ -747,13 +747,13 @@ const ChartsPage: React.FC = () => {
         setDeletingCategory(selection.entity as Category);
         return; // Don't clear selection yet - dialog will handle it
       case 'item': {
-        const item = selection.entity as Item;
-        const itemName = item.nm;
+        const flow = selection.entity as Flow;
+        const flowName = flow.nm;
         await request(
-          (opts) => budgetTrackerService.deleteItem(item.id!, opts),
+          (opts) => budgetTrackerService.deleteFlow(flow.id!, opts),
           {
-            context: 'delete item',
-            successMessage: `Item "${itemName}" deleted`,
+            context: 'delete flow',
+            successMessage: `Flow "${flowName}" deleted`,
             optimistic: true,
             awaitSSEConfirmation: true,
           },
@@ -762,10 +762,10 @@ const ChartsPage: React.FC = () => {
       }
       case 'itemEvent':
       case 'event': {
-        const event = selection.entity as ItemEvent;
+        const event = selection.entity as FlowEvent;
         const eventName = event.nm || event.item?.nm || 'Event';
         await request(
-          (opts) => budgetTrackerService.deleteItemEvent(event, opts),
+          (opts) => budgetTrackerService.deleteFlowEvent(event, opts),
           {
             context: 'delete event',
             successMessage: `Event "${eventName}" deleted`,
@@ -896,6 +896,19 @@ const ChartsPage: React.FC = () => {
     ],
   );
 
+  // User-facing labels for the chart-internal selection discriminators. The
+  // discriminator strings themselves ('item'/'itemEvent'/...) are chart
+  // internals (out of the rename's scope), but the toolbar copy must say
+  // Flow, not leak them ("Edit itemEvent").
+  const selectionTypeLabel = (type: string): string =>
+    ({
+      item: 'Flow',
+      itemEvent: 'Flow Event',
+      event: 'Event',
+      category: 'Category',
+      account: 'Account',
+    })[type] ?? type;
+
   // Build right toolbar items for charts with selection support (Cash Flow, Sunburst, Upcoming Expenses)
   const chartRightItems = useMemo((): EBToolbarItem[] | undefined => {
     // Get the active selection based on the current chart
@@ -928,14 +941,14 @@ const ChartsPage: React.FC = () => {
       activeSelection?.type === 'itemEvent' ||
       activeSelection?.type === 'event';
     const selectedEvent = isEventSelected
-      ? (activeSelection?.entity as ItemEvent)
+      ? (activeSelection?.entity as FlowEvent)
       : null;
     // Check if selected event is from history (resolved) - these cannot be modified
     const isFromHistory = selectedEvent?.fromHistory === true;
     const canResolve = isEventSelected && selectedEvent && !isFromHistory;
     const payActionLabel = isFromHistory
       ? 'Cannot modify resolved event'
-      : selectedEvent?.sts === ItemEventStatus.Paid
+      : selectedEvent?.sts === FlowEventStatus.Paid
         ? 'Mark Event as Unpaid'
         : 'Mark Event as Paid';
 
@@ -943,8 +956,8 @@ const ChartsPage: React.FC = () => {
       {
         id: 'add-item',
         icon: addOutline,
-        label: 'Add Item',
-        onClick: handleAddItem,
+        label: 'Add Flow',
+        onClick: handleAddFlow,
         disabled: !canEditContent,
       },
       {
@@ -967,7 +980,7 @@ const ChartsPage: React.FC = () => {
         label: isFromHistory
           ? 'Cannot modify resolved event'
           : activeSelection
-            ? `Edit ${activeSelection.type}`
+            ? `Edit ${selectionTypeLabel(activeSelection.type)}`
             : 'Edit',
         onClick: handleEditSelection,
         disabled: !canEditContent || !activeSelection || isFromHistory,
@@ -979,7 +992,7 @@ const ChartsPage: React.FC = () => {
         label: isFromHistory
           ? 'Cannot modify resolved event'
           : activeSelection
-            ? `Delete ${activeSelection.type}`
+            ? `Delete ${selectionTypeLabel(activeSelection.type)}`
             : 'Delete',
         onClick: handleDeleteSelection,
         disabled: !canEditContent || !activeSelection || isFromHistory,
@@ -992,7 +1005,7 @@ const ChartsPage: React.FC = () => {
     upcomingExpenseSelection,
     canEditContent,
     budgetTrackerService,
-    handleAddItem,
+    handleAddFlow,
     handlePayEvent,
     handleResolveEvent,
     handleEditSelection,
@@ -1244,7 +1257,7 @@ const ChartsPage: React.FC = () => {
           <Icon ionIcon={analyticsOutline} />
           <IonText>
             <h2>No Data Available</h2>
-            <p>Add items to your budget to see charts</p>
+            <p>Add flows to your budget to see charts</p>
           </IonText>
         </div>
       </IonContent>
@@ -1305,11 +1318,11 @@ const ChartsPage: React.FC = () => {
           defaultMode={reconciliation.defaultMode}
           budgetId={budgetId}
           budgetAccounts={accounts}
-          plannerItems={nonResolvedEvents}
+          plannerFlowEvents={nonResolvedEvents}
           budgetHasPlaidData={isPlaidAvailable}
           accounts={accounts}
           categories={categories}
-          items={items}
+          flows={flows}
           currency={currency}
           onConfirm={reconciliation.onConfirm}
           onLoadingChange={reconciliation.onLoadingChange}
@@ -1319,9 +1332,9 @@ const ChartsPage: React.FC = () => {
       )}
 
       {/* Sankey action modals */}
-      <ItemEditModal
-        isOpen={isAddItemModalOpen}
-        onClose={() => setIsAddItemModalOpen(false)}
+      <FlowEditModal
+        isOpen={isAddFlowModalOpen}
+        onClose={() => setIsAddFlowModalOpen(false)}
         accounts={accounts}
         categories={categories}
       />
@@ -1362,67 +1375,41 @@ const ChartsPage: React.FC = () => {
         />
       )}
 
-      <ItemEventEditModals
+      <FlowEventEditModals
         controller={editing}
         accounts={accounts}
         categories={categories}
       />
 
-      <StandardModalLayout
+      <ResolveConfirmDialog
         isOpen={!!resolveConfirmEvent}
         onClose={() => setResolveConfirmEvent(null)}
-        title="No Transactions Recorded"
-        hideSave
-      >
-        <div style={{ padding: '16px' }}>
-          <p style={{ marginBottom: '24px' }}>
-            This item has transaction tracking enabled but no transactions have
-            been recorded. Would you like to add a transaction before resolving?
-          </p>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              gap: '12px',
-            }}
-          >
-            <IonButton
-              onClick={() => {
-                const event = resolveConfirmEvent;
-                // Close the resolve-confirm modal first, then open the event in
-                // the shared edit modal via the controller.
-                setResolveConfirmEvent(null);
-                if (event) {
-                  editItemEvent(event);
-                }
-              }}
-            >
-              Add Transaction
-            </IonButton>
-            <IonButton
-              color="medium"
-              onClick={async () => {
-                const event = resolveConfirmEvent;
-                setResolveConfirmEvent(null);
-                if (event) {
-                  budgetTrackerService.selectItemEvent(event);
-                  await new Promise((resolve) => setTimeout(resolve, 50));
-                  await request(
-                    (opts) => budgetTrackerService.resolveItemEvent(opts),
-                    {
-                      context: 'resolve',
-                      optimistic: true,
-                      awaitSSEConfirmation: true,
-                    },
-                  );
-                }
-              }}
-            >
-              Resolve Anyway
-            </IonButton>
-          </div>
-        </div>
-      </StandardModalLayout>
+        onAddTransaction={() => {
+          const event = resolveConfirmEvent;
+          // Close the resolve-confirm modal first, then open the event in
+          // the shared edit modal via the controller.
+          setResolveConfirmEvent(null);
+          if (event) {
+            editFlowEvent(event);
+          }
+        }}
+        onResolveAnyway={async () => {
+          const event = resolveConfirmEvent;
+          setResolveConfirmEvent(null);
+          if (event) {
+            budgetTrackerService.selectFlowEvent(event);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            await request(
+              (opts) => budgetTrackerService.resolveFlowEvent(opts),
+              {
+                context: 'resolve',
+                optimistic: true,
+                awaitSSEConfirmation: true,
+              },
+            );
+          }
+        }}
+      />
     </IonContent>
   );
 };

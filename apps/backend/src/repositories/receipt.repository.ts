@@ -1941,7 +1941,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
           AND r.budget_id = ${budgetId}::uuid
           AND EXISTS (
             SELECT 1 FROM schedules s
-            INNER JOIN items i ON i.id = s.item_id
+            INNER JOIN flows i ON i.id = s.flow_id
             WHERE s.id = ${target.schId}::uuid
               AND i.budget_id = ${budgetId}::uuid
           )
@@ -2045,7 +2045,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
             )
             AND EXISTS (
               SELECT 1 FROM schedules s
-              INNER JOIN items i ON i.id = s.item_id
+              INNER JOIN flows i ON i.id = s.flow_id
               WHERE s.id = ${target.schId}::uuid
                 AND i.budget_id = ${budgetId}::uuid
             )
@@ -2117,7 +2117,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       let removedTransaction = false;
       if (isRecordMode && current.matched_transaction_hash) {
         // toctou-ignore: DELETE with atomic EXISTS check; receipt locked above
-        const deleted = await this.sqlClient<Array<{ item_id: string }>>`
+        const deleted = await this.sqlClient<Array<{ flow_id: string }>>`
           DELETE FROM transactions t
           WHERE t.budget_id = ${budgetId}
             AND t.hash = ${current.matched_transaction_hash}
@@ -2129,15 +2129,15 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
             )
-          RETURNING t.item_id
+          RETURNING t.flow_id
         `;
         if (deleted.length > 0) {
           removedTransaction = true;
-          const itemIds = [...new Set(deleted.map((t) => t.item_id))];
+          const flowIds = [...new Set(deleted.map((t) => t.flow_id))];
           // row-security-ignore: item ids come from rows deleted under RLS above
           await this.sqlClient`
             DELETE FROM transaction_hashes th
-            WHERE th.item_id = ANY(${itemIds}::uuid[])
+            WHERE th.flow_id = ANY(${flowIds}::uuid[])
               AND th.hash = ${current.matched_transaction_hash}
           `;
         }
@@ -2220,19 +2220,19 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       if (!current) return null;
 
       // The bank charge is the same purchase as this receipt, which already
-      // posted its actuals the itemized way (Step 3). Find an Item it posted to,
+      // posted its actuals the itemized way (Step 3). Find a Flow it posted to,
       // used to key the processed-hash below.
       // row-security-ignore: false positive (independent review 2026-06-21). The
       // query filters t.budget_id = the authorized budgetId, and budgetId is already
       // gated above by the FOR UPDATE on receipts joined to budget_access (RLS); a
       // co-located budget_access JOIN is intentionally not repeated here.
-      const [posted] = await this.sqlClient<Array<{ item_id: string }>>`
-        SELECT t.item_id FROM transactions t
+      const [posted] = await this.sqlClient<Array<{ flow_id: string }>>`
+        SELECT t.flow_id FROM transactions t
         WHERE t.budget_id = ${budgetId}::uuid AND t.receipt_id = ${receiptId}::uuid
         LIMIT 1
       `;
       if (!posted) {
-        throw new Error('Receipt has not posted any tracked items');
+        throw new Error('Receipt has not posted any tracked flows');
       }
 
       // Deep double-count protection: mark the bank charge processed (no new
@@ -2249,7 +2249,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         suppressEvents: true,
       });
       await transactionRepo.bulkInsertHashes(pgUserId, budgetId, [
-        { itemId: posted.item_id, hash: bank.hash, date: bank.date },
+        { flowId: posted.flow_id, hash: bank.hash, date: bank.date },
       ]);
 
       // Record the pairing on the receipt (so detection never re-surfaces it),
@@ -2648,7 +2648,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         // snapshots (receipt_transaction_lines) cascade with the receipt below.
         // toctou-ignore: UPDATE with atomic RLS EXISTS; receipt locked above.
         const unlinked = await this.sqlClient<
-          Array<{ item_id: string; position: number }>
+          Array<{ flow_id: string; position: number }>
         >`
           UPDATE transactions t
           SET receipt_id = NULL
@@ -2662,7 +2662,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
             )
-          RETURNING t.item_id, t.position
+          RETURNING t.flow_id, t.position
         `;
         // The kept transactions just lost their receipt link (rcptId): refresh
         // their change records so clients unlock the rows in the event editor
@@ -2676,7 +2676,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
           correlationId: this.correlationId,
           eventQueue: this.eventQueue,
           vacated: unlinked.map((u) => ({
-            itemId: u.item_id,
+            flowId: u.flow_id,
             position: u.position,
           })),
         });
@@ -2685,7 +2685,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
           // Remove the receipt-generated transaction (active partition only)
           // and its dedup hash so the slot is clean for future matching.
           // toctou-ignore: DELETE with atomic EXISTS check; receipt locked above
-          const deletedTxs = await this.sqlClient<Array<{ item_id: string }>>`
+          const deletedTxs = await this.sqlClient<Array<{ flow_id: string }>>`
             DELETE FROM transactions t
             WHERE t.budget_id = ${budgetId}
               AND t.hash = ${receipt.matched_transaction_hash}
@@ -2697,14 +2697,14 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
                   AND ba.accepted_at IS NOT NULL
                   AND ba.permission IN ('edit', 'owner')
               )
-            RETURNING t.item_id
+            RETURNING t.flow_id
           `;
           if (deletedTxs.length > 0) {
-            const itemIds = [...new Set(deletedTxs.map((t) => t.item_id))];
+            const flowIds = [...new Set(deletedTxs.map((t) => t.flow_id))];
             // row-security-ignore: item ids come from rows deleted under the RLS check above
             await this.sqlClient`
               DELETE FROM transaction_hashes th
-              WHERE th.item_id = ANY(${itemIds}::uuid[])
+              WHERE th.flow_id = ANY(${flowIds}::uuid[])
                 AND th.hash = ${receipt.matched_transaction_hash}
             `;
           }

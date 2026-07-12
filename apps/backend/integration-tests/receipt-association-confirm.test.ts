@@ -1,7 +1,7 @@
 /**
  * Receipt -> event association CONFIRM (itemized-association plan, slice 3b). Proves
  * the user-confirmed posting path end to end against a real DB + the shared
- * ItemEventCalculator + the real accumulate-then-resolve engine:
+ * FlowEventCalculator + the real accumulate-then-resolve engine:
  *
  *   - confirming a fully-mapped receipt posts ONE transaction per mapped Item
  *     toward its open event, with the D2 allocation (each Item's product lines plus
@@ -64,19 +64,19 @@ let publishSpy: ReturnType<typeof spyOn>;
 
 async function txnsForReceipt(): Promise<
   Array<{
-    item_id: string;
+    flow_id: string;
     amount: number;
     source: string;
     in_history: boolean;
   }>
 > {
   return sql`
-    SELECT item_id, amount::int AS amount, source, in_history
+    SELECT flow_id, amount::int AS amount, source, in_history
     FROM transactions WHERE receipt_id = ${receiptId}::uuid
     ORDER BY amount
   ` as unknown as Promise<
     Array<{
-      item_id: string;
+      flow_id: string;
       amount: number;
       source: string;
       in_history: boolean;
@@ -97,7 +97,7 @@ async function balanceFlags(): Promise<Array<boolean | null>> {
 
 async function trackingFor(itemId: string): Promise<boolean> {
   const [row] = (await sql`
-    SELECT track_actuals FROM items WHERE id = ${itemId}::uuid
+    SELECT track_actuals FROM flows WHERE id = ${itemId}::uuid
   `) as unknown as Array<{ track_actuals: boolean }>;
   return row?.track_actuals ?? false;
 }
@@ -115,7 +115,7 @@ async function accountBalance(): Promise<number> {
  * to {prod, amt} (the auto-generated lineIds are not asserted). */
 async function comps(reader: string = userId): Promise<
   Array<{
-    itemId: string;
+    flowId: string;
     amt: number;
     prodSub: number;
     fee: number;
@@ -128,7 +128,7 @@ async function comps(reader: string = userId): Promise<
     receiptId,
   );
   return rows.map((r) => ({
-    itemId: r.itemId,
+    flowId: r.flowId,
     amt: r.amt,
     prodSub: r.prodSub,
     fee: r.fee.amt,
@@ -142,7 +142,7 @@ async function addMonthlySchedule(
 ): Promise<string> {
   const schId = randomUUID();
   await sql`
-    INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date, has_end, starting_position)
+    INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date, has_end, starting_position)
     VALUES (${schId}, ${itemId}, ${amountCents}, true, false, 1, '2026-01-01', false, 1)
   `;
   await sql`INSERT INTO schedule_monthly_dates (schedule_id, day_of_month) VALUES (${schId}, 1)`;
@@ -170,12 +170,12 @@ beforeAll(async () => {
   // Both Items start NOT tracking (confirm must turn them on, D4); both have an
   // open monthly event so confirm is allowed for both buckets.
   await sql`
-    INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
     VALUES (${itemA}, ${budgetId}, ${accountId}, ${categoryId}, 'Groceries', false, 0)
   `;
   schA = await addMonthlySchedule(itemA, 20000);
   await sql`
-    INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
     VALUES (${itemB}, ${budgetId}, ${accountId}, ${categoryId}, 'Paper Goods', false, 1)
   `;
   await addMonthlySchedule(itemB, 5000);
@@ -192,7 +192,7 @@ beforeAll(async () => {
       (${receiptId}, ${budgetId}, 4, 'COUPON', 'milk', 1, -100, true)
   `;
   await sql`
-    INSERT INTO product_budget_mappings (budget_id, product_canonical, taxonomy_version, item_id, source)
+    INSERT INTO product_budget_mappings (budget_id, product_canonical, taxonomy_version, flow_id, source)
     VALUES
       (${budgetId}, 'milk', 1, ${itemA}, 'M'),
       (${budgetId}, 'bread', 1, ${itemA}, 'M'),
@@ -202,7 +202,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await sql`DELETE FROM transactions WHERE budget_id = ${budgetId}`;
-  await sql`DELETE FROM transaction_hashes th USING items i WHERE th.item_id = i.id AND i.budget_id = ${budgetId}`;
+  await sql`DELETE FROM transaction_hashes th USING flows i WHERE th.flow_id = i.id AND i.budget_id = ${budgetId}`;
   await sql`DELETE FROM budgets WHERE id = ${budgetId}`;
   await sql`DELETE FROM users WHERE id = ${userId}`;
 });
@@ -220,8 +220,8 @@ afterEach(async () => {
   // balance (raw DELETE does not reverse balance, so reset it explicitly) and a
   // not-bank-matched receipt (the D8 guard test sets matched_transaction_hash).
   await sql`DELETE FROM transactions WHERE budget_id = ${budgetId}`;
-  await sql`DELETE FROM transaction_hashes th USING items i WHERE th.item_id = i.id AND i.budget_id = ${budgetId}`;
-  await sql`UPDATE items SET track_actuals = false WHERE budget_id = ${budgetId}`;
+  await sql`DELETE FROM transaction_hashes th USING flows i WHERE th.flow_id = i.id AND i.budget_id = ${budgetId}`;
+  await sql`UPDATE flows SET track_actuals = false WHERE budget_id = ${budgetId}`;
   await sql`UPDATE accounts SET balance = 0 WHERE budget_id = ${budgetId}`;
   await sql`UPDATE receipts SET matched_transaction_hash = NULL WHERE budget_id = ${budgetId}`;
   // Slice 3d: the per-line composition snapshot (a raw transaction DELETE does not
@@ -285,19 +285,21 @@ describe('confirmAssociation - posting', () => {
     if (result?.status !== 'ok') throw new Error('expected ok');
     expect(result.response.posted).toBe(2);
     expect(result.response.resolved).toBe(0); // both below budget -> accumulate
-    expect(result.response.itemsTracked.sort()).toEqual([itemA, itemB].sort());
+    // Flow wire key only (flow rename slice 5.1).
+    expect(result.response.flowsTracked.sort()).toEqual([itemA, itemB].sort());
+    expect(result.response).not.toHaveProperty('itemsTracked');
 
     const txns = await txnsForReceipt();
     expect(txns).toHaveLength(2);
     // amount ASC: A 760 then B 1140; the parts sum to the receipt total.
     expect(txns[0]).toMatchObject({
-      item_id: itemA,
+      flow_id: itemA,
       amount: 760,
       source: 'manual',
       in_history: false,
     });
     expect(txns[1]).toMatchObject({
-      item_id: itemB,
+      flow_id: itemB,
       amount: 1140,
       in_history: false,
     });
@@ -520,7 +522,7 @@ describe("confirmAssociation - per-line composition provenance (slice 3d / Q-b')
   // -100 discount + rounding pool (total 1900 - product 2000 = -100) splits 800:1200
   // -> A -40, B -60, so A posts 760 and B 1140. The composition snapshot mirrors that.
   const A_COMP = {
-    itemId: '',
+    flowId: '',
     amt: 760,
     prodSub: 800,
     fee: -40,
@@ -530,15 +532,15 @@ describe("confirmAssociation - per-line composition provenance (slice 3d / Q-b')
     ],
   };
   const B_COMP = {
-    itemId: '',
+    flowId: '',
     amt: 1140,
     prodSub: 1200,
     fee: -60,
     lines: [{ prod: 'paper towels', amt: 1200 }],
   };
   const expected = () => [
-    { ...A_COMP, itemId: itemA },
-    { ...B_COMP, itemId: itemB },
+    { ...A_COMP, flowId: itemA },
+    { ...B_COMP, flowId: itemB },
   ];
 
   test('confirm snapshots each posted transaction per-line composition', async () => {
@@ -597,7 +599,7 @@ describe('confirmAssociation - rejection + RLS', () => {
       expect(await txnsForReceipt()).toHaveLength(0);
     } finally {
       await sql`
-        INSERT INTO product_budget_mappings (budget_id, product_canonical, taxonomy_version, item_id, source)
+        INSERT INTO product_budget_mappings (budget_id, product_canonical, taxonomy_version, flow_id, source)
         VALUES (${budgetId}, 'paper towels', 1, ${itemB}, 'M')
       `;
     }

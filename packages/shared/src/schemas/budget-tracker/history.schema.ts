@@ -4,12 +4,12 @@ import { z } from 'zod';
  * HistoryItem Schema - Matches HistoryItem interface from budget-tracker.ts
  */
 
-// Item event status enum
-export const ItemEventStatusSchema = z.enum(['S', 'P', 'R', 'D']); // Scheduled, Paid, Resolved, Deleted
+// Flow event status enum
+export const FlowEventStatusSchema = z.enum(['S', 'P', 'R', 'D']); // Scheduled, Paid, Resolved, Deleted
 
 // Base history schema (for backups - no ID)
 export const HistoryItemBaseSchema = z.object({
-  sts: ItemEventStatusSchema,
+  sts: FlowEventStatusSchema,
   dt: z.date().or(z.string().transform((val) => new Date(val))),
   // cre: created_at / resolution timestamp (when event was resolved)
   // Used by year cache to determine which year an item belongs to
@@ -18,9 +18,11 @@ export const HistoryItemBaseSchema = z.object({
     .date()
     .or(z.string().transform((val) => new Date(val)))
     .optional(),
-  // item
+  // flow
   bgtId: z.string().optional(),
-  itmId: z.string().optional(), // Nullable: SET NULL when item is deleted
+  // Wire key renamed `itmId` -> `flowId` in slice 6.1 with the DB column it
+  // mirrors (history.flow_id). Nullable: SET NULL when the flow is deleted.
+  flowId: z.string().optional(),
   schId: z.string().optional(), // Schedule ID (optional for backward compatibility with existing records)
   pos: z.number(),
   due: z.date().or(z.string().transform((val) => new Date(val))),
@@ -54,7 +56,7 @@ export const HistoryItemBaseSchema = z.object({
   actHash: z.string().optional(), // Hash of account at resolution time
   catHash: z.string().optional(), // Hash of category at resolution time
   // Stored change record for undo restoration (optional)
-  chg: z.any().optional(), // Change record if one existed at resolution time (ItemEventChange type)
+  chg: z.any().optional(), // Change record if one existed at resolution time (FlowEventChange type)
   // Transaction hash if this resolution was from transaction matching
   // Used for audit trail and undo operations
   txHsh: z.string().optional(),
@@ -83,7 +85,7 @@ export const HistoryItemSchema = HistoryItemBaseSchema.extend({
 
 // History query schema (for API)
 export const HistoryQuerySchema = z.object({
-  status: ItemEventStatusSchema.or(z.array(ItemEventStatusSchema)).optional(),
+  status: FlowEventStatusSchema.or(z.array(FlowEventStatusSchema)).optional(),
   searchText: z.string().optional(),
   startDate: z
     .date()
@@ -99,8 +101,12 @@ export const HistoryQuerySchema = z.object({
 });
 
 // Create history entry schema (for API)
+// Request key renamed `itemEvent` -> `flowEvent` in slice 5.1 (a legacy
+// `itemEvent`-keyed body 400s, matching the resolve-event treatment). The
+// NESTED `item` sub-object mirrors the shared FlowEvent type's `item` field
+// (not renamed by the wire slices; see run-state boundary notes).
 export const CreateHistoryEntrySchema = z.object({
-  itemEvent: z.object({
+  flowEvent: z.object({
     id: z.string(),
     schId: z.string(), // Schedule ID (required for schedule-level positions)
     pos: z.number(), // Schedule-local position
@@ -144,7 +150,10 @@ export const CreateHistoryEntrySchema = z.object({
 });
 
 // Type exports
-export type ItemEventStatus = z.infer<typeof ItemEventStatusSchema>;
+// FlowEventStatusType is the 'S'|'P'|'R'|'D' schema union; the RUNTIME enum
+// FlowEventStatus lives in types/budget-tracker.ts (long-standing enum/union
+// disambiguation).
+export type FlowEventStatusType = z.infer<typeof FlowEventStatusSchema>;
 export type HistoryItemBase = z.infer<typeof HistoryItemBaseSchema>;
 export type HistoryItem = z.infer<typeof HistoryItemSchema>;
 export type HistoryQuery = z.infer<typeof HistoryQuerySchema>;

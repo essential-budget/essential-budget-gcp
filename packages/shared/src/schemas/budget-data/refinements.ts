@@ -2,7 +2,7 @@
  * Budget Data Refinements
  *
  * Cross-entity validation logic that can be composed with the base schema.
- * These refinements ensure data integrity across accounts, categories, and items.
+ * These refinements ensure data integrity across accounts, categories, and flows.
  */
 
 import { z } from 'zod';
@@ -131,46 +131,46 @@ export const noCircularParentReferences = (
 };
 
 // =============================================================================
-// Item Refinements
+// Flow Refinements
 // =============================================================================
 
 /**
- * Validates all items reference existing accounts and categories
+ * Validates all flows reference existing accounts and categories
  */
-export const validItemReferences = (data: BaseBackupData): boolean => {
+export const validFlowReferences = (data: BaseBackupData): boolean => {
   const accountNames = new Set(data.accounts.map((a) => a.nm));
   const categoryNames = new Set(data.categories.map((c) => c.nm));
 
-  const invalidItems = data.items.filter(
-    (item) => !accountNames.has(item.act) || !categoryNames.has(item.cat),
+  const invalidFlows = data.flows.filter(
+    (flow) => !accountNames.has(flow.act) || !categoryNames.has(flow.cat),
   );
 
-  if (invalidItems.length > 0) {
-    console.error('Invalid item references found:');
-    invalidItems.forEach((item) => {
-      if (!accountNames.has(item.act)) {
-        console.error(`  Item "${item.nm}": account "${item.act}" not found`);
+  if (invalidFlows.length > 0) {
+    console.error('Invalid flow references found:');
+    invalidFlows.forEach((flow) => {
+      if (!accountNames.has(flow.act)) {
+        console.error(`  Flow "${flow.nm}": account "${flow.act}" not found`);
       }
-      if (!categoryNames.has(item.cat)) {
-        console.error(`  Item "${item.nm}": category "${item.cat}" not found`);
+      if (!categoryNames.has(flow.cat)) {
+        console.error(`  Flow "${flow.nm}": category "${flow.cat}" not found`);
       }
     });
     console.error('Available accounts:', Array.from(accountNames));
     console.error('Available categories:', Array.from(categoryNames));
   }
 
-  return invalidItems.length === 0;
+  return invalidFlows.length === 0;
 };
 
 /**
- * Validates transfer items have correct xfr field configuration
+ * Validates transfer flows have correct xfr field configuration
  */
-export const validTransferItems = (data: BaseBackupData): boolean => {
+export const validTransferFlows = (data: BaseBackupData): boolean => {
   const accountNames = new Set(data.accounts.map((a) => a.nm));
   const categoryMap = new Map(data.categories.map((c) => [c.nm, c]));
   const invalidTransfers: Array<{ item: string; issue: string }> = [];
 
-  data.items.forEach((item) => {
+  data.flows.forEach((item) => {
     const category = categoryMap.get(item.cat);
     if (!category) return;
 
@@ -202,7 +202,7 @@ export const validTransferItems = (data: BaseBackupData): boolean => {
   if (invalidTransfers.length > 0) {
     console.error('Invalid transfer items found:');
     invalidTransfers.forEach(({ item, issue }) => {
-      console.error(`  Item "${item}": ${issue}`);
+      console.error(`  Flow "${item}": ${issue}`);
     });
     console.error('Available accounts:', Array.from(accountNames));
     console.error(
@@ -297,11 +297,11 @@ export function applyRefinements<T extends z.ZodType<BaseBackupData>>(
       'Circular parent reference detected (check console for details)',
     )
     .refine(
-      (data) => validItemReferences(data),
-      'One or more items reference non-existent accounts or categories (check console for details)',
+      (data) => validFlowReferences(data),
+      'One or more flows reference non-existent accounts or categories (check console for details)',
     )
     .refine(
-      (data) => validTransferItems(data),
-      'One or more transfer items are invalid (check console for details)',
+      (data) => validTransferFlows(data),
+      'One or more transfer flows are invalid (check console for details)',
     );
 }

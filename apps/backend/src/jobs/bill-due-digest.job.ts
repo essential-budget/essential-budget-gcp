@@ -11,7 +11,7 @@
  * noise.
  *
  * HARD CONSTRAINT (plan 7.2a): occurrence math is the shared
- * ItemEventCalculator, consumed AS-IS. The backend adaptation lives here:
+ * FlowEventCalculator, consumed AS-IS. The backend adaptation lives here:
  * the existing repositories already map SQL rows to the calculator's
  * frontend shapes (items with embedded schedules/category/account,
  * frontend-shaped changes), and this job filters the calculator's output.
@@ -26,21 +26,18 @@
 
 import { sql as defaultSql } from '../db/config';
 import type { Sql } from 'postgres';
-import { calculateItemEvents, resolveChannelPref } from '@my-eb-app/shared';
+import { calculateFlowEvents, resolveChannelPref } from '@my-eb-app/shared';
 import type {
   Account,
   Category,
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type {
   BillDueDigestData,
   NotificationPrefs,
 } from '@my-eb-app/shared/schemas';
-import { createItemRepository } from '../repositories/item.repository';
-import { createItemEventChangeRepository } from '../repositories/item-event-change.repository';
-import { createAccountRepository } from '../repositories/account.repository';
-import { createCategoryRepository } from '../repositories/category.repository';
+import { loadBudgetData } from '../services/budget-data.loader';
 import { createNotificationRepository } from '../repositories/notification.repository';
 import { createUserRepository } from '../repositories/user.repository';
 
@@ -102,8 +99,8 @@ interface CandidateRow {
 }
 
 export interface BudgetData {
-  items: Item[];
-  changes: ItemEventChange[];
+  flows: Flow[];
+  changes: FlowEventChange[];
   accounts: Account[];
   categories: Category[];
 }
@@ -120,18 +117,13 @@ export interface BillDueDigestJobDeps {
   now: () => Date;
 }
 
-function defaultDeps(): BillDueDigestJobDeps {
+// The shared budget-data loader replaced an identical inline Promise.all
+// closure here and in receipt-suggest.service.ts (slice 2.1 dedupe).
+// Exported for the default-wiring identity test.
+export function defaultDeps(): BillDueDigestJobDeps {
   return {
     sql: defaultSql,
-    loadBudgetData: async (pgUserId, budgetId) => {
-      const [items, changes, accounts, categories] = await Promise.all([
-        createItemRepository().findByBudgetId(pgUserId, budgetId),
-        createItemEventChangeRepository().findByBudgetId(pgUserId, budgetId),
-        createAccountRepository().findByBudgetId(pgUserId, budgetId),
-        createCategoryRepository().findByBudgetId(pgUserId, budgetId),
-      ]);
-      return { items, changes, accounts, categories } as BudgetData;
-    },
+    loadBudgetData,
     createDigest: (pgUserId, data, firebaseUid) =>
       createNotificationRepository().createBillDueDigestNotification(
         pgUserId,
@@ -199,7 +191,7 @@ export function addDaysToIsoDate(isoDate: string, days: number): string {
  * bills; the future tail is the frequency's upcoming window.
  */
 export function selectDueBills(
-  events: ReturnType<typeof calculateItemEvents>,
+  events: ReturnType<typeof calculateFlowEvents>,
   budget: { id: string; name: string },
   digestDate: string,
   window: { upcomingDays: number; pastDueDays: number },
@@ -210,7 +202,7 @@ export function selectDueBills(
 
   for (const event of events) {
     if (event.sts !== 'S') continue; // exclude paid/resolved (deleted never emitted)
-    const item = event.item as Item | undefined;
+    const item = event.item as Flow | undefined;
     if (item?.category?.typ !== 'E') continue; // expenses only
     const dueDate = event.payOn.toISOString().slice(0, 10);
     if (dueDate < windowStart || dueDate > windowEnd) continue;
@@ -222,7 +214,7 @@ export function selectDueBills(
       // effAmt, not amt: for tracking items with inserted transactions the
       // budgeted amount understates the bill — effAmt is the same
       // period-aggregation amount the in-app Upcoming Bills surface shows
-      // (see ItemEventSchema field contract).
+      // (see FlowEventSchema field contract).
       amount: Math.abs(event.effAmt),
       dueDate,
     });
@@ -268,7 +260,7 @@ export async function runBillDueDigestJob(
   // budget (TIME_BUDGET_MS), which caps how many distinct budgets a run touches.
   const budgetEventsCache = new Map<
     string,
-    ReturnType<typeof calculateItemEvents>
+    ReturnType<typeof calculateFlowEvents>
   >();
 
   for (;;) {
@@ -376,10 +368,10 @@ export async function runBillDueDigestJob(
               budget.id,
             );
             events =
-              data.items.length === 0
+              data.flows.length === 0
                 ? []
-                : calculateItemEvents({
-                    items: data.items,
+                : calculateFlowEvents({
+                    flows: data.flows,
                     changes: data.changes,
                     accounts: data.accounts,
                     categories: data.categories,

@@ -2,10 +2,10 @@
  * Budget Analysis Schema
  *
  * AI-powered analysis of actual spending vs budget.
- * Compares recent bank transactions against budget items to suggest:
+ * Compares recent bank transactions against budget flows to suggest:
  * - New recurring charges to add
- * - Amount changes on existing items
- * - Items that may no longer be active
+ * - Amount changes on existing flows
+ * - Flows that may no longer be active
  */
 
 import { z } from 'zod';
@@ -19,16 +19,16 @@ export const AnalysisFrequencySchema = z.enum([
   'annually',
 ]);
 
-// Soft hint surfaced when a Plaid stream matches an existing item via
+// Soft hint surfaced when a Plaid stream matches an existing flow via
 // tolerance only (same account + amount within ±10%). The row is still
 // surfaced as "new" — frontend may offer a "merge into existing?" affordance.
-// See plan §3a, hierarchy rule 3.
+// See plan §3a, hierarchy rule 3. (`flowId` is the wire key for the flow id.)
 export const AnalysisMergeCandidateSchema = z.object({
-  itemId: z.string().uuid(),
+  flowId: z.string().uuid(),
   confidence: z.literal('tolerance'),
 });
 
-export const AnalysisNewItemSchema = z.object({
+export const AnalysisNewFlowSchema = z.object({
   nm: z.string().min(1).max(50),
   bnk: z.string().max(100).optional(),
   act: z.string().min(1).max(50), // Account name
@@ -46,19 +46,19 @@ export const AnalysisNewItemSchema = z.object({
 });
 
 export const AnalysisUpdateSchema = z.object({
-  itemId: z.string().uuid(),
+  flowId: z.string().uuid(),
   currentAmt: z.number().int(),
   suggestedAmt: z.number().int(),
   reason: z.string().max(200),
 });
 
 export const AnalysisRemovalSchema = z.object({
-  itemId: z.string().uuid(),
+  flowId: z.string().uuid(),
   reason: z.string().max(200),
 });
 
 export const BudgetAnalysisResponseSchema = z.object({
-  newItems: z.array(AnalysisNewItemSchema),
+  newFlows: z.array(AnalysisNewFlowSchema),
   updates: z.array(AnalysisUpdateSchema),
   removals: z.array(AnalysisRemovalSchema),
   summary: z.string().max(300),
@@ -90,7 +90,7 @@ export type AnalysisFrequency = z.infer<typeof AnalysisFrequencySchema>;
 export type AnalysisMergeCandidate = z.infer<
   typeof AnalysisMergeCandidateSchema
 >;
-export type AnalysisNewItem = z.infer<typeof AnalysisNewItemSchema>;
+export type AnalysisNewFlow = z.infer<typeof AnalysisNewFlowSchema>;
 export type AnalysisUpdate = z.infer<typeof AnalysisUpdateSchema>;
 export type AnalysisRemoval = z.infer<typeof AnalysisRemovalSchema>;
 export type BudgetAnalysisResponse = z.infer<

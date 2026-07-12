@@ -83,7 +83,7 @@ describe('Security Bypass Tests', () => {
 
     const attackerItemRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: `/api/budgets/${attackerBudgetId}/items`,
+      path: `/api/budgets/${attackerBudgetId}/flows`,
       user: attackerUser,
       body: {
         nm: 'Attacker Item',
@@ -122,7 +122,7 @@ describe('Security Bypass Tests', () => {
 
     const victimItemRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: `/api/budgets/${victimBudgetId}/items`,
+      path: `/api/budgets/${victimBudgetId}/flows`,
       user: victimUser,
       body: {
         nm: 'Victim Item',
@@ -204,7 +204,7 @@ describe('Security Bypass Tests', () => {
     it('should prevent accessing victim items through attacker budget URL', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${attackerBudgetId}/items/${victimItemId}`,
+        path: `/api/budgets/${attackerBudgetId}/flows/${victimItemId}`,
         user: attackerUser,
         testName: 'idor-cross-budget-item',
       });
@@ -214,7 +214,7 @@ describe('Security Bypass Tests', () => {
     it('should prevent modifying victim item via attacker budget', async () => {
       const response = await apiRequest({
         method: 'PUT',
-        path: `/api/budgets/${attackerBudgetId}/items/${victimItemId}`,
+        path: `/api/budgets/${attackerBudgetId}/flows/${victimItemId}`,
         user: attackerUser,
         body: { nm: 'Hacked Item' },
         testName: 'idor-modify-cross-budget-item',
@@ -225,7 +225,7 @@ describe('Security Bypass Tests', () => {
     it('should prevent deleting victim item via attacker budget', async () => {
       const response = await apiRequest({
         method: 'DELETE',
-        path: `/api/budgets/${attackerBudgetId}/items/${victimItemId}`,
+        path: `/api/budgets/${attackerBudgetId}/flows/${victimItemId}`,
         user: attackerUser,
         testName: 'idor-delete-cross-budget-item',
       });
@@ -236,7 +236,7 @@ describe('Security Bypass Tests', () => {
       // Reverse test: victim tries to access attacker's item
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${victimBudgetId}/items/${attackerItemId}`,
+        path: `/api/budgets/${victimBudgetId}/flows/${attackerItemId}`,
         user: victimUser,
         testName: 'idor-reverse-cross-budget-item',
       });
@@ -294,7 +294,7 @@ describe('Security Bypass Tests', () => {
     it('should prevent viewer from creating items', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${sharedBudgetId}/items`,
+        path: `/api/budgets/${sharedBudgetId}/flows`,
         user: attackerUser,
         body: {
           nm: 'Sneaky Item',
@@ -380,7 +380,7 @@ describe('Security Bypass Tests', () => {
       // Attacker creates item in their budget but tries to associate it with victim budget
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${attackerBudgetId}/items`,
+        path: `/api/budgets/${attackerBudgetId}/flows`,
         user: attackerUser,
         body: {
           nm: 'Malicious Item',
@@ -397,7 +397,7 @@ describe('Security Bypass Tests', () => {
       if (response.status === 201) {
         const checkResponse = await apiRequest<{ bgt?: string }>({
           method: 'GET',
-          path: `/api/budgets/${victimBudgetId}/items`,
+          path: `/api/budgets/${victimBudgetId}/flows`,
           user: victimUser,
         });
 
@@ -473,7 +473,7 @@ describe('Security Bypass Tests', () => {
     it('should not allow setting owner_id during item creation', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${attackerBudgetId}/items`,
+        path: `/api/budgets/${attackerBudgetId}/flows`,
         user: attackerUser,
         body: {
           nm: 'Mass Assignment Test',
@@ -493,7 +493,7 @@ describe('Security Bypass Tests', () => {
         // Victim should NOT be able to access this item
         const victimCheck = await apiRequest({
           method: 'GET',
-          path: `/api/budgets/${attackerBudgetId}/items/${itemId}`,
+          path: `/api/budgets/${attackerBudgetId}/flows/${itemId}`,
           user: victimUser,
         });
         expect(victimCheck.status).toBe(403);

@@ -1,0 +1,460 @@
+/**
+ * In-process HTTP tests for the compare-budget analyze route
+ * (Item -> Flow rename, slice 2.1): the handler now loads budget parents
+ * through createFlowRepository and adapts them with the Flow-named
+ * toCompareBudgetFlow/CompareBudgetFlow wrappers; the route path, response
+ * keys renamed with the protocol in slice 5.1 (newFlows/flowId); the
+ * deterministic dataHash INPUT keys stay byte-identical (L6).
+ * Drives BOTH branches that consume the adapter: the Plaid-deterministic
+ * path and the file-upload promptOnly path (no AI spend either way).
+ */
+
+import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
+import type { Context, Next } from 'hono';
+import { Hono } from 'hono';
+
+process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
+process.env.FIREBASE_PROJECT_ID ||= 'test-project';
+process.env.FRONTEND_URL ||= 'http://localhost:3000';
+process.env.NODE_ENV ||= 'test';
+process.env.GEMINI_API_KEY ||= 'test';
+
+const realRepos = await import('../../repositories');
+const realBarrel = { ...realRepos };
+const realCreateFlowRepository = realRepos.createFlowRepository;
+const realCreateCategoryRepository = realRepos.createCategoryRepository;
+let routeMockActive = true;
+
+afterAll(() => {
+  routeMockActive = false;
+});
+
+const PG_USER_ID = '11111111-1111-4111-8111-111111111111';
+const BUDGET = '22222222-2222-4222-8222-222222222222';
+const FLOW = '33333333-3333-4333-8333-333333333333';
+const ACC = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+const storedFlow = {
+  id: FLOW,
+  bgt: BUDGET,
+  nm: 'Groceries',
+  act: ACC,
+  cat: 'cat-1',
+  trk: false,
+  bnk: null,
+  plaidStreamId: null,
+  sort: 100,
+  auto: false,
+  upd: '2026-07-01T12:00:00.000Z',
+  ver: 1,
+  sch: [{ id: 'sch-1', amt: 2500, rep: true, weekly: false, evy: 1 }],
+};
+
+const flowRepo = {
+  findByBudgetId: mock(async () => [storedFlow]),
+};
+const categoryRepo = {
+  findByBudgetId: mock(async () => [
+    { id: 'cat-1', nm: 'Food', typ: 'E', children: [] },
+  ]),
+};
+
+// Controllable Plaid link state: >0 active linked accounts routes to the
+// deterministic path (when no file transactions are uploaded).
+let activeLinkedAccountCount = 0;
+// When true, the Plaid sync yields nothing (no linked data to analyze).
+let plaidDataNull = false;
+
+// Capture-then-spread the REAL module so this process-global mock does not
+// starve later test files (budgets-ai imports more of this module's surface).
+const realPlaidHelpers = await import('../../services/plaid-budget.helpers');
+const realPlaidHelpersBarrel = { ...realPlaidHelpers };
+mock.module('../../services/plaid-budget.helpers', () => ({
+  ...realPlaidHelpersBarrel,
+  rejectPlaidBudgetIfNotAuthorized: async () => undefined,
+  getBudgetPlaidLinkState: async () => ({ activeLinkedAccountCount }),
+  syncPlaidDataForAnalysis: async () =>
+    plaidDataNull
+      ? null
+      : {
+          analysisStreams: [],
+          recentTransactions: [],
+          accountSections: [],
+          promptStreams: [],
+          accountIdToName: new Map([[ACC, 'Checking']]),
+          syncStatus: {
+            oldestTransactionDate: new Date('2026-01-01T12:00:00.000Z'),
+            newestTransactionDate: new Date('2026-07-01T12:00:00.000Z'),
+            recurringSyncSucceededForAllItems: true,
+            transactionSyncSucceededForAllItems: true,
+          },
+        },
+}));
+
+mock.module('../../services/compare-budget.telemetry', () => ({
+  recordCompareBudgetInvocation: () => undefined,
+}));
+
+// AI-consuming paths: premium gate + tracked provider. Capture-then-delegate
+// so the stubs cannot leak into later test files (bun mock.module live-patches
+// already-imported namespaces).
+// Value-capture before mock.module (bun live-patches the namespace; see the
+// plaid-helpers note in budgets-ai-create-route.test.ts).
+const realSubscription = await import(
+  '../../lib/services/subscription.service'
+);
+const realCreateSubscriptionService =
+  realSubscription.createSubscriptionService;
+const realSubscriptionBarrel = { ...realSubscription };
+mock.module('../../lib/services/subscription.service', () => ({
+  ...realSubscriptionBarrel,
+  createSubscriptionService: (
+    ...args: Parameters<typeof realSubscription.createSubscriptionService>
+  ) =>
+    routeMockActive
+      ? ({
+          getSubscriptionStatus: async () => ({
+            isPremium: true,
+            tier: 'premium',
+          }),
+        } as unknown as ReturnType<
+          typeof realSubscription.createSubscriptionService
+        >)
+      : realCreateSubscriptionService(...args),
+}));
+
+let aiResponseContent: string | null = null;
+const realTracked = await import(
+  '../../lib/services/ai-provider-tracked.service'
+);
+const realCreateTrackedAIProvider = realTracked.createTrackedAIProvider;
+const realTrackedBarrel = { ...realTracked };
+mock.module('../../lib/services/ai-provider-tracked.service', () => ({
+  ...realTrackedBarrel,
+  createTrackedAIProvider: (
+    ...args: Parameters<typeof realTracked.createTrackedAIProvider>
+  ) =>
+    routeMockActive
+      ? ({
+          getCompletion: async () => ({ content: aiResponseContent }),
+        } as unknown as ReturnType<typeof realTracked.createTrackedAIProvider>)
+      : realCreateTrackedAIProvider(...args),
+}));
+
+mock.module('../../utils/rate-limiter', () => ({
+  checkRateLimit: async () => ({ allowed: true }),
+  RATE_LIMITS: new Proxy(
+    {},
+    { get: () => ({ windowMs: 1000, max: 5 }) },
+  ) as Record<string, unknown>,
+}));
+
+mock.module('../../utils/user-helpers', () => ({
+  getAuthenticatedPgUser: async () => ({ id: PG_USER_ID }),
+}));
+
+mock.module('../../db/config', () => ({
+  // The handler's raw sql is used for the budget_access gate and (file path)
+  // the accounts lookup - dispatch on the query text.
+  sql: (strings: TemplateStringsArray) => {
+    const q = Array.isArray(strings) ? strings.join(' ') : String(strings);
+    // NOTE: the accounts lookup ALSO contains a budget_access EXISTS
+    // subquery, so it must be matched first.
+    if (/FROM accounts a/.test(q))
+      return Promise.resolve([{ id: ACC, name: 'Checking' }]);
+    if (/FROM budget_access ba/.test(q))
+      return Promise.resolve([{ permission: 'owner' }]);
+    return Promise.resolve([]);
+  },
+  transaction: async (cb: (tx: unknown) => unknown) =>
+    cb(() => Promise.resolve([])),
+  checkConnection: async () => true,
+  closeConnection: async () => {},
+}));
+
+const delegatingFlowFactory = (
+  ...args: Parameters<typeof realCreateFlowRepository>
+) =>
+  routeMockActive
+    ? (flowRepo as unknown as ReturnType<typeof realCreateFlowRepository>)
+    : realCreateFlowRepository(...args);
+const delegatingCategoryFactory = (
+  ...args: Parameters<typeof realCreateCategoryRepository>
+) =>
+  routeMockActive
+    ? (categoryRepo as unknown as ReturnType<
+        typeof realCreateCategoryRepository
+      >)
+    : realCreateCategoryRepository(...args);
+
+mock.module('../../repositories', () => ({
+  ...realBarrel,
+  createFlowRepository: delegatingFlowFactory,
+  createCategoryRepository: delegatingCategoryFactory,
+}));
+
+const { budgetAnalyzeRoutes } = await import('../budget-analyze.routes');
+
+const app = new Hono();
+// The parent budgets router applies auth; mount directly and inject the user.
+app.use('*', async (c: Context, next: Next) => {
+  c.set('user', { uid: 'fb-uid' });
+  await next();
+});
+app.route('/api/budgets', budgetAnalyzeRoutes);
+
+beforeEach(() => {
+  activeLinkedAccountCount = 0;
+  plaidDataNull = false;
+  flowRepo.findByBudgetId.mockClear();
+  categoryRepo.findByBudgetId.mockClear();
+});
+
+describe('POST /api/budgets/:budgetId/analyze (Flow repository + adapters, legacy wire)', () => {
+  it('plaid-deterministic path adapts flows via toCompareBudgetFlow and returns the legacy shape', async () => {
+    activeLinkedAccountCount = 1;
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      newFlows: unknown[];
+      updates: unknown[];
+      removals: unknown[];
+      analysisPath: string;
+    };
+    // Legacy response keys intact; the deterministic compute ran over the
+    // CompareBudgetFlow-adapted budget parents.
+    expect(body.analysisPath).toBe('plaid-deterministic');
+    expect(Array.isArray(body.newFlows)).toBe(true);
+    expect(flowRepo.findByBudgetId).toHaveBeenCalledWith(PG_USER_ID, BUDGET);
+  });
+
+  it('file path with promptOnly builds the prompt from Flow-loaded parents without AI spend', async () => {
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/analyze?promptOnly=true`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transactions: [
+            {
+              accountName: 'Checking',
+              date: '2026-06-30',
+              description: 'PLUTO GYM MEMBERSHIP',
+              amount: -9999,
+            },
+          ],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      prompt: string;
+      dataHash: string;
+      analysisPath: string;
+    };
+    expect(body.analysisPath).toBe('file-hybrid');
+    expect(body.dataHash).toHaveLength(16);
+    // The prompt embeds the budget parent loaded through the Flow repository.
+    expect(body.prompt).toContain('Groceries');
+    expect(flowRepo.findByBudgetId).toHaveBeenCalledWith(PG_USER_ID, BUDGET);
+  });
+
+  it('rejects a malformed budget id (400) before touching repositories', async () => {
+    const res = await app.request('/api/budgets/not-a-uuid/analyze', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(400);
+    expect(flowRepo.findByBudgetId).not.toHaveBeenCalled();
+  });
+
+  it('file-hybrid full analysis keeps AI new-flow detection but REPLACES updates/removals with the deterministic compute over the Flow adapters', async () => {
+    // AI dutifully suggests an update + removal for the stored flow; the
+    // file-hybrid branch must throw both away (deterministic replacement:
+    // no 6-month stability evidence and < 90 days of upload coverage).
+    aiResponseContent = JSON.stringify({
+      newFlows: [
+        {
+          nm: 'Pluto Gym',
+          bnk: 'PLUTO GYM',
+          act: 'Checking',
+          amt: 9999,
+          freq: 'monthly',
+          typ: 'E',
+          reason: 'Recurring gym charge',
+        },
+      ],
+      updates: [
+        {
+          flowId: FLOW,
+          currentAmt: 2500,
+          suggestedAmt: 5000,
+          reason: 'AI guess that must be replaced',
+        },
+      ],
+      removals: [{ flowId: FLOW, reason: 'AI guess that must be replaced' }],
+      summary: 'Found 1 new charge, 1 amount increase, 1 inactive flow',
+    });
+
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-06-30',
+            description: 'PLUTO GYM MEMBERSHIP',
+            amount: -9999,
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      newFlows: Array<{ nm: string }>;
+      updates: unknown[];
+      removals: unknown[];
+      analysisPath: string;
+    };
+    expect(body.analysisPath).toBe('file-hybrid');
+    expect(body.newFlows.map((n) => n.nm)).toEqual(['Pluto Gym']);
+    expect(body.updates).toEqual([]);
+    expect(body.removals).toEqual([]);
+  });
+
+  it('pure AI path drops results for unknown flow ids and keeps valid non-stream-linked removals', async () => {
+    const UNKNOWN = '44444444-4444-4444-8444-444444444444';
+    aiResponseContent = JSON.stringify({
+      newFlows: [],
+      updates: [
+        {
+          flowId: UNKNOWN,
+          currentAmt: 100,
+          suggestedAmt: 200,
+          reason: 'Unknown flow - must be filtered out',
+        },
+      ],
+      removals: [
+        { flowId: FLOW, reason: 'No matching transactions' },
+        { flowId: UNKNOWN, reason: 'Unknown flow - must be filtered out' },
+      ],
+      summary: 'Found 1 inactive flow',
+    });
+
+    // No file upload, no active Plaid link -> pure AI (legacy) path.
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      updates: unknown[];
+      removals: Array<{ flowId: string }>;
+      analysisPath: string;
+    };
+    expect(body.analysisPath).toBe('ai');
+    // validFlowIds filter dropped the unknown update entirely...
+    expect(body.updates).toEqual([]);
+    // ...and kept only the removal that names a real, non-stream-linked flow.
+    expect(body.removals.map((r) => r.flowId)).toEqual([FLOW]);
+  });
+});
+
+describe('analyze early-return branches (empty newFlows envelopes)', () => {
+  it('deterministic path returns the no-linked-data envelope when the Plaid sync yields nothing', async () => {
+    activeLinkedAccountCount = 1;
+    plaidDataNull = true;
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      newFlows: unknown[];
+      summary: string;
+      analysisPath: string;
+    };
+    expect(body.newFlows).toEqual([]);
+    expect(body.summary).toBe('No bank accounts linked to this budget.');
+    expect(body.analysisPath).toBe('plaid-deterministic');
+  });
+
+  it('deterministic hashOnly returns the dataHash with an empty newFlows envelope', async () => {
+    activeLinkedAccountCount = 1;
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/analyze?hashOnly=true`,
+      { method: 'POST' },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      newFlows: unknown[];
+      dataHash: string;
+      analysisPath: string;
+    };
+    expect(body.newFlows).toEqual([]);
+    expect(body.dataHash).toMatch(/^[0-9a-f]{16}$/);
+    expect(body.analysisPath).toBe('plaid-deterministic');
+  });
+
+  it('pure AI path without any Plaid data returns the no-linked-data envelope', async () => {
+    plaidDataNull = true;
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      newFlows: unknown[];
+      summary: string;
+      analysisPath: string;
+    };
+    expect(body.newFlows).toEqual([]);
+    expect(body.summary).toBe('No bank accounts linked to this budget.');
+    expect(body.analysisPath).toBe('ai');
+  });
+
+  it('file path with an empty transaction upload returns the nothing-to-analyze envelope', async () => {
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transactions: [] }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      newFlows: unknown[];
+      summary: string;
+      analysisPath: string;
+    };
+    expect(body.newFlows).toEqual([]);
+    expect(body.summary).toBe('No new transactions to analyze.');
+    expect(body.analysisPath).toBe('file-hybrid');
+  });
+
+  it('file-path hashOnly returns the prompt dataHash with an empty newFlows envelope', async () => {
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/analyze?hashOnly=true`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transactions: [
+            {
+              date: '2026-06-15',
+              description: 'NETFLIX',
+              amount: -15.99,
+              accountName: 'Checking',
+            },
+          ],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      newFlows: unknown[];
+      dataHash: string;
+      analysisPath: string;
+    };
+    expect(body.newFlows).toEqual([]);
+    expect(body.dataHash).toMatch(/^[0-9a-f]{16}$/);
+    expect(body.analysisPath).toBe('file-hybrid');
+  });
+});

@@ -75,7 +75,7 @@ export interface AutoResolveEvent {
   frequency: CanonicalFrequency;
   periodStart?: Date;
   periodEnd?: Date;
-  /** Item name — used as a secondary signal for tracking events when bnk is missing. */
+  /** Flow name — used as a secondary signal for tracking events when bnk is missing. */
   itemName?: string;
 }
 
@@ -232,7 +232,7 @@ function matchTrackingEvents(
   unmatched: Set<string>,
 ): Array<{ event: AutoResolveEvent; tx: AutoResolveTransaction }> {
   // Tracking events: match all unmatched transactions in the period whose
-  // bnk matches the event's bnk (or item name fallback). Conservative when
+  // bnk matches the event's bnk (or flow name fallback). Conservative when
   // signal is weak — no bnk and short itemName ⇒ no matches surface.
   const trackingEvents = account.events.filter((e) => e.trk);
   const matches: Array<{
@@ -300,7 +300,7 @@ export function computeAutoResolveMatches(
     const events: AITransactionMatchingResponse[number]['events'] = [];
     for (const { event, txs } of eventMatchesByKey.values()) {
       events.push({
-        itmId: event.itemId,
+        flowId: event.itemId,
         pos: event.pos,
         trk: event.trk,
         matches: txs.map((t) => ({ hash: t.hash })),

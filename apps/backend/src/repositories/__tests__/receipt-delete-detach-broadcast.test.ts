@@ -72,7 +72,7 @@ const receiptRow = {
 
 // One cash posting (balance_applied=true) the reversal removes, restoring +1900.
 const cashPosting = {
-  item_id: ITEM,
+  flow_id: ITEM,
   position: 1,
   hash: null,
   amount: 1900,
@@ -101,7 +101,7 @@ function stubSql(): postgres.TransactionSql {
           category_type: 'E',
         },
       ]);
-    if (/SELECT i\.\* FROM items i/.test(q)) return Promise.resolve([]);
+    if (/SELECT i\.\* FROM flows i/.test(q)) return Promise.resolve([]);
     if (/UPDATE\s+accounts\s+a/.test(q))
       return Promise.resolve([{ balance: 0 }]); // -1900 reversed -> 0
     if (/budget_row/.test(q))
@@ -154,7 +154,7 @@ function accountEvents(queue: DataChangeEvent[]): QueuedAccountEvent[] {
 }
 
 type QueuedCompositeEvent = DataChangeEvent & {
-  affectedEntities?: { items?: string[]; changeRecords?: string[] };
+  affectedEntities?: { flows?: string[]; changeRecords?: string[] };
   context?: { action?: string };
 };
 
@@ -244,5 +244,165 @@ describe('ReceiptRepository.delete keepTransactions branch', () => {
     );
     // No balance moved -> no account-update broadcast.
     expect(accountEvents(queue)).toHaveLength(0);
+  });
+});
+
+/**
+ * Slice 6.1: the Record-mode and settlement paths read/write the renamed
+ * flow_id column. A configurable stub drives:
+ * - delete/detach of a Record-mode receipt (removes the receipt-generated
+ *   transaction and its (flow_id, hash) dedup guard),
+ * - delete with keepTransactions vacating rows keyed by flow_id,
+ * - applySettlement keying the processed bank hash on a posted Flow.
+ */
+describe('ReceiptRepository Record-mode + settlement paths (renamed flow_id)', () => {
+  function richStub(
+    captured: { query: string; values: unknown[] }[],
+    opts: {
+      receipt?: Record<string, unknown>;
+      unlinkedRows?: unknown[];
+      postedRow?: unknown[];
+    },
+  ): postgres.TransactionSql {
+    const rec = { ...receiptRow, ...(opts.receipt ?? {}) };
+    const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const q = strings.join(' ');
+      captured.push({ query: q, values });
+      if (/DELETE FROM transactions t/.test(q))
+        return Promise.resolve([{ flow_id: ITEM, position: 1 }]);
+      if (/UPDATE transactions t/.test(q))
+        return Promise.resolve(opts.unlinkedRows ?? []);
+      if (/DELETE FROM transaction_hashes/.test(q)) return Promise.resolve([]);
+      if (/DELETE FROM receipt_transaction_lines/.test(q))
+        return Promise.resolve([]);
+      if (/SELECT t\.flow_id FROM transactions t/.test(q))
+        return Promise.resolve(opts.postedRow ?? [{ flow_id: ITEM }]);
+      if (/INSERT INTO transaction_hashes/.test(q)) return Promise.resolve([]);
+      if (/INNER JOIN categories c/.test(q))
+        return Promise.resolve([
+          {
+            id: ITEM,
+            account_id: ACC,
+            transfer_to_account_id: null,
+            category_type: 'E',
+          },
+        ]);
+      if (/SELECT i\.\* FROM flows i/.test(q)) return Promise.resolve([]);
+      if (/UPDATE\s+accounts\s+a/.test(q))
+        return Promise.resolve([{ balance: 0 }]);
+      if (/budget_row/.test(q))
+        return Promise.resolve([{ access_type: 1, firebase_uid: 'fb-uid' }]);
+      if (/UPDATE receipts r/.test(q)) return Promise.resolve([rec]);
+      if (/FROM receipts r/.test(q)) return Promise.resolve([rec]);
+      return Promise.resolve([]);
+    };
+    return fn as unknown as postgres.TransactionSql;
+  }
+
+  function richRepo(
+    captured: { query: string; values: unknown[] }[],
+    opts: Parameters<typeof richStub>[1],
+    queue: DataChangeEvent[] = [],
+  ) {
+    return createReceiptRepository({
+      transactionClient: richStub(captured, opts),
+      firebaseUid: 'fb-uid',
+      correlationId: 'cid-own',
+      eventQueue: queue,
+    });
+  }
+
+  it('detachReceipt on a Record-mode receipt removes the generated transaction and its flow-keyed hash', async () => {
+    const captured: { query: string; values: unknown[] }[] = [];
+    const r = richRepo(captured, {
+      receipt: { attach_mode: 'R', matched_transaction_hash: 'bankhash1' },
+    });
+    await r.detachReceipt(PG_USER, BUDGET, RECEIPT);
+
+    const del = captured.find((c) =>
+      /DELETE FROM transactions t/.test(c.query),
+    )!;
+    expect(del.query).toContain('RETURNING t.flow_id');
+    const hashDel = captured.find((c) =>
+      /DELETE FROM transaction_hashes th/.test(c.query),
+    )!;
+    expect(hashDel.query).toContain('th.flow_id = ANY(');
+    expect(hashDel.values.some((v) => Array.isArray(v) && v[0] === ITEM)).toBe(
+      true,
+    );
+  });
+
+  it('delete keepTransactions vacates the kept rows under their flow_id keys', async () => {
+    const captured: { query: string; values: unknown[] }[] = [];
+    const queue: DataChangeEvent[] = [];
+    const r = richRepo(
+      captured,
+      { unlinkedRows: [{ flow_id: ITEM, position: 4 }] },
+      queue,
+    );
+    await r.delete(PG_USER, BUDGET, RECEIPT, undefined, {
+      keepTransactions: true,
+    });
+
+    const unlink = captured.find((c) => /UPDATE transactions t/.test(c.query))!;
+    expect(unlink.query).toContain('RETURNING t.flow_id, t.position');
+    const composite = (queue as QueuedCompositeEvent[]).find(
+      (e) => e.eventType === 'composite',
+    );
+    expect(composite).toBeDefined();
+    expect(composite!.affectedEntities?.changeRecords).toEqual([`${ITEM}|4`]);
+  });
+
+  it('delete of a Record-mode receipt removes the generated transaction + dedup hash', async () => {
+    const captured: { query: string; values: unknown[] }[] = [];
+    const r = richRepo(captured, {
+      receipt: { attach_mode: 'R', matched_transaction_hash: 'bankhash2' },
+    });
+    await r.delete(PG_USER, BUDGET, RECEIPT);
+
+    const del = captured.find((c) =>
+      /DELETE FROM transactions t/.test(c.query),
+    )!;
+    expect(del.values).toContain('bankhash2');
+    const hashDel = captured.find((c) =>
+      /DELETE FROM transaction_hashes th/.test(c.query),
+    )!;
+    expect(hashDel.query).toContain('th.flow_id = ANY(');
+  });
+
+  it('applySettlement keys the processed bank hash on a Flow the receipt posted to', async () => {
+    const captured: { query: string; values: unknown[] }[] = [];
+    const r = richRepo(captured, {});
+    const out = await r.applySettlement(PG_USER, BUDGET, RECEIPT, {
+      hash: 'bankhash3',
+      date: '2026-06-15',
+      description: 'WALMART',
+      amount: -2500,
+    });
+    expect(out).not.toBeNull();
+
+    const postedRead = captured.find((c) =>
+      /SELECT t\.flow_id FROM transactions t/.test(c.query),
+    )!;
+    expect(postedRead.query).toContain('t.receipt_id =');
+    const hashInsert = captured.find((c) =>
+      /INSERT INTO transaction_hashes/.test(c.query),
+    )!;
+    expect(hashInsert.query).toContain('(flow_id, hash, processed_date)');
+    expect(
+      hashInsert.values.some((v) => Array.isArray(v) && v[0] === ITEM),
+    ).toBe(true);
+  });
+
+  it('applySettlement throws the flow-worded error when nothing posted', async () => {
+    const r = richRepo([], { postedRow: [] });
+    await expect(
+      r.applySettlement(PG_USER, BUDGET, RECEIPT, {
+        hash: 'bankhash4',
+        date: '2026-06-15',
+        description: 'WALMART',
+        amount: -2500,
+      }),
+    ).rejects.toThrow('Receipt has not posted any tracked flows');
   });
 });

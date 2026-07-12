@@ -3,7 +3,7 @@ import { ICellRendererParams } from 'ag-grid-community';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { IonText } from '@ionic/react';
-import { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const { currency } = useApp();
@@ -13,7 +13,7 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
     return null;
   }
 
-  const itemEvent = data as ItemEvent;
+  const itemEvent = data as FlowEvent;
   const budgetedAmount = value ?? 0;
 
   // Tracking events whose transactions have already moved account.bal at

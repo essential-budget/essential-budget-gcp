@@ -241,36 +241,39 @@ export const ReplenishResultSchema = z.object({
 export type ReplenishResult = z.infer<typeof ReplenishResultSchema>;
 
 /**
- * Per-Item budget forecast for a list (product-budget-item-mapping +
+ * Per-Flow budget forecast for a list (product-flow-mapping +
  * tracked-posting plan, M7, Step 4). Each list product is resolved to its mapped
- * budget Item via the remembered rule, priced in the holder's context, and the
- * projected draw is summed per Item: "this list will pull ~$80 from Groceries,
+ * budget Flow via the remembered rule, priced in the holder's context, and the
+ * projected draw is summed per Flow: "this list will pull ~$80 from Groceries,
  * ~$20 from Home Improvement." Pure compute, no posting (actuals still post from
  * the receipt at close-out, Step 3). Replaces the retired budget-comparison-by-
  * category card.
  *
- * `trk` flags whether that Item tracks actuals: a tracked Item's draw will post
- * toward its event when you scan the receipt; a non-tracking Item's mapping is
+ * `trk` flags whether that Flow tracks actuals: a tracked Flow's draw will post
+ * toward its event when you scan the receipt; a non-tracking Flow's mapping is
  * forecast/info only (M6). `unmappedCount` is list products that carry a
- * canonical but have no Item rule yet (the actionable "map these" count);
+ * canonical but have no Flow rule yet (the actionable "map these" count);
  * `unpricedCount` is mapped products with no price estimate (no draw added).
+ *
+ * Wire keys renamed with slice 5.1 (`flowId`, `flows`; formerly `itemId`,
+ * `items`).
  */
-export const ListForecastItemSchema = z.object({
-  itemId: z.string(),
-  nm: z.string(), // budget Item name
+export const ListForecastFlowSchema = z.object({
+  flowId: z.string(),
+  nm: z.string(), // budget Flow name
   typ: z.enum(['I', 'E', 'T']), // category type (income / expense / transfer)
-  trk: z.boolean(), // actuals will post toward this Item's event (M5/M6)
-  draw: z.number().int(), // cents, projected draw = sum of this Item's mapped line totals
+  trk: z.boolean(), // actuals will post toward this Flow's event (M5/M6)
+  draw: z.number().int(), // cents, projected draw = sum of this Flow's mapped line totals
 });
-export type ListForecastItem = z.infer<typeof ListForecastItemSchema>;
+export type ListForecastFlow = z.infer<typeof ListForecastFlowSchema>;
 
 export const ListBudgetForecastSchema = z.object({
   state: z.enum(['ready', 'empty']), // 'empty' = no priced + mapped products yet
   cur: z.string().length(3),
-  total: z.number().int(), // cents, sum of all per-Item draws
-  items: z.array(ListForecastItemSchema), // per-Item draws, biggest first
-  mappedCount: z.number().int(), // list products resolved to an Item
-  unmappedCount: z.number().int(), // canonical products with no Item rule (actionable)
+  total: z.number().int(), // cents, sum of all per-Flow draws
+  flows: z.array(ListForecastFlowSchema), // per-Flow draws, biggest first
+  mappedCount: z.number().int(), // list products resolved to a Flow
+  unmappedCount: z.number().int(), // canonical products with no Flow rule (actionable)
   unpricedCount: z.number().int(), // mapped products with no price estimate
 });
 export type ListBudgetForecast = z.infer<typeof ListBudgetForecastSchema>;

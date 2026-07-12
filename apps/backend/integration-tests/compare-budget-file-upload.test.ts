@@ -279,7 +279,7 @@ async function createBudgetWithItems(
 
       const itemResp = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         token,
         body,
         expectedStatus: 201,
@@ -322,10 +322,10 @@ describe('Compare Budget - File Upload Analysis', () => {
   });
 
   // =========================================================================
-  // 1. Prompt generation — budget items appear correctly
+  // 1. Prompt generation — budget flows appear correctly
   // =========================================================================
 
-  it('should include budget items with name, amount, frequency, and account in prompt', async () => {
+  it('should include budget flows with name, amount, frequency, and account in prompt', async () => {
     const { budgetId } = await createBudgetWithItems(
       testUser.token,
       'Prompt Items Test',
@@ -510,7 +510,7 @@ describe('Compare Budget - File Upload Analysis', () => {
   // 5. Empty budget — prompt still includes transactions
   // =========================================================================
 
-  it('should generate prompt with (no items) when budget has no items', async () => {
+  it('should generate prompt with (no flows) when budget has no flows', async () => {
     const { budgetId } = await createBudgetWithItems(
       testUser.token,
       'Empty Budget Prompt',
@@ -531,7 +531,7 @@ describe('Compare Budget - File Upload Analysis', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(response.data.prompt).toContain('(no items)');
+    expect(response.data.prompt).toContain('(no flows)');
     expect(response.data.prompt).toContain('NETFLIX.COM');
   });
 
@@ -647,12 +647,12 @@ describe('Compare Budget - File Upload Analysis', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(response.data).toHaveProperty('newItems');
+    expect(response.data).toHaveProperty('newFlows');
     expect(response.data).toHaveProperty('updates');
     expect(response.data).toHaveProperty('removals');
     expect(response.data).toHaveProperty('summary');
     expect(response.data).toHaveProperty('dataHash');
-    expect(Array.isArray(response.data.newItems)).toBe(true);
+    expect(Array.isArray(response.data.newFlows)).toBe(true);
     expect(Array.isArray(response.data.updates)).toBe(true);
     expect(Array.isArray(response.data.removals)).toBe(true);
     expect(typeof response.data.summary).toBe('string');
@@ -683,19 +683,19 @@ describe('Compare Budget - File Upload Analysis', () => {
     });
 
     expect(response.status).toBe(200);
-    // All mock update/removal itemIds are fake, so post-processing filters them all
+    // All mock update/removal flowIds are fake, so post-processing filters them all
     for (const update of response.data.updates) {
-      // If any updates survive, they must reference real items in this budget
-      expect(update.itemId).toBeDefined();
+      // If any updates survive, they must reference real flows in this budget
+      expect(update.flowId).toBeDefined();
       expect(typeof update.currentAmt).toBe('number');
       expect(typeof update.suggestedAmt).toBe('number');
     }
     for (const removal of response.data.removals) {
-      expect(removal.itemId).toBeDefined();
+      expect(removal.flowId).toBeDefined();
       expect(typeof removal.reason).toBe('string');
     }
-    // newItems don't reference itemIds, so they pass through unfiltered
-    expect(response.data.newItems.length).toBeGreaterThanOrEqual(0);
+    // newFlows don't reference flowIds, so they pass through unfiltered
+    expect(response.data.newFlows.length).toBeGreaterThanOrEqual(0);
   });
 
   // =========================================================================
@@ -718,9 +718,9 @@ describe('Compare Budget - File Upload Analysis', () => {
 
     expect(response.status).toBe(200);
     // Mock returns 1 new item
-    expect(response.data.newItems.length).toBeGreaterThanOrEqual(1);
+    expect(response.data.newFlows.length).toBeGreaterThanOrEqual(1);
 
-    const newItem = response.data.newItems[0];
+    const newItem = response.data.newFlows[0];
     expect(newItem).toHaveProperty('nm');
     expect(newItem).toHaveProperty('act');
     expect(newItem).toHaveProperty('amt');
@@ -870,7 +870,7 @@ describe('Compare Budget - File Upload Analysis', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(response.data).toHaveProperty('newItems');
+    expect(response.data).toHaveProperty('newFlows');
     expect(response.data).toHaveProperty('summary');
   });
 
@@ -940,7 +940,7 @@ describe('Compare Budget - File Upload Analysis', () => {
     // Empty transactions → no account sections → falls through to Plaid path
     // No Plaid links → empty results
     expect(response.status).toBe(200);
-    expect(response.data.newItems).toHaveLength(0);
+    expect(response.data.newFlows).toHaveLength(0);
     expect(response.data.updates).toHaveLength(0);
     expect(response.data.removals).toHaveLength(0);
   });
@@ -1053,7 +1053,7 @@ describe('Compare Budget - File Upload Analysis', () => {
     });
 
     expect(promptResp.status).toBe(200);
-    expect(promptResp.data.prompt).toContain('CURRENT BUDGET ITEMS');
+    expect(promptResp.data.prompt).toContain('CURRENT BUDGET FLOWS');
     expect(promptResp.data.prompt).toContain('RECENT TRANSACTIONS');
     expect(promptResp.data.prompt).toContain('"Rent"');
     expect(promptResp.data.prompt).toContain('LANDLORD RENT PAYMENT');

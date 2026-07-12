@@ -36,7 +36,7 @@ const emptyForecast: ListBudgetForecast = {
   state: 'empty',
   cur: 'USD',
   total: 0,
-  items: [],
+  flows: [],
   mappedCount: 0,
   unmappedCount: 0,
   unpricedCount: 0,
@@ -64,9 +64,9 @@ describe('ListInsights', () => {
       state: 'ready',
       cur: 'USD',
       total: 10000,
-      items: [
-        { itemId: 'it1', nm: 'Groceries', typ: 'E', trk: true, draw: 8000 },
-        { itemId: 'it2', nm: 'Home', typ: 'E', trk: false, draw: 2000 },
+      flows: [
+        { flowId: 'it1', nm: 'Groceries', typ: 'E', trk: true, draw: 8000 },
+        { flowId: 'it2', nm: 'Home', typ: 'E', trk: false, draw: 2000 },
       ],
       mappedCount: 5,
       unmappedCount: 1,
@@ -77,11 +77,15 @@ describe('ListInsights', () => {
     expect(screen.getByText('$100.00')).toBeInTheDocument(); // total draw
     expect(screen.getByText('Groceries')).toBeInTheDocument();
     expect(screen.getByText('Home')).toBeInTheDocument();
-    // non-tracking Item is shown but flagged as not auto-posting (M6)
+    // non-tracking Flow is shown but flagged as not auto-posting (M6)
     expect(screen.getByText(/info only/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/not mapped to a budget item yet/i),
+      screen.getByText(/not mapped to a budget flow yet/i),
     ).toBeInTheDocument();
+    // The legacy copy is gone (Item -> Flow rename, slice 3.2).
+    expect(
+      screen.queryByText(/mapped to a budget item/i),
+    ).not.toBeInTheDocument();
   });
 
   it('hides the budget-forecast card when nothing maps + prices yet', async () => {

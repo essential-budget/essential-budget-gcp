@@ -51,7 +51,7 @@ test.describe('Categories - View', () => {
     });
 
     // Navigate to Items (use segment button value selector for specificity)
-    await authedPage.locator('ion-segment-button[value="items"]').click();
+    await authedPage.locator('ion-segment-button[value="flows"]').click();
     await expect(authedPage).toHaveURL(/.*\/items/, { timeout: 5000 });
 
     // Navigate back to Categories

@@ -210,7 +210,7 @@ test.describe('Schedules', () => {
     const itemRow = await scrollGridUntilRowVisible(itemsGrid, itemName);
     const { clickGridRow } = await import('../../utils/test-helpers');
     await clickGridRow(itemRow);
-    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    const editButton = authedPage.getByRole('button', { name: 'Edit Flow' });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
     await editButton.click();
 

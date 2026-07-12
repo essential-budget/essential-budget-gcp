@@ -3,8 +3,8 @@ import type {
   Account,
   Budget,
   Category,
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { BudgetPermission } from '@my-eb-app/shared';
 
@@ -12,7 +12,7 @@ export type BudgetBootstrapInclude =
   | 'permission'
   | 'accounts'
   | 'categories'
-  | 'items'
+  | 'flows'
   | 'changes';
 
 export interface BudgetEntryBootstrapData {
@@ -20,8 +20,8 @@ export interface BudgetEntryBootstrapData {
   permission?: BudgetPermission;
   accounts?: Account[];
   categories?: Category[];
-  items?: Item[];
-  changes?: ItemEventChange[];
+  flows?: Flow[];
+  changes?: FlowEventChange[];
 }
 
 interface BudgetEntryBootstrapOptions {
@@ -36,7 +36,7 @@ const CORE_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
   'permission',
   'accounts',
   'categories',
-  'items',
+  'flows',
   'changes',
 ];
 

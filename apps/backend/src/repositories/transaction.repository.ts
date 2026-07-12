@@ -2,7 +2,7 @@ import { BaseRepository, RepositoryOptions } from './base.repository';
 
 /**
  * TransactionRepository - Handles transaction-related database operations
- * Transactions are bank-reconciled events linked to item_event_changes
+ * Transactions are bank-reconciled events linked to flow_event_changes
  */
 export class TransactionRepository extends BaseRepository<unknown> {
   constructor(options?: RepositoryOptions) {
@@ -10,28 +10,28 @@ export class TransactionRepository extends BaseRepository<unknown> {
   }
 
   /**
-   * Find existing transaction hashes for given item/hash combinations
+   * Find existing transaction hashes for given flow/hash combinations
    * Used to detect duplicate transactions
-   * Defense-in-depth: RLS via INNER JOIN through items -> budget_access
+   * Defense-in-depth: RLS via INNER JOIN through flows -> budget_access
    */
   async findExistingHashes(
     pgUserId: string,
     budgetId: string,
-    itemIds: string[],
+    flowIds: string[],
     hashes: string[],
   ): Promise<Set<string>> {
-    if (itemIds.length === 0) return new Set();
+    if (flowIds.length === 0) return new Set();
 
-    // Defense-in-depth: RLS via INNER JOIN through items -> budget_access
+    // Defense-in-depth: RLS via INNER JOIN through flows -> budget_access
     const existingHashes = await this.sqlClient<
-      Array<{ item_id: string; hash: string }>
+      Array<{ flow_id: string; hash: string }>
     >`
-      SELECT th.item_id, th.hash
+      SELECT th.flow_id, th.hash
       FROM transaction_hashes th
-      INNER JOIN items i ON i.id = th.item_id
+      INNER JOIN flows i ON i.id = th.flow_id
       INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-      WHERE (th.item_id, th.hash) IN (
-        SELECT unnest(${itemIds}::uuid[]), unnest(${hashes}::text[])
+      WHERE (th.flow_id, th.hash) IN (
+        SELECT unnest(${flowIds}::uuid[]), unnest(${hashes}::text[])
       )
         AND i.budget_id = ${budgetId}
         AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -40,13 +40,13 @@ export class TransactionRepository extends BaseRepository<unknown> {
 
     const hashSet = new Set<string>();
     for (const row of existingHashes) {
-      hashSet.add(`${row.item_id}-${row.hash}`);
+      hashSet.add(`${row.flow_id}-${row.hash}`);
     }
     return hashSet;
   }
 
   /**
-   * The budget Item ids of this receipt's posted transactions that have been
+   * The budget Flow ids of this receipt's posted transactions that have been
    * RESOLVED into History (in_history = true). History is immutable, so a
    * receipt with any such posting cannot be re-confirmed/re-split until those
    * events are undone: the reversal skips archived rows, and a re-post would
@@ -56,15 +56,15 @@ export class TransactionRepository extends BaseRepository<unknown> {
    * transaction_hashes registry, so the answer never expires.
    * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async resolvedReceiptPostingItemIds(
+  async resolvedReceiptPostingFlowIds(
     pgUserId: string,
     budgetId: string,
     receiptId: string,
   ): Promise<string[]> {
     // toctou-ignore: Read-only check; the confirm flow re-runs it server-side
     // on every attempt.
-    const rows = await this.sqlClient<Array<{ item_id: string }>>`
-      SELECT DISTINCT t.item_id
+    const rows = await this.sqlClient<Array<{ flow_id: string }>>`
+      SELECT DISTINCT t.flow_id
       FROM transactions t
       INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
       WHERE t.budget_id = ${budgetId}::uuid
@@ -73,7 +73,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
         AND ba.shared_with_user_id = ${pgUserId}::uuid
         AND ba.accepted_at IS NOT NULL
     `;
-    return rows.map((r) => r.item_id);
+    return rows.map((r) => r.flow_id);
   }
 
   /**
@@ -83,7 +83,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
    *
    *   - **Active twin** (same row already exists with in_history=false):
    *     ON CONFLICT DO NOTHING on the unique key
-   *     (budget_id, item_id, position, date, amount, in_history, description) —
+   *     (budget_id, flow_id, position, date, amount, in_history, description) —
    *     see migration 001_initial_schema.sql:23318-23322.
    *
    *   - **Archived twin** (same logical transaction was already resolved and
@@ -100,7 +100,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
    * Plaid keeps the same transaction_id; this insert-side dedup handles the
    * different-hash-same-logical-tx case.
    *
-   * Returns the actually-inserted rows (id, item_id, amount), so callers can
+   * Returns the actually-inserted rows (id, flow_id, amount), so callers can
    * (a) distinguish inserted-vs-skipped — skipped means "already on file";
    * treat as success, not failure — and (b) compute the per-account balance
    * impact for the rows that landed without re-querying.
@@ -112,7 +112,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
     pgUserId: string,
     budgetId: string,
     transactions: Array<{
-      itemId: string;
+      flowId: string;
       scheduleId: string;
       position: number;
       amount: number;
@@ -133,10 +133,10 @@ export class TransactionRepository extends BaseRepository<unknown> {
        * mutation. */
       balanceApplied?: boolean | null;
     }>,
-  ): Promise<Array<{ id: string; itemId: string; amount: number }>> {
+  ): Promise<Array<{ id: string; flowId: string; amount: number }>> {
     if (transactions.length === 0) return [];
 
-    const itemIds = transactions.map((t) => t.itemId);
+    const flowIds = transactions.map((t) => t.flowId);
     const scheduleIds = transactions.map((t) => t.scheduleId);
     const positions = transactions.map((t) => t.position);
     const amounts = transactions.map((t) => t.amount);
@@ -155,11 +155,11 @@ export class TransactionRepository extends BaseRepository<unknown> {
     // Defense-in-depth: RLS via WHERE EXISTS budget_access check.
     // Per-row NOT EXISTS skips matches whose archived twin already exists.
     const inserted = await this.sqlClient<
-      Array<{ id: string; item_id: string; amount: string }>
+      Array<{ id: string; flow_id: string; amount: string }>
     >`
       WITH input AS (
         SELECT
-          unnest(${itemIds}::uuid[])      AS item_id,
+          unnest(${flowIds}::uuid[])      AS flow_id,
           unnest(${scheduleIds}::uuid[])  AS schedule_id,
           unnest(${positions}::int[])     AS position,
           unnest(${amounts}::numeric[])   AS amount,
@@ -171,10 +171,10 @@ export class TransactionRepository extends BaseRepository<unknown> {
           unnest(${this.sqlClient.array(balanceApplied)}::boolean[]) AS balance_applied
       )
       INSERT INTO transactions (
-        budget_id, item_id, schedule_id, position, amount, date, description, source, hash, receipt_id, balance_applied
+        budget_id, flow_id, schedule_id, position, amount, date, description, source, hash, receipt_id, balance_applied
       )
       SELECT
-        ${budgetId}, i.item_id, i.schedule_id, i.position, i.amount,
+        ${budgetId}, i.flow_id, i.schedule_id, i.position, i.amount,
         i.date, i.description, i.source::transaction_source, i.hash, i.receipt_id, i.balance_applied
       FROM input i
       WHERE EXISTS (
@@ -187,19 +187,19 @@ export class TransactionRepository extends BaseRepository<unknown> {
       AND NOT EXISTS (
         SELECT 1 FROM transactions t
         WHERE t.budget_id = ${budgetId}
-          AND t.item_id     = i.item_id
+          AND t.flow_id     = i.flow_id
           AND t.position    = i.position
           AND t.date        = i.date
           AND t.amount      = i.amount
           AND t.description = i.description
           AND t.in_history  = true
       )
-      ON CONFLICT (budget_id, item_id, "position", date, amount, in_history, description) DO NOTHING
-      RETURNING id, item_id, amount
+      ON CONFLICT (budget_id, flow_id, "position", date, amount, in_history, description) DO NOTHING
+      RETURNING id, flow_id, amount
     `;
     return inserted.map((r) => ({
       id: r.id,
-      itemId: r.item_id,
+      flowId: r.flow_id,
       amount: Number(r.amount),
     }));
   }
@@ -207,28 +207,28 @@ export class TransactionRepository extends BaseRepository<unknown> {
   /**
    * Bulk insert transaction hashes
    * Uses ON CONFLICT to ignore duplicates
-   * Defense-in-depth: RLS via WHERE EXISTS through items -> budget_access
+   * Defense-in-depth: RLS via WHERE EXISTS through flows -> budget_access
    */
   async bulkInsertHashes(
     pgUserId: string,
     budgetId: string,
     transactions: Array<{
-      itemId: string;
+      flowId: string;
       hash: string;
       date: string;
     }>,
   ): Promise<void> {
     if (transactions.length === 0) return;
 
-    const itemIds = transactions.map((t) => t.itemId);
+    const flowIds = transactions.map((t) => t.flowId);
     const hashes = transactions.map((t) => t.hash);
     const dates = transactions.map((t) => t.date);
 
-    // Defense-in-depth: RLS via WHERE EXISTS through items -> budget_access
+    // Defense-in-depth: RLS via WHERE EXISTS through flows -> budget_access
     await this.sqlClient`
-      INSERT INTO transaction_hashes (item_id, hash, processed_date)
+      INSERT INTO transaction_hashes (flow_id, hash, processed_date)
       SELECT
-        unnest(${itemIds}::uuid[]),
+        unnest(${flowIds}::uuid[]),
         unnest(${hashes}::text[]),
         unnest(${dates}::date[])
       WHERE EXISTS (
@@ -238,46 +238,46 @@ export class TransactionRepository extends BaseRepository<unknown> {
           AND ba.accepted_at IS NOT NULL
           AND ba.permission IN ('edit', 'owner')
       )
-      ON CONFLICT (item_id, hash) DO NOTHING
+      ON CONFLICT (flow_id, hash) DO NOTHING
     `;
   }
 
   /**
-   * Get transaction sums by item/position pairs
+   * Get transaction sums by flow/position pairs
    * Only counts non-archived transactions (in_history = false)
    * Defense-in-depth: RLS via INNER JOIN budget_access
    */
-  async getSumsByItemPositions(
+  async getSumsByFlowPositions(
     pgUserId: string,
     budgetId: string,
-    itemIds: string[],
+    flowIds: string[],
     positions: number[],
   ): Promise<Map<string, number>> {
-    if (itemIds.length === 0) return new Map();
+    if (flowIds.length === 0) return new Map();
 
     // Defense-in-depth: RLS via INNER JOIN budget_access
     const txSums = await this.sqlClient<
-      Array<{ item_id: string; position: number; total_spent: number }>
+      Array<{ flow_id: string; position: number; total_spent: number }>
     >`
       SELECT
-        t.item_id,
+        t.flow_id,
         t.position,
         COALESCE(SUM(ABS(t.amount)), 0)::INTEGER as total_spent
       FROM transactions t
       INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
       WHERE t.budget_id = ${budgetId}
-        AND (t.item_id, t.position) IN (
-          SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
+        AND (t.flow_id, t.position) IN (
+          SELECT unnest(${flowIds}::uuid[]), unnest(${positions}::int[])
         )
         AND t.in_history = false
         AND ba.shared_with_user_id = ${pgUserId}::uuid
         AND ba.accepted_at IS NOT NULL
-      GROUP BY t.item_id, t.position
+      GROUP BY t.flow_id, t.position
     `;
 
     const sumMap = new Map<string, number>();
     for (const row of txSums) {
-      const key = `${row.item_id}|${row.position}`;
+      const key = `${row.flow_id}|${row.position}`;
       sumMap.set(key, row.total_spent);
     }
     return sumMap;

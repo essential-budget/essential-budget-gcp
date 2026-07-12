@@ -21,7 +21,7 @@ const originalConsoleWarn = console.warn;
 function createHistoryItem(overrides: Partial<HistoryItem> = {}): HistoryItem {
   return {
     id: `hist-${Math.random().toString(36).slice(2)}`,
-    itmId: 'item-1',
+    flowId: 'item-1',
     pos: 1,
     nm: 'Test Item',
     amt: 10000,
@@ -519,13 +519,13 @@ describe('ResolvedHistoryCache', () => {
     it('should find items by their IDs across cached years', async () => {
       const item2025 = createHistoryItem({
         id: 'h1',
-        itmId: 'item-1',
+        flowId: 'item-1',
         pos: 1,
         cre: new Date('2025-06-15'),
       });
       const item2026 = createHistoryItem({
         id: 'h2',
-        itmId: 'item-2',
+        flowId: 'item-2',
         pos: 1,
         cre: new Date('2026-06-15'),
       });
@@ -553,7 +553,7 @@ describe('ResolvedHistoryCache', () => {
     it('should return partial matches when some IDs exist', async () => {
       const item = createHistoryItem({
         id: 'h1',
-        itmId: 'item-1',
+        flowId: 'item-1',
         pos: 1,
         cre: new Date('2025-06-15'),
       });
@@ -566,10 +566,10 @@ describe('ResolvedHistoryCache', () => {
       expect(found[0].id).toBe('h1');
     });
 
-    it('should return items with itmId and pos for optimistic state key generation', async () => {
+    it('should return items with flowId and pos for optimistic state key generation', async () => {
       const item = createHistoryItem({
         id: 'h1',
-        itmId: 'item-123',
+        flowId: 'item-123',
         pos: 5,
         cre: new Date('2025-06-15'),
       });
@@ -579,11 +579,34 @@ describe('ResolvedHistoryCache', () => {
       const found = cache.findItemsByIds(['h1']);
 
       expect(found).toHaveLength(1);
-      expect(found[0].itmId).toBe('item-123');
+      expect(found[0].flowId).toBe('item-123');
       expect(found[0].pos).toBe(5);
       // Verify key generation works
-      const key = `${found[0].itmId}_${found[0].pos}`;
+      const key = `${found[0].flowId}_${found[0].pos}`;
       expect(key).toBe('item-123_5');
+    });
+  });
+
+  describe('removeEntriesByFlowId', () => {
+    it('removes only the entries belonging to the deleted flow, across years', async () => {
+      const keep = createHistoryItem({
+        id: 'h-keep',
+        flowId: 'flow-keep',
+        cre: new Date('2025-06-15'),
+      });
+      const drop = createHistoryItem({
+        id: 'h-drop',
+        flowId: 'flow-drop',
+        cre: new Date('2025-07-15'),
+      });
+      mockFetcher.mockResolvedValueOnce([keep, drop]);
+      await cache.ensureYearCached(2025);
+
+      cache.removeEntriesByFlowId('flow-drop');
+
+      const found = cache.findItemsByIds(['h-keep', 'h-drop']);
+      expect(found).toHaveLength(1);
+      expect(found[0].id).toBe('h-keep');
     });
   });
 

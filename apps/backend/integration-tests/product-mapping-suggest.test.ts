@@ -16,7 +16,7 @@ import { describe, test, expect, beforeEach, afterEach, spyOn } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { suggestProductMappings } from '../src/services/shopping/product-mapping-suggest.service';
-import { createItemRepository } from '../src/repositories/item.repository';
+import { createFlowRepository } from '../src/repositories/flow.repository';
 import { aiProvider } from '../src/lib/ai-providers';
 import { redisService } from '../src/services/redis';
 import type { AIResponse } from '../src/lib/ai-providers';
@@ -50,11 +50,11 @@ async function makeItem(name: string): Promise<string> {
   await sql`INSERT INTO accounts (id, budget_id, name, balance, sort_order) VALUES (${accountId}, ${budgetId}, ${`Checking ${name}`}, 0, 0)`;
   await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${budgetId}, ${name}, 'E', 0)`;
   await sql`
-    INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
     VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, ${name}, true, 0)
   `;
   await sql`
-    INSERT INTO schedules (item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+    INSERT INTO schedules (flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
     VALUES (${itemId}, 2000, true, true, 1, CURRENT_DATE)
   `;
   return itemId;
@@ -93,20 +93,20 @@ afterEach(async () => {
 });
 
 describe('suggestProductMappings (M4, Step 6)', () => {
-  test('returns the model suggestion, keeping only real Item ids (hallucination guard)', async () => {
-    // The model references Items by their 1-based POSITION in the prompt, not by
+  test('returns the model suggestion, keeping only real Flow ids (hallucination guard)', async () => {
+    // The model references Flows by their 1-based POSITION in the prompt, not by
     // id (an LLM garbles UUIDs). Resolve groceries' position the same way the
     // service builds the candidate list, so the mock is order-independent.
     const candidates = (
-      await createItemRepository().findByBudgetId(userId, budgetId)
+      await createFlowRepository().findByBudgetId(userId, budgetId)
     ).filter((i): i is NonNullable<typeof i> => i != null);
     const groceriesPos =
       candidates.findIndex((i) => i.id === groceriesItem) + 1;
 
     aiSpy.mockResolvedValueOnce(
       aiReply([
-        { product: 1, item: groceriesPos, confidence: 0.9 }, // milk -> groceries (real)
-        { product: 2, item: 99, confidence: 0.8 }, // nails -> out of range -> null (guard)
+        { product: 1, flow: groceriesPos, confidence: 0.9 }, // milk -> groceries (real)
+        { product: 2, flow: 99, confidence: 0.8 }, // nails -> out of range -> null (guard)
       ]),
     );
 
@@ -121,11 +121,16 @@ describe('suggestProductMappings (M4, Step 6)', () => {
     });
 
     expect(out).toEqual([
-      { prod: 'milk', itemId: groceriesItem, confidence: 0.9 },
-      { prod: 'nails', itemId: null, confidence: 0.8 },
+      // The flowId wire key rides each suggestion (slice 5.1).
+      {
+        prod: 'milk',
+        flowId: groceriesItem,
+        confidence: 0.9,
+      },
+      { prod: 'nails', flowId: null, confidence: 0.8 },
     ]);
 
-    // The model is given the candidate Items by NAME + position, never their
+    // The model is given the candidate Flows by NAME + position, never their
     // opaque ids (see product-mapping-suggest.core).
     expect(aiSpy).toHaveBeenCalledTimes(1);
     const messages = aiSpy.mock.calls[0]![0] as Array<{ content: string }>;
@@ -142,7 +147,7 @@ describe('suggestProductMappings (M4, Step 6)', () => {
 
   test('an empty budget short-circuits to all-null without calling the model', async () => {
     // Remove the seeded items so the budget has none.
-    await sql`DELETE FROM items WHERE budget_id = ${budgetId}::uuid`;
+    await sql`DELETE FROM flows WHERE budget_id = ${budgetId}::uuid`;
 
     const out = await suggestProductMappings({
       pgUserId: userId,
@@ -151,11 +156,11 @@ describe('suggestProductMappings (M4, Step 6)', () => {
       products: [{ prod: 'milk', nm: 'Whole Milk' }],
     });
 
-    expect(out).toEqual([{ prod: 'milk', itemId: null, confidence: 0 }]);
-    expect(aiSpy).not.toHaveBeenCalled(); // no items -> no model spend
+    expect(out).toEqual([{ prod: 'milk', flowId: null, confidence: 0 }]);
+    expect(aiSpy).not.toHaveBeenCalled(); // no flows -> no model spend
   });
 
-  test('a non-member cannot read this budget (RLS) -> no candidate Items -> all-null', async () => {
+  test('a non-member cannot read this budget (RLS) -> no candidate Flows -> all-null', async () => {
     const intruder = randomUUID();
     userIds.push(intruder);
     await sql`INSERT INTO users (id, firebase_uid, email) VALUES (${intruder}, ${FIREBASE_UID(intruder)}, ${`suggest-intruder-${RUN_ID}@example.com`})`;
@@ -167,7 +172,7 @@ describe('suggestProductMappings (M4, Step 6)', () => {
       products: [{ prod: 'milk', nm: 'Whole Milk' }],
     });
 
-    expect(out).toEqual([{ prod: 'milk', itemId: null, confidence: 0 }]);
-    expect(aiSpy).not.toHaveBeenCalled(); // RLS hid the Items -> nothing to map
+    expect(out).toEqual([{ prod: 'milk', flowId: null, confidence: 0 }]);
+    expect(aiSpy).not.toHaveBeenCalled(); // RLS hid the Flows -> nothing to map
   });
 });

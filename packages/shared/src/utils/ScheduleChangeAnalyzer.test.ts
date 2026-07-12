@@ -10,7 +10,7 @@ import type {
   Schedule,
   ScheduleBase,
 } from '../schemas/budget-tracker/schedule.schema';
-import type { ItemEventChange } from '../schemas/budget-tracker/change.schema';
+import type { FlowEventChange } from '../schemas/budget-tracker/change.schema';
 
 /**
  * Test helpers for creating consistent test data
@@ -37,8 +37,8 @@ function createScheduleBase(
 }
 
 function createChange(
-  overrides: Partial<ItemEventChange> = {},
-): ItemEventChange {
+  overrides: Partial<FlowEventChange> = {},
+): FlowEventChange {
   return {
     id: 'change-1',
     bgt: 'budget-1',
@@ -51,9 +51,9 @@ function createChange(
 }
 
 function createChangeWithTransactions(
-  overrides: Partial<ItemEventChange> = {},
+  overrides: Partial<FlowEventChange> = {},
   transactionAmounts: number[] = [1000, 2000],
-): ItemEventChange {
+): FlowEventChange {
   return {
     ...createChange(overrides),
     txs: transactionAmounts.map((amount, i) => ({
@@ -706,7 +706,7 @@ describe('ScheduleChangeAnalyzer', () => {
 
   describe('canDeleteScheduleWithoutWarning', () => {
     it('should return true when no changes exist for the schedule', () => {
-      const changes: ItemEventChange[] = [];
+      const changes: FlowEventChange[] = [];
 
       expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(true);
     });

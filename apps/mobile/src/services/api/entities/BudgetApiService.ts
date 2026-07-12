@@ -331,8 +331,8 @@ export class BudgetApiService {
     this.stateManager.setSelectedAccount(null);
     this.stateManager.setCategories(null);
     this.stateManager.setSelectedCategory(null);
-    this.stateManager.setItems(null);
-    this.stateManager.setSelectedItem(null);
+    this.stateManager.setFlows(null);
+    this.stateManager.setSelectedFlow(null);
     this.stateManager.setChanges(null);
     this.stateManager.setSelectedHistoryItem(null);
   }

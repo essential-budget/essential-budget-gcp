@@ -18,7 +18,7 @@ import {
   IonText,
   IonNote,
 } from '@ionic/react';
-import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
+import type { ScheduleForFlowUpdate } from '@my-eb-app/shared/schemas';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils, hasSignificantScheduleChange } from '@my-eb-app/shared';
 import CurrencyInput from '@/core/components/CurrencyInput';
@@ -29,15 +29,15 @@ import DatePicker from '@/core/components/DatePicker';
 import './ScheduleForm.scss';
 
 interface ScheduleFormProps {
-  schedule?: ScheduleForItemUpdate;
-  onChange: (schedule: ScheduleForItemUpdate) => void;
+  schedule?: ScheduleForFlowUpdate;
+  onChange: (schedule: ScheduleForFlowUpdate) => void;
   onValidationChange: (errors: ValidationErrors) => void;
   validateOnMount?: boolean;
   disabled?: boolean;
   /** Whether the parent item has transaction tracking enabled */
   isTracking?: boolean;
   /** Original schedule from the item (for detecting timing changes) */
-  originalSchedule?: ScheduleForItemUpdate;
+  originalSchedule?: ScheduleForFlowUpdate;
   /** Number of item_event_changes for this schedule (customizations that will be cleared on timing change) */
   eventChangesCount?: number;
   /**
@@ -219,7 +219,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     const origDys = originalSchedule.dys ?? [];
 
     // Build a comparable schedule from current form state with same normalization
-    const currentSchedule: ScheduleForItemUpdate = {
+    const currentSchedule: ScheduleForFlowUpdate = {
       amt: 0, // Amount doesn't matter for timing comparison
       rep: formState.frequencyType === 'every',
       weekly: formState.periodType === 'week',
@@ -241,7 +241,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     };
 
     // Build normalized original for comparison
-    const normalizedOriginal: ScheduleForItemUpdate = {
+    const normalizedOriginal: ScheduleForFlowUpdate = {
       amt: 0,
       rep: origRep,
       weekly: origWeekly,
@@ -622,7 +622,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     // (id, res, del). For new schedules, originalSchedule is undefined and we
     // start fresh - new schedules don't have fields to preserve yet.
     const baseSchedule = originalSchedule || {};
-    const newSchedule: ScheduleForItemUpdate = {
+    const newSchedule: ScheduleForFlowUpdate = {
       ...baseSchedule,
       // Form-managed fields override the base
       startPos: formState.startPos,

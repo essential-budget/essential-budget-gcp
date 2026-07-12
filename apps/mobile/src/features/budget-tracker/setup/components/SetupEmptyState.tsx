@@ -10,7 +10,7 @@ import { IonButton, IonIcon } from '@ionic/react';
 import { addOutline, checkmarkCircleOutline } from 'ionicons/icons';
 import './SetupEmptyState.scss';
 
-export type SetupEntityType = 'accounts' | 'categories' | 'items';
+export type SetupEntityType = 'accounts' | 'categories' | 'flows';
 
 interface SetupEmptyStateProps {
   entityType: SetupEntityType;
@@ -51,12 +51,12 @@ const ENTITY_CONFIG: Record<
     ],
     buttonText: 'Create Your First Category',
   },
-  items: {
+  flows: {
     title: 'Schedule Your Bills & Income',
     description:
-      'Items are your one-time or recurring expenses (bills, groceries, gas, etc.) and income (salaray, side gigs, tax returns, etc.). Add them once and see them automatically appear on your planner as events.',
+      'Flows are your one-time or recurring expenses (bills, groceries, gas, etc.) and income (salary, side gigs, tax returns, etc.). Add them once and see them automatically appear on your planner as events.',
     whyItMatters:
-      'This is where the magic happens! Scheduled items let you see your future balance before bills hit.',
+      'This is where the magic happens! Scheduled flows let you see your future balance before bills hit.',
     examples: [
       'Monthly rent on the 1st',
       'Paycheck every 2 weeks',

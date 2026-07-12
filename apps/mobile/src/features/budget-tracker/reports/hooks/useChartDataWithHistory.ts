@@ -7,11 +7,11 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
-  ItemEvent,
-  GridItemEvent,
+  FlowEvent,
+  GridFlowEvent,
   Category,
   HistoryItem,
-  ItemEventStatus,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { getDateRangeForPeriod } from '../utils/chartUtils';
@@ -37,7 +37,7 @@ export interface ChartHistoryLoadingState {
 }
 
 interface UseChartDataWithHistoryResult {
-  events: GridItemEvent[];
+  events: GridFlowEvent[];
   historyItems: HistoryItem[];
   /** @deprecated Use historyLoadingState.isLoading instead */
   isLoadingHistory: boolean;
@@ -54,7 +54,7 @@ interface UseChartDataWithHistoryResult {
  * Hook that fetches and merges resolved history items into calculated events for charts.
  * Only queries history when the selected period includes past or current dates.
  *
- * @param itemEvents - Calculated item events from ItemEventCalculator
+ * @param itemEvents - Calculated item events from FlowEventCalculator
  * @param period - Selected time period for the chart
  * @param offset - Period offset (0 for current, negative for past, positive for future)
  * @param categories - Categories for determining pay periods and validation
@@ -63,7 +63,7 @@ interface UseChartDataWithHistoryResult {
  * @returns Object with merged events, loading state, and error state
  */
 export function useChartDataWithHistory(
-  itemEvents: GridItemEvent[],
+  itemEvents: GridFlowEvent[],
   period: PeriodType,
   offset: number,
   categories: Category[],
@@ -94,13 +94,13 @@ export function useChartDataWithHistory(
   const isReconnectRefetchRef = useRef(false);
 
   // Store previous merged events to avoid unnecessary re-renders
-  const prevMergedEventsRef = useRef<GridItemEvent[]>([]);
+  const prevMergedEventsRef = useRef<GridFlowEvent[]>([]);
 
   // Track optimistically resolved events for immediate UI feedback
   // Uses useSyncExternalStore for synchronous reads from the BehaviorSubject
-  const emptyMap = useMemo(() => new Map<string, ItemEvent>(), []);
+  const emptyMap = useMemo(() => new Map<string, FlowEvent>(), []);
   // Second empty map for optimistic undo state (now also stores full events)
-  const emptyUndoMap = useMemo(() => new Map<string, ItemEvent>(), []);
+  const emptyUndoMap = useMemo(() => new Map<string, FlowEvent>(), []);
 
   const subscribeToOptimistic = useCallback(
     (onStoreChange: () => void) => {
@@ -504,7 +504,7 @@ export function useChartDataWithHistory(
   // Merge history items and apply optimistic resolutions
   const mergedEvents = useMemo(() => {
     // Filter out header events before processing
-    const nonHeaderEvents = itemEvents.filter((e): e is ItemEvent => !e.header);
+    const nonHeaderEvents = itemEvents.filter((e): e is FlowEvent => !e.header);
     const headerEvents = itemEvents.filter((e) => e.header);
 
     // === CRITICAL: Read history from cache synchronously ===
@@ -548,7 +548,7 @@ export function useChartDataWithHistory(
       allCachedHistory.length > 0
         ? new Map(
             allCachedHistory.map((h) => {
-              const itemKey = h.itmId || `orphan_${h.id}`;
+              const itemKey = h.flowId || `orphan_${h.id}`;
               return [
                 h.schId
                   ? `${itemKey}_${h.schId}_${h.pos}`
@@ -561,7 +561,7 @@ export function useChartDataWithHistory(
 
     // Step 1: Merge history items if available
     // Filter out items that are being undone (optimistically unresolved)
-    let processedEvents: ItemEvent[];
+    let processedEvents: FlowEvent[];
     if (
       shouldFetchHistory &&
       (currentHistoryItems.length > 0 || allHistoryLookup)
@@ -571,7 +571,7 @@ export function useChartDataWithHistory(
       const filteredHistoryItems =
         optimisticallyUnresolved.size > 0
           ? currentHistoryItems.filter((h) => {
-              const itemKey = h.itmId || `orphan_${h.id}`;
+              const itemKey = h.flowId || `orphan_${h.id}`;
               const keyWithSchId = h.schId
                 ? `${itemKey}_${h.schId}_${h.pos}`
                 : null;
@@ -602,7 +602,7 @@ export function useChartDataWithHistory(
       // Key includes schId to distinguish between different schedules with same position
       const historyByKey = new Map(
         currentHistoryItems.map((h) => {
-          const itemKey = h.itmId || `orphan_${h.id}`;
+          const itemKey = h.flowId || `orphan_${h.id}`;
           return [
             h.schId ? `${itemKey}_${h.schId}_${h.pos}` : `${itemKey}_${h.pos}`,
             h,
@@ -671,7 +671,7 @@ export function useChartDataWithHistory(
               ? DateUtils.toDateAtNoon(historyItem.payOn)
               : optimisticEvent.payOn,
             pdOn: historyItem?.pd ?? optimisticEvent.pdOn,
-            sts: ItemEventStatus.Resolved,
+            sts: FlowEventStatus.Resolved,
             stsFormatted: 'Resolved',
             fromHistory: true,
             // Store the database UUID for HistoryViewModal
@@ -689,7 +689,7 @@ export function useChartDataWithHistory(
       });
 
       // Add back any optimistic events that were removed from itemEvents
-      // This happens when ItemEventState recalculates after SSE updates the item's res array
+      // This happens when FlowEventState recalculates after SSE updates the item's res array
       //
       // IMPORTANT: Build a fresh map of existing events AFTER the .map() transform above,
       // keyed by item.id_schId_pos. This handles race conditions where:
@@ -697,7 +697,7 @@ export function useChartDataWithHistory(
       // 2. We need to either skip the optimistic event OR update the existing event's account
       const existingEventsByItemPos = new Map<
         string,
-        { event: ItemEvent; index: number }
+        { event: FlowEvent; index: number }
       >();
       processedEvents.forEach((event, index) => {
         // Key includes schId to distinguish between different schedules with same position
@@ -761,7 +761,7 @@ export function useChartDataWithHistory(
 
         // Resolved → same amount-field contract as the matched-event path
         // above: effAmt = actAmt = history.amt; remAmt = 0.
-        const newEvent: ItemEvent = {
+        const newEvent: FlowEvent = {
           ...optimisticEvent,
           amt: historyItem?.bgtAmt ?? historyItem?.amt ?? optimisticEvent.amt,
           effAmt: historyItem?.amt ?? optimisticEvent.effAmt,
@@ -773,7 +773,7 @@ export function useChartDataWithHistory(
             ? DateUtils.toDateAtNoon(historyItem.payOn)
             : optimisticEvent.payOn,
           pdOn: historyItem?.pd ?? optimisticEvent.pdOn,
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
           stsFormatted: 'Resolved',
           fromHistory: true,
           // Store the database UUID for HistoryViewModal
@@ -874,7 +874,7 @@ export function useChartDataWithHistory(
     const newMergedEvents = [
       ...headerEvents,
       ...processedEvents,
-    ] as GridItemEvent[];
+    ] as GridFlowEvent[];
 
     // Check if events are equivalent to previous to avoid unnecessary re-renders
     // Compare: length, event IDs in order, and key properties that affect chart layout
@@ -892,8 +892,8 @@ export function useChartDataWithHistory(
           continue;
         }
 
-        const prevEvent = prev as ItemEvent;
-        const currEvent = curr as ItemEvent;
+        const prevEvent = prev as FlowEvent;
+        const currEvent = curr as FlowEvent;
 
         // Compare key properties that affect chart layout and display
         // These include both base properties and change-overridden properties
@@ -970,11 +970,11 @@ export function useChartDataWithHistory(
   useEffect(() => {
     if (!budgetTrackerService || optimisticallyUnresolved.size === 0) return;
 
-    // Build set of event keys that exist in itemEvents (scheduled events from ItemEventCalculator)
+    // Build set of event keys that exist in itemEvents (scheduled events from FlowEventCalculator)
     // Key includes schId to distinguish between different schedules with same position
     const itemEventKeys = new Set(
       itemEvents
-        .filter((e): e is ItemEvent => !e.header)
+        .filter((e): e is FlowEvent => !e.header)
         .map((e) =>
           e.schId
             ? `${e.item.id}_${e.schId}_${e.pos}`

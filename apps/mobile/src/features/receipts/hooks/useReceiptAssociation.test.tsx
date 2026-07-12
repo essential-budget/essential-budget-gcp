@@ -47,7 +47,7 @@ beforeEach(() => {
       return { ok: false, data: null, error, offline: false };
     }
   });
-  mockConfirm.mockResolvedValue({ posted: 1, resolved: 0, itemsTracked: [] });
+  mockConfirm.mockResolvedValue({ posted: 1, resolved: 0, flowsTracked: [] });
 });
 
 it('loads the proposal on mount and clears loading', async () => {
@@ -85,7 +85,7 @@ it('reload passes draft mapping picks through for a drafted preview', async () =
   await waitFor(() => expect(result.current.loading).toBe(false));
   mockGetProposal.mockClear();
   const draft = [
-    { prod: 'milk', taxonomyVer: 4, itemId: 'i-9', src: 'M' as const },
+    { prod: 'milk', taxonomyVer: 4, flowId: 'i-9', src: 'M' as const },
   ];
   await act(async () => {
     await result.current.reload(draft);
@@ -98,7 +98,7 @@ it('confirm passes the overrides + opts through request, then refetches', async 
   await waitFor(() => expect(result.current.loading).toBe(false));
   mockGetProposal.mockClear();
 
-  const events = [{ itemId: 'i-1', schId: 's-1', pos: 2 }];
+  const events = [{ flowId: 'i-1', schId: 's-1', pos: 2 }];
   let ok: boolean | undefined;
   await act(async () => {
     ok = await result.current.confirm(events);

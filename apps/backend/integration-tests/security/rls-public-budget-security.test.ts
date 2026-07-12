@@ -27,7 +27,7 @@ import {
 } from '../utils/rls-test-helpers';
 import { BudgetRepository } from '../../src/repositories/budget.repository';
 import { AccountRepository } from '../../src/repositories/account.repository';
-import { ItemRepository } from '../../src/repositories/item.repository';
+import { FlowRepository } from '../../src/repositories/flow.repository';
 import { randomUUID } from 'crypto';
 
 describe('Public Budget Security (PUB-01 to PUB-09)', () => {
@@ -285,7 +285,7 @@ describe('Public Budget Security (PUB-01 to PUB-09)', () => {
   describe('Defense-in-Depth: Public budget access', () => {
     it('outsider cannot access private budget data through any method', async () => {
       const accountRepo = new AccountRepository({});
-      const itemRepo = new ItemRepository({});
+      const itemRepo = new FlowRepository({});
 
       // Verify outsider cannot read accounts/items from private budget
       const accounts = await accountRepo.findByBudgetId(

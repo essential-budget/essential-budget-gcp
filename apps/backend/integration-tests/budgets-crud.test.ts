@@ -416,7 +416,7 @@ describe('Real API Integration Tests', () => {
 
       const response = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         token: testUser1.token,
         body: {
           nm: 'Weekly Groceries',
@@ -449,14 +449,14 @@ describe('Real API Integration Tests', () => {
     it('should list items through API', async () => {
       const response = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         token: testUser1.token,
         expectedStatus: 200,
       });
 
-      expect(response.data).toHaveProperty('items');
-      expect(response.data.items).toBeArray();
-      expect(response.data.items.length).toBeGreaterThan(0);
+      expect(response.data).toHaveProperty('flows');
+      expect(response.data.flows).toBeArray();
+      expect(response.data.flows.length).toBeGreaterThan(0);
     });
 
     it('should return a composed budget bootstrap payload through API', async () => {
@@ -477,7 +477,7 @@ describe('Real API Integration Tests', () => {
 
       const response = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/bootstrap?include=permission&include=accounts&include=categories&include=items&include=changes`,
+        path: `/api/budgets/${budgetId}/bootstrap?include=permission&include=accounts&include=categories&include=flows&include=changes`,
         token: testUser1.token,
         expectedStatus: 200,
       });
@@ -486,11 +486,11 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('permission', 'owner');
       expect(response.data).toHaveProperty('accounts');
       expect(response.data).toHaveProperty('categories');
-      expect(response.data).toHaveProperty('items');
+      expect(response.data).toHaveProperty('flows');
       expect(response.data).toHaveProperty('changes');
       expect(response.data.accounts.length).toBeGreaterThan(0);
       expect(response.data.categories.length).toBeGreaterThan(0);
-      expect(response.data.items.some((item: any) => item.id === itemId)).toBe(
+      expect(response.data.flows.some((item: any) => item.id === itemId)).toBe(
         true,
       );
       expect(
@@ -547,7 +547,7 @@ describe('Real API Integration Tests', () => {
 
       const item = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${bootstrapBudgetId}/items`,
+        path: `/api/budgets/${bootstrapBudgetId}/flows`,
         token: testUser1.token,
         body: {
           nm: 'Weekly Groceries',
@@ -576,7 +576,7 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('permission', 'owner');
       expect(response.data.accounts).toBeUndefined();
       expect(response.data.categories).toBeUndefined();
-      expect(response.data.items).toBeUndefined();
+      expect(response.data.flows).toBeUndefined();
       expect(response.data.changes).toBeUndefined();
     });
 
@@ -591,7 +591,7 @@ describe('Real API Integration Tests', () => {
       expect(response.data.accounts).toBeArray();
       expect(response.data.accounts.length).toBeGreaterThan(0);
       expect(response.data.permission).toBeUndefined();
-      expect(response.data.items).toBeUndefined();
+      expect(response.data.flows).toBeUndefined();
     });
 
     it('rejects an unknown include key with 400', async () => {
@@ -620,7 +620,7 @@ describe('Real API Integration Tests', () => {
 
       const response = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${bootstrapBudgetId}/bootstrap?include=permission&include=accounts&include=categories&include=items`,
+        path: `/api/budgets/${bootstrapBudgetId}/bootstrap?include=permission&include=accounts&include=categories&include=flows`,
         token: testUser2.token,
         expectedStatus: 200,
       });
@@ -633,7 +633,7 @@ describe('Real API Integration Tests', () => {
         response.data.accounts.some((a: any) => a.nm === 'Main Checking'),
       ).toBe(true);
       expect(
-        response.data.items.some((i: any) => i.id === bootstrapItemId),
+        response.data.flows.some((i: any) => i.id === bootstrapItemId),
       ).toBe(true);
     });
 
@@ -695,7 +695,7 @@ describe('Real API Integration Tests', () => {
 
         const item = await apiCall({
           method: 'POST',
-          path: `/api/budgets/${publicBootstrapBudgetId}/items`,
+          path: `/api/budgets/${publicBootstrapBudgetId}/flows`,
           token: testUser1.token,
           body: {
             nm: 'Coffee',
@@ -732,7 +732,7 @@ describe('Real API Integration Tests', () => {
       it('strips bnk and masks account names for a non-owner public viewer', async () => {
         const response = await apiCall({
           method: 'GET',
-          path: `/api/budgets/${publicBootstrapBudgetId}/bootstrap?include=permission&include=accounts&include=items`,
+          path: `/api/budgets/${publicBootstrapBudgetId}/bootstrap?include=permission&include=accounts&include=flows`,
           token: testUser2.token,
           expectedStatus: 200,
         });
@@ -746,8 +746,8 @@ describe('Real API Integration Tests', () => {
         expect(account.nm).not.toBe('Personal Checking');
         expect(account.nm.toLowerCase()).toContain('checking');
 
-        expect(response.data.items).toBeArray();
-        const item = response.data.items.find(
+        expect(response.data.flows).toBeArray();
+        const item = response.data.flows.find(
           (i: any) => i.id === publicItemId,
         );
         expect(item).toBeDefined();
@@ -768,7 +768,7 @@ describe('Real API Integration Tests', () => {
         // any view of a public budget.
         const response = await apiCall({
           method: 'GET',
-          path: `/api/budgets/${publicBootstrapBudgetId}/bootstrap?include=accounts&include=items`,
+          path: `/api/budgets/${publicBootstrapBudgetId}/bootstrap?include=accounts&include=flows`,
           token: testUser1.token,
           expectedStatus: 200,
         });
@@ -780,7 +780,7 @@ describe('Real API Integration Tests', () => {
         // Owner sees the real DB name — no mask applied via direct access.
         expect(account.nm).toBe('Personal Checking');
 
-        const item = response.data.items.find(
+        const item = response.data.flows.find(
           (i: any) => i.id === publicItemId,
         );
         expect(item).toBeDefined();
@@ -1329,7 +1329,7 @@ describe('Real API Integration Tests', () => {
       // Add item
       await apiCall({
         method: 'POST',
-        path: `/api/budgets/${lifecycleBudgetId}/items`,
+        path: `/api/budgets/${lifecycleBudgetId}/flows`,
         token: testUser1.token,
         body: {
           nm: 'Lifecycle Item',
@@ -1397,7 +1397,7 @@ describe('Real API Integration Tests', () => {
 
         await apiCall({
           method: 'POST',
-          path: `/api/budgets/${cascadeBudgetId}/items`,
+          path: `/api/budgets/${cascadeBudgetId}/flows`,
           token: testUser1.token,
           body: {
             nm: 'Cascade Item',

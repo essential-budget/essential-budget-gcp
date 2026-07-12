@@ -5,7 +5,7 @@ import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createAccountEvent } from '../types/events';
 import type { BalanceChangeSource } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
-import { ItemRepository } from './item.repository';
+import { FlowRepository } from './flow.repository';
 import { VersionConflictError } from '../errors/version-conflict.error';
 
 // Account type mapping: Database uses integers (1=checking, 2=savings)
@@ -161,15 +161,15 @@ export class AccountRepository extends BaseRepository<Account> {
   async applyTransactionBalanceImpact(
     pgUserId: string,
     budgetId: string,
-    items: Array<{ itemId: string; amount: number }>,
+    flows: Array<{ flowId: string; amount: number }>,
   ): Promise<{
     affectedAccountIds: string[];
     balanceChanges: AccountBalanceChange[];
   }> {
-    if (items.length === 0)
+    if (flows.length === 0)
       return { affectedAccountIds: [], balanceChanges: [] };
 
-    const uniqueItemIds = [...new Set(items.map((i) => i.itemId))];
+    const uniqueFlowIds = [...new Set(flows.map((f) => f.flowId))];
     const itemRows = await this.sqlClient<
       Array<{
         id: string;
@@ -183,20 +183,20 @@ export class AccountRepository extends BaseRepository<Account> {
         i.account_id,
         i.transfer_to_account_id,
         c.type as category_type
-      FROM items i
+      FROM flows i
       INNER JOIN categories c ON c.id = i.category_id
       INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-      WHERE i.id = ANY(${uniqueItemIds}::uuid[])
+      WHERE i.id = ANY(${uniqueFlowIds}::uuid[])
         AND i.budget_id = ${budgetId}
         AND ba.shared_with_user_id = ${pgUserId}::uuid
         AND ba.accepted_at IS NOT NULL
         AND ba.permission IN ('edit', 'owner')
     `;
-    const itemInfo = new Map(itemRows.map((r) => [r.id, r]));
+    const flowInfo = new Map(itemRows.map((r) => [r.id, r]));
 
     const accountDeltas = new Map<string, number>();
-    for (const { itemId, amount } of items) {
-      const info = itemInfo.get(itemId);
+    for (const { flowId, amount } of flows) {
+      const info = flowInfo.get(flowId);
       if (!info) continue;
 
       // amount is signed: + for insert, - for delete. abs is the magnitude.
@@ -262,7 +262,7 @@ export class AccountRepository extends BaseRepository<Account> {
    *
    * This is the SINGLE place that turns a set of `AccountBalanceChange`s (from
    * `applyTransactionBalanceImpact`) into SSE: the manual single-transaction
-   * account-event path (`ItemEventChangeRepository.applyBalanceImpactAndBroadcast`)
+   * account-event path (`FlowEventChangeRepository.applyBalanceImpactAndBroadcast`)
    * and the receipt-reversal path (`reverseReceiptPostings`, on delete / detach /
    * re-confirm) both call it, so the account event always carries the signal the
    * same way. The published account also keeps `currentAccounts` fresh for the
@@ -570,8 +570,8 @@ export class AccountRepository extends BaseRepository<Account> {
 
   /**
    * Delete an account
-   * If replacementAccountId is provided, all items using this account will be updated in bulk
-   * If no replacementAccountId, all items associated with this account will be deleted in bulk
+   * If replacementAccountId is provided, all flows using this account will be updated in bulk
+   * If no replacementAccountId, all flows associated with this account will be deleted in bulk
    * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
    */
   async delete(
@@ -600,7 +600,7 @@ export class AccountRepository extends BaseRepository<Account> {
 
       const budgetId = accountRow.budget_id;
 
-      const itemRepository = new ItemRepository({
+      const flowRepository = new FlowRepository({
         transactionClient: this.transactionClient,
         firebaseUid: this.firebaseUid,
         correlationId: this.correlationId,
@@ -609,16 +609,16 @@ export class AccountRepository extends BaseRepository<Account> {
       });
 
       if (replacementAccountId) {
-        // Replacement account provided - bulk update all items to use the new account
-        await itemRepository.updateAccountReferences(
+        // Replacement account provided - bulk update all flows to use the new account
+        await flowRepository.updateAccountReferences(
           pgUserId,
           budgetId,
           accountId,
           replacementAccountId,
         );
       } else {
-        // No replacement account - bulk delete all items associated with this account
-        await itemRepository.bulkDeleteByAccountId(
+        // No replacement account - bulk delete all flows associated with this account
+        await flowRepository.bulkDeleteByAccountId(
           pgUserId,
           budgetId,
           accountId,

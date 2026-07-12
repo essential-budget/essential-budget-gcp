@@ -1,34 +1,34 @@
 import {
-  ItemEvent,
-  GridItemEvent,
+  FlowEvent,
+  GridFlowEvent,
   HistoryItem,
-  ItemEventStatus,
+  FlowEventStatus,
   Category,
-  Item,
+  Flow,
   Account,
-  formatItemEventStatus,
+  formatFlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 
 /**
- * Filters grid item events to only include scheduled (non-resolved) item events.
+ * Filters grid flow events to only include scheduled (non-resolved) flow events.
  * Used by charts that show projected balances where resolved events should be excluded.
  *
- * @param events - Array of grid item events (may include headers)
+ * @param events - Array of grid flow events (may include headers)
  * @returns Array of ItemEvents excluding headers and resolved events
  */
-export function filterScheduledEvents(events: GridItemEvent[]): ItemEvent[] {
+export function filterScheduledEvents(events: GridFlowEvent[]): FlowEvent[] {
   return events.filter(
-    (e): e is ItemEvent => !e.header && e.sts !== ItemEventStatus.Resolved,
+    (e): e is FlowEvent => !e.header && e.sts !== FlowEventStatus.Resolved,
   );
 }
 
 /**
- * Merges resolved items from history into calculated item events for charts.
+ * Merges resolved items from history into calculated flow events for charts.
  * This allows charts to display actual amounts for resolved transactions
  * while maintaining pay period boundaries based on the original due dates.
  *
- * @param itemEvents - Calculated item events from ItemEventCalculator
+ * @param itemEvents - Calculated flow events from FlowEventCalculator
  * @param historyItems - Resolved items from history within the date range (used for adding history-only events)
  * @param accounts - Current accounts in the budget (optional, for validation)
  * @param categories - Current categories in the budget (optional, for validation)
@@ -36,15 +36,15 @@ export function filterScheduledEvents(events: GridItemEvent[]): ItemEvent[] {
  *                           Used to correct payOn on resolved events whose history is in a different period.
  *                           When a resolved event's change record is archived, its payOn reverts to dueOn.
  *                           This lookup allows finding the correct payOn from history regardless of period.
- * @returns Item events with resolved amounts replaced from history
+ * @returns Flow events with resolved amounts replaced from history
  */
 export function mergeResolvedItemsIntoEvents(
-  itemEvents: ItemEvent[],
+  itemEvents: FlowEvent[],
   historyItems: HistoryItem[],
   accounts?: any[],
   categories?: Category[],
   allHistoryLookup?: Map<string, HistoryItem>,
-): ItemEvent[] {
+): FlowEvent[] {
   // If no history items AND no allHistoryLookup, return original events
   // We need to process even with empty historyItems if allHistoryLookup is provided
   // for cross-period payOn correction on resolved/deleted events.
@@ -69,15 +69,15 @@ export function mergeResolvedItemsIntoEvents(
     });
   }
 
-  // Create a map of history items by itemId, scheduleId, and position for quick lookup
+  // Create a map of history entries by flowId, scheduleId, and position for quick lookup
   // Using schId in the key is critical for items with multiple one-time schedules,
   // which all have pos=1 but different schedule IDs.
   const historyMap = new Map<string, HistoryItem>();
   historyItems.forEach((historyItem) => {
     // Key includes scheduleId to distinguish between different schedules with same position
     // For old history entries without schId, fall back to itemId_pos
-    // Use history id as fallback when item was deleted (itmId set to NULL)
-    const itemKey = historyItem.itmId || `orphan_${historyItem.id}`;
+    // Use history id as fallback when item was deleted (flowId set to NULL)
+    const itemKey = historyItem.flowId || `orphan_${historyItem.id}`;
     const key = historyItem.schId
       ? `${itemKey}_${historyItem.schId}_${historyItem.pos}`
       : `${itemKey}_${historyItem.pos}`;
@@ -85,7 +85,7 @@ export function mergeResolvedItemsIntoEvents(
   });
 
   // First pass: Update existing events that have matching history
-  // Note: ItemEventCalculator INCLUDES resolved events (with sts='R'), and their
+  // Note: FlowEventCalculator INCLUDES resolved events (with sts='R'), and their
   // payOn may be wrong if the change record was archived (losing the payOn override).
   // We use the history's payOn to correct the event's date, ensuring it appears
   // in the correct period.
@@ -119,11 +119,11 @@ export function mergeResolvedItemsIntoEvents(
       //   txTotal stays as the calculator's value (history layer doesn't
       //   carry tx detail; consumers wanting the resolved actual use
       //   actAmt).
-      const updatedEvent: ItemEvent = {
+      const updatedEvent: FlowEvent = {
         ...event,
         // Update status from history (Resolved 'R' or Deleted 'D')
-        sts: historyItem.sts as ItemEventStatus,
-        stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
+        sts: historyItem.sts as FlowEventStatus,
+        stsFormatted: formatFlowEventStatus(historyItem.sts as FlowEventStatus),
         amt: historyItem.bgtAmt ?? historyItem.amt,
         effAmt: historyItem.amt,
         remAmt: 0,
@@ -227,8 +227,8 @@ export function mergeResolvedItemsIntoEvents(
     // revert to dueOn. The history's payOn has the correct date.
     if (
       allHistoryLookup &&
-      (event.sts === ItemEventStatus.Resolved ||
-        event.sts === ItemEventStatus.Deleted)
+      (event.sts === FlowEventStatus.Resolved ||
+        event.sts === FlowEventStatus.Deleted)
     ) {
       // Try with schId first, fall back to without for old history entries
       const historyFromAllPeriods =
@@ -252,9 +252,9 @@ export function mergeResolvedItemsIntoEvents(
 
   // Second pass: Add new events for history items that didn't match any calculated events
   // These are resolved/deleted items where ALL positions were resolved/deleted,
-  // so ItemEventCalculator skipped them entirely.
+  // so FlowEventCalculator skipped them entirely.
   // Note: The API query returns both resolved ('R') and deleted ('D') items.
-  const addedEvents: ItemEvent[] = [];
+  const addedEvents: FlowEvent[] = [];
   historyMap.forEach((historyItem) => {
     // Determine category: 1) by ID, 2) by name+type, 3) create placeholder
     let category: Category | undefined;
@@ -283,11 +283,11 @@ export function mergeResolvedItemsIntoEvents(
       };
     }
 
-    // Create a new ItemEvent from a history record that had no matching
+    // Create a new FlowEvent from a history record that had no matching
     // calculated event (fully-resolved schedules drop out of
-    // calculateItemEvents). Field semantics same as the matched-event
+    // calculateFlowEvents). Field semantics same as the matched-event
     // path above: effAmt = actAmt = history.amt for resolved events.
-    const newEvent: ItemEvent = {
+    const newEvent: FlowEvent = {
       header: false,
       id: historyItem.id,
       index: 0, // Will be set by sorting/display logic
@@ -303,8 +303,8 @@ export function mergeResolvedItemsIntoEvents(
       actAmt: historyItem.amt,
       txTotal: 0,
       // Use actual status from history (Resolved 'R' or Deleted 'D')
-      sts: historyItem.sts as ItemEventStatus,
-      stsFormatted: formatItemEventStatus(historyItem.sts as ItemEventStatus),
+      sts: historyItem.sts as FlowEventStatus,
+      stsFormatted: formatFlowEventStatus(historyItem.sts as FlowEventStatus),
       // Normalize dates to local noon for consistent comparison with period boundaries
       // (history items come from backend as UTC noon)
       dueOn: DateUtils.toDateAtNoon(historyItem.due), // Use the original scheduled due date
@@ -315,8 +315,8 @@ export function mergeResolvedItemsIntoEvents(
       des: historyItem.des,
       totals: [], // No running totals for added history events
       schedule: {} as any, // No schedule for resolved history events
-      item: {} as Item, // Will be populated below
-      // Mark as history-derived so UI opens HistoryViewModal instead of ItemEventEditModal
+      item: {} as Flow, // Will be populated below
+      // Mark as history-derived so UI opens HistoryViewModal instead of FlowEventEditModal
       fromHistory: true,
       // Store the database UUID for HistoryViewModal
       historyId: historyItem.id,
@@ -345,9 +345,9 @@ export function mergeResolvedItemsIntoEvents(
 
     // Now populate the item with all required fields
     // Mark position as resolved or deleted based on history status
-    const isDeleted = historyItem.sts === ItemEventStatus.Deleted;
+    const isDeleted = historyItem.sts === FlowEventStatus.Deleted;
     newEvent.item = {
-      id: historyItem.itmId || historyItem.id, // Use history id when item was deleted
+      id: historyItem.flowId || historyItem.id, // Use history id when item was deleted
       nm: historyItem.nm,
       act: historyItem.actId ?? '',
       cat: category.id,
@@ -430,17 +430,17 @@ export function normalizeDateRange(
  * Extracts income dates from itemEvents for pay period boundaries.
  *
  * This is the source of truth for pay period boundaries because it uses
- * the events already correctly calculated by ItemEventCalculator.
+ * the events already correctly calculated by FlowEventCalculator.
  *
- * IMPORTANT: Do NOT recalculate dates from Item schedules - that duplicates
- * ItemEventCalculator logic and can produce different results.
+ * IMPORTANT: Do NOT recalculate dates from Flow schedules - that duplicates
+ * FlowEventCalculator logic and can produce different results.
  *
- * @param itemEvents - Item events already calculated by ItemEventCalculator
+ * @param itemEvents - Flow events already calculated by FlowEventCalculator
  * @param categories - Categories for determining income type
  * @returns Sorted array of unique income dates
  */
 export function extractIncomeDatesFromEvents(
-  itemEvents: ItemEvent[],
+  itemEvents: FlowEvent[],
   categories: Category[],
 ): Date[] {
   const incomeDatesMap = new Map<string, Date>();

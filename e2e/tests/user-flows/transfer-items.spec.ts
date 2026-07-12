@@ -91,7 +91,7 @@ test.describe('Transfer Items - Item UI', () => {
 
     // Click add item button
     await authedPage
-      .getByRole('button', { name: 'Add Item', exact: true })
+      .getByRole('button', { name: 'Add Flow', exact: true })
       .click();
 
     // Wait for modal
@@ -100,7 +100,7 @@ test.describe('Transfer Items - Item UI', () => {
 
     // Fill name (target native input)
     await modal
-      .locator('ion-input[placeholder="Enter item name"] input')
+      .locator('ion-input[placeholder="Enter flow name"] input')
       .fill('Test Transfer');
 
     // Select Transfer category (e.g., "Transfers")

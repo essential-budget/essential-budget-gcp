@@ -133,7 +133,7 @@ test.describe('XSS Prevention', () => {
 
     // Click add item
     await authedPage
-      .getByRole('button', { name: 'Add Item', exact: true })
+      .getByRole('button', { name: 'Add Flow', exact: true })
       .click();
 
     // Wait for modal
@@ -142,7 +142,7 @@ test.describe('XSS Prevention', () => {
 
     // Try XSS in item name (target native input)
     await modal
-      .locator('ion-input[placeholder="Enter item name"] input')
+      .locator('ion-input[placeholder="Enter flow name"] input')
       .fill('<svg onload="alert(2)">Item</svg>');
 
     // Close modal

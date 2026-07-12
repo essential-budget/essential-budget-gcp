@@ -2,15 +2,15 @@
  * Entity API Services - Barrel Export
  *
  * These services handle entity-specific API operations:
- * - Budget, Account, Category, Item CRUD
- * - Item event changes
+ * - Budget, Account, Category, Flow CRUD
+ * - Flow event changes
  * - History management
  */
 
 export { BudgetApiService } from './BudgetApiService';
 export { AccountApiService } from './AccountApiService';
 export { CategoryApiService } from './CategoryApiService';
-export { ItemApiService } from './ItemApiService';
+export { FlowApiService } from './FlowApiService';
 export { ChangeApiService } from './ChangeApiService';
 export { HistoryApiService } from './HistoryApiService';
 export { ThemeApiService } from './ThemeApiService';

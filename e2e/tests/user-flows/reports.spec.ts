@@ -97,13 +97,13 @@ test.describe('Reports', () => {
     }
   });
 
-  test('Unresolved Expenses "Go to parent item" opens the item editor', async ({
+  test('Unresolved Expenses "Go to parent flow" opens the flow editor', async ({
     authedPage,
   }) => {
     // Regression guard for the chart-edit-modal consolidation: before it, the
     // Unresolved Transactions chart routed into a shared modal that was missing
-    // the onEditItem bridge, so "Go to parent item" was a silent no-op. The
-    // shared ItemEventEditModals unit now bakes the bridge in.
+    // the onEditFlow bridge, so "Go to parent flow" was a silent no-op. The
+    // shared FlowEventEditModals unit now bakes the bridge in.
     await openReports(authedPage, TEST_BUDGET_ID);
     await selectChart(authedPage, 'Unresolved Expenses');
 
@@ -113,7 +113,7 @@ test.describe('Reports', () => {
       .first();
     await expect(chartSvg).toBeVisible({ timeout: 20000 });
 
-    // Double-click an expense bar to open the "Edit Item Event" dialog.
+    // Double-click an expense bar to open the "Edit Flow Event" dialog.
     const bar = chartSvg.locator('rect.bar').first();
     await expect(bar).toBeVisible({ timeout: 20000 });
     await bar.dblclick();
@@ -123,16 +123,16 @@ test.describe('Reports', () => {
     await expect(
       eventModal
         .locator('.eb-toolbar-title')
-        .filter({ hasText: 'Edit Item Event' }),
+        .filter({ hasText: 'Edit Flow Event' }),
     ).toBeVisible({ timeout: 10000 });
 
-    // "Go to parent item" must close the event dialog and open the item editor.
-    await eventModal.getByText('Go to parent item').click();
+    // "Go to parent flow" must close the event dialog and open the flow editor.
+    await eventModal.getByText('Go to parent flow').click();
 
     const itemModal = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(itemModal);
     await expect(
-      authedPage.getByText('Edit Item', { exact: true }),
+      authedPage.getByText('Edit Flow', { exact: true }),
     ).toBeVisible({ timeout: 10000 });
   });
 

@@ -107,7 +107,7 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
         <div style={{ width: '100%' }}>
           <FieldLabel
             label="Schedule Start Date"
-            info="All recurring items will be rescheduled starting from this date"
+            info="All recurring flows will be rescheduled starting from this date"
             infoTriggerId="schedule-info-trigger"
             stacked
           />

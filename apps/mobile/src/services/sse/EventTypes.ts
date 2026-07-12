@@ -6,6 +6,14 @@
  */
 
 /**
+ * Wire constant (Item -> Flow rename): the SSE event-type string for Flow
+ * Event Change events. Renamed from 'item-event' to 'flow-event' in slice 5.2
+ * in lockstep with the backend (complete wire rename, owner decision L5).
+ * This constant is the single mobile source of the string.
+ */
+export const FLOW_EVENT_CHANGE_SSE_TYPE = 'flow-event' as const;
+
+/**
  * Event types that match backend DataChangeEvent discriminated union
  */
 export type EventType =
@@ -13,8 +21,8 @@ export type EventType =
   | 'budget'
   | 'account'
   | 'category'
-  | 'item'
-  | 'item-event'
+  | 'flow'
+  | 'flow-event'
   | 'history'
   | 'bulk'
   | 'composite'
@@ -140,18 +148,25 @@ export interface CategoryChangeEvent extends DataChangeEvent {
   data: any;
 }
 
-export interface ItemChangeEvent extends DataChangeEvent {
-  eventType: 'item';
+export interface FlowChangeEvent extends DataChangeEvent {
+  eventType: 'flow';
   entityId: string;
   budgetId: string;
   data: any;
 }
 
-export interface ItemEventChangeEvent extends DataChangeEvent {
-  eventType: 'item-event';
+/**
+ * Flow Event change event: a change to a FlowEventChange record (a persisted
+ * per-event override). SSE event type 'flow-event' (FLOW_EVENT_CHANGE_SSE_TYPE);
+ * the `flowId` envelope FIELD mirrors the `flow_id` DB column (both renamed in
+ * slice 6.1). The `data` payload's own `itemId` field is the shared
+ * FlowEventChange wire key (recorded accepted debt, unchanged).
+ */
+export interface FlowEventChangeEvent extends DataChangeEvent {
+  eventType: typeof FLOW_EVENT_CHANGE_SSE_TYPE;
   entityId: string;
   budgetId: string;
-  itemId: string;
+  flowId: string;
   data: any;
 }
 
@@ -182,8 +197,8 @@ export interface CompositeChangeEvent extends DataChangeEvent {
   budgetId?: string;
   affectedEntities: {
     budgets?: string[];
-    items?: string[];
-    itemEvents?: string[];
+    flows?: string[];
+    flowEvents?: string[];
     history?: string[];
     accounts?: string[];
     categories?: string[];
@@ -309,16 +324,16 @@ export function isCategoryChangeEvent(
   return event.eventType === 'category';
 }
 
-export function isItemChangeEvent(
+export function isFlowChangeEvent(
   event: DataChangeEvent,
-): event is ItemChangeEvent {
-  return event.eventType === 'item';
+): event is FlowChangeEvent {
+  return event.eventType === 'flow';
 }
 
-export function isItemEventChangeEvent(
+export function isFlowEventChangeEvent(
   event: DataChangeEvent,
-): event is ItemEventChangeEvent {
-  return event.eventType === 'item-event';
+): event is FlowEventChangeEvent {
+  return event.eventType === FLOW_EVENT_CHANGE_SSE_TYPE;
 }
 
 export function isHistoryChangeEvent(

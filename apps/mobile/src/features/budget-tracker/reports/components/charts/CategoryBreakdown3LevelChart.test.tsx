@@ -8,11 +8,11 @@ import {
   act,
 } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
-import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import type {
   Account,
   Category,
-  GridItemEvent,
+  GridFlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 
@@ -20,15 +20,15 @@ import type { IBudgetTrackerService } from '@/features/budget-tracker/services/I
  * Render-based tests for CategoryBreakdown3LevelChart's item-event / item edit
  * wiring (slice 1.5 of the chart-edit-modal-consolidation plan).
  *
- * Before this slice the sunburst hand-rendered ItemEventEditModal + ItemEditModal
- * with its own copy of the "Go to parent item" bridge. The slice replaces both
- * with the shared useItemEventEditing + ItemEventEditModals unit and reroutes the
+ * Before this slice the sunburst hand-rendered FlowEventEditModal + FlowEditModal
+ * with its own copy of the "Go to parent flow" bridge. The slice replaces both
+ * with the shared useFlowEventEditing + FlowEventEditModals unit and reroutes the
  * two double-click openers (the sunburst segment and the legend row) through the
  * controller, while preserving the chart-local `refreshKey` redraw by forwarding
  * `onSaved` to BOTH inner modals.
  *
- * The two leaf modals are stubbed, but ItemEventEditModals and the editing hook
- * run for real so the bridge + fullItems hydration are genuinely exercised. The
+ * The two leaf modals are stubbed, but FlowEventEditModals and the editing hook
+ * run for real so the bridge + fullFlows hydration are genuinely exercised. The
  * D3SunburstChart renderer is mocked to capture the segment / legend double-click
  * handlers (so the openers can be fired without a real D3 sunburst layout) and to
  * record the `data` prop reference on every render (so a `refreshKey` redraw is
@@ -39,8 +39,13 @@ import type { IBudgetTrackerService } from '@/features/budget-tracker/services/I
  * see the slice 1.1 caveat in the plan).
  */
 
-const { sunburst, selectItemEvent } = vi.hoisted(() => ({
+const { sunburst, selectFlowEvent, chartData } = vi.hoisted(() => ({
+  chartData: {
+    events: [] as unknown[],
+    historyItems: [] as unknown[],
+  },
   sunburst: {
+    onSegmentClick: null as null | ((node: Record<string, unknown>) => void),
     onSegmentDoubleClick: null as
       | null
       | ((node: Record<string, unknown>) => void),
@@ -50,15 +55,15 @@ const { sunburst, selectItemEvent } = vi.hoisted(() => ({
     lastData: null as unknown,
     renderCount: 0,
   },
-  selectItemEvent: vi.fn(),
+  selectFlowEvent: vi.fn(),
 }));
 
 const PERIOD_START = new Date('2026-06-01T12:00:00');
 const PERIOD_END = new Date('2026-06-30T12:00:00');
 
 // One scheduled (non-history) expense event. Its thin `item` (no schedule) must
-// hydrate to the FULL item from items$ on the item-node and "Go to parent item"
-// paths; editItemEvent opens the raw event unchanged.
+// hydrate to the FULL item from items$ on the item-node and "Go to parent flow"
+// paths; editFlowEvent opens the raw event unchanged.
 const EXPENSE_EVENT = {
   id: 'e9',
   header: false,
@@ -66,7 +71,7 @@ const EXPENSE_EVENT = {
   pos: 0,
   amt: 1000,
   effAmt: 1000,
-  sts: ItemEventStatus.Scheduled,
+  sts: FlowEventStatus.Scheduled,
   fromHistory: false,
   payOn: new Date('2026-06-15T12:00:00'),
   dueOn: new Date('2026-06-15T12:00:00'),
@@ -85,9 +90,11 @@ const EXPENSE_EVENT = {
 vi.mock('./D3SunburstChart', () => ({
   default: (p: {
     data: unknown;
+    onSegmentClick?: (node: Record<string, unknown>) => void;
     onSegmentDoubleClick?: (node: Record<string, unknown>) => void;
     onLegendItemDoubleClick?: (item: Record<string, unknown>) => void;
   }) => {
+    sunburst.onSegmentClick = p.onSegmentClick ?? null;
     sunburst.onSegmentDoubleClick = p.onSegmentDoubleClick ?? null;
     sunburst.onLegendItemDoubleClick = p.onLegendItemDoubleClick ?? null;
     sunburst.lastData = p.data;
@@ -99,8 +106,8 @@ vi.mock('./D3SunburstChart', () => ({
 // ---- data + util hooks: one deterministic expense event in a fixed period ----
 vi.mock('../../hooks/useChartDataWithHistory', () => ({
   useChartDataWithHistory: () => ({
-    events: [EXPENSE_EVENT],
-    historyItems: [],
+    events: chartData.events,
+    historyItems: chartData.historyItems,
     error: null,
     isLoadingYears: false,
     loadingYearsMessage: '',
@@ -183,23 +190,32 @@ vi.mock(
 vi.mock(
   '@/features/budget-tracker/history/components/HistoryViewModal',
   () => ({
-    default: () => null,
+    default: (p: {
+      isOpen: boolean;
+      historyItem?: { id?: string };
+      parentItem?: { nm?: string };
+    }) =>
+      p.isOpen ? (
+        <div data-testid="history-view">
+          {p.historyItem?.id}:{p.parentItem?.nm ?? 'no-parent'}
+        </div>
+      ) : null,
   }),
 );
 
-// Stub the two LEAF edit modals; ItemEventEditModals + the editing hook run for
+// Stub the two LEAF edit modals; FlowEventEditModals + the editing hook run for
 // real so the bridge + hydration + onSaved-to-both-modals are genuinely tested.
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/components/ItemEditModal',
+  '@/features/budget-tracker/items-mgmt/components/FlowEditModal',
   () => ({
     default: (p: {
       isOpen: boolean;
-      item?: { nm?: string };
+      flow?: { nm?: string };
       onSaved?: () => void;
     }) =>
       p.isOpen ? (
         <div data-testid="item-modal">
-          <span data-testid="item-name">{p.item?.nm ?? 'none'}</span>
+          <span data-testid="item-name">{p.flow?.nm ?? 'none'}</span>
           <button data-testid="save-item" onClick={() => p.onSaved?.()}>
             save-item
           </button>
@@ -208,20 +224,20 @@ vi.mock(
   }),
 );
 vi.mock(
-  '@/features/budget-tracker/planner/components/ItemEventEditModal',
+  '@/features/budget-tracker/planner/components/FlowEventEditModal',
   () => ({
     default: (p: {
       isOpen: boolean;
-      itemEvent?: { id: string; item?: unknown };
-      onEditItem?: (item: unknown) => void;
+      flowEvent?: { id: string; item?: unknown };
+      onEditFlow?: (item: unknown) => void;
       onSaved?: () => void;
     }) =>
       p.isOpen ? (
         <div data-testid="event-modal">
-          <span data-testid="event-id">{p.itemEvent?.id ?? 'none'}</span>
+          <span data-testid="event-id">{p.flowEvent?.id ?? 'none'}</span>
           <button
             data-testid="go-to-parent"
-            onClick={() => p.onEditItem?.(p.itemEvent?.item)}
+            onClick={() => p.onEditFlow?.(p.flowEvent?.item)}
           >
             parent
           </button>
@@ -237,12 +253,12 @@ import CategoryBreakdown3LevelChart from './CategoryBreakdown3LevelChart';
 
 function makeService() {
   return {
-    // items$ carries the FULL scheduled item; the thin event.item must hydrate
-    // to this on the item-node / "Go to parent item" path.
-    items$: new BehaviorSubject<unknown>([
+    // flows$ carries the FULL scheduled flow; the thin event.item must hydrate
+    // to this on the item-node / "Go to parent flow" path.
+    flows$: new BehaviorSubject<unknown>([
       { id: 'item1', nm: 'Groceries FULL', schId: 'sch1', cat: 'cat1' },
     ]),
-    selectItemEvent,
+    selectFlowEvent,
     saveAccount: vi.fn().mockResolvedValue(undefined),
     saveCategory: vi.fn().mockResolvedValue(undefined),
   };
@@ -253,7 +269,7 @@ let service = makeService();
 function renderChart() {
   return render(
     <CategoryBreakdown3LevelChart
-      itemEvents={[] as unknown as GridItemEvent[]}
+      itemEvents={[] as unknown as GridFlowEvent[]}
       categories={[{ id: 'cat1', nm: 'Food', typ: 'E' }] as Category[]}
       accounts={[{ id: 'acct1', nm: 'Checking' }] as unknown as Account[]}
       currency="USD"
@@ -284,6 +300,8 @@ const itemNode = {
 
 describe('CategoryBreakdown3LevelChart edit wiring', () => {
   beforeEach(() => {
+    chartData.events = [EXPENSE_EVENT];
+    chartData.historyItems = [];
     vi.clearAllMocks();
     sunburst.onSegmentDoubleClick = null;
     sunburst.onLegendItemDoubleClick = null;
@@ -303,8 +321,70 @@ describe('CategoryBreakdown3LevelChart edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('event-id')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(
+    expect(selectFlowEvent).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'e9' }),
+    );
+  });
+
+  it('segment double-click on a HISTORY event opens the history view with the parent flow matched by flowId (6.1 wire key)', async () => {
+    const historyEvent = {
+      ...EXPENSE_EVENT,
+      id: 'he1',
+      fromHistory: true,
+      pos: 3,
+    };
+    chartData.events = [historyEvent];
+    chartData.historyItems = [
+      { id: 'hist-9', flowId: 'item1', pos: 3, nm: 'Groceries', amt: 1000 },
+    ];
+    renderChart();
+    await waitForHandlers();
+
+    await act(async () => {
+      sunburst.onSegmentDoubleClick!({
+        id: 'node-hist',
+        entityType: 'event',
+        entity: historyEvent,
+        fromHistory: true,
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('history-view')).toHaveTextContent(
+        'hist-9:Groceries FULL',
+      ),
+    );
+  });
+
+  it('legend double-click on a HISTORY event row opens the history view via the flowId lookup', async () => {
+    const historyEvent = {
+      ...EXPENSE_EVENT,
+      id: 'he2',
+      fromHistory: true,
+      pos: 4,
+    };
+    chartData.events = [historyEvent];
+    chartData.historyItems = [
+      { id: 'hist-10', flowId: 'item1', pos: 4, nm: 'Groceries', amt: 1000 },
+    ];
+    renderChart();
+    await waitForHandlers();
+
+    await act(async () => {
+      sunburst.onLegendItemDoubleClick!({
+        id: 'legend-hist',
+        metadata: {
+          entityType: 'event',
+          entity: historyEvent,
+          fromHistory: true,
+        },
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('history-view')).toHaveTextContent(
+        'hist-10:Groceries FULL',
+      ),
     );
   });
 
@@ -316,7 +396,7 @@ describe('CategoryBreakdown3LevelChart edit wiring', () => {
       sunburst.onSegmentDoubleClick!(itemNode);
     });
 
-    // editItem hydrates the thin 'Groceries THIN' to the FULL item from items$.
+    // editFlow hydrates the thin 'Groceries THIN' to the FULL item from items$.
     await waitFor(() =>
       expect(screen.getByTestId('item-name')).toHaveTextContent(
         'Groceries FULL',
@@ -344,7 +424,7 @@ describe('CategoryBreakdown3LevelChart edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('event-id')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(
+    expect(selectFlowEvent).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'e9' }),
     );
   });
@@ -372,7 +452,7 @@ describe('CategoryBreakdown3LevelChart edit wiring', () => {
     );
   });
 
-  it('"Go to parent item" closes the event modal and opens the hydrated item editor', async () => {
+  it('"Go to parent flow" closes the event modal and opens the hydrated item editor', async () => {
     renderChart();
     await waitForHandlers();
 
@@ -411,7 +491,7 @@ describe('CategoryBreakdown3LevelChart edit wiring', () => {
     await waitFor(() => expect(sunburst.lastData).not.toBe(before));
   });
 
-  it('redraws (refreshKey bump) after a save on the item editor opened via "Go to parent item"', async () => {
+  it('redraws (refreshKey bump) after a save on the item editor opened via "Go to parent flow"', async () => {
     renderChart();
     await waitForHandlers();
 
@@ -433,5 +513,204 @@ describe('CategoryBreakdown3LevelChart edit wiring', () => {
     fireEvent.click(screen.getByTestId('save-item'));
 
     await waitFor(() => expect(sunburst.lastData).not.toBe(before));
+  });
+});
+
+/**
+ * Subcategory grouping path (slice 2.1 coverage): a spend event whose
+ * category has a parent must build the account -> category -> subcategory ->
+ * item -> event chain, hydrating item entities through the single
+ * findFullFlow owner.
+ */
+describe('CategoryBreakdown3LevelChart subcategory grouping', () => {
+  beforeEach(() => {
+    chartData.events = [
+      {
+        ...EXPENSE_EVENT,
+        id: 'e-sub',
+        item: {
+          ...EXPENSE_EVENT.item,
+          cat: 'sub1',
+          category: { id: 'sub1', nm: 'Fast Food', typ: 'E', par: 'cat1' },
+        },
+      },
+    ];
+    sunburst.lastData = null;
+    sunburst.renderCount = 0;
+  });
+
+  it('nests the item and its individual events under the subcategory node', async () => {
+    render(
+      <CategoryBreakdown3LevelChart
+        itemEvents={[] as unknown as GridFlowEvent[]}
+        categories={
+          [
+            { id: 'cat1', nm: 'Food', typ: 'E' },
+            { id: 'sub1', nm: 'Fast Food', typ: 'E', par: 'cat1' },
+          ] as Category[]
+        }
+        accounts={[{ id: 'acct1', nm: 'Checking' }] as unknown as Account[]}
+        currency="USD"
+        budgetTrackerService={service as unknown as IBudgetTrackerService}
+        selectedPeriod="monthly"
+        periodOffset={0}
+      />,
+    );
+    await waitForHandlers();
+
+    interface TestNode {
+      name: string;
+      entityType?: string;
+      entity?: { id: string; item?: { nm: string } };
+      children?: TestNode[];
+    }
+    const data = sunburst.lastData as { children: TestNode[] };
+
+    // account -> parent category -> subcategory -> item -> event
+    const accountNode = data.children[0];
+    expect(accountNode.name).toBe('Checking');
+    const categoryNode = accountNode.children![0];
+    expect(categoryNode.name).toBe('Food');
+    const subcatNode = categoryNode.children![0];
+    expect(subcatNode.name).toBe('Fast Food');
+    const itemNode = subcatNode.children![0];
+    expect(itemNode.entityType).toBe('item');
+    // showIndividualEvents defaults on: the event child is hydrated with the
+    // FULL parent from flows$ (findFullFlow), not the thin event item.
+    expect(itemNode.children).toHaveLength(1);
+    expect(itemNode.children![0].entityType).toBe('event');
+    expect(itemNode.children![0].entity!.item!.nm).toBe('Groceries FULL');
+  });
+});
+
+/**
+ * Flow-terminology slice 2.2 copy: the chart's name fallback for an
+ * unresolvable budget parent is "Unknown Flow", and the settings modal's
+ * deepest depth toggle is labeled "Show flows".
+ */
+describe('CategoryBreakdown3LevelChart Flow copy', () => {
+  beforeEach(() => {
+    chartData.events = [EXPENSE_EVENT];
+    chartData.historyItems = [];
+    vi.clearAllMocks();
+    sunburst.onSegmentDoubleClick = null;
+    sunburst.onLegendItemDoubleClick = null;
+    sunburst.lastData = null;
+    sunburst.renderCount = 0;
+    service = makeService();
+  });
+
+  it('falls back to "Unknown Flow" when the event has no resolvable flow name', async () => {
+    chartData.events = [
+      {
+        ...EXPENSE_EVENT,
+        id: 'e-anon',
+        displayName: undefined,
+        item: {
+          ...EXPENSE_EVENT.item,
+          id: 'item-unknown', // not in flows$, so findFullFlow misses
+          nm: undefined,
+        },
+      },
+    ];
+    renderChart();
+    await waitForHandlers();
+
+    const data = JSON.stringify(sunburst.lastData);
+    expect(data).toContain('Unknown Flow');
+    expect(data).not.toContain('Unknown Item');
+  });
+
+  it('labels the deepest depth toggle "Show flows" in the chart settings', async () => {
+    let registered: ((() => void) | null) | (() => (() => void) | null) = null;
+    render(
+      <CategoryBreakdown3LevelChart
+        itemEvents={[] as unknown as GridFlowEvent[]}
+        categories={[{ id: 'cat1', nm: 'Food', typ: 'E' }] as Category[]}
+        accounts={[{ id: 'acct1', nm: 'Checking' }] as unknown as Account[]}
+        currency="USD"
+        budgetTrackerService={service as unknown as IBudgetTrackerService}
+        selectedPeriod="monthly"
+        periodOffset={0}
+        onToolbarSettingsClick={(handler) => {
+          registered = handler;
+        }}
+      />,
+    );
+    await waitForHandlers();
+
+    // The chart registers a factory that yields the opener.
+    await act(async () => {
+      const factory = registered as unknown as () => (() => void) | null;
+      const opener = typeof factory === 'function' ? factory() : null;
+      if (typeof opener === 'function') opener();
+    });
+
+    expect(await screen.findByText('Show flows')).toBeInTheDocument();
+    expect(screen.queryByText('Show items')).toBeNull();
+    expect(screen.getByText('Show categories')).toBeInTheDocument();
+    expect(screen.getByText('Show subcategories')).toBeInTheDocument();
+  });
+});
+
+describe('CategoryBreakdown3LevelChart selection entity sync', () => {
+  beforeEach(() => {
+    chartData.events = [EXPENSE_EVENT];
+    chartData.historyItems = [];
+    vi.clearAllMocks();
+    sunburst.onSegmentClick = null;
+    sunburst.onSegmentDoubleClick = null;
+    sunburst.onLegendItemDoubleClick = null;
+    sunburst.lastData = null;
+    sunburst.renderCount = 0;
+    service = makeService();
+  });
+
+  // Walk the built sunburst tree for the node holding the expense event.
+  const findEventNode = (node: any): any => {
+    if (node?.entityType === 'event' && node?.entity?.id === 'e9') return node;
+    for (const child of node?.children ?? []) {
+      const found = findEventNode(child);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  it('re-syncs a stale selected entity from the rebuilt sunburst data', async () => {
+    const onSelectionChange = vi.fn();
+    render(
+      <CategoryBreakdown3LevelChart
+        itemEvents={[] as unknown as GridFlowEvent[]}
+        categories={[{ id: 'cat1', nm: 'Food', typ: 'E' }] as Category[]}
+        accounts={[{ id: 'acct1', nm: 'Checking' }] as unknown as Account[]}
+        currency="USD"
+        budgetTrackerService={service as unknown as IBudgetTrackerService}
+        selectedPeriod="monthly"
+        periodOffset={0}
+        onSelectionChange={onSelectionChange}
+      />,
+    );
+    await waitFor(() =>
+      expect(sunburst.onSegmentClick).toBeInstanceOf(Function),
+    );
+
+    const treeNode = findEventNode(sunburst.lastData);
+    expect(treeNode).not.toBeNull();
+
+    // Select the node but with a STALE entity snapshot (paid) - as if the
+    // event's status changed between the click and the data rebuild.
+    await act(async () => {
+      sunburst.onSegmentClick!({
+        ...treeNode,
+        entity: { ...treeNode.entity, sts: FlowEventStatus.Paid },
+      });
+    });
+
+    // The sync effect replaces the stale entity with the tree's current one
+    // and notifies the parent with the synced selection.
+    await waitFor(() => {
+      const last = onSelectionChange.mock.calls.at(-1)![0];
+      expect(last.entity.sts).toBe(FlowEventStatus.Scheduled);
+    });
   });
 });

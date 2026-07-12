@@ -60,7 +60,7 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
             <IonText color="medium">
               <p style={{ fontSize: '0.9rem', lineHeight: 1.6 }}>
                 This means these transactions have already been processed and
-                added to your budget items. There's nothing more to do!
+                added to your budget flows. There's nothing more to do!
               </p>
             </IonText>
           )}

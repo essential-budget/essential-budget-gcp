@@ -23,13 +23,13 @@ export {
   baseBudgetSchema as backupBudgetSchema,
   baseAccountSchema as backupAccountSchema,
   baseCategorySchema as backupCategorySchema,
-  baseBackupItemSchema as backupItemSchema,
+  baseBackupFlowSchema as backupFlowSchema,
   baseFullScheduleSchema as backupScheduleSchema,
   // Types
   type BaseBackupData as ValidatedBackupData,
   type BaseAccount as ValidatedBackupAccount,
   type BaseCategory as ValidatedBackupCategory,
-  type BaseBackupItem as ValidatedBackupItem,
+  type BaseBackupFlow as ValidatedBackupItem,
   type BaseFullSchedule as ValidatedBackupSchedule,
 } from '../budget-data';
 
@@ -598,16 +598,16 @@ export function correctScheduleStartDate(
 
 /**
  * Correct all schedules in backup data.
- * Processes all items and corrects their schedule start dates to align with patterns.
+ * Processes all flows and corrects their schedule start dates to align with patterns.
  */
 export function correctBackupDataDates(
   data: ValidatedBackupData,
 ): ValidatedBackupData {
   return {
     ...data,
-    items: data.items.map((item) => ({
-      ...item,
-      sch: item.sch.map((schedule) => correctScheduleStartDate(schedule)),
+    flows: data.flows.map((flow) => ({
+      ...flow,
+      sch: flow.sch.map((schedule) => correctScheduleStartDate(schedule)),
     })),
   };
 }

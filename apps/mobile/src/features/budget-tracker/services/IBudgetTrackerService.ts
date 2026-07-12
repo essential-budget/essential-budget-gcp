@@ -1,15 +1,23 @@
+/**
+ * IBudgetTrackerService - the budget service facade contract (Flow-named
+ * members are canonical since the Item -> Flow rename, slice 2.1; the
+ * deprecated Item-named members at the bottom delegate to them).
+ *
+ * coverage-ignore-file: type-only module (interface declarations, no runtime
+ * code).
+ */
 import { Observable } from 'rxjs';
 import {
   User,
   Budget,
   Account,
   Category,
-  Item,
-  ItemEvent,
-  ItemEventChange,
+  Flow,
+  FlowEvent,
+  FlowEventChange,
   HistoryItem,
   Schedule,
-  GridItemEvent,
+  GridFlowEvent,
   PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
@@ -45,16 +53,16 @@ export interface IBudgetTrackerService {
   readonly selectedAccount$: Observable<Account | null>;
   readonly categories$: Observable<Category[] | null>;
   readonly selectedCategory$: Observable<Category | null>;
-  readonly items$: Observable<Item[] | null>;
-  readonly selectedItem$: Observable<Item | null>;
-  // Raw item events (no headers, no totals, includes resolved)
-  readonly itemEvents$: Observable<ItemEvent[]>;
+  readonly flows$: Observable<Flow[] | null>;
+  readonly selectedFlow$: Observable<Flow | null>;
+  // Raw flow events (no headers, no totals, includes resolved)
+  readonly flowEvents$: Observable<FlowEvent[]>;
   // Non-resolved events (resolved filtered out, totals calculated, no headers)
-  readonly nonResolvedEvents$: Observable<ItemEvent[]>;
+  readonly nonResolvedEvents$: Observable<FlowEvent[]>;
   // Planner events (resolved filtered out + headers) - for PlannerGrid
-  readonly plannerEvents$: Observable<GridItemEvent[]>;
-  readonly selectedItemEvent$: Observable<ItemEvent | null>;
-  readonly itemChanges$: Observable<ItemEventChange[] | null>;
+  readonly plannerEvents$: Observable<GridFlowEvent[]>;
+  readonly selectedFlowEvent$: Observable<FlowEvent | null>;
+  readonly flowEventChanges$: Observable<FlowEventChange[] | null>;
   readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   readonly headerType$: Observable<PlannerHeaderType>;
   /** @deprecated Use forecastYears$ instead */
@@ -63,22 +71,22 @@ export interface IBudgetTrackerService {
   /** Emits budget ID when user loses access to a budget (access revoked via SSE) */
   readonly budgetAccessRevoked$: Observable<string>;
   /**
-   * Map of event keys (`${itemId}_${pos}`) to full ItemEvent data for optimistically resolved events.
+   * Map of event keys (`${itemId}_${pos}`) to full FlowEvent data for optimistically resolved events.
    * Used by charts to immediately show resolved state before API confirms.
-   * Stores full event data so charts can display the event even after ItemEventState removes it.
+   * Stores full event data so charts can display the event even after FlowEventState removes it.
    */
-  readonly optimisticallyResolved$: Observable<Map<string, ItemEvent>>;
+  readonly optimisticallyResolved$: Observable<Map<string, FlowEvent>>;
   /** Synchronous access to current optimistic state (for useSyncExternalStore) */
-  getOptimisticallyResolved(): Map<string, ItemEvent>;
+  getOptimisticallyResolved(): Map<string, FlowEvent>;
   /**
-   * Map of event keys (`${itemId}_${pos}`) to ItemEvent for events being undone.
+   * Map of event keys (`${itemId}_${pos}`) to FlowEvent for events being undone.
    * Used by charts to show the scheduled event while undo is processing.
    * Stores full event data so charts can display the event immediately.
    */
-  readonly optimisticallyUnresolved$: Observable<Map<string, ItemEvent>>;
+  readonly optimisticallyUnresolved$: Observable<Map<string, FlowEvent>>;
   /** Synchronous access to current optimistic undo state (for useSyncExternalStore) */
-  getOptimisticallyUnresolved(): Map<string, ItemEvent>;
-  /** Clears a specific entry from optimisticallyUnresolved (called when scheduled event appears in itemEvents) */
+  getOptimisticallyUnresolved(): Map<string, FlowEvent>;
+  /** Clears a specific entry from optimisticallyUnresolved (called when scheduled event appears in flowEvents) */
   clearOptimisticUndo(eventKey: string): void;
   /** Emits when new history items are added (via SSE after resolution) */
   readonly historyItemsAdded$: Observable<HistoryItem[]>;
@@ -181,60 +189,60 @@ export interface IBudgetTrackerService {
    */
   updateCategories(categories: Category[]): Promise<void>;
 
-  // Item Operations
-  selectItem(itemId: string | null): Promise<void>;
-  saveItem(item: Item, select?: boolean, opts?: ApiCallOptions): Promise<void>;
+  // Flow (budget parent) Operations
+  selectFlow(flowId: string | null): Promise<void>;
+  saveFlow(item: Flow, select?: boolean, opts?: ApiCallOptions): Promise<void>;
   /**
-   * Send a partial item update without going through the full saveItem flow.
+   * Send a partial flow update without going through the full saveFlow flow.
    * Skips the duplicate-name check (which only applies when nm changes) and
    * the optimistic re-select. Use when only a subset of fields needs to
    * change — e.g., the Compare Budget "Update" action that only sets the
    * first schedule's amount.
    */
-  updateItem(
-    itemId: string,
-    updates: Partial<Item>,
+  updateFlow(
+    flowId: string,
+    updates: Partial<Flow>,
     opts?: ApiCallOptions,
   ): Promise<void>;
-  deleteItem(itemId: string, opts?: ApiCallOptions): Promise<void>;
-  reorderItems(itemId: string, newPosition: number): Promise<void>;
-  getChangesCountForItem(itemId: string): number;
-  getChangesForSchedule(scheduleId: string): ItemEventChange[];
+  deleteFlow(flowId: string, opts?: ApiCallOptions): Promise<void>;
+  reorderFlows(flowId: string, newPosition: number): Promise<void>;
+  getChangesCountForFlow(flowId: string): number;
+  getChangesForSchedule(scheduleId: string): FlowEventChange[];
   deleteChangesForSchedule(scheduleId: string): Promise<void>;
 
   // Schedule Operations
-  addScheduleToItem(itemId: string, schedule: Schedule): Promise<void>;
-  updateScheduleInItem(
-    itemId: string,
+  addScheduleToFlow(flowId: string, schedule: Schedule): Promise<void>;
+  updateScheduleInFlow(
+    flowId: string,
     scheduleIndex: number,
     schedule: Schedule,
   ): Promise<void>;
-  removeScheduleFromItem(itemId: string, scheduleIndex: number): Promise<void>;
+  removeScheduleFromFlow(flowId: string, scheduleIndex: number): Promise<void>;
 
-  // Item Event Operations
-  selectItemEvent(itemEvent: ItemEvent | null): void;
-  deleteItemEvent(event: ItemEvent, opts?: ApiCallOptions): Promise<void>;
-  payItemEvent(opts?: ApiCallOptions): Promise<void>;
-  resolveItemEvent(opts?: ApiCallOptions): Promise<void>;
-  resolveItemEventManually(opts?: ApiCallOptions): Promise<void>;
-  needsBalanceConfirmation(itemEvent: ItemEvent): boolean;
-  saveItemEventChange(
-    event: ItemEvent,
-    eventChange: Partial<ItemEventChange>,
+  // Flow Event Operations
+  selectFlowEvent(flowEvent: FlowEvent | null): void;
+  deleteFlowEvent(event: FlowEvent, opts?: ApiCallOptions): Promise<void>;
+  payFlowEvent(opts?: ApiCallOptions): Promise<void>;
+  resolveFlowEvent(opts?: ApiCallOptions): Promise<void>;
+  resolveFlowEventManually(opts?: ApiCallOptions): Promise<void>;
+  needsBalanceConfirmation(flowEvent: FlowEvent): boolean;
+  saveFlowEventChange(
+    event: FlowEvent,
+    eventChange: Partial<FlowEventChange>,
     opts?: ApiCallOptions,
   ): Promise<void>;
-  batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
+  batchUpdateFlowEventChanges(changes: Array<FlowEventChange>): Promise<void>;
 
-  deleteChangeForItemEvent(
-    itemId: string,
+  deleteChangeForFlowEvent(
+    flowId: string,
     position: number,
     opts?: ApiCallOptions,
   ): Promise<void>;
-  getChangeFromEvent(event: ItemEvent): Promise<ItemEventChange | null>;
+  getChangeFromEvent(event: FlowEvent): Promise<FlowEventChange | null>;
 
   // History Operations
   selectHistoryItem(historyItemId: string | null): void;
-  // createHistoryItem(event: ItemEvent, deleted?: boolean): Promise<void>;
+  // createHistoryItem(event: FlowEvent, deleted?: boolean): Promise<void>;
 
   // Resolved History Cache Operations
   /** Check if all specified years are cached in the resolved history cache */
@@ -253,21 +261,21 @@ export interface IBudgetTrackerService {
     latestDate: Date | null;
   }>;
 
-  recalculateItemEvents(
+  recalculateFlowEvents(
     headerType?: PlannerHeaderType,
     forecastMonths?: number,
   ): Promise<void>;
-  getCurrentItemEvents(): GridItemEvent[];
+  getCurrentFlowEvents(): GridFlowEvent[];
 
-  getItemEventsExportData(columns: ColDef[]): Promise<any[]>;
+  getFlowEventsExportData(columns: ColDef[]): Promise<any[]>;
 
   // Planner Operations
   setHeaderType(headerType: PlannerHeaderType): Promise<void>;
   /** @deprecated Use setForecastYears instead */
   setForecastMonths(months: number): Promise<void>;
   setForecastYears(years: number): Promise<void>;
-  reorderItemEvent(eventId: string, toIndex: number): void;
-  reorderItemEventToDate(
+  reorderFlowEvent(eventId: string, toIndex: number): void;
+  reorderFlowEventToDate(
     eventId: string,
     targetDate: Date,
     insertAfterEventId: string | null,

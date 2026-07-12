@@ -259,7 +259,7 @@ describe('Resource Limits', () => {
     it('should allow creating items when under limit', async () => {
       const response = await apiRequest<{ id?: string; error?: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: premiumUser,
         body: {
           nm: 'Test Item',

@@ -186,10 +186,10 @@ const baseProps = (budgetAccount: any = unlinkedBudgetAccount) => ({
   onClose: vi.fn(),
   budgetId: 'budget-1',
   budgetAccounts: [budgetAccount],
-  plannerItems: [],
+  plannerFlowEvents: [],
   accounts: [],
   categories: [],
-  items: [],
+  flows: [],
   currency: 'USD',
 });
 

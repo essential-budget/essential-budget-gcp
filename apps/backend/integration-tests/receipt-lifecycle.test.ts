@@ -24,13 +24,13 @@ import {
 } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
-import { createItemRepository } from '../src/repositories/item.repository';
+import { createFlowRepository } from '../src/repositories/flow.repository';
 import { createHistoryRepository } from '../src/repositories/history.repository';
 import { createBudgetRepository } from '../src/repositories/budget.repository';
 import { createBackupRepository } from '../src/repositories/backup.repository';
 import { createReceiptRepository } from '../src/repositories/receipt.repository';
 import { redisService } from '../src/services/redis';
-import { DateUtils, ItemEventStatus } from '@my-eb-app/shared';
+import { DateUtils, FlowEventStatus } from '@my-eb-app/shared';
 
 const FIREBASE_UID = (id: string) => `firebase_${id}`;
 
@@ -87,12 +87,12 @@ async function seedBudget(suffix: string): Promise<SeededBudget> {
   `;
   const itemId = randomUUID();
   await sql`
-    INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
     VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, 'Walmart', false, false, 0)
   `;
   const scheduleId = randomUUID();
   await sql`
-    INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+    INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
     VALUES (${scheduleId}, ${itemId}, 5000, true, true, 1, '2026-01-05')
   `;
   await sql`
@@ -332,7 +332,7 @@ describe('hook: schedule timing edit detaches receipts (smart cascade)', () => {
     });
     const historyId = randomUUID();
     await sql`
-      INSERT INTO history (id, budget_id, item_id, schedule_id, position, status, due_date, name, amount, category_id, category_type, category_name)
+      INSERT INTO history (id, budget_id, flow_id, schedule_id, position, status, due_date, name, amount, category_id, category_type, category_name)
       VALUES (${historyId}, ${seed.budgetId}, ${seed.itemId}, ${seed.scheduleId}, 4, 'R', '2026-06-08', 'Walmart', 2159, ${seed.categoryId}, 'E', 'Groceries')
     `;
     await sql`
@@ -343,7 +343,7 @@ describe('hook: schedule timing edit detaches receipts (smart cascade)', () => {
 
     // Replace the schedule with different timing (no id → old one is
     // cascade-deleted, which is a timing change)
-    const itemRepo = createItemRepository(repoOptions(seed));
+    const itemRepo = createFlowRepository(repoOptions(seed));
     await itemRepo.update(seed.userId, seed.itemId, {
       sch: [
         {
@@ -411,7 +411,7 @@ describe('hooks: resolve stamp, event-delete detach, undo unstamp', () => {
       seed.userId,
       seed.budgetId,
       itemEventFixture(1),
-      ItemEventStatus.Resolved,
+      FlowEventStatus.Resolved,
     );
 
     const row = await getReceiptRow(receipt.id);
@@ -456,7 +456,7 @@ describe('hooks: resolve stamp, event-delete detach, undo unstamp', () => {
       seed.userId,
       seed.budgetId,
       itemEventFixture(5),
-      ItemEventStatus.Deleted,
+      FlowEventStatus.Deleted,
     );
 
     const detachedRow = await getReceiptRow(atPos.id);
@@ -469,7 +469,7 @@ describe('hooks: resolve stamp, event-delete detach, undo unstamp', () => {
 
   test('markScheduleDeleted (deprecated path) also detaches at the position', async () => {
     const receipt = await seedReceipt(seed, { schId: seed.scheduleId, pos: 8 });
-    const itemRepo = createItemRepository(repoOptions(seed));
+    const itemRepo = createFlowRepository(repoOptions(seed));
     await itemRepo.markScheduleDeleted(
       seed.userId,
       seed.budgetId,
@@ -497,7 +497,7 @@ describe('hook: item delete detaches receipts of its schedules', () => {
       pos: 1,
     });
 
-    const itemRepo = createItemRepository(repoOptions(seed));
+    const itemRepo = createFlowRepository(repoOptions(seed));
     await itemRepo.delete(seed.userId, seed.budgetId, seed.itemId);
 
     const row = await getReceiptRow(unresolved.id);
@@ -559,11 +559,11 @@ describe('hook: receipt delete (incl. Record-mode transaction removal)', () => {
       txHash,
     });
     await sql`
-      INSERT INTO transactions (budget_id, item_id, schedule_id, position, amount, date, description, source, hash)
+      INSERT INTO transactions (budget_id, flow_id, schedule_id, position, amount, date, description, source, hash)
       VALUES (${seed.budgetId}, ${seed.itemId}, ${seed.scheduleId}, 2, 2159, '2026-06-08', 'Walmart (receipt)', 'bank-reconciled', ${txHash})
     `;
     await sql`
-      INSERT INTO transaction_hashes (item_id, hash, processed_date)
+      INSERT INTO transaction_hashes (flow_id, hash, processed_date)
       VALUES (${seed.itemId}, ${txHash}, '2026-06-08')
     `;
 
@@ -582,7 +582,7 @@ describe('hook: receipt delete (incl. Record-mode transaction removal)', () => {
     expect(txs).toHaveLength(0);
     const hashes = await sql`
       SELECT hash FROM transaction_hashes
-      WHERE item_id = ${seed.itemId} AND hash = ${txHash}
+      WHERE flow_id = ${seed.itemId} AND hash = ${txHash}
     `;
     expect(hashes).toHaveLength(0);
   });
@@ -596,7 +596,7 @@ describe('hook: receipt delete (incl. Record-mode transaction removal)', () => {
     });
     const historyId = randomUUID();
     await sql`
-      INSERT INTO history (id, budget_id, item_id, schedule_id, position, status, due_date, name, amount, category_id, category_type, category_name)
+      INSERT INTO history (id, budget_id, flow_id, schedule_id, position, status, due_date, name, amount, category_id, category_type, category_name)
       VALUES (${historyId}, ${seed.budgetId}, ${seed.itemId}, ${seed.scheduleId}, 3, 'R', '2026-06-08', 'Walmart', 2159, ${seed.categoryId}, 'E', 'Groceries')
     `;
     await sql`UPDATE receipts SET history_id = ${historyId} WHERE id = ${receipt.id}`;

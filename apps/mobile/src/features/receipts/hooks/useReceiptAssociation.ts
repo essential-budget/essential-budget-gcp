@@ -2,7 +2,7 @@
  * Receipt -> event itemized association state hook (association plan, slice 5b).
  *
  * Loads the server-computed split PREVIEW for one receipt (how its product lines
- * group into budget Items + open events, with tax/fees allocated and unmapped
+ * group into budget Flows + open events, with tax/fees allocated and unmapped
  * products flagged) and exposes the CONFIRM commit. The proposal is a derived
  * read off the receipt's lines + the remembered mapping rules, so after the user
  * maps a product (a separate `useProductMappings` mutation) the caller calls
@@ -11,7 +11,7 @@
  * Confirm is the money-moving mutation: it flows through `useApiRequest` with
  * `awaitSSEConfirmation` and passes `(opts)` so the correlationId reaches the
  * backend, posts the per-event transactions, and on success refetches the
- * proposal (the involved Items now read `trk: true`). The balance before/after
+ * proposal (the involved Flows now read `trk: true`). The balance before/after
  * toast is a later slice (7b); here the standard success toast confirms.
  */
 

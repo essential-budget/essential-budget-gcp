@@ -7,8 +7,8 @@
 
 import type {
   Budget,
-  ItemTopic,
-  ItemEventChange,
+  FlowTopic,
+  FlowEventChange,
   Account,
   Category,
   HistoryItem,
@@ -22,7 +22,7 @@ import type {
   ShoppingListSummary,
   ShoppingListItem,
   RecipeSummary,
-  ProductBudgetMapping,
+  ProductFlowMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { MAX_RECEIPT_IDS_PER_EVENT } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { CreditBalance } from '@my-eb-app/shared';
@@ -36,6 +36,15 @@ import type { Subscription } from '../repositories/subscription.repository';
 export const DATA_CHANGES_TOPIC = 'data-changes';
 
 /**
+ * Wire constant (Item -> Flow rename): the SSE event-type string for Flow
+ * Event Change events. Renamed from 'item-event' to 'flow-event' in slice 5.2
+ * (complete wire rename, owner decision L5 - no deployed clients to protect).
+ * Backend and mobile flip in lockstep; this constant is the single backend
+ * source of the string.
+ */
+export const FLOW_EVENT_CHANGE_SSE_TYPE = 'flow-event' as const;
+
+/**
  * Base event structure with discriminator
  */
 export interface BaseChangeEvent {
@@ -44,8 +53,8 @@ export interface BaseChangeEvent {
     | 'budget'
     | 'account'
     | 'category'
-    | 'item'
-    | 'item-event'
+    | 'flow'
+    | 'flow-event'
     | 'history'
     | 'bulk'
     | 'composite'
@@ -130,27 +139,31 @@ export interface CategoryChangeEvent extends BaseChangeEvent {
 }
 
 /**
- * Item change event
+ * Flow change event (the budget parent; SSE event type 'flow')
  *
- * CRITICAL: data MUST be a complete Item object including full category and account objects.
+ * CRITICAL: data MUST be a complete Flow object including full category and account objects.
  */
-export interface ItemChangeEvent extends BaseChangeEvent {
-  eventType: 'item';
+export interface FlowChangeEvent extends BaseChangeEvent {
+  eventType: 'flow';
   entityId: string;
   budgetId: string;
-  data: ItemTopic; // Must include full category and account objects
+  data: FlowTopic; // Must include full category and account objects
 }
 
 /**
- * Item Event change event
- * Represents changes to ItemEventChange records (persistent modifications to scheduled events)
+ * Flow Event change event
+ * Represents changes to FlowEventChange records (persistent modifications to
+ * scheduled events). SSE event type 'flow-event' (FLOW_EVENT_CHANGE_SSE_TYPE).
+ * The `flowId` envelope FIELD mirrors the `flow_id` DB column (both renamed
+ * in slice 6.1 / migration 107). The `data` payload's OWN `itemId` field is
+ * the shared FlowEventChange wire key (recorded accepted debt, unchanged).
  */
-export interface ItemEventChangeEvent extends BaseChangeEvent {
-  eventType: 'item-event';
+export interface FlowEventChangeEvent extends BaseChangeEvent {
+  eventType: typeof FLOW_EVENT_CHANGE_SSE_TYPE;
   entityId: string;
   budgetId: string;
-  itemId: string;
-  data: ItemEventChange;
+  flowId: string;
+  data: FlowEventChange;
 }
 
 /**
@@ -174,7 +187,7 @@ export interface BulkChangeEvent extends BaseChangeEvent {
   operation: 'updated';
   budgetId?: string;
   changes: Array<{
-    entityType: 'item' | 'item-event' | 'budget' | 'account' | 'category';
+    entityType: 'flow' | 'flow-event' | 'budget' | 'account' | 'category';
     entityId: string;
     data: unknown; // MUST be complete entity object with all nested references
   }>;
@@ -206,7 +219,7 @@ export interface BulkChangeEvent extends BaseChangeEvent {
  *    Example: Item without category/account objects causes crashes on access.
  *
  * IMPLEMENTATION REQUIREMENTS:
- * - Items: MUST include full category and account objects (use itemRepository.findById())
+ * - Flows: MUST include full category and account objects (use flowRepository.findById())
  * - Accounts: MUST include all fields (already done in account.repository.ts)
  * - Categories: MUST include all fields + children array (already done in category.repository.ts)
  * - NO partial updates - if you can't include complete data, trigger a fetch instead
@@ -219,8 +232,8 @@ export interface CompositeChangeEvent extends BaseChangeEvent {
   budgetId?: string;
   affectedEntities: {
     budgets?: string[]; // Budget IDs affected
-    items?: string[]; // Item IDs that were updated
-    itemEvents?: string[]; // Item Event IDs affected
+    flows?: string[]; // Flow IDs that were updated
+    flowEvents?: string[]; // Flow Event IDs affected
     history?: string[]; // History entries created
     accounts?: string[]; // Account IDs affected
     categories?: string[]; // Category IDs affected
@@ -230,8 +243,8 @@ export interface CompositeChangeEvent extends BaseChangeEvent {
   // See documentation above for detailed requirements
   data?: {
     budgets?: unknown[];
-    items?: unknown[]; // Must include full category/account objects
-    itemEvents?: unknown[];
+    flows?: unknown[]; // Must include full category/account objects
+    flowEvents?: unknown[];
     history?: unknown[];
     accounts?: unknown[]; // Must include all account fields
     categories?: unknown[]; // Must include all fields + children array
@@ -408,7 +421,7 @@ export interface RecipeChangeEvent extends BaseChangeEvent {
 }
 
 /**
- * Product -> budget Item mapping change event (product-budget-item-mapping plan,
+ * Product -> budget Flow mapping change event (product-budget-item-mapping plan,
  * Step 2). Carries the COMPLETE, version-stamped mapping so a collaborator can
  * apply the rule change (or removal) without a fetch. Version-gated apply (D15).
  * On 'delete', `data` is the mapping as it was just before removal.
@@ -417,7 +430,7 @@ export interface ProductMappingChangeEvent extends BaseChangeEvent {
   eventType: 'product-mapping';
   entityId: string; // mapping id
   budgetId: string;
-  data: ProductBudgetMapping;
+  data: ProductFlowMapping;
 }
 
 /**
@@ -487,8 +500,8 @@ export type DataChangeEvent =
   | BudgetChangeEvent
   | AccountChangeEvent
   | CategoryChangeEvent
-  | ItemChangeEvent
-  | ItemEventChangeEvent
+  | FlowChangeEvent
+  | FlowEventChangeEvent
   | HistoryChangeEvent
   | BulkChangeEvent
   | CompositeChangeEvent
@@ -538,16 +551,16 @@ export function isCategoryChangeEvent(
   return event.eventType === 'category';
 }
 
-export function isItemChangeEvent(
+export function isFlowChangeEvent(
   event: DataChangeEvent,
-): event is ItemChangeEvent {
-  return event.eventType === 'item';
+): event is FlowChangeEvent {
+  return event.eventType === 'flow';
 }
 
-export function isItemEventChangeEvent(
+export function isFlowEventChangeEvent(
   event: DataChangeEvent,
-): event is ItemEventChangeEvent {
-  return event.eventType === 'item-event';
+): event is FlowEventChangeEvent {
+  return event.eventType === FLOW_EVENT_CHANGE_SSE_TYPE;
 }
 
 export function isHistoryChangeEvent(
@@ -709,46 +722,46 @@ export function createBudgetChangeEvent(
   };
 }
 
-export function createItemChangeEvent(
+export function createFlowChangeEvent(
   operation: BaseChangeEvent['operation'],
   entityId: string,
   budgetId: string,
-  data: ItemTopic,
+  data: FlowTopic,
   userId?: string,
   sharedUserIds?: string[],
   correlationId?: string,
-): ItemChangeEvent {
+): FlowChangeEvent {
   return {
-    ...createBaseEvent('item', operation, userId, sharedUserIds, correlationId),
-    eventType: 'item',
+    ...createBaseEvent('flow', operation, userId, sharedUserIds, correlationId),
+    eventType: 'flow',
     entityId,
     budgetId,
     data,
   };
 }
 
-export function createItemEventChangeEvent(
+export function createFlowEventChangeEvent(
   operation: BaseChangeEvent['operation'],
   entityId: string,
   budgetId: string,
-  itemId: string,
-  data: ItemEventChange,
+  flowId: string,
+  data: FlowEventChange,
   userId?: string,
   sharedUserIds?: string[],
   correlationId?: string,
-): ItemEventChangeEvent {
+): FlowEventChangeEvent {
   return {
     ...createBaseEvent(
-      'item-event',
+      FLOW_EVENT_CHANGE_SSE_TYPE,
       operation,
       userId,
       sharedUserIds,
       correlationId,
     ),
-    eventType: 'item-event',
+    eventType: FLOW_EVENT_CHANGE_SSE_TYPE,
     entityId,
     budgetId,
-    itemId,
+    flowId,
     data,
   };
 }
@@ -903,17 +916,19 @@ export function createHistoryEvent(
 }
 
 /**
- * Helper function to create an item change event
+ * Helper function to create a Flow change event (the SSE change event for the
+ * budget parent - NOT a FlowEvent occurrence; those ride 'flow-event' via
+ * createFlowEventChangeEvent).
  */
-export function createItemEvent(
+export function createFlowEvent(
   action: 'create' | 'update' | 'delete',
   userId: string,
   budgetId: string,
-  itemId: string,
-  data: ItemTopic,
+  flowId: string,
+  data: FlowTopic,
   correlationId?: string,
   sharedUserIds?: string[],
-): ItemChangeEvent {
+): FlowChangeEvent {
   const operation: BaseChangeEvent['operation'] =
     action === 'create'
       ? 'created'
@@ -921,11 +936,11 @@ export function createItemEvent(
         ? 'updated'
         : 'deleted';
 
-  return createItemChangeEvent(
+  return createFlowChangeEvent(
     operation,
-    itemId,
+    flowId,
     budgetId,
-    data || ({} as ItemTopic),
+    data || ({} as FlowTopic),
     userId,
     sharedUserIds,
     correlationId,
@@ -982,17 +997,17 @@ export function createCompositeEvent(
   if (Array.isArray(affectedEntities)) {
     for (const entity of affectedEntities) {
       const key =
-        entity.entityType === 'item'
-          ? 'items'
+        entity.entityType === 'flow'
+          ? 'flows'
           : entity.entityType === 'history'
             ? 'history'
             : entity.entityType === 'account'
               ? 'accounts'
               : entity.entityType === 'category'
                 ? 'categories'
-                : entity.entityType === 'item-event'
-                  ? 'itemEvents'
-                  : 'items';
+                : entity.entityType === 'flow-event'
+                  ? 'flowEvents'
+                  : 'flows';
       if (!formattedEntities[key]) {
         formattedEntities[key] = [];
       }
@@ -1010,16 +1025,16 @@ export function createCompositeEvent(
     ? (operation as CompositeChangeEvent['operation'])
     : 'updated';
 
-  // Create a valid context object
+  // Create a valid context object. 'flowResolved'/'flowDeleted' are INTERNAL
+  // operation labels (callers in history.repository); the wire operation is
+  // coerced to created/updated/deleted above, only context.action rides.
   const context: CompositeChangeEvent['context'] = {
     action:
-      operation === 'itemResolved'
+      operation === 'flowResolved'
         ? 'resolve-event'
-        : operation === 'itemDeleted'
+        : operation === 'flowDeleted'
           ? 'delete-event'
-          : operation === 'historyUndone'
-            ? 'batch-resolve'
-            : 'batch-resolve',
+          : 'batch-resolve',
     primaryEntityId: budgetId || '',
   };
 
@@ -1060,26 +1075,26 @@ export interface DataChangeEventWithMetadata {
  * Repository-level event helpers that don't require userId
  * These are used by repositories where userId is not available for privacy reasons
  */
-export function createRepositoryItemEventChangeEvent(
+export function createRepositoryFlowEventChangeEvent(
   operation: BaseChangeEvent['operation'],
   entityId: string,
   budgetId: string,
-  itemId: string,
-  data: ItemEventChange,
+  flowId: string,
+  data: FlowEventChange,
   correlationId?: string,
-): ItemEventChangeEvent {
+): FlowEventChangeEvent {
   return {
     ...createBaseEvent(
-      'item-event',
+      FLOW_EVENT_CHANGE_SSE_TYPE,
       operation,
       undefined,
       undefined,
       correlationId,
     ),
-    eventType: 'item-event',
+    eventType: FLOW_EVENT_CHANGE_SSE_TYPE,
     entityId,
     budgetId,
-    itemId,
+    flowId,
     data,
   };
 }
@@ -1489,7 +1504,7 @@ export function createRecipeEvent(
 }
 
 /**
- * Create a product -> budget Item mapping change event (mapping plan Step 2).
+ * Create a product -> budget Flow mapping change event (mapping plan Step 2).
  * `data` is the complete version-stamped mapping; on 'delete' it is the mapping
  * as it was just before removal so clients can reconcile by id.
  */
@@ -1498,7 +1513,7 @@ export function createProductMappingEvent(
   userId: string,
   budgetId: string,
   mappingId: string,
-  data: ProductBudgetMapping,
+  data: ProductFlowMapping,
   correlationId?: string,
   sharedUserIds?: string[],
 ): ProductMappingChangeEvent {

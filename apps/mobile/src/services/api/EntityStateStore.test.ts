@@ -92,26 +92,26 @@ vi.mock('@my-eb-app/shared', () => ({
 import { EntityStateStore, type PendingOptimistic } from './EntityStateStore';
 import { initializeSSESync, _resetForTesting } from './sse-handlers';
 import type {
-  Item,
+  Flow,
   Account,
   Category,
   Budget,
-  ItemEventChange,
+  FlowEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
 
 /**
- * Test helper: creates a minimal valid Item for testing
- * The Item type includes runtime-only properties (category, account) that must be present
+ * Test helper: creates a minimal valid Flow for testing
+ * The Flow type includes runtime-only properties (category, account) that must be present
  */
 function createTestItem(
-  overrides: Partial<Item> & {
+  overrides: Partial<Flow> & {
     id: string;
     nm: string;
     bgt: string;
     act: string;
     cat: string;
   },
-): Item {
+): Flow {
   const now = new Date().toISOString();
   const { id, nm, bgt, act, cat, ...rest } = overrides;
   const mockCategory: Category = {
@@ -150,15 +150,15 @@ function createTestItem(
 }
 
 /**
- * Test helper: creates a minimal valid ItemEventChange for testing
+ * Test helper: creates a minimal valid FlowEventChange for testing
  */
 function createTestChange(
-  overrides: Partial<ItemEventChange> & {
+  overrides: Partial<FlowEventChange> & {
     itemId: string;
     schId: string;
     pos: number;
   },
-): ItemEventChange {
+): FlowEventChange {
   const now = new Date().toISOString();
   const { itemId, schId, pos, ...rest } = overrides;
   return {
@@ -250,16 +250,16 @@ describe('EntityStateStore - Optimistic Updates', () => {
       sub.unsubscribe();
     });
 
-    it('setItems: suppresses a deep-equal re-set, emits on change', () => {
-      stateManager.setItems([item]);
+    it('setFlows: suppresses a deep-equal re-set, emits on change', () => {
+      stateManager.setFlows([item]);
       let emissions = 0;
-      const sub = stateManager.items$.subscribe(() => emissions++);
+      const sub = stateManager.flows$.subscribe(() => emissions++);
       expect(emissions).toBe(1);
 
-      stateManager.setItems([{ ...item }]);
+      stateManager.setFlows([{ ...item }]);
       expect(emissions).toBe(1);
 
-      stateManager.setItems([{ ...item, nm: 'Rent (updated)' }]);
+      stateManager.setFlows([{ ...item, nm: 'Rent (updated)' }]);
       expect(emissions).toBe(2);
       sub.unsubscribe();
     });
@@ -297,7 +297,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
   });
 
   describe('reference preservation on partial change (S2)', () => {
-    it('setItems keeps the stored reference for an unchanged item across a refetch', () => {
+    it('setFlows keeps the stored reference for an unchanged item across a refetch', () => {
       const a = createTestItem({
         id: 'i1',
         nm: 'Rent',
@@ -312,14 +312,14 @@ describe('EntityStateStore - Optimistic Updates', () => {
         act: 'a1',
         cat: 'c1',
       });
-      stateManager.setItems([a, b]);
-      const storedA = stateManager.currentItems![0];
-      const storedB = stateManager.currentItems![1];
+      stateManager.setFlows([a, b]);
+      const storedA = stateManager.currentFlows![0];
+      const storedB = stateManager.currentFlows![1];
 
       // Refetch: fresh array + fresh objects; i1 unchanged, i2 renamed.
-      stateManager.setItems([{ ...a }, { ...b, nm: 'Groceries' }]);
+      stateManager.setFlows([{ ...a }, { ...b, nm: 'Groceries' }]);
 
-      const after = stateManager.currentItems!;
+      const after = stateManager.currentFlows!;
       expect(after[0]).toBe(storedA); // unchanged item keeps its reference
       expect(after[1]).not.toBe(storedB); // changed item is a new reference
       expect(after[1].nm).toBe('Groceries');
@@ -357,7 +357,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
     it('should track optimistic update with correlation ID', () => {
       const correlationId = 'test-123';
       const pending: Omit<PendingOptimistic, 'timestamp'> = {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId: 'temp-123',
         rollback: vi.fn(),
@@ -374,7 +374,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
       const correlationId = 'test-123';
 
       stateManager.trackOptimistic(correlationId, {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId: 'temp-123',
         rollback: vi.fn(),
@@ -386,7 +386,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
 
     it('should track multiple optimistic updates', () => {
       stateManager.trackOptimistic('corr-1', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId: 'temp-1',
         rollback: vi.fn(),
@@ -414,7 +414,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
     it('should confirm and remove pending optimistic', () => {
       const correlationId = 'test-123';
       stateManager.trackOptimistic(correlationId, {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId: 'temp-123',
         rollback: vi.fn(),
@@ -433,7 +433,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
       const tempId = 'temp-item-123';
       const realItem = createTestItem({
         id: 'real-item-123',
-        nm: 'Test Item',
+        nm: 'Test Flow',
         bgt: 'budget-1',
         act: 'account-1',
         cat: 'category-1',
@@ -441,11 +441,11 @@ describe('EntityStateStore - Optimistic Updates', () => {
 
       // Set up initial state with temp item
       const tempItem = createTestItem({ ...realItem, id: tempId });
-      stateManager.setItems([tempItem]);
+      stateManager.setFlows([tempItem]);
 
       // Track optimistic create
       stateManager.trackOptimistic('corr-123', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId,
         rollback: vi.fn(),
@@ -455,7 +455,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
       stateManager.confirmOptimistic('corr-123', realItem);
 
       // Verify temp item replaced with real item
-      const items = stateManager.currentItems;
+      const items = stateManager.currentFlows;
       expect(items).toHaveLength(1);
       expect(items![0].id).toBe('real-item-123');
     });
@@ -464,7 +464,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
       const tempId = 'temp-item-123';
       const realItem = createTestItem({
         id: 'real-item-123',
-        nm: 'Test Item',
+        nm: 'Test Flow',
         bgt: 'budget-1',
         act: 'account-1',
         cat: 'category-1',
@@ -472,12 +472,12 @@ describe('EntityStateStore - Optimistic Updates', () => {
 
       // Set up initial state with temp item selected
       const tempItem = createTestItem({ ...realItem, id: tempId });
-      stateManager.setItems([tempItem]);
-      stateManager.setSelectedItem(tempItem);
+      stateManager.setFlows([tempItem]);
+      stateManager.setSelectedFlow(tempItem);
 
       // Track and confirm
       stateManager.trackOptimistic('corr-123', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId,
         rollback: vi.fn(),
@@ -485,7 +485,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
       stateManager.confirmOptimistic('corr-123', realItem);
 
       // Selected item should be updated
-      expect(stateManager.currentSelectedItem?.id).toBe('real-item-123');
+      expect(stateManager.currentSelectedFlow?.id).toBe('real-item-123');
     });
 
     it('should replace temp account with real account', () => {
@@ -586,7 +586,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
       const correlationId = 'test-123';
 
       stateManager.trackOptimistic(correlationId, {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId: 'temp-123',
         rollback: rollbackFn,
@@ -599,34 +599,34 @@ describe('EntityStateStore - Optimistic Updates', () => {
     });
 
     it('should restore items on create rollback', () => {
-      const initialItems: Item[] = [
+      const initialItems: Flow[] = [
         createTestItem({
           id: 'existing-1',
-          nm: 'Existing Item',
+          nm: 'Existing Flow',
           bgt: 'budget-1',
           act: 'account-1',
           cat: 'category-1',
         }),
       ];
-      stateManager.setItems(initialItems);
+      stateManager.setFlows(initialItems);
 
       const tempId = 'temp-item-123';
       const tempItem = createTestItem({
         ...initialItems[0],
         id: tempId,
-        nm: 'New Item',
+        nm: 'New Flow',
       });
 
       // Add temp item (simulating optimistic create)
-      stateManager.setItems([...initialItems, tempItem]);
+      stateManager.setFlows([...initialItems, tempItem]);
 
       stateManager.trackOptimistic('corr-123', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId,
         rollback: () => {
-          const items = stateManager.currentItems ?? [];
-          stateManager.setItems(items.filter((i) => i.id !== tempId));
+          const items = stateManager.currentFlows ?? [];
+          stateManager.setFlows(items.filter((i) => i.id !== tempId));
         },
       });
 
@@ -634,8 +634,8 @@ describe('EntityStateStore - Optimistic Updates', () => {
       stateManager.rollbackOptimistic('corr-123');
 
       // Temp item should be removed
-      expect(stateManager.currentItems).toHaveLength(1);
-      expect(stateManager.currentItems![0].id).toBe('existing-1');
+      expect(stateManager.currentFlows).toHaveLength(1);
+      expect(stateManager.currentFlows![0].id).toBe('existing-1');
     });
 
     it('should restore previous state on update rollback', () => {
@@ -647,18 +647,18 @@ describe('EntityStateStore - Optimistic Updates', () => {
         cat: 'category-1',
       });
 
-      stateManager.setItems([originalItem]);
+      stateManager.setFlows([originalItem]);
 
       // Apply optimistic update
-      stateManager.setItems([{ ...originalItem, nm: 'Updated Name' }]);
+      stateManager.setFlows([{ ...originalItem, nm: 'Updated Name' }]);
 
       stateManager.trackOptimistic('corr-123', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'update',
         entityId: 'item-1',
         previousState: originalItem,
         rollback: () => {
-          stateManager.setItems([originalItem]);
+          stateManager.setFlows([originalItem]);
         },
       });
 
@@ -666,39 +666,39 @@ describe('EntityStateStore - Optimistic Updates', () => {
       stateManager.rollbackOptimistic('corr-123');
 
       // Should be back to original
-      expect(stateManager.currentItems![0].nm).toBe('Original Name');
+      expect(stateManager.currentFlows![0].nm).toBe('Original Name');
     });
 
     it('should restore deleted item on delete rollback', () => {
       const deletedItem = createTestItem({
         id: 'item-1',
-        nm: 'Deleted Item',
+        nm: 'Deleted Flow',
         bgt: 'budget-1',
         act: 'account-1',
         cat: 'category-1',
       });
 
-      stateManager.setItems([deletedItem]);
+      stateManager.setFlows([deletedItem]);
 
       // Apply optimistic delete
-      stateManager.setItems([]);
+      stateManager.setFlows([]);
 
       stateManager.trackOptimistic('corr-123', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'delete',
         entityId: 'item-1',
         previousState: deletedItem,
         rollback: () => {
-          stateManager.setItems([deletedItem]);
+          stateManager.setFlows([deletedItem]);
         },
       });
 
       // Rollback
       stateManager.rollbackOptimistic('corr-123');
 
-      // Item should be restored
-      expect(stateManager.currentItems).toHaveLength(1);
-      expect(stateManager.currentItems![0].id).toBe('item-1');
+      // Flow should be restored
+      expect(stateManager.currentFlows).toHaveLength(1);
+      expect(stateManager.currentFlows![0].id).toBe('item-1');
     });
   });
 
@@ -709,7 +709,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
 
     it('should return true for tracked correlation ID', () => {
       stateManager.trackOptimistic('test-123', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId: 'temp-123',
         rollback: vi.fn(),
@@ -722,7 +722,7 @@ describe('EntityStateStore - Optimistic Updates', () => {
   describe('clearAllData', () => {
     it('should clear all pending optimistic updates', () => {
       stateManager.trackOptimistic('corr-1', {
-        entityType: 'item',
+        entityType: 'flow',
         operation: 'create',
         tempId: 'temp-1',
         rollback: vi.fn(),
@@ -740,6 +740,25 @@ describe('EntityStateStore - Optimistic Updates', () => {
       stateManager.clearAllData();
 
       expect(stateManager.pendingOptimisticCount).toBe(0);
+    });
+  });
+
+  describe('dispose', () => {
+    it('completes the flow subjects so subscribers finalize', () => {
+      const flowsComplete = vi.fn();
+      const selectedComplete = vi.fn();
+      stateManager.flows$.subscribe({ complete: flowsComplete });
+      stateManager.selectedFlow$.subscribe({ complete: selectedComplete });
+
+      stateManager.dispose();
+
+      expect(flowsComplete).toHaveBeenCalled();
+      expect(selectedComplete).toHaveBeenCalled();
+
+      // afterEach calls clearAllData on the disposed instance; give the next
+      // test a fresh singleton.
+      (EntityStateStore as any).instance = undefined;
+      stateManager = EntityStateStore.getInstance();
     });
   });
 });
@@ -767,21 +786,21 @@ describe('EntityStateStore - Version Filtering (Stale SSE Events)', () => {
       // Set up initial item with version 5
       const item = createTestItem({
         id: 'item-1',
-        nm: 'Current Item',
+        nm: 'Current Flow',
         bgt: 'budget-1',
         act: 'account-1',
         cat: 'category-1',
         ver: 5, // Current version
       });
 
-      stateManager.setItems([item]);
+      stateManager.setFlows([item]);
       stateManager.budgetId = 'budget-1';
 
       // Get the SSE handler that was registered
-      const itemHandler = getSSEHandler('item');
+      const itemHandler = getSSEHandler('flow');
 
       if (!itemHandler) {
-        throw new Error('Item SSE handler not found');
+        throw new Error('Flow SSE handler not found');
       }
 
       // Simulate a stale SSE event (version 3 < current version 5)
@@ -799,24 +818,24 @@ describe('EntityStateStore - Version Filtering (Stale SSE Events)', () => {
 
       itemHandler(staleEvent);
 
-      // Item should not be updated (still has original name)
-      expect(stateManager.currentItems![0].nm).toBe('Current Item');
+      // Flow should not be updated (still has original name)
+      expect(stateManager.currentFlows![0].nm).toBe('Current Flow');
     });
 
     it('should apply fresh item update events', () => {
       const item = createTestItem({
         id: 'item-1',
-        nm: 'Current Item',
+        nm: 'Current Flow',
         bgt: 'budget-1',
         act: 'account-1',
         cat: 'category-1',
         ver: 3,
       });
 
-      stateManager.setItems([item]);
+      stateManager.setFlows([item]);
       stateManager.budgetId = 'budget-1';
 
-      const itemHandler = getSSEHandler('item');
+      const itemHandler = getSSEHandler('flow');
 
       // Simulate a fresh SSE event (version 5 > current version 3)
       const freshEvent = {
@@ -840,25 +859,25 @@ describe('EntityStateStore - Version Filtering (Stale SSE Events)', () => {
 
       itemHandler!(freshEvent);
 
-      // Item should be updated
-      expect(stateManager.currentItems![0].nm).toBe('Fresh Update');
-      expect(stateManager.currentItems![0].ver).toBe(5);
+      // Flow should be updated
+      expect(stateManager.currentFlows![0].nm).toBe('Fresh Update');
+      expect(stateManager.currentFlows![0].ver).toBe(5);
     });
 
     it('should allow updates when versions are missing (backward compatibility)', () => {
       const item = createTestItem({
         id: 'item-1',
-        nm: 'Current Item',
+        nm: 'Current Flow',
         bgt: 'budget-1',
         act: 'account-1',
         cat: 'category-1',
         // No version
       });
 
-      stateManager.setItems([item]);
+      stateManager.setFlows([item]);
       stateManager.budgetId = 'budget-1';
 
-      const itemHandler = getSSEHandler('item');
+      const itemHandler = getSSEHandler('flow');
 
       // Event without version
       const noVersionEvent = {
@@ -882,7 +901,7 @@ describe('EntityStateStore - Version Filtering (Stale SSE Events)', () => {
       itemHandler!(noVersionEvent);
 
       // Update should be applied (backward compatibility)
-      expect(stateManager.currentItems![0].nm).toBe('Updated Without Version');
+      expect(stateManager.currentFlows![0].nm).toBe('Updated Without Version');
     });
   });
 });
@@ -1152,7 +1171,7 @@ describe('EntityStateStore - Version Filtering: Budget SSE Events', () => {
   });
 });
 
-describe('EntityStateStore - Version Filtering: Item Event Change SSE Events', () => {
+describe('EntityStateStore - Version Filtering: Flow Event Change SSE Events', () => {
   let stateManager: EntityStateStore;
 
   beforeEach(() => {
@@ -1178,8 +1197,8 @@ describe('EntityStateStore - Version Filtering: Item Event Change SSE Events', (
 
     stateManager.setChanges([change]);
 
-    const handler = getSSEHandler('item-event');
-    if (!handler) throw new Error('Item-event SSE handler not found');
+    const handler = getSSEHandler('flow-event');
+    if (!handler) throw new Error('Flow-event SSE handler not found');
 
     handler({
       operation: 'updated',
@@ -1203,8 +1222,8 @@ describe('EntityStateStore - Version Filtering: Item Event Change SSE Events', (
 
     stateManager.setChanges([change]);
 
-    const handler = getSSEHandler('item-event');
-    if (!handler) throw new Error('Item-event SSE handler not found');
+    const handler = getSSEHandler('flow-event');
+    if (!handler) throw new Error('Flow-event SSE handler not found');
 
     const updatedChange = { ...change, ver: 5, amt: 999 };
     handler({
@@ -1242,22 +1261,22 @@ describe('EntityStateStore - SSE Handler Optimistic Integration', () => {
     // Set up temp item
     const tempItem = createTestItem({
       id: tempId,
-      nm: 'New Item',
+      nm: 'New Flow',
       bgt: 'budget-1',
       act: 'account-1',
       cat: 'category-1',
     });
-    stateManager.setItems([tempItem]);
+    stateManager.setFlows([tempItem]);
 
     // Track optimistic
     stateManager.trackOptimistic(correlationId, {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId,
       rollback: vi.fn(),
     });
 
-    const itemHandler = getSSEHandler('item');
+    const itemHandler = getSSEHandler('flow');
 
     // Simulate SSE confirmation with correlationId
     const confirmationEvent = {
@@ -1268,7 +1287,7 @@ describe('EntityStateStore - SSE Handler Optimistic Integration', () => {
       correlationId,
       data: {
         id: 'real-item-123',
-        nm: 'New Item',
+        nm: 'New Flow',
         bgt: 'budget-1',
         act: 'account-1',
         cat: 'category-1',
@@ -1284,7 +1303,7 @@ describe('EntityStateStore - SSE Handler Optimistic Integration', () => {
     // Pending should be cleared
     expect(stateManager.hasPendingOptimistic(correlationId)).toBe(false);
     // Temp item should be replaced with real item
-    expect(stateManager.currentItems![0].id).toBe('real-item-123');
+    expect(stateManager.currentFlows![0].id).toBe('real-item-123');
   });
 
   it('should apply SSE event normally when no matching optimistic pending', () => {
@@ -1295,9 +1314,9 @@ describe('EntityStateStore - SSE Handler Optimistic Integration', () => {
       act: 'account-1',
       cat: 'category-1',
     });
-    stateManager.setItems([existingItem]);
+    stateManager.setFlows([existingItem]);
 
-    const itemHandler = getSSEHandler('item');
+    const itemHandler = getSSEHandler('flow');
 
     // External update (no matching correlationId)
     const externalEvent = {
@@ -1322,7 +1341,7 @@ describe('EntityStateStore - SSE Handler Optimistic Integration', () => {
     itemHandler!(externalEvent);
 
     // Update should be applied
-    expect(stateManager.currentItems![0].nm).toBe('External Update');
+    expect(stateManager.currentFlows![0].nm).toBe('External Update');
   });
 });
 
@@ -1350,7 +1369,7 @@ describe('EntityStateStore - Rapid Sequential Mutations', () => {
 
     mutations.forEach(({ corrId, tempId, entityId, operation }) => {
       stateManager.trackOptimistic(corrId, {
-        entityType: 'item',
+        entityType: 'flow',
         operation,
         tempId,
         entityId,
@@ -1374,21 +1393,21 @@ describe('EntityStateStore - Rapid Sequential Mutations', () => {
     const rollback3 = vi.fn();
 
     stateManager.trackOptimistic('corr-1', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId: 'temp-1',
       rollback: rollback1,
     });
 
     stateManager.trackOptimistic('corr-2', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId: 'temp-2',
       rollback: rollback2,
     });
 
     stateManager.trackOptimistic('corr-3', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId: 'temp-3',
       rollback: rollback3,
@@ -1406,7 +1425,7 @@ describe('EntityStateStore - Rapid Sequential Mutations', () => {
   });
 });
 
-describe('EntityStateStore - Item Event Changes (Composite Key)', () => {
+describe('EntityStateStore - Flow Event Changes (Composite Key)', () => {
   let stateManager: EntityStateStore;
 
   beforeEach(() => {
@@ -1439,7 +1458,7 @@ describe('EntityStateStore - Item Event Changes (Composite Key)', () => {
 
     // Track optimistic
     stateManager.trackOptimistic('corr-123', {
-      entityType: 'item-event',
+      entityType: 'flow-event',
       operation: 'create',
       tempId,
       rollback: vi.fn(),
@@ -1484,7 +1503,7 @@ describe('EntityStateStore - Rollback Exception Safety', () => {
     });
 
     stateManager.trackOptimistic('corr-1', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId: 'temp-1',
       rollback: throwingRollback,
@@ -1503,7 +1522,7 @@ describe('EntityStateStore - Rollback Exception Safety', () => {
 
   it('should not affect other pending entries when one rollback throws', () => {
     stateManager.trackOptimistic('corr-1', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId: 'temp-1',
       rollback: () => {
@@ -1513,7 +1532,7 @@ describe('EntityStateStore - Rollback Exception Safety', () => {
 
     const rollback2 = vi.fn();
     stateManager.trackOptimistic('corr-2', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId: 'temp-2',
       rollback: rollback2,
@@ -1550,7 +1569,7 @@ describe('EntityStateStore - Concurrent Mutation State Integrity', () => {
   it('should handle rollback A not overwriting optimistic B state', () => {
     const itemA = createTestItem({
       id: 'item-a',
-      nm: 'Item A',
+      nm: 'Flow A',
       bgt: 'budget-1',
       act: 'account-1',
       cat: 'category-1',
@@ -1558,41 +1577,41 @@ describe('EntityStateStore - Concurrent Mutation State Integrity', () => {
 
     const itemB = createTestItem({
       id: 'item-b',
-      nm: 'Item B',
+      nm: 'Flow B',
       bgt: 'budget-1',
       act: 'account-1',
       cat: 'category-1',
     });
 
     // Initial state: only item A
-    stateManager.setItems([itemA]);
-    const initialItems = stateManager.currentItems!;
+    stateManager.setFlows([itemA]);
+    const initialItems = stateManager.currentFlows!;
 
     // Mutation A: update item A name
-    const updatedItemA = { ...itemA, nm: 'Item A Updated' };
-    stateManager.setItems([updatedItemA]);
+    const updatedItemA = { ...itemA, nm: 'Flow A Updated' };
+    stateManager.setFlows([updatedItemA]);
 
     stateManager.trackOptimistic('corr-a', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'update',
       entityId: 'item-a',
       previousState: itemA,
       rollback: () => {
         // Restore to initial state — but this is item-A-specific
-        stateManager.setItems(initialItems);
+        stateManager.setFlows(initialItems);
       },
     });
 
     // Mutation B: add item B (while A's optimistic update is pending)
-    stateManager.setItems([...stateManager.currentItems!, itemB]);
+    stateManager.setFlows([...stateManager.currentFlows!, itemB]);
 
     stateManager.trackOptimistic('corr-b', {
-      entityType: 'item',
+      entityType: 'flow',
       operation: 'create',
       tempId: 'item-b',
       rollback: () => {
-        const items = stateManager.currentItems ?? [];
-        stateManager.setItems(items.filter((i) => i.id !== 'item-b'));
+        const items = stateManager.currentFlows ?? [];
+        stateManager.setFlows(items.filter((i) => i.id !== 'item-b'));
       },
     });
 

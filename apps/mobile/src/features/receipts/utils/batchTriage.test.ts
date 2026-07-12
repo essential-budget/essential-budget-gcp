@@ -81,8 +81,8 @@ function candidate(
       confidence,
       schId: 's-1',
       pos: 1,
-      itemId: 'i-1',
-      itemName: 'Groceries',
+      flowId: 'i-1',
+      flowName: 'Groceries',
     },
   };
 }

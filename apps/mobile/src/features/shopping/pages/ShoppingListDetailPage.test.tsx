@@ -101,8 +101,18 @@ vi.mock('../components/AddItemBar', () => ({
 vi.mock('../components/BasketTotalBar', () => ({
   default: () => <div>basket-bar</div>,
 }));
+// ItemEditModal (product editor): expose the budget-flow mapping wiring so the
+// page's setBudgetFlow / editMappedFlowId paths are exercised (slice 3.2).
 vi.mock('../components/ItemEditModal', () => ({
-  default: ({ isOpen }: any) => (isOpen ? <div>edit-modal</div> : null),
+  default: ({ isOpen, mappedFlowId, onSetBudgetFlow }: any) =>
+    isOpen ? (
+      <div>
+        <div>edit-modal</div>
+        <div>mapped-{String(mappedFlowId)}</div>
+        <button onClick={() => onSetBudgetFlow('f-2')}>map-to-f2</button>
+        <button onClick={() => onSetBudgetFlow(null)}>map-to-none</button>
+      </div>
+    ) : null,
 }));
 // AssigneePickerSheet: expose buttons firing onAssign(memberId) / onAssign(null)
 // + the close affordance.
@@ -251,17 +261,28 @@ function mockHook(over: Record<string, unknown> = {}) {
   return base;
 }
 
+let mappingMock: {
+  flows: unknown[];
+  categories: unknown[];
+  resolve: ReturnType<typeof vi.fn>;
+  ruleFor: ReturnType<typeof vi.fn>;
+  setAlways: ReturnType<typeof vi.fn>;
+  setJustThisTime: ReturnType<typeof vi.fn>;
+  unmap: ReturnType<typeof vi.fn>;
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
-  h.useProductMappings.mockReturnValue({
-    items: [],
+  mappingMock = {
+    flows: [],
     categories: [],
-    resolve: () => null,
-    ruleFor: () => undefined,
+    resolve: vi.fn(() => null),
+    ruleFor: vi.fn(() => undefined),
     setAlways: vi.fn(),
     setJustThisTime: vi.fn(),
     unmap: vi.fn(),
-  });
+  };
+  h.useProductMappings.mockReturnValue(mappingMock);
   h.useAssignableMembers.mockReturnValue({
     members: [{ pgUserId: 'u-sam', label: 'Sam' }],
     isLoading: false,
@@ -307,6 +328,31 @@ describe('ShoppingListDetailPage', () => {
     await waitFor(() => expect(hook.deleteItem).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByText('edit-milk'));
     expect(screen.getByText('edit-modal')).toBeInTheDocument();
+  });
+
+  it('maps the edited product to a budget flow, and unmaps via its saved rule (slice 3.2)', () => {
+    mockHook({
+      detail: detail({ items: [anItem({ prod: 'milk-canon' })] }),
+    });
+    mappingMock.resolve.mockReturnValue({
+      flow: { id: 'f-1', nm: 'Groceries' },
+      viaOverride: false,
+    });
+    mappingMock.ruleFor.mockReturnValue({ id: 'rule-1' });
+    render(<ShoppingListDetailPage />);
+
+    fireEvent.click(screen.getByText('edit-milk'));
+    // The edited product's current mapping resolves to the Flow id.
+    expect(screen.getByText('mapped-f-1')).toBeInTheDocument();
+    expect(mappingMock.resolve).toHaveBeenCalledWith('milk-canon', 1);
+
+    // Picking a flow persists the "always" rule for the product's canonical.
+    fireEvent.click(screen.getByText('map-to-f2'));
+    expect(mappingMock.setAlways).toHaveBeenCalledWith('milk-canon', 1, 'f-2');
+
+    // Picking "None" unmaps via the saved rule's id.
+    fireEvent.click(screen.getByText('map-to-none'));
+    expect(mappingMock.unmap).toHaveBeenCalledWith('rule-1');
   });
 
   it('adds a typed item via the add bar', async () => {

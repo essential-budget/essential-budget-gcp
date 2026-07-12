@@ -23,7 +23,7 @@ import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { createHistoryRepository } from '../src/repositories/history.repository';
 import { redisService } from '../src/services/redis';
-import { DateUtils, ItemEventStatus } from '@my-eb-app/shared';
+import { DateUtils, FlowEventStatus } from '@my-eb-app/shared';
 
 describe('delete-event is idempotent (no duplicate D history rows)', () => {
   let testUserId: string;
@@ -66,13 +66,13 @@ describe('delete-event is idempotent (no duplicate D history rows)', () => {
 
     itemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
       VALUES (${itemId}, ${testBudgetId}, ${accountId}, ${categoryId}, 'Walmart', false, false, 0)
     `;
 
     scheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES (${scheduleId}, ${itemId}, 5000, true, true, 1)
     `;
   });
@@ -81,9 +81,9 @@ describe('delete-event is idempotent (no duplicate D history rows)', () => {
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM schedule_deleted_positions WHERE schedule_id = ${scheduleId}`;
     await sql`DELETE FROM schedule_resolved_positions WHERE schedule_id = ${scheduleId}`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM schedules WHERE item_id = ${itemId}`;
-    await sql`DELETE FROM items WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM schedules WHERE flow_id = ${itemId}`;
+    await sql`DELETE FROM flows WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM categories WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM accounts WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;
@@ -123,7 +123,7 @@ describe('delete-event is idempotent (no duplicate D history rows)', () => {
           trk: false,
         },
       },
-      ItemEventStatus.Deleted,
+      FlowEventStatus.Deleted,
       { skipSSE: true },
     );
   }
@@ -134,7 +134,7 @@ describe('delete-event is idempotent (no duplicate D history rows)', () => {
       WHERE budget_id = ${testBudgetId}
         AND schedule_id = ${scheduleId}
         AND position = ${pos}
-        AND status = ${ItemEventStatus.Deleted}
+        AND status = ${FlowEventStatus.Deleted}
     `;
     return rows.length;
   }

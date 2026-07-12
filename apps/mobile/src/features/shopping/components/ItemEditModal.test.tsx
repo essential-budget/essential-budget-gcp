@@ -1,7 +1,9 @@
 /**
- * ItemEditModal budget-item dropdown (the mapping moved off the row into the
+ * ItemEditModal budget-flow dropdown (the mapping moved off the row into the
  * edit dialog). The dropdown shows only for a product that carries a canonical
- * key; choosing an Item reports it via onSetBudgetItem, and "None" clears it.
+ * key; choosing a Flow reports it via onSetBudgetFlow, and "None" clears it.
+ * (The component name stays: it edits a shopping PRODUCT, not the budget
+ * parent.)
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -68,7 +70,7 @@ function item(
   };
 }
 
-const budgetItems = [
+const budgetFlows = [
   { id: 'it1', nm: 'Groceries' },
   { id: 'it2', nm: 'Household' },
 ];
@@ -81,56 +83,56 @@ const baseProps = {
 
 beforeEach(() => vi.clearAllMocks());
 
-describe('ItemEditModal budget-item dropdown', () => {
+describe('ItemEditModal budget-flow dropdown', () => {
   it('shows the dropdown for a product with a canonical key, defaulting to the current mapping', () => {
     render(
       <ItemEditModal
         {...baseProps}
         item={item({ prod: 'milk' })}
-        budgetItems={budgetItems}
-        mappedItemId="it1"
-        onSetBudgetItem={vi.fn()}
+        budgetFlows={budgetFlows}
+        mappedFlowId="it1"
+        onSetBudgetFlow={vi.fn()}
       />,
     );
-    const select = screen.getByLabelText('Budget item') as HTMLSelectElement;
+    const select = screen.getByLabelText('Budget flow') as HTMLSelectElement;
     expect(select).toBeInTheDocument();
     expect(select.value).toBe('it1');
     expect(screen.getByText('Groceries')).toBeInTheDocument();
     expect(screen.getByText('Household')).toBeInTheDocument();
   });
 
-  it('maps the product when an Item is picked', () => {
-    const onSetBudgetItem = vi.fn();
+  it('maps the product when a Flow is picked', () => {
+    const onSetBudgetFlow = vi.fn();
     render(
       <ItemEditModal
         {...baseProps}
         item={item({ prod: 'milk' })}
-        budgetItems={budgetItems}
-        mappedItemId={null}
-        onSetBudgetItem={onSetBudgetItem}
+        budgetFlows={budgetFlows}
+        mappedFlowId={null}
+        onSetBudgetFlow={onSetBudgetFlow}
       />,
     );
-    fireEvent.change(screen.getByLabelText('Budget item'), {
+    fireEvent.change(screen.getByLabelText('Budget flow'), {
       target: { value: 'it2' },
     });
-    expect(onSetBudgetItem).toHaveBeenCalledWith('it2');
+    expect(onSetBudgetFlow).toHaveBeenCalledWith('it2');
   });
 
   it('clears the mapping when "None" is picked', () => {
-    const onSetBudgetItem = vi.fn();
+    const onSetBudgetFlow = vi.fn();
     render(
       <ItemEditModal
         {...baseProps}
         item={item({ prod: 'milk' })}
-        budgetItems={budgetItems}
-        mappedItemId="it1"
-        onSetBudgetItem={onSetBudgetItem}
+        budgetFlows={budgetFlows}
+        mappedFlowId="it1"
+        onSetBudgetFlow={onSetBudgetFlow}
       />,
     );
-    fireEvent.change(screen.getByLabelText('Budget item'), {
+    fireEvent.change(screen.getByLabelText('Budget flow'), {
       target: { value: '' },
     });
-    expect(onSetBudgetItem).toHaveBeenCalledWith(null);
+    expect(onSetBudgetFlow).toHaveBeenCalledWith(null);
   });
 
   it('hides the dropdown for a free-text product with no canonical key', () => {
@@ -138,15 +140,15 @@ describe('ItemEditModal budget-item dropdown', () => {
       <ItemEditModal
         {...baseProps}
         item={item({ prod: undefined })}
-        budgetItems={budgetItems}
-        onSetBudgetItem={vi.fn()}
+        budgetFlows={budgetFlows}
+        onSetBudgetFlow={vi.fn()}
       />,
     );
-    expect(screen.queryByLabelText('Budget item')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Budget flow')).not.toBeInTheDocument();
   });
 
-  it('hides the dropdown when no budget items are provided', () => {
+  it('hides the dropdown when no budget flows are provided', () => {
     render(<ItemEditModal {...baseProps} item={item({ prod: 'milk' })} />);
-    expect(screen.queryByLabelText('Budget item')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Budget flow')).not.toBeInTheDocument();
   });
 });

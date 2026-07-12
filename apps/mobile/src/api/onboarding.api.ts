@@ -19,7 +19,7 @@ export interface SampleBudgetResult {
   budgetId?: string;
   accountCount?: number;
   categoryCount?: number;
-  itemCount?: number;
+  flowCount?: number;
   error?: string;
   code?: string;
 }

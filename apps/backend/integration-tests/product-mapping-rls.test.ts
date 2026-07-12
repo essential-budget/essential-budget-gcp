@@ -66,12 +66,12 @@ async function makeItem(
   await sql`INSERT INTO accounts (id, budget_id, name, balance, sort_order) VALUES (${accountId}, ${bId}, ${`Checking ${name}`}, 0, 0)`;
   const categoryId = randomUUID();
   await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${bId}, ${name}, 'E', 0)`;
-  const itemId = randomUUID();
+  const flowId = randomUUID();
   await sql`
-    INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
-    VALUES (${itemId}, ${bId}, ${accountId}, ${categoryId}, ${name}, ${track}, 0)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+    VALUES (${flowId}, ${bId}, ${accountId}, ${categoryId}, ${name}, ${track}, 0)
   `;
-  return itemId;
+  return flowId;
 }
 
 beforeAll(async () => {
@@ -118,36 +118,48 @@ describe('product mapping RLS (non-member + read-only member)', () => {
     expect(
       await repo(outsiderId).upsertMapping(outsiderId, budgetId, {
         prod: 'milk',
-        itemId: itemA,
+        flowId: itemA,
         src: 'M',
       }),
     ).toBeNull();
     expect(
       await repo(viewerId).upsertMapping(viewerId, budgetId, {
         prod: 'milk',
-        itemId: itemA,
+        flowId: itemA,
         src: 'M',
       }),
     ).toBeNull();
     const byOwner = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
-    expect(byOwner?.itemId).toBe(itemA);
+    expect(byOwner?.flowId).toBe(itemA);
     expect(byOwner?.prod).toBe('milk');
     const byEditor = await repo(editorId).upsertMapping(editorId, budgetId, {
       prod: 'eggs',
-      itemId: itemB,
+      flowId: itemB,
       src: 'M',
     });
-    expect(byEditor?.itemId).toBe(itemB);
+    expect(byEditor?.flowId).toBe(itemB);
+  });
+
+  test('flowId wire key (slice 5.1): a flowId upsert maps, and emitted rows carry flowId only', async () => {
+    const byFlowKey = await repo(ownerId).upsertMapping(ownerId, budgetId, {
+      prod: 'butter',
+      flowId: itemA,
+      src: 'M',
+    });
+    expect(byFlowKey?.flowId).toBe(itemA);
+    expect(byFlowKey).not.toHaveProperty('itemId');
+    const [row] = await repo(ownerId).getMappings(ownerId, budgetId);
+    expect(row!.flowId).toBe(itemA);
   });
 
   test('getMappings: members read; outsider sees nothing', async () => {
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     expect(await repo(viewerId).getMappings(viewerId, budgetId)).toHaveLength(
@@ -162,7 +174,7 @@ describe('product mapping RLS (non-member + read-only member)', () => {
   test('delete: viewer/outsider cannot unmap; owner can', async () => {
     const m = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     expect(
@@ -182,19 +194,19 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
   test('re-mapping a product replaces the Item and bumps version (one row, M2)', async () => {
     const first = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
-    expect(first?.itemId).toBe(itemA);
+    expect(first?.flowId).toBe(itemA);
     expect(first?.ver).toBe(1);
 
     const second = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemB,
+      flowId: itemB,
       src: 'M',
     });
     expect(second?.id).toBe(first?.id); // same row (keyed by canonical)
-    expect(second?.itemId).toBe(itemB); // re-pointed
+    expect(second?.flowId).toBe(itemB); // re-pointed
     expect(second?.ver).toBe(2); // version bumped
 
     const all = await repo(ownerId).getMappings(ownerId, budgetId);
@@ -204,16 +216,16 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
   test('a product may map to any Item incl. a non-tracking one (M6)', async () => {
     const m = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'paper towels',
-      itemId: itemB, // itemB has track_actuals = false
+      flowId: itemB, // itemB has track_actuals = false
       src: 'M',
     });
-    expect(m?.itemId).toBe(itemB);
+    expect(m?.flowId).toBe(itemB);
   });
 
   test('cross-budget Item is rejected (cannot map to another budget Item)', async () => {
     const m = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: otherItem, // lives in otherBudgetId
+      flowId: otherItem, // lives in otherBudgetId
       src: 'M',
     });
     expect(m).toBeNull();
@@ -223,12 +235,12 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
   test('resolveForCanonicals returns mappings for the given products only', async () => {
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'eggs',
-      itemId: itemB,
+      flowId: itemB,
       src: 'M',
     });
     const resolved = await repo(ownerId).resolveForCanonicals(
@@ -238,7 +250,7 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
     );
     expect(resolved).toHaveLength(1);
     expect(resolved[0]!.prod).toBe('milk');
-    expect(resolved[0]!.itemId).toBe(itemA);
+    expect(resolved[0]!.flowId).toBe(itemA);
     expect(
       await repo(ownerId).resolveForCanonicals(ownerId, budgetId, []),
     ).toEqual([]);
@@ -248,13 +260,13 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
     const throwaway = await makeItem(budgetId, 'Throwaway', false);
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'bread',
-      itemId: throwaway,
+      flowId: throwaway,
       src: 'M',
     });
     expect(await repo(ownerId).getMappings(ownerId, budgetId)).toHaveLength(1);
 
     // Delete the Item (its BEFORE DELETE triggers run; the FK cascade unmaps).
-    await sql`DELETE FROM items WHERE id = ${throwaway}`;
+    await sql`DELETE FROM flows WHERE id = ${throwaway}`;
 
     expect(await repo(ownerId).getMappings(ownerId, budgetId)).toEqual([]);
   });
@@ -262,7 +274,7 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
   test('delete is idempotent (second delete is a no-op)', async () => {
     const m = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     expect(await repo(ownerId).deleteMapping(ownerId, budgetId, m!.id)).toBe(
@@ -277,13 +289,13 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
     publishSpy.mockClear();
     const m = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     expect(publishSpy).toHaveBeenCalledTimes(1); // create
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemB,
+      flowId: itemB,
       src: 'M',
     });
     expect(publishSpy).toHaveBeenCalledTimes(2); // update
@@ -295,9 +307,9 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
 describe('upsertMany (bulk map-many, receipt "Needs mapping")', () => {
   test('maps many products in one call (owner)', async () => {
     const result = await repo(ownerId).upsertMany(ownerId, budgetId, [
-      { prod: 'milk', itemId: itemA, src: 'M' },
-      { prod: 'eggs', itemId: itemB, src: 'M' },
-      { prod: 'bread', itemId: itemA, src: 'A' },
+      { prod: 'milk', flowId: itemA, src: 'M' },
+      { prod: 'eggs', flowId: itemB, src: 'M' },
+      { prod: 'bread', flowId: itemA, src: 'A' },
     ]);
     expect(result.skipped).toEqual([]);
     expect(result.mappings).toHaveLength(3);
@@ -312,8 +324,8 @@ describe('upsertMany (bulk map-many, receipt "Needs mapping")', () => {
 
   test('a cross-budget Item is reported as skipped, the rest still map', async () => {
     const result = await repo(ownerId).upsertMany(ownerId, budgetId, [
-      { prod: 'milk', itemId: itemA, src: 'M' },
-      { prod: 'caviar', itemId: otherItem, src: 'M' }, // Item in another budget
+      { prod: 'milk', flowId: itemA, src: 'M' },
+      { prod: 'caviar', flowId: otherItem, src: 'M' }, // Item in another budget
     ]);
     expect(result.mappings).toHaveLength(1);
     expect(result.mappings[0]!.prod).toBe('milk');
@@ -326,15 +338,15 @@ describe('upsertMany (bulk map-many, receipt "Needs mapping")', () => {
 
   test('re-mapping the same products replaces the Item and bumps version (idempotent)', async () => {
     await repo(ownerId).upsertMany(ownerId, budgetId, [
-      { prod: 'milk', itemId: itemA, src: 'M' },
-      { prod: 'eggs', itemId: itemA, src: 'M' },
+      { prod: 'milk', flowId: itemA, src: 'M' },
+      { prod: 'eggs', flowId: itemA, src: 'M' },
     ]);
     const second = await repo(ownerId).upsertMany(ownerId, budgetId, [
-      { prod: 'milk', itemId: itemB, src: 'M' },
-      { prod: 'eggs', itemId: itemB, src: 'M' },
+      { prod: 'milk', flowId: itemB, src: 'M' },
+      { prod: 'eggs', flowId: itemB, src: 'M' },
     ]);
     expect(second.skipped).toEqual([]);
-    expect(second.mappings.every((m) => m.itemId === itemB)).toBe(true);
+    expect(second.mappings.every((m) => m.flowId === itemB)).toBe(true);
     expect(second.mappings.every((m) => m.ver === 2)).toBe(true); // each re-pointed
     const all = await repo(ownerId).getMappings(ownerId, budgetId);
     expect(all).toHaveLength(2); // no duplicate rows for the same canonicals
@@ -342,13 +354,13 @@ describe('upsertMany (bulk map-many, receipt "Needs mapping")', () => {
 
   test('viewer/outsider cannot bulk-map (every row skipped, nothing persists)', async () => {
     const denied = await repo(viewerId).upsertMany(viewerId, budgetId, [
-      { prod: 'milk', itemId: itemA, src: 'M' },
-      { prod: 'eggs', itemId: itemB, src: 'M' },
+      { prod: 'milk', flowId: itemA, src: 'M' },
+      { prod: 'eggs', flowId: itemB, src: 'M' },
     ]);
     expect(denied.mappings).toEqual([]);
     expect(denied.skipped.sort()).toEqual(['eggs', 'milk']);
     const denied2 = await repo(outsiderId).upsertMany(outsiderId, budgetId, [
-      { prod: 'milk', itemId: itemA, src: 'M' },
+      { prod: 'milk', flowId: itemA, src: 'M' },
     ]);
     expect(denied2.mappings).toEqual([]);
     expect(denied2.skipped).toEqual(['milk']);
@@ -359,28 +371,28 @@ describe('upsertMany (bulk map-many, receipt "Needs mapping")', () => {
   test('SSE fires once per saved row only (skipped rows fire nothing)', async () => {
     publishSpy.mockClear();
     const result = await repo(ownerId).upsertMany(ownerId, budgetId, [
-      { prod: 'milk', itemId: itemA, src: 'M' }, // create -> SSE
-      { prod: 'eggs', itemId: itemB, src: 'M' }, // create -> SSE
-      { prod: 'caviar', itemId: otherItem, src: 'M' }, // skipped -> no SSE
+      { prod: 'milk', flowId: itemA, src: 'M' }, // create -> SSE
+      { prod: 'eggs', flowId: itemB, src: 'M' }, // create -> SSE
+      { prod: 'caviar', flowId: otherItem, src: 'M' }, // skipped -> no SSE
     ]);
     expect(result.mappings).toHaveLength(2);
     expect(publishSpy).toHaveBeenCalledTimes(2); // one per saved row, none for the skip
   });
 });
 
-describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
+describe('reassignAllForFlow (M10 reassign-before-delete, Step 5)', () => {
   test('repoints every mapping from one Item to another (owner)', async () => {
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'eggs',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
-    const result = await repo(ownerId).reassignAllForItem(
+    const result = await repo(ownerId).reassignAllForFlow(
       ownerId,
       budgetId,
       itemA,
@@ -389,11 +401,11 @@ describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
     expect(result).toEqual({ reassigned: 2 });
     const all = await repo(ownerId).getMappings(ownerId, budgetId);
     expect(all).toHaveLength(2);
-    expect(all.every((m) => m.itemId === itemB)).toBe(true); // both moved to B
+    expect(all.every((m) => m.flowId === itemB)).toBe(true); // both moved to B
   });
 
   test('no mappings on the source returns reassigned 0 (a valid no-op, not null)', async () => {
-    const result = await repo(ownerId).reassignAllForItem(
+    const result = await repo(ownerId).reassignAllForFlow(
       ownerId,
       budgetId,
       itemA,
@@ -405,14 +417,14 @@ describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
   test('editor can reassign; viewer + outsider cannot (null -> route 404)', async () => {
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     expect(
-      await repo(viewerId).reassignAllForItem(viewerId, budgetId, itemA, itemB),
+      await repo(viewerId).reassignAllForFlow(viewerId, budgetId, itemA, itemB),
     ).toBeNull();
     expect(
-      await repo(outsiderId).reassignAllForItem(
+      await repo(outsiderId).reassignAllForFlow(
         outsiderId,
         budgetId,
         itemA,
@@ -421,9 +433,9 @@ describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
     ).toBeNull();
     // denied -> the mapping did not move
     expect(
-      (await repo(ownerId).getMappings(ownerId, budgetId))[0]!.itemId,
+      (await repo(ownerId).getMappings(ownerId, budgetId))[0]!.flowId,
     ).toBe(itemA);
-    const result = await repo(editorId).reassignAllForItem(
+    const result = await repo(editorId).reassignAllForFlow(
       editorId,
       budgetId,
       itemA,
@@ -435,11 +447,11 @@ describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
   test('a cross-budget source or target is rejected (null), nothing moves', async () => {
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     expect(
-      await repo(ownerId).reassignAllForItem(
+      await repo(ownerId).reassignAllForFlow(
         ownerId,
         budgetId,
         itemA,
@@ -447,7 +459,7 @@ describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
       ),
     ).toBeNull();
     expect(
-      await repo(ownerId).reassignAllForItem(
+      await repo(ownerId).reassignAllForFlow(
         ownerId,
         budgetId,
         otherItem, // source lives in another budget
@@ -455,23 +467,23 @@ describe('reassignAllForItem (M10 reassign-before-delete, Step 5)', () => {
       ),
     ).toBeNull();
     expect(
-      (await repo(ownerId).getMappings(ownerId, budgetId))[0]!.itemId,
+      (await repo(ownerId).getMappings(ownerId, budgetId))[0]!.flowId,
     ).toBe(itemA);
   });
 
   test('SSE fires an update per repointed mapping', async () => {
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'milk',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'eggs',
-      itemId: itemA,
+      flowId: itemA,
       src: 'M',
     });
     publishSpy.mockClear();
-    await repo(ownerId).reassignAllForItem(ownerId, budgetId, itemA, itemB);
+    await repo(ownerId).reassignAllForFlow(ownerId, budgetId, itemA, itemB);
     expect(publishSpy).toHaveBeenCalledTimes(2); // one update per moved mapping
   });
 });

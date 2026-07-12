@@ -105,7 +105,7 @@ onboardingRoutes.post(
         budgetId: result.budgetId,
         accountCount: result.accountCount,
         categoryCount: result.categoryCount,
-        itemCount: result.itemCount,
+        flowCount: result.flowCount,
       });
     } catch (error) {
       console.error('Error creating sample budget:', error);

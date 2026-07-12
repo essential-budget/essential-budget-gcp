@@ -1,5 +1,5 @@
 import { useMemo, useEffect } from 'react';
-import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import {
   canNavigateToNextPeriod,
@@ -8,9 +8,9 @@ import {
 
 interface UseCashFlowNavigationOptions {
   /** Non-header item events from the itemEvents prop */
-  itemEvents: ItemEvent[];
+  itemEvents: FlowEvent[];
   /** Non-header merged events (with history) - only needed for bar chart */
-  mergedEvents?: ItemEvent[];
+  mergedEvents?: FlowEvent[];
   categories: Category[];
   selectedPeriod: PeriodType;
   periodOffset: number;

@@ -124,8 +124,8 @@ describe('Items & Bulk Operations Tests', () => {
   afterAll(async () => {
     if (testUser.pgUserId) {
       // Clean up test data in reverse dependency order
-      await sql`DELETE FROM item_event_changes WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
-      await sql`DELETE FROM items WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM flow_event_changes WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM flows WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
       await sql`DELETE FROM categories WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
       await sql`DELETE FROM accounts WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
       await sql`DELETE FROM budgets WHERE user_id = ${testUser.pgUserId}`;
@@ -187,7 +187,7 @@ describe('Items & Bulk Operations Tests', () => {
     // Create items
     const item1Response = await apiCall({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       token: testUser.token,
       body: {
         nm: 'Grocery Shopping',
@@ -217,7 +217,7 @@ describe('Items & Bulk Operations Tests', () => {
 
     const item2Response = await apiCall({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       token: testUser.token,
       body: {
         nm: 'Electric Bill',
@@ -246,7 +246,7 @@ describe('Items & Bulk Operations Tests', () => {
     it('should get items by account ID', async () => {
       const response = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/by-account/${accountId}`,
+        path: `/api/budgets/${budgetId}/flows/by-account/${accountId}`,
         token: testUser.token,
         expectedStatus: 200,
       });
@@ -261,7 +261,7 @@ describe('Items & Bulk Operations Tests', () => {
     it('should get items by category ID', async () => {
       const response = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/by-category/${categoryId}`,
+        path: `/api/budgets/${budgetId}/flows/by-category/${categoryId}`,
         token: testUser.token,
         expectedStatus: 200,
       });
@@ -276,7 +276,7 @@ describe('Items & Bulk Operations Tests', () => {
     it('should return empty array for non-existent account', async () => {
       const response = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/by-account/00000000-0000-0000-0000-000000000000`,
+        path: `/api/budgets/${budgetId}/flows/by-account/00000000-0000-0000-0000-000000000000`,
         token: testUser.token,
         expectedStatus: 200,
       });
@@ -291,10 +291,10 @@ describe('Items & Bulk Operations Tests', () => {
     it('should reorder items', async () => {
       const response = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/reorder`,
+        path: `/api/budgets/${budgetId}/flows/reorder`,
         token: testUser.token,
         body: {
-          items: [
+          flows: [
             { id: secondItemId, sort: 1 },
             { id: itemId, sort: 2 },
           ],
@@ -309,15 +309,15 @@ describe('Items & Bulk Operations Tests', () => {
       // Verify the new order
       const itemsResponse = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         token: testUser.token,
         expectedStatus: 200,
       });
 
       const itemsData = itemsResponse.data as {
-        items: Array<{ id: string; sort: number }>;
+        flows: Array<{ id: string; sort: number }>;
       };
-      const items = itemsData.items;
+      const items = itemsData.flows;
       expect(items).toBeArray();
       const sortedItems = items.sort(
         (a: { sort: number }, b: { sort: number }) => a.sort - b.sort,
@@ -329,7 +329,7 @@ describe('Items & Bulk Operations Tests', () => {
     it('should bulk update account references', async () => {
       const response = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/update-account-refs`,
+        path: `/api/budgets/${budgetId}/flows/update-account-refs`,
         token: testUser.token,
         body: {
           oldAccountId: accountId,
@@ -348,7 +348,7 @@ describe('Items & Bulk Operations Tests', () => {
       // Verify the update
       const itemResponse = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         token: testUser.token,
         expectedStatus: 200,
       });
@@ -360,7 +360,7 @@ describe('Items & Bulk Operations Tests', () => {
     it('should bulk update category references', async () => {
       const response = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/update-category-refs`,
+        path: `/api/budgets/${budgetId}/flows/update-category-refs`,
         token: testUser.token,
         body: {
           oldCategoryId: categoryId,
@@ -379,7 +379,7 @@ describe('Items & Bulk Operations Tests', () => {
       // Verify the update
       const itemResponse = await apiCall({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         token: testUser.token,
         expectedStatus: 200,
       });
@@ -393,7 +393,7 @@ describe('Items & Bulk Operations Tests', () => {
       // The API should handle this gracefully
       const response = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/update-account-refs`,
+        path: `/api/budgets/${budgetId}/flows/update-account-refs`,
         token: testUser.token,
         body: {
           oldAccountId: secondAccountId,
@@ -453,7 +453,7 @@ describe('Items & Bulk Operations Tests', () => {
       // full-overwrite upsert (nulling every unsent column).
       const response = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         token: testUser.token,
         body: {
           changes: [
@@ -495,7 +495,7 @@ describe('Items & Bulk Operations Tests', () => {
 
       const response = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         token: testUser.token,
         body: {
           changes: [
@@ -564,7 +564,7 @@ describe('Items & Bulk Operations Tests', () => {
 
       await apiCall({
         method: 'POST',
-        path: `/api/budgets/${tempBudgetId}/items`,
+        path: `/api/budgets/${tempBudgetId}/flows`,
         token: testUser.token,
         body: {
           nm: 'Temp Item',
@@ -608,9 +608,9 @@ describe('Items & Bulk Operations Tests', () => {
     it('should handle bulk update with no items gracefully', async () => {
       const response = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/reorder`,
+        path: `/api/budgets/${budgetId}/flows/reorder`,
         token: testUser.token,
-        body: { items: [] },
+        body: { flows: [] },
         expectedStatus: 200,
       });
 
@@ -622,10 +622,10 @@ describe('Items & Bulk Operations Tests', () => {
     it('should handle non-existent item in bulk operations', async () => {
       const response = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/reorder`,
+        path: `/api/budgets/${budgetId}/flows/reorder`,
         token: testUser.token,
         body: {
-          items: [{ id: '00000000-0000-0000-0000-000000000000', sort: 1 }],
+          flows: [{ id: '00000000-0000-0000-0000-000000000000', sort: 1 }],
         },
         expectedStatus: 200,
       });

@@ -356,12 +356,12 @@ async function seedE2EData() {
         RETURNING id
       `;
       const [item] = await sql`
-        INSERT INTO items (budget_id, name, account_id, category_id, auto_pay, sort_order)
+        INSERT INTO flows (budget_id, name, account_id, category_id, auto_pay, sort_order)
         VALUES (${id}::uuid, 'Shared Item', ${acct.id}, ${cat.id}, false, 1)
         RETURNING id
       `;
       await sql`
-        INSERT INTO schedules (item_id, amount, one_time_date)
+        INSERT INTO schedules (flow_id, amount, one_time_date)
         VALUES (${item.id}, 4200, (NOW() + INTERVAL '7 days')::date)
       `;
     }
@@ -547,11 +547,11 @@ async function seedE2EData() {
     console.log('  ✓ Created: Transfers (parent)');
 
     // === 7. CREATE ITEMS FOR TEST BUDGET ===
-    console.log('Creating items...');
+    console.log('Creating flows...');
 
     // Paycheck item (income)
     const [paycheckItem] = await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
       VALUES (
         'd0000000-0000-0000-0000-000000000001'::uuid,
         ${TEST_BUDGET_ID}::uuid,
@@ -569,7 +569,7 @@ async function seedE2EData() {
 
     // Create schedule for paycheck (bi-weekly)
     const [paycheckSchedule] = await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
         'e0000000-0000-0000-0000-000000000001'::uuid,
         ${paycheckItem.id},
@@ -591,7 +591,7 @@ async function seedE2EData() {
 
     // Rent item (expense)
     const [rentItem] = await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
       VALUES (
         'd0000000-0000-0000-0000-000000000002'::uuid,
         ${TEST_BUDGET_ID}::uuid,
@@ -608,7 +608,7 @@ async function seedE2EData() {
     `;
 
     const [rentSchedule] = await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
         'e0000000-0000-0000-0000-000000000002'::uuid,
         ${rentItem.id},
@@ -630,7 +630,7 @@ async function seedE2EData() {
 
     // Groceries item (expense with tracking)
     const [groceriesItem] = await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
       VALUES (
         'd0000000-0000-0000-0000-000000000003'::uuid,
         ${TEST_BUDGET_ID}::uuid,
@@ -647,7 +647,7 @@ async function seedE2EData() {
     `;
 
     const [groceriesSchedule] = await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
         'e0000000-0000-0000-0000-000000000003'::uuid,
         ${groceriesItem.id},
@@ -699,7 +699,7 @@ async function seedE2EData() {
       RETURNING id
     `;
     const [walmartItem] = await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, description, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, auto_pay, sort_order)
       VALUES (
         'd0000000-0000-4000-8000-00000000000c'::uuid,
         ${RECEIPTS_BUDGET_ID}::uuid,
@@ -714,7 +714,7 @@ async function seedE2EData() {
       RETURNING id
     `;
     const [walmartSchedule] = await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
         'e0000000-0000-4000-8000-00000000000c'::uuid,
         ${walmartItem.id},
@@ -735,7 +735,7 @@ async function seedE2EData() {
 
     // Transfer item (savings transfer)
     const [transferItem] = await sql`
-      INSERT INTO items (id, budget_id, account_id, transfer_to_account_id, category_id, name, description, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, transfer_to_account_id, category_id, name, description, auto_pay, sort_order)
       VALUES (
         'd0000000-0000-0000-0000-000000000004'::uuid,
         ${TEST_BUDGET_ID}::uuid,
@@ -752,7 +752,7 @@ async function seedE2EData() {
     `;
 
     const [transferSchedule] = await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
         'e0000000-0000-0000-0000-000000000004'::uuid,
         ${transferItem.id},
@@ -800,7 +800,7 @@ async function seedE2EData() {
     // for history records created through the app flow
     await sql`
       INSERT INTO history (
-        budget_id, item_id, schedule_id, position, status, due_date, name, description, amount, budgeted_amount,
+        budget_id, flow_id, schedule_id, position, status, due_date, name, description, amount, budgeted_amount,
         account_id, account_name, category_id, category_type, category_name,
         icon_name, search_text
       )
@@ -828,7 +828,7 @@ async function seedE2EData() {
 
     await sql`
       INSERT INTO history (
-        budget_id, item_id, schedule_id, position, status, due_date, name, description, amount, budgeted_amount,
+        budget_id, flow_id, schedule_id, position, status, due_date, name, description, amount, budgeted_amount,
         account_id, account_name, category_id, category_type, category_name,
         icon_name, search_text
       )

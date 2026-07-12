@@ -1,11 +1,11 @@
 // Diagnostic for "orphan match" — an AI-returned (transaction, event)
-// pair where the event can no longer be located in the modal's itemEvents.
+// pair where the event can no longer be located in the modal's flowEvents.
 // Captures enough context to distinguish the three plausible causes of
 // future occurrences:
 //   1. event_resolved_then_filtered — pos shows up for the item but not at
 //      this position (most likely: a prior batch resolved the event and
 //      plannerEvents$ filtered sts='R' out)
-//   2. item_not_in_events — the itemId isn't in itemEvents at all (item
+//   2. item_not_in_events — the itemId isn't in flowEvents at all (item
 //      deleted between AI match and resolve, AI hallucinated an id, or the
 //      item was outside the planner's filter scope)
 //   3. event_present_but_filter_returned_undefined — itemId+pos both exist
@@ -19,7 +19,7 @@
 // gcloud logs (the backend's POST /api/errors handler logs it to stdout).
 
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 const PREFIX = '[orphan-match]';
 
@@ -63,7 +63,7 @@ export interface OrphanDiagnosticPayload {
   txDate?: string;
   txAmount?: number;
   txDescPrefix?: string;
-  itemEventsCount: number;
+  flowEventsCount: number;
   eventsForItemCount: number;
   presentPositionsForItem: number[];
   diagnosis: OrphanDiagnosis;
@@ -72,10 +72,10 @@ export interface OrphanDiagnosticPayload {
 /** Build the structured payload without any side effects. Exported for tests. */
 export function buildOrphanDiagnostic(
   match: OrphanCandidate,
-  itemEvents: ItemEvent[],
+  flowEvents: FlowEvent[],
   context: OrphanDiagnosticContext,
 ): OrphanDiagnosticPayload {
-  const eventsForItem = itemEvents.filter((e) => e.item?.id === match.itemId);
+  const eventsForItem = flowEvents.filter((e) => e.item?.id === match.itemId);
   const presentPositions = eventsForItem.map((e) => e.pos);
 
   let diagnosis: OrphanDiagnosis;
@@ -100,7 +100,7 @@ export function buildOrphanDiagnostic(
     txAmount: match.transaction?.amount,
     // Truncate to avoid logging full bank memos which can include PII.
     txDescPrefix: match.transaction?.description?.slice(0, 80),
-    itemEventsCount: itemEvents.length,
+    flowEventsCount: flowEvents.length,
     eventsForItemCount: eventsForItem.length,
     // Cap to keep the message bounded for items with many events.
     presentPositionsForItem: presentPositions.slice(0, 20),
@@ -114,10 +114,10 @@ export function buildOrphanDiagnostic(
  */
 export function logOrphanMatch(
   match: OrphanCandidate,
-  itemEvents: ItemEvent[],
+  flowEvents: FlowEvent[],
   context: OrphanDiagnosticContext,
 ): void {
-  const payload = buildOrphanDiagnostic(match, itemEvents, context);
+  const payload = buildOrphanDiagnostic(match, flowEvents, context);
   const message = `${PREFIX} ${JSON.stringify(payload)}`;
 
   console.warn(message);

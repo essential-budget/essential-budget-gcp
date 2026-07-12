@@ -43,7 +43,7 @@ export const getHistoryColumns = (
   {
     key: 'nm',
     field: 'nm',
-    headerName: 'Item',
+    headerName: 'Flow',
     flex: 3.5,
     cellRenderer: 'HistoryNameWithBadgeCellRenderer',
   },

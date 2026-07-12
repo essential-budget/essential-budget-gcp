@@ -16,7 +16,7 @@ import { apiRequest } from './utils/test-helpers';
 import type {
   Category,
   Account,
-  Item,
+  Flow,
 } from '@my-eb-app/shared/types/budget-tracker';
 
 describe('Transfer Items', () => {
@@ -88,9 +88,9 @@ describe('Transfer Items', () => {
   });
 
   test('should create transfer item with both accounts', async () => {
-    const response = await apiRequest<Item>({
+    const response = await apiRequest<Flow>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user,
       body: {
         nm: 'Move to Savings',
@@ -122,7 +122,7 @@ describe('Transfer Items', () => {
   test('should prevent transfer to same account', async () => {
     const response = await apiRequest<{ error: string }>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user,
       body: {
         nm: 'Invalid Transfer',
@@ -145,7 +145,7 @@ describe('Transfer Items', () => {
   test('should require destination account for Transfer items', async () => {
     const response = await apiRequest<{ error: string }>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user,
       body: {
         nm: 'Transfer without destination',

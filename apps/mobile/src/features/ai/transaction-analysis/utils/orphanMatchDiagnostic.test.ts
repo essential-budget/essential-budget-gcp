@@ -1,9 +1,18 @@
-import { describe, it, expect } from 'vitest';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
-import { buildOrphanDiagnostic } from './orphanMatchDiagnostic';
+import { describe, it, expect, vi } from 'vitest';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
+import { buildOrphanDiagnostic, logOrphanMatch } from './orphanMatchDiagnostic';
 
-const buildEvent = (itemId: string, pos: number): ItemEvent =>
-  ({ item: { id: itemId }, pos }) as unknown as ItemEvent;
+vi.mock(
+  '@/core/features/error-logging/repositories/ApiErrorRepository',
+  () => ({
+    ApiErrorRepository: class {
+      logError = vi.fn(async () => undefined);
+    },
+  }),
+);
+
+const buildEvent = (itemId: string, pos: number): FlowEvent =>
+  ({ item: { id: itemId }, pos }) as unknown as FlowEvent;
 
 const baseMatch = {
   itemId: 'item-1',
@@ -100,5 +109,23 @@ describe('buildOrphanDiagnostic', () => {
     });
     expect(result.src).toBe('resolver-guard');
     expect(result.batches).toBe(3);
+  });
+});
+
+describe('logOrphanMatch', () => {
+  it('warns to the console with the diagnostic payload and never throws', () => {
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(() =>
+      logOrphanMatch(baseMatch as never, [buildEvent('item-1', 5)], {
+        budgetId: 'b-1',
+        batchesResolved: 2,
+      } as never),
+    ).not.toThrow();
+
+    expect(consoleWarn).toHaveBeenCalledWith(
+      expect.stringContaining('event_present_but_filter_returned_undefined'),
+    );
+    consoleWarn.mockRestore();
   });
 });

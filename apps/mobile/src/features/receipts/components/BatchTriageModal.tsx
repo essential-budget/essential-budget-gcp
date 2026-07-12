@@ -414,13 +414,13 @@ const BatchTriageModal: React.FC<BatchTriageModalProps> = ({
                     checked={selectedMatchIds.has(c.receiptId)}
                     onIonChange={() => toggleMatch(c.receiptId)}
                     data-testid="triage-match-checkbox"
-                    aria-label={`Link ${c.merchant ?? 'receipt'} to ${c.suggestion.itemName}`}
+                    aria-label={`Link ${c.merchant ?? 'receipt'} to ${c.suggestion.flowName}`}
                   />
                   <IonLabel className="ion-text-wrap">
                     {c.merchant ?? 'Unknown merchant'}
                     {c.total !== null ? ` · ${formatCents(c.total)}` : ''}
                     <p>
-                      → {c.suggestion.itemName}
+                      → {c.suggestion.flowName}
                       {c.suggestion.confidence === 'medium' && ' (review)'}
                     </p>
                   </IonLabel>

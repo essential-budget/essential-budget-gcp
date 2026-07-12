@@ -10,7 +10,7 @@
  * - /api/budgets (budgets.ts)
  * - /api/budgets/:id/share (budgets-sharing.routes.ts)
  * - /api/budgets/:budgetId/categories (categories.ts)
- * - /api/budgets/:budgetId/items (items.ts)
+ * - /api/budgets/:budgetId/flows (items.ts)
  * - /api/budgets/:budgetId/history (history.ts)
  * - /api/budgets/:budgetId/item-events (item-events.ts)
  */
@@ -80,7 +80,7 @@ describe('Comprehensive Access Control Tests', () => {
     // Create item
     const itemRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user: owner,
       body: {
         nm: 'Test Item',
@@ -326,7 +326,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should allow viewer to view items', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: viewer,
       });
       expect(response.status).toBe(200);
@@ -335,7 +335,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should allow editor to create item', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: editor,
         body: {
           nm: 'Editor Item',
@@ -353,7 +353,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should prevent viewer from creating item', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: viewer,
         body: {
           nm: 'Viewer Item',
@@ -370,7 +370,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should prevent outsider from viewing items', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: outsider,
       });
       expect(response.status).toBe(403);
@@ -379,7 +379,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should prevent viewer from modifying item', async () => {
       const response = await apiRequest({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         user: viewer,
         body: { nm: 'Viewer Modified Item' },
       });
@@ -389,7 +389,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should prevent viewer from deleting item', async () => {
       const response = await apiRequest({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         user: viewer,
       });
       expect(response.status).toBe(403);
@@ -402,7 +402,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should prevent viewer from bulk upserting changes', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         user: viewer,
         body: { changes: [] },
       });
@@ -412,7 +412,7 @@ describe('Comprehensive Access Control Tests', () => {
     it('should prevent outsider from bulk upserting changes', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         user: outsider,
         body: { changes: [] },
       });
@@ -431,7 +431,7 @@ describe('Comprehensive Access Control Tests', () => {
         sch: Array<{ id: string }>;
       }>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         user: owner,
       });
       const scheduleId = itemRes.data.sch?.[0]?.id;
@@ -443,7 +443,7 @@ describe('Comprehensive Access Control Tests', () => {
           path: `/api/budgets/${budgetId}/history`,
           user: owner,
           body: {
-            itemEvent: {
+            flowEvent: {
               id: `access-control-test-${Date.now()}`,
               schId: scheduleId,
               pos: 1,

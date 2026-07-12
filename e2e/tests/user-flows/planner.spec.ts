@@ -93,8 +93,8 @@ test.describe('Planner - View', () => {
   });
 });
 
-test.describe('Planner - Item Events', () => {
-  test('should display item events from seeded data', async ({
+test.describe('Planner - Flow Events', () => {
+  test('should display flow events from seeded data', async ({
     authedPage,
   }) => {
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/planner`);
@@ -216,7 +216,7 @@ test.describe('Planner - Reorder', () => {
 
     const bulkUpsert = authedPage.waitForResponse(
       (r) =>
-        r.url().includes('/items/events/changes/bulk') &&
+        r.url().includes('/flows/events/changes/bulk') &&
         r.request().method() === 'POST',
       { timeout: 15000 },
     );

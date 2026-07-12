@@ -118,7 +118,7 @@ describe('Application-Level Data Filtering Tests', () => {
     // Create items for both users
     const user1ItemRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: `/api/budgets/${user1BudgetId}/items`,
+      path: `/api/budgets/${user1BudgetId}/flows`,
       user: user1,
       body: {
         nm: 'User 1 Item',
@@ -133,7 +133,7 @@ describe('Application-Level Data Filtering Tests', () => {
 
     const user2ItemRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: `/api/budgets/${user2BudgetId}/items`,
+      path: `/api/budgets/${user2BudgetId}/flows`,
       user: user2,
       body: {
         nm: 'User 2 Item',
@@ -232,13 +232,13 @@ describe('Application-Level Data Filtering Tests', () => {
     it('should only return user-owned items from database', async () => {
       // Query items via budget_access join
       const user1Items = await sql`
-        SELECT i.id FROM items i
+        SELECT i.id FROM flows i
         JOIN budget_access ba ON i.budget_id = ba.budget_id
         WHERE ba.shared_with_user_id = ${user1PgUserId}
       `;
 
       const user2Items = await sql`
-        SELECT i.id FROM items i
+        SELECT i.id FROM flows i
         JOIN budget_access ba ON i.budget_id = ba.budget_id
         WHERE ba.shared_with_user_id = ${user2PgUserId}
       `;
@@ -291,7 +291,7 @@ describe('Application-Level Data Filtering Tests', () => {
     it('should prevent user1 from accessing user2 items via API', async () => {
       const response = await apiRequest({
         method: 'PUT',
-        path: `/api/budgets/${user2BudgetId}/items/${user2ItemId}`,
+        path: `/api/budgets/${user2BudgetId}/flows/${user2ItemId}`,
         user: user1,
         body: { nm: 'Hacked Item' },
       });

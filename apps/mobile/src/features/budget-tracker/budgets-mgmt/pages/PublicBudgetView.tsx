@@ -393,7 +393,7 @@ const PublicBudgetView: React.FC = () => {
                   {budget.isOwner
                     ? 'This is your public budget. Others can view and add it to their list.'
                     : hasAlreadyAdded
-                      ? 'This budget is in your list. You can view all items and categories.'
+                      ? 'This budget is in your list. You can view all flows and categories.'
                       : 'Add this budget to your list to view it in read-only mode.'}
                 </p>
 

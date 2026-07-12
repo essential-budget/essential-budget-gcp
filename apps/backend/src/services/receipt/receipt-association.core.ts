@@ -2,12 +2,18 @@
  * Pure proposal builder for receipt -> event association (slice 3a, plan D1/D2/D3).
  *
  * Given a receipt's already-fetched data (header totals, line items, the
- * remembered mapping rules, the budget's Items, and its calculated events), this
+ * remembered mapping rules, the budget's Flows, and its calculated events), this
  * builds the "proposed association" preview WITHOUT touching the database: it
- * groups real product lines by their mapped Item, picks each Item's date-derived
+ * groups real product lines by their mapped Flow, picks each Flow's date-derived
  * open event as the default target (D3), allocates every non-product charge across
  * the mapped buckets via the slice-1 allocator (D2), and surfaces any unmapped
  * real product line in `needsMapping` (D4b: those block confirmation).
+ *
+ * Terminology (flow rename slices 3.1/5.1): the budget parent is a Flow; the
+ * emitted proposal payload carries the Flow keys only (`flowId`/`flowNm` per
+ * bucket, top-level `resolvedFlowIds` - slice 5.1 retired the legacy `item*`
+ * twins). Receipt LINE items keep their vocabulary - a `ProposalLine` is a
+ * receipt line.
  *
  * Honest-while-mapping (D2 + Q-a): the non-product pool is `receipt total - sum of
  * ALL real product lines` (mapped + not), so unmapped product value inflates
@@ -27,6 +33,7 @@ import {
   type AllocationBucket,
 } from './allocate-receipt-totals.core';
 import type {
+  AssociationEventChoice,
   ProposedAssociation,
   ProposedBucket,
   ProposedEvent,
@@ -43,23 +50,26 @@ export interface ProposalLine {
   nm?: string; // name_normalized, for display
 }
 
-/** A remembered mapping rule (subset of ProductBudgetMapping). */
+/** A remembered mapping rule (subset of ProductBudgetMapping, whose `flowId`
+ * wire field names the mapped Flow - the loader passes it through as-is
+ * since slice 5.1 renamed the wire key). */
 export interface ProposalRule {
   prod: string;
   taxonomyVer: number;
-  itemId: string;
+  flowId: string;
 }
 
-/** A budget Item (subset). */
-export interface ProposalItem {
+/** A budget Flow (subset). */
+export interface ProposalFlow {
   id: string;
   nm: string;
   trk?: boolean; // track_actuals
 }
 
 /**
- * A calculated event as the builder reads it (subset of the ItemEvent the shared
- * `calculateItemEvents` produces). `item` is the embedded Item; only its id is read.
+ * A calculated event as the builder reads it (subset of the FlowEvent the shared
+ * `calculateFlowEvents` produces). `item` is the runtime FlowEvent's embedded
+ * parent Flow under its legacy property name; only its id is read.
  */
 export interface ProposalEvent {
   schId: string;
@@ -86,7 +96,7 @@ export interface BuildProposalInput {
   };
   lines: ProposalLine[];
   rules: ProposalRule[];
-  items: ProposalItem[];
+  flows: ProposalFlow[];
   events: ProposalEvent[];
 }
 
@@ -113,20 +123,20 @@ function toProposedEvent(e: ProposalEvent): ProposedEvent {
 }
 
 /**
- * Pick the open event that covers the receipt date for one Item (D3 default).
+ * Pick the open event that covers the receipt date for one Flow (D3 default).
  * Mirrors the posting engine's selection: status 'S', period bounds present, and
  * the receipt date within [periodStart, periodEnd] (lexicographic 'YYYY-MM-DD'
  * compares chronologically). Returns null when no event covers the date.
  */
 function selectDefaultEvent(
-  itemId: string,
+  flowId: string,
   receiptDateIso: string | null,
   events: ProposalEvent[],
 ): ProposedEvent | null {
   if (receiptDateIso === null) return null;
   const open = events.find(
     (e) =>
-      e.item?.id === itemId &&
+      e.item?.id === flowId &&
       e.sts === 'S' &&
       !!e.periodStart &&
       !!e.periodEnd &&
@@ -138,19 +148,19 @@ function selectDefaultEvent(
 }
 
 /**
- * All of an Item's open ('S') events as re-target candidates (D3 "Show more"),
+ * All of a Flow's open ('S') events as re-target candidates (D3 "Show more"),
  * chronologically sorted (then by position). This is exactly the set the confirm
- * commit accepts as a per-bucket override (`resolveBucketEvent`: same item, any
+ * commit accepts as a per-bucket override (`resolveBucketEvent`: same Flow, any
  * open event), so the picker's options never diverge from what the server
  * validates. Period bounds are not required (an override may target an event the
  * receipt date does not fall within).
  */
-function selectItemOpenEvents(
-  itemId: string,
+function selectFlowOpenEvents(
+  flowId: string,
   events: ProposalEvent[],
 ): ProposedEvent[] {
   return events
-    .filter((e) => e.item?.id === itemId && e.sts === 'S')
+    .filter((e) => e.item?.id === flowId && e.sts === 'S')
     .map(toProposedEvent)
     .sort((a, b) =>
       a.payOn < b.payOn ? -1 : a.payOn > b.payOn ? 1 : a.pos - b.pos,
@@ -171,7 +181,7 @@ const toProposedLine = (l: ProposalLine): ProposedLine => ({
 export function buildProposedAssociation(
   input: BuildProposalInput,
 ): ProposedAssociation {
-  const { receiptId, receiptDateIso, totals, lines, rules, items, events } =
+  const { receiptId, receiptDateIso, totals, lines, rules, flows, events } =
     input;
 
   // Real product lines only: discounts and non-product (no canonical) lines are
@@ -181,26 +191,26 @@ export function buildProposedAssociation(
   );
 
   const ruleByKey = new Map(
-    rules.map((r) => [ruleKey(r.taxonomyVer, r.prod), r.itemId]),
+    rules.map((r) => [ruleKey(r.taxonomyVer, r.prod), r.flowId]),
   );
-  const itemById = new Map(items.map((i) => [i.id, i]));
+  const flowById = new Map(flows.map((f) => [f.id, f]));
 
-  // Group mapped real lines by Item (preserving line order); collect unmapped.
-  const linesByItem = new Map<string, ProposalLine[]>();
-  const order: string[] = []; // first-seen item order, for stable cards
+  // Group mapped real lines by Flow (preserving line order); collect unmapped.
+  const linesByFlow = new Map<string, ProposalLine[]>();
+  const order: string[] = []; // first-seen flow order, for stable cards
   const unmapped: ProposalLine[] = [];
   for (const line of realLines) {
-    const itemId = ruleByKey.get(ruleKey(line.taxonomyVer, line.prod));
-    // A rule pointing at an Item not in this budget is treated as unmapped.
-    if (!itemId || !itemById.has(itemId)) {
+    const flowId = ruleByKey.get(ruleKey(line.taxonomyVer, line.prod));
+    // A rule pointing at a Flow not in this budget is treated as unmapped.
+    if (!flowId || !flowById.has(flowId)) {
       unmapped.push(line);
       continue;
     }
-    if (!linesByItem.has(itemId)) {
-      linesByItem.set(itemId, []);
-      order.push(itemId);
+    if (!linesByFlow.has(flowId)) {
+      linesByFlow.set(flowId, []);
+      order.push(flowId);
     }
-    linesByItem.get(itemId)!.push(line);
+    linesByFlow.get(flowId)!.push(line);
   }
 
   // Honest pool: exclude not-yet-mapped product value so it never inflates fees
@@ -209,10 +219,10 @@ export function buildProposedAssociation(
   const unmappedSub = unmapped.reduce((sum, l) => sum + l.tot, 0);
   const allocatorTotal = totals.tot === null ? null : totals.tot - unmappedSub;
 
-  const allocBuckets: AllocationBucket[] = order.map((itemId) => ({
-    key: itemId,
-    lines: linesByItem
-      .get(itemId)!
+  const allocBuckets: AllocationBucket[] = order.map((flowId) => ({
+    key: flowId,
+    lines: linesByFlow
+      .get(flowId)!
       .map((l) => ({ lineId: l.id, totalCents: l.tot })),
   }));
 
@@ -224,16 +234,16 @@ export function buildProposedAssociation(
   });
 
   const buckets: ProposedBucket[] = allocation.buckets.map((b) => {
-    const item = itemById.get(b.key)!; // present: only mapped+in-budget items bucketed
+    const flow = flowById.get(b.key)!; // present: only mapped+in-budget flows bucketed
     const event = selectDefaultEvent(b.key, receiptDateIso, events);
     return {
-      itemId: b.key,
-      itemNm: item.nm,
-      trk: item.trk ?? false,
+      flowId: b.key,
+      flowNm: flow.nm,
+      trk: flow.trk ?? false,
       event,
-      // D3: every open event for this Item the user can re-target the bucket to.
-      events: selectItemOpenEvents(b.key, events),
-      lines: linesByItem.get(b.key)!.map(toProposedLine),
+      // D3: every open event for this Flow the user can re-target the bucket to.
+      events: selectFlowOpenEvents(b.key, events),
+      lines: linesByFlow.get(b.key)!.map(toProposedLine),
       prodSub: b.productSubtotalCents,
       fee: { label: b.feeLine.label, amt: b.feeLine.amountCents },
       amt: b.amountCents,
@@ -271,13 +281,13 @@ export function buildProposedAssociation(
     // overwrites these with the real values read from the DB.
     associated: false,
     resolvedPostings: false,
-    resolvedItemIds: [],
+    resolvedFlowIds: [],
   };
 }
 
 // ---------------------------------------------------------------------------
 // Confirm commit plan (slice 3b). Turns the proposal + the user's per-bucket
-// event choices into the exact set of transactions to post and the Items to turn
+// event choices into the exact set of transactions to post and the Flows to turn
 // tracking on for, with the D4 validation that BLOCKS posting (every real product
 // line mapped; every bucket has a chosen event). Pure: no DB, no I/O. The service
 // feeds these matches to the posting engine.
@@ -285,14 +295,24 @@ export function buildProposedAssociation(
 
 /** A per-bucket event re-target the user picked (D3). */
 export interface CommitEventOverride {
-  itemId: string;
+  flowId: string;
   schId: string;
   pos: number;
 }
 
-/** One transaction the commit will post: an Item's allocated total -> its event. */
+/**
+ * Normalize wire event choices into commit overrides. (Since slice 5.1 the
+ * confirm request carries `flowId` only; the legacy `itemId` fallback is gone.)
+ */
+export function toCommitEventOverrides(
+  choices: AssociationEventChoice[],
+): CommitEventOverride[] {
+  return choices.map((c) => ({ flowId: c.flowId, schId: c.schId, pos: c.pos }));
+}
+
+/** One transaction the commit will post: a Flow's allocated total -> its event. */
 export interface CommitMatch {
-  itemId: string;
+  flowId: string;
   schId: string;
   pos: number;
   dueDate: string; // 'YYYY-MM-DD' (the event pay-on date)
@@ -310,11 +330,11 @@ export interface CommitCompositionLine {
 /**
  * The per-line composition snapshot for one posted transaction (slice 3d / Q-b').
  * Self-contained (carries the event + amount) so the commit writes it directly with
- * no zip against `matches`. Persisted keyed by (budget, receipt, item) so it
+ * no zip against `matches`. Persisted keyed by (budget, receipt, flow) so it
  * survives the event resolving to history and an undo.
  */
 export interface CommitLineComposition {
-  itemId: string;
+  flowId: string;
   schId: string;
   pos: number;
   amountCents: number; // == the bucket's posted transaction total
@@ -329,8 +349,8 @@ export interface CommitPlan {
   /** Set only when invalid; mirrors ConfirmRejectReason. */
   reason?: 'unmapped' | 'missing-event' | 'empty';
   matches: CommitMatch[];
-  /** Involved Items whose tracking is OFF and must be turned ON at commit (D4). */
-  itemsToTrack: string[];
+  /** Involved Flows whose tracking is OFF and must be turned ON at commit (D4). */
+  flowsToTrack: string[];
   /** Per-transaction per-line composition to persist at commit (slice 3d). */
   compositions: CommitLineComposition[];
 }
@@ -339,29 +359,29 @@ const INVALID = (reason: CommitPlan['reason']): CommitPlan => ({
   valid: false,
   reason,
   matches: [],
-  itemsToTrack: [],
+  flowsToTrack: [],
   compositions: [],
 });
 
 /**
  * Resolve a bucket's target event: the user's override (validated against that
- * Item's open events) when present, else the date-derived default. Returns null
+ * Flow's open events) when present, else the date-derived default. Returns null
  * when no usable event exists, which blocks the confirm (D4: every product must
  * land in a transaction toward a chosen event).
  */
 function resolveBucketEvent(
-  itemId: string,
+  flowId: string,
   defaultEvent: ProposedEvent | null,
   override: CommitEventOverride | undefined,
   events: ProposalEvent[],
 ): ProposedEvent | null {
   if (!override) return defaultEvent;
-  // An override must point at one of THIS Item's open ('S') events - never another
-  // Item's, and never a non-open one. A bad override falls through to null (the
+  // An override must point at one of THIS Flow's open ('S') events - never another
+  // Flow's, and never a non-open one. A bad override falls through to null (the
   // confirm is rejected) rather than silently using the default.
   const picked = events.find(
     (e) =>
-      e.item?.id === itemId &&
+      e.item?.id === flowId &&
       e.schId === override.schId &&
       e.pos === override.pos &&
       e.sts === 'S',
@@ -381,26 +401,27 @@ export function buildCommitPlan(
 ): CommitPlan {
   const proposal = buildProposedAssociation(input);
 
-  // D4b: a real product line with no mapped Item can never post. Block first so
+  // D4b: a real product line with no mapped Flow can never post. Block first so
   // the caller surfaces the Needs-mapping section rather than a generic error.
   if (proposal.needsMapping.length > 0) return INVALID('unmapped');
   if (proposal.buckets.length === 0) return INVALID('empty');
 
-  const overrideByItem = new Map(overrides.map((o) => [o.itemId, o]));
+  const overrideByFlow = new Map(overrides.map((o) => [o.flowId, o]));
   const matches: CommitMatch[] = [];
-  const itemsToTrack: string[] = [];
+  const flowsToTrack: string[] = [];
   const compositions: CommitLineComposition[] = [];
 
   for (const bucket of proposal.buckets) {
+    const flowId = bucket.flowId;
     const event = resolveBucketEvent(
-      bucket.itemId,
+      flowId,
       bucket.event,
-      overrideByItem.get(bucket.itemId),
+      overrideByFlow.get(flowId),
       input.events,
     );
     if (!event) return INVALID('missing-event');
     matches.push({
-      itemId: bucket.itemId,
+      flowId,
       schId: event.schId,
       pos: event.pos,
       dueDate: event.payOn,
@@ -410,7 +431,7 @@ export function buildCommitPlan(
     // transaction so "which products composed this event's spend" survives the
     // event resolving to history.
     compositions.push({
-      itemId: bucket.itemId,
+      flowId,
       schId: event.schId,
       pos: event.pos,
       amountCents: bucket.amt,
@@ -423,9 +444,9 @@ export function buildCommitPlan(
         amtCents: l.tot,
       })),
     });
-    // D4a: confirming turns tracking ON for every involved Item not already on.
-    if (!bucket.trk) itemsToTrack.push(bucket.itemId);
+    // D4a: confirming turns tracking ON for every involved Flow not already on.
+    if (!bucket.trk) flowsToTrack.push(flowId);
   }
 
-  return { valid: true, matches, itemsToTrack, compositions };
+  return { valid: true, matches, flowsToTrack, compositions };
 }

@@ -6,18 +6,18 @@
 
 import { BaseRepository } from '../repositories/base.repository';
 import { createHistoryRepository } from '../repositories/history.repository';
-import { createItemRepository } from '../repositories/item.repository';
-import { createItemEventChangeRepository } from '../repositories/item-event-change.repository';
+import { createFlowRepository } from '../repositories/flow.repository';
+import { createFlowEventChangeRepository } from '../repositories/flow-event-change.repository';
 import { createBudgetRepository } from '../repositories/budget.repository';
 import { createAccountRepository } from '../repositories/account.repository';
 import { createCategoryRepository } from '../repositories/category.repository';
 import { createTransactionRepository } from '../repositories/transaction.repository';
-import { ItemEventStatus } from '@my-eb-app/shared';
+import { FlowEventStatus } from '@my-eb-app/shared';
 import { createCompositeChangeEvent } from '../types/events';
 import {
   buildFromChangeRecord,
   buildFromBulkEventData,
-  type ChangeWithItemData,
+  type ChangeWithFlowData,
   type BulkEventData,
 } from './history-builder.service';
 import { mapBulkResolveError } from '../utils/bulk-resolve-error';
@@ -26,19 +26,19 @@ export class AtomicOperations {
   constructor() {}
 
   /**
-   * Resolve an item event atomically
+   * Resolve a flow event atomically
    * This involves:
    * 1. Finding the change record
    * 2. Creating a history entry
-   * 3. Updating the item's resolved positions
+   * 3. Updating the flow resolved positions
    * 4. Marking the change as in history
    * 5. Updating account balance if needed
    * 6. Emitting appropriate events
    */
-  async resolveItemEvent(
+  async resolveFlowEvent(
     pgUserId: string,
     budgetId: string,
-    itemId: string,
+    flowId: string,
     position: number,
     correlationId?: string,
     firebaseUid?: string, // Firebase UID for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
@@ -55,10 +55,10 @@ export class AtomicOperations {
     return await BaseRepository.withTransaction(
       async (_tx, txOptions) => {
         // 1. Find the change record with all needed data (via repository with RLS)
-        const changeRepository = createItemEventChangeRepository(txOptions);
-        const change = await changeRepository.findChangeWithItemDataRaw(
+        const changeRepository = createFlowEventChangeRepository(txOptions);
+        const change = await changeRepository.findChangeWithFlowDataRaw(
           pgUserId,
-          itemId,
+          flowId,
           position,
           budgetId,
         );
@@ -71,25 +71,25 @@ export class AtomicOperations {
         const historyRepository = createHistoryRepository(txOptions);
 
         // Build itemEvent object for createHistoryEntry
-        const itemEventData = buildFromChangeRecord(
-          change as ChangeWithItemData,
+        const flowEventData = buildFromChangeRecord(
+          change as ChangeWithFlowData,
         );
 
         await historyRepository.createHistoryEntry(
           pgUserId,
           budgetId,
-          itemEventData,
-          ItemEventStatus.Resolved,
+          flowEventData,
+          FlowEventStatus.Resolved,
         );
 
         return {
           success: true,
-          historyItem: { itemId, position }, // Minimal return data
+          historyItem: { flowId, position }, // Minimal return data
         };
       },
       { correlationId, firebaseUid },
     ).catch((error) => {
-      console.error('Error resolving item event:', error);
+      console.error('Error resolving flow event:', error);
       return {
         success: false,
         error:
@@ -99,8 +99,9 @@ export class AtomicOperations {
   }
 
   /**
-   * Bulk restore operation - restores budgets, accounts, categories, and items atomically
-   * Expects data in frontend format (with abbreviated field names)
+   * Bulk restore operation - restores budgets, accounts, categories, and flows atomically
+   * Expects data in frontend format (with abbreviated field names; the parsed
+   * canonical budget-data shape carries the `flows` array key, slice 5.1)
    */
   async bulkRestore(
     pgUserId: string,
@@ -112,7 +113,7 @@ export class AtomicOperations {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       categories: any[]; // Frontend category format
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      items: any[]; // Frontend item format
+      flows: any[]; // Frontend flow format
     },
     correlationId?: string,
     firebaseUid?: string, // Firebase UID for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
@@ -122,7 +123,7 @@ export class AtomicOperations {
     counts?: {
       accounts: number;
       categories: number;
-      items: number;
+      flows: number;
     };
     error?: string;
   }> {
@@ -132,7 +133,7 @@ export class AtomicOperations {
         const budgetRepository = createBudgetRepository(txOptions);
         const accountRepository = createAccountRepository(txOptions);
         const categoryRepository = createCategoryRepository(txOptions);
-        const itemRepository = createItemRepository(txOptions);
+        const flowRepository = createFlowRepository(txOptions);
 
         // 1. Create budget - convert from frontend format
         const budgetId = await budgetRepository.createForRestore(pgUserId, {
@@ -172,7 +173,7 @@ export class AtomicOperations {
         const accountLookup = new Map<string, string>();
         const categoryLookup = new Map<string, string>();
 
-        if (data.items.length > 0) {
+        if (data.flows.length > 0) {
           const [allAccounts, allCategories] = await Promise.all([
             accountRepository.findIdNamePairs(pgUserId, budgetId),
             categoryRepository.findIdNamePairs(pgUserId, budgetId),
@@ -189,9 +190,9 @@ export class AtomicOperations {
           }
         }
 
-        // 5. Create items - bulk insert with cached lookups
-        if (data.items.length > 0) {
-          const itemsToCreate = data.items.map((item) => {
+        // 5. Create flows - bulk insert with cached lookups
+        if (data.flows.length > 0) {
+          const itemsToCreate = data.flows.map((item) => {
             // Resolve account using cached lookup (O(1) vs O(query))
             let accountId: string | null = null;
             const accountKey = item.act || item.accountId || item.account;
@@ -222,7 +223,7 @@ export class AtomicOperations {
             };
           });
 
-          await itemRepository.bulkCreate(pgUserId, budgetId, itemsToCreate);
+          await flowRepository.bulkCreate(pgUserId, budgetId, itemsToCreate);
         }
 
         // 6. Update totals
@@ -237,12 +238,12 @@ export class AtomicOperations {
             budgets: [budgetId],
             accounts: data.accounts.map((_, i) => `account-${i}`),
             categories: data.categories.map((_, i) => `category-${i}`),
-            items: data.items.map((_, i) => `item-${i}`),
+            flows: data.flows.map((_, i) => `flow-${i}`),
           },
           {
             action: 'backup-restore',
             primaryEntityId: budgetId,
-            description: `Restored budget with ${data.accounts.length} accounts, ${data.categories.length} categories, ${data.items.length} items`,
+            description: `Restored budget with ${data.accounts.length} accounts, ${data.categories.length} categories, ${data.flows.length} flows`,
           },
           firebaseUid || pgUserId,
           budgetId,
@@ -257,7 +258,7 @@ export class AtomicOperations {
           counts: {
             accounts: data.accounts.length,
             categories: data.categories.length,
-            items: data.items.length,
+            flows: data.flows.length,
           },
         };
       },
@@ -274,7 +275,7 @@ export class AtomicOperations {
 
   /**
    * Bulk resolve multiple transaction matches atomically
-   * Handles both regular items (always resolve) and tracking items (resolve only if sum >= budgeted amount)
+   * Handles both regular flows (always resolve) and tracking flows (resolve only if sum >= budgeted amount)
    *
    * Key behavior:
    * - Groups matches by itemId+eventPos to handle multiple transactions for one event
@@ -380,7 +381,7 @@ export class AtomicOperations {
         );
 
         // 1a. Batch fetch ALL change records (via repository with RLS)
-        const changeRepository = createItemEventChangeRepository(txOptions);
+        const changeRepository = createFlowEventChangeRepository(txOptions);
         const allChanges = await changeRepository.findChangesWithFullDetailsRaw(
           pgUserId,
           budgetId,
@@ -391,13 +392,13 @@ export class AtomicOperations {
         // Build lookup map for O(1) access (using '|' separator since UUIDs contain dashes)
         const changeMap = new Map<string, (typeof allChanges)[0]>();
         for (const change of allChanges) {
-          const key = `${change.item_id}|${change.position}`;
+          const key = `${change.flow_id}|${change.position}`;
           changeMap.set(key, change);
         }
 
-        // 1b. Batch fetch ALL item data (for items without changes) via repository
-        const itemRepository = createItemRepository(txOptions);
-        const allItems = await itemRepository.findByIdsWithFullDetailsRaw(
+        // 1b. Batch fetch ALL flow data (for flows without changes) via repository
+        const flowRepository = createFlowRepository(txOptions);
+        const allItems = await flowRepository.findByIdsWithFullDetailsRaw(
           pgUserId,
           allItemIds,
           budgetId,
@@ -409,7 +410,7 @@ export class AtomicOperations {
         }
 
         // 1c. Batch fetch ALL schedule amounts (1 query instead of N) via repository
-        const scheduleMap = await itemRepository.findScheduleAmountsByItemIds(
+        const scheduleMap = await flowRepository.findScheduleAmountsByFlowIds(
           pgUserId,
           allItemIds,
         );
@@ -457,7 +458,7 @@ export class AtomicOperations {
           const hasItem = itemMap.has(match.itemId);
           if (!change && !hasItem) {
             console.warn(
-              `>>> [BULK-RESOLVE] SECURITY: Skipping item ${match.itemId} - not in budget ${budgetId}`,
+              `>>> [BULK-RESOLVE] SECURITY: Skipping flow ${match.itemId} - not in budget ${budgetId}`,
             );
             continue;
           }
@@ -495,7 +496,7 @@ export class AtomicOperations {
         // Include budget_id for partition routing (required after transactions table partitioning)
         if (txItemIds.length > 0) {
           const transactionsToInsert = txItemIds.map((itemId, i) => ({
-            itemId,
+            flowId: itemId,
             scheduleId: txScheduleIds[i],
             position: txPositions[i],
             amount: txAmounts[i],
@@ -537,7 +538,7 @@ export class AtomicOperations {
                 pgUserId,
                 budgetId,
                 insertedTxRows.map((r) => ({
-                  itemId: r.itemId,
+                  flowId: r.flowId,
                   amount: Math.abs(r.amount),
                 })),
               );
@@ -557,7 +558,7 @@ export class AtomicOperations {
 
           // 2b. Batch insert all hashes via repository (RLS via pgUserId)
           const hashesToInsert = txItemIds.map((itemId, i) => ({
-            itemId,
+            flowId: itemId,
             hash: txHashes[i],
             date: txDates[i],
           }));
@@ -567,9 +568,9 @@ export class AtomicOperations {
             hashesToInsert,
           );
 
-          // 2c. Create change records for tracking items that don't have one
-          // This ensures transactions are visible in the UI (frontend joins transactions via item_event_changes)
-          // Build list of tracking item events that need change records
+          // 2c. Create change records for tracking flows that do not have one
+          // This ensures transactions are visible in the UI (frontend joins transactions via flow_event_changes)
+          // Build list of tracking flow events that need change records
           const trackingEventsNeedingChanges: Array<{
             itemId: string;
             scheduleId: string;
@@ -595,17 +596,17 @@ export class AtomicOperations {
             }
           }
 
-          // Batch insert minimal change records for tracking items (via repository)
+          // Batch insert minimal change records for tracking flows (via repository)
           // This creates the change record so transactions can be joined via schedule_id + position
           if (trackingEventsNeedingChanges.length > 0) {
             console.log(
-              `[Bulk Resolution] [${correlationId}] Creating ${trackingEventsNeedingChanges.length} change records for tracking items`,
+              `[Bulk Resolution] [${correlationId}] Creating ${trackingEventsNeedingChanges.length} change records for tracking flows`,
             );
             await changeRepository.bulkCreateMinimal(
               pgUserId,
               budgetId,
               trackingEventsNeedingChanges.map((e) => ({
-                itemId: e.itemId,
+                flowId: e.itemId,
                 scheduleId: e.scheduleId,
                 position: e.pos,
               })),
@@ -617,7 +618,7 @@ export class AtomicOperations {
         // BATCH PHASE 3: Calculate all transaction sums (1 query) via repository
         // ============================================================
 
-        const txSumMap = await transactionRepository.getSumsByItemPositions(
+        const txSumMap = await transactionRepository.getSumsByFlowPositions(
           pgUserId,
           budgetId,
           itemIdArray,
@@ -630,7 +631,7 @@ export class AtomicOperations {
 
         // Track which events were actually resolved (for SSE event)
         const resolvedEventKeys: string[] = [];
-        // Track tracking items that had transactions added but weren't resolved
+        // Track tracking flows that had transactions added but weren't resolved
         const updatedTrackingEventKeys: string[] = [];
         // Track created history IDs for SSE event
         const createdHistoryIds: string[] = [];
@@ -649,7 +650,7 @@ export class AtomicOperations {
               failures.push({
                 itemId,
                 eventPos,
-                error: 'Item not found',
+                error: 'Flow not found',
               });
               continue;
             }
@@ -661,7 +662,7 @@ export class AtomicOperations {
             if (!change) {
               // No change record - use item data
               eventData = {
-                item_name: item!.name,
+                flow_name: item!.name,
                 account_id: item!.account_id,
                 category_id: item!.category_id,
                 transfer_to_account_id: item!.transfer_to_account_id,
@@ -694,7 +695,7 @@ export class AtomicOperations {
               `>>> [BULK-RESOLVE] Processing event ${eventKey}: isTracking=${isTrackingItem}, totalSpent=${totalSpent}, budgeted=${budgetedAmount}`,
             );
 
-            // For tracking items, check if we should resolve
+            // For tracking flows, check if we should resolve
             if (isTrackingItem && totalSpent < budgetedAmount) {
               console.log(
                 `>>> [BULK-RESOLVE] NOT resolving: spent (${totalSpent}) < budgeted (${budgetedAmount})`,
@@ -739,7 +740,7 @@ export class AtomicOperations {
             }
 
             // Build itemEvent object for createHistoryEntry
-            const itemEventData = buildFromBulkEventData(
+            const flowEventData = buildFromBulkEventData(
               itemId,
               scheduleId,
               eventPos,
@@ -754,8 +755,8 @@ export class AtomicOperations {
             const historyId = await historyRepository.createHistoryEntry(
               pgUserId,
               budgetId,
-              itemEventData,
-              ItemEventStatus.Resolved,
+              flowEventData,
+              FlowEventStatus.Resolved,
               { skipSSE: true }, // Bulk operation - caller publishes consolidated SSE event
             );
 
@@ -787,7 +788,7 @@ export class AtomicOperations {
         });
 
         // Publish composite SSE event with FULL DATA (scalable - no client refetch needed)
-        // Include both resolved events AND tracking items that had transactions added
+        // Include both resolved events AND tracking flows that had transactions added
         const allAffectedEventKeys = [
           ...resolvedEventKeys,
           ...updatedTrackingEventKeys,
@@ -799,25 +800,25 @@ export class AtomicOperations {
             ...new Set(allAffectedEventKeys.map((key) => key.split('|')[0])),
           ];
 
-          // Fetch updated items with full category/account data
+          // Fetch updated flows with full category/account data
           // This happens inside the transaction so we get the updated res arrays
-          const itemRepository = createItemRepository(txOptions);
+          const flowRepository = createFlowRepository(txOptions);
           const updatedItems = await Promise.all(
             affectedItemIds.map((itemId) =>
-              itemRepository.findById(pgUserId, itemId, budgetId),
+              flowRepository.findById(pgUserId, itemId, budgetId),
             ),
           );
           const validItems = updatedItems.filter(Boolean);
 
-          // Fetch change records for tracking items that need UI updates
+          // Fetch change records for tracking flows that need UI updates
           // These have new transactions but aren't resolved yet
           let changeRecordsData: unknown[] = [];
           if (updatedTrackingEventKeys.length > 0) {
             const changeRecordIds = updatedTrackingEventKeys.map((key) => {
-              const [itemId, pos] = key.split('|');
-              return { itemId, position: parseInt(pos, 10) };
+              const [flowId, pos] = key.split('|');
+              return { flowId, position: parseInt(pos, 10) };
             });
-            changeRecordsData = await changeRepository.findByItemPositions(
+            changeRecordsData = await changeRepository.findByFlowPositions(
               pgUserId,
               budgetId,
               changeRecordIds,
@@ -847,7 +848,7 @@ export class AtomicOperations {
               h.id,
               h.status as sts,
               h.created_at as dt,
-              h.item_id as "itmId",
+              h.flow_id as "flowId",
               h.position as pos,
               h.due_date as due,
               h.name as nm,
@@ -869,7 +870,7 @@ export class AtomicOperations {
               id: h.id,
               sts: h.sts,
               dt: h.dt instanceof Date ? h.dt.toISOString() : h.dt,
-              itmId: h.itmId,
+              flowId: h.flowId,
               pos: h.pos,
               due: h.due instanceof Date ? h.due.toISOString() : h.due,
               nm: h.nm,
@@ -897,7 +898,7 @@ export class AtomicOperations {
           const event = createCompositeChangeEvent(
             'updated',
             {
-              items: affectedItemIds,
+              flows: affectedItemIds,
               // changeRecords format: "itemId|pos" - frontend removes resolved ones from changesSubject
               changeRecords: resolvedEventKeys,
               // Include history IDs so frontend knows to update history grid
@@ -914,14 +915,14 @@ export class AtomicOperations {
             correlationId,
           );
 
-          // Add full item, change record, history, and account data to the event
+          // Add full flow, change record, history, and account data to the event
           // (CRITICAL for scalability — frontend updates its subjects from this
           // payload, no refetch). `accounts` carries post-update balances for
           // every account whose balance was touched by this batch resolve.
           (
             event as typeof event & {
               data: {
-                items: unknown[];
+                flows: unknown[];
                 updatedChangeRecords?: unknown[];
                 history?: unknown[];
                 accounts?: unknown[];
@@ -934,7 +935,7 @@ export class AtomicOperations {
               };
             }
           ).data = {
-            items: validItems,
+            flows: validItems,
             updatedChangeRecords: changeRecordsData,
             history: historyRecordsData,
             accounts: accountsData,

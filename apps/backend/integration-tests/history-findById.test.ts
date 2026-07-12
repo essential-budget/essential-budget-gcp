@@ -8,7 +8,7 @@
  * Required fields for undo:
  * - schHash: Schedule hash for validating schedule hasn't changed
  * - schId: Schedule ID for looking up current schedule
- * - itmId: Item ID for validating item still exists
+ * - flowId: Item ID for validating item still exists
  * - catId: Category ID for validating category still exists
  * - actId: Account ID for validating account still exists (optional)
  */
@@ -16,7 +16,7 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { sql } from '../src/db/config';
 import { HistoryRepository } from '../src/repositories/history.repository';
-import { ItemEventStatus } from '@my-eb-app/shared';
+import { FlowEventStatus } from '@my-eb-app/shared';
 import { randomUUID } from 'crypto';
 import { createHash } from 'crypto';
 
@@ -71,14 +71,14 @@ describe('History findById - Undo Fields', () => {
     // Create test item
     testItemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, sort_order)
       VALUES (${testItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Test Item', 0)
     `;
 
     // Create test schedule
     testScheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES (${testScheduleId}, ${testItemId}, 10000, true, false, 1)
     `;
 
@@ -92,7 +92,7 @@ describe('History findById - Undo Fields', () => {
     testHistoryId = randomUUID();
     await sql`
       INSERT INTO history (
-        id, budget_id, item_id, schedule_id, position, status,
+        id, budget_id, flow_id, schedule_id, position, status,
         due_date, name, amount, category_id, category_type, category_name,
         account_id, account_name, schedule_hash, created_at
       ) VALUES (
@@ -107,7 +107,7 @@ describe('History findById - Undo Fields', () => {
     // Cleanup in reverse order of creation
     await sql`DELETE FROM history WHERE id = ${testHistoryId}`;
     await sql`DELETE FROM schedules WHERE id = ${testScheduleId}`;
-    await sql`DELETE FROM items WHERE id = ${testItemId}`;
+    await sql`DELETE FROM flows WHERE id = ${testItemId}`;
     await sql`DELETE FROM accounts WHERE id = ${testAccountId}`;
     await sql`DELETE FROM categories WHERE id = ${testCategoryId}`;
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;
@@ -148,7 +148,7 @@ describe('History findById - Undo Fields', () => {
 
     expect(historyItem).not.toBeNull();
     // Item ID - required to check item still exists
-    expect(historyItem?.itmId).toBe(testItemId);
+    expect(historyItem?.flowId).toBe(testItemId);
     // Category ID - required to check category still exists
     expect(historyItem?.catId).toBe(testCategoryId);
     // Account ID - required to check account still exists
@@ -165,7 +165,7 @@ describe('History findById - Undo Fields', () => {
     expect(historyItem).not.toBeNull();
     // Core fields
     expect(historyItem?.id).toBe(testHistoryId);
-    expect(historyItem?.sts).toBe(ItemEventStatus.Resolved);
+    expect(historyItem?.sts).toBe(FlowEventStatus.Resolved);
     expect(historyItem?.nm).toBe('Test History Entry');
     expect(historyItem?.amt).toBe(100);
     expect(historyItem?.pos).toBe(1);

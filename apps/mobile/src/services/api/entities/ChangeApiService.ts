@@ -1,5 +1,5 @@
 /**
- * ChangeApiService - Handles all item event change API operations
+ * ChangeApiService - Handles all flow event change API operations
  *
  * Responsibilities:
  * - Change CRUD operations
@@ -10,15 +10,15 @@
 import { ApiClient } from '../ApiClient';
 import { EntityStateStore } from '../EntityStateStore';
 import { MutationPipeline } from '@eb-app/sse-client';
-import type { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEventChange } from '@my-eb-app/shared/types/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
- * Sanitizes an ItemEventChange for API submission.
+ * Sanitizes a FlowEventChange for API submission.
  * Only includes fields that UpsertChangeSchema expects, preventing validation errors.
  */
 function sanitizeChangePayload(
-  change: ItemEventChange,
+  change: FlowEventChange,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     itemId: change.itemId,
@@ -50,7 +50,7 @@ function sanitizeChangePayload(
 }
 
 /**
- * Service for item event change API operations
+ * Service for flow event change API operations
  */
 export class ChangeApiService {
   private static instance: ChangeApiService;
@@ -76,7 +76,7 @@ export class ChangeApiService {
     }
 
     try {
-      const response = await this.apiClient.request<ItemEventChange[]>(
+      const response = await this.apiClient.request<FlowEventChange[]>(
         'GET',
         `/api/budgets/${budgetId}/changes`,
       );
@@ -94,13 +94,13 @@ export class ChangeApiService {
     }
   }
 
-  async getChangesByItemId(itemId: string): Promise<ItemEventChange[]> {
+  async getChangesByFlowId(flowId: string): Promise<FlowEventChange[]> {
     if (!this.stateManager.budgetId) return [];
 
     try {
-      return await this.apiClient.request<ItemEventChange[]>(
+      return await this.apiClient.request<FlowEventChange[]>(
         'GET',
-        `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/changes`,
+        `/api/budgets/${this.stateManager.budgetId}/flows/${flowId}/changes`,
       );
     } catch (error) {
       console.error('Failed to load changes by item:', error);
@@ -109,15 +109,15 @@ export class ChangeApiService {
   }
 
   async getChangeByPosition(
-    itemId: string,
+    flowId: string,
     position: number,
-  ): Promise<ItemEventChange | null> {
+  ): Promise<FlowEventChange | null> {
     if (!this.stateManager.budgetId) return null;
 
     try {
-      return await this.apiClient.request<ItemEventChange>(
+      return await this.apiClient.request<FlowEventChange>(
         'GET',
-        `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/changes/${position}`,
+        `/api/budgets/${this.stateManager.budgetId}/flows/${flowId}/changes/${position}`,
       );
     } catch (error) {
       console.error('Failed to load change by position:', error);
@@ -126,9 +126,9 @@ export class ChangeApiService {
   }
 
   async upsertChange(
-    change: ItemEventChange,
+    change: FlowEventChange,
     opts?: ApiCallOptions,
-  ): Promise<ItemEventChange> {
+  ): Promise<FlowEventChange> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
 
     const currentChanges = this.stateManager.currentChanges || [];
@@ -142,7 +142,7 @@ export class ChangeApiService {
     // Rollback is a no-op: executeMutation handles state rollback on error
     if (opts?.optimistic && opts?.correlationId) {
       this.stateManager.trackOptimistic(opts.correlationId, {
-        entityType: 'item-event',
+        entityType: 'flow-event',
         operation: isUpdate ? 'update' : 'create',
         // Use composite key for item-events: schId|pos
         tempId: isUpdate ? undefined : `${change.schId}|${change.pos}`,
@@ -173,7 +173,7 @@ export class ChangeApiService {
           },
 
           apiCall: async () => {
-            const created = await this.apiClient.request<ItemEventChange>(
+            const created = await this.apiClient.request<FlowEventChange>(
               'POST',
               `/api/budgets/${this.stateManager.budgetId}/changes`,
               sanitizeChangePayload(change),
@@ -230,7 +230,7 @@ export class ChangeApiService {
   }
 
   async deleteChangeByPosition(
-    itemId: string,
+    flowId: string,
     position: number,
     opts?: ApiCallOptions,
   ): Promise<void> {
@@ -240,13 +240,13 @@ export class ChangeApiService {
 
     await this.mutationPipeline.executeMutation(
       'change',
-      `budget:${this.stateManager.budgetId}:item:${itemId}:change:${position}`,
+      `budget:${this.stateManager.budgetId}:flow:${flowId}:change:${position}`,
       {
-        operation: `delete-change-by-position:${itemId}:${position}`,
+        operation: `delete-change-by-position:${flowId}:${position}`,
 
         optimisticUpdate: () => {
           const updated = currentChanges.filter(
-            (c) => !(c.itemId === itemId && c.pos === position),
+            (c) => !(c.itemId === flowId && c.pos === position),
           );
           this.stateManager.setChanges(updated);
           return undefined;
@@ -255,7 +255,7 @@ export class ChangeApiService {
         apiCall: async () => {
           await this.apiClient.request(
             'DELETE',
-            `/api/budgets/${this.stateManager.budgetId}/items/${itemId}/changes/${position}`,
+            `/api/budgets/${this.stateManager.budgetId}/flows/${flowId}/changes/${position}`,
             undefined,
             { correlationId: opts?.correlationId },
           );
@@ -269,7 +269,7 @@ export class ChangeApiService {
   }
 
   async bulkUpsertChanges(
-    changes: ItemEventChange[],
+    changes: FlowEventChange[],
     opts?: ApiCallOptions,
   ): Promise<void> {
     if (!this.stateManager.budgetId) throw new Error('No budget selected');
@@ -295,7 +295,7 @@ export class ChangeApiService {
     // Rollback is a no-op because the catch block below handles error rollback
     if (opts?.optimistic && opts?.correlationId) {
       this.stateManager.trackOptimistic(opts.correlationId, {
-        entityType: 'item-event',
+        entityType: 'flow-event',
         operation: 'update',
         entityId: `bulk-${opts.correlationId}`,
         previousState: previousChanges,
@@ -307,7 +307,7 @@ export class ChangeApiService {
       // Send to API with sanitized payloads
       await this.apiClient.request(
         'POST',
-        `/api/budgets/${this.stateManager.budgetId}/items/events/changes/bulk`,
+        `/api/budgets/${this.stateManager.budgetId}/flows/events/changes/bulk`,
         { changes: changes.map(sanitizeChangePayload) },
         { correlationId: opts?.correlationId },
       );

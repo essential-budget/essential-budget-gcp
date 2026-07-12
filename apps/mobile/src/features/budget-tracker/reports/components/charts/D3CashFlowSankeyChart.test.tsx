@@ -8,11 +8,11 @@ import {
   act,
 } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
-import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import type {
   Account,
   Category,
-  GridItemEvent,
+  GridFlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 
@@ -20,30 +20,36 @@ import type { IBudgetTrackerService } from '@/features/budget-tracker/services/I
  * Render-based tests for D3CashFlowSankeyChart's item-event / item edit wiring
  * (slice 1.4 of the chart-edit-modal-consolidation plan).
  *
- * Before this slice the Sankey hand-rendered ItemEventEditModal + ItemEditModal
- * with its own copy of the "Go to parent item" bridge. The slice replaces both
- * with the shared useItemEventEditing + ItemEventEditModals unit and reroutes
+ * Before this slice the Sankey hand-rendered FlowEventEditModal + FlowEditModal
+ * with its own copy of the "Go to parent flow" bridge. The slice replaces both
+ * with the shared useFlowEventEditing + FlowEventEditModals unit and reroutes
  * the two double-click openers (the Sankey node and the legend row) through the
  * controller, including the transfer-node item path.
  *
- * The two leaf modals are stubbed, but ItemEventEditModals and the editing hook
- * run for real so the bridge + fullItems hydration are genuinely exercised. The
+ * The two leaf modals are stubbed, but FlowEventEditModals and the editing hook
+ * run for real so the bridge + fullFlows hydration are genuinely exercised. The
  * Sankey renderer is mocked to capture the node double-click handler so the
  * node-level openers can be fired without a full D3 sankey layout; the data
  * hooks are mocked to inject one income event and one transfer event.
  */
 
 // Capture holder for the node double-click handler the chart hands the renderer.
-const { sankeyRenderer, selectItemEvent, presentInfo } = vi.hoisted(() => ({
-  sankeyRenderer: {
-    onNodeDoubleClick: null as null | ((nodeId: string) => void),
-  },
-  selectItemEvent: vi.fn(),
-  presentInfo: vi.fn(),
-}));
+const { sankeyRenderer, selectFlowEvent, presentInfo, chartFeed } = vi.hoisted(
+  () => ({
+    sankeyRenderer: {
+      onNodeDoubleClick: null as null | ((nodeId: string) => void),
+    },
+    selectFlowEvent: vi.fn(),
+    presentInfo: vi.fn(),
+    chartFeed: {
+      extraEvents: [] as unknown[],
+      historyItems: [] as unknown[],
+    },
+  }),
+);
 
 // One scheduled (non-history) income event. Its thin `item` (no schedule) must
-// hydrate to the FULL item from items$ on the "Go to parent item" path.
+// hydrate to the FULL item from items$ on the "Go to parent flow" path.
 const INCOME_EVENT = {
   id: 'e9',
   header: false,
@@ -51,7 +57,7 @@ const INCOME_EVENT = {
   pos: 0,
   amt: 1000,
   effAmt: 1000,
-  sts: ItemEventStatus.Scheduled,
+  sts: FlowEventStatus.Scheduled,
   fromHistory: false,
   payOn: new Date('2026-06-15T12:00:00'),
   dueOn: new Date('2026-06-15T12:00:00'),
@@ -74,7 +80,7 @@ const TRANSFER_EVENT = {
   pos: 0,
   amt: 500,
   effAmt: 500,
-  sts: ItemEventStatus.Scheduled,
+  sts: FlowEventStatus.Scheduled,
   fromHistory: false,
   payOn: new Date('2026-06-16T12:00:00'),
   dueOn: new Date('2026-06-16T12:00:00'),
@@ -100,7 +106,7 @@ vi.mock('../../utils/periodUtils', () => ({
         'd1',
         {
           date: new Date('2026-06-15T12:00:00'),
-          events: [INCOME_EVENT, TRANSFER_EVENT],
+          events: [INCOME_EVENT, TRANSFER_EVENT, ...chartFeed.extraEvents],
         },
       ],
     ]),
@@ -137,7 +143,7 @@ vi.mock('../../hooks/useCashFlowNavigation', () => ({
 vi.mock('../../hooks/useChartDataWithHistory', () => ({
   useChartDataWithHistory: () => ({
     events: [],
-    historyItems: [],
+    historyItems: chartFeed.historyItems,
     error: null,
     isLoadingYears: false,
     loadingYearsMessage: '',
@@ -209,7 +215,10 @@ vi.mock('./ChartLayout', () => ({
 
 // TreeLegend stub exposing double-click buttons for the event row and the item row.
 vi.mock('./d3/TreeLegend', () => ({
-  default: (p: { onItemDoubleClick?: (item: unknown) => void }) => (
+  default: (p: {
+    onItemDoubleClick?: (item: unknown) => void;
+    onItemClick?: (item: unknown) => void;
+  }) => (
     <div data-testid="legend">
       <button
         data-testid="dbl-legend-event"
@@ -227,6 +236,17 @@ vi.mock('./d3/TreeLegend', () => ({
         onClick={() => p.onItemDoubleClick?.({ id: 'acct1__cat1__item__e9' })}
       >
         legend-item
+      </button>
+      <button
+        data-testid="click-legend-event"
+        onClick={() =>
+          p.onItemClick?.({
+            id: 'acct1__cat1__item__e9__event__e9',
+            metadata: { isEvent: true },
+          })
+        }
+      >
+        legend-event-select
       </button>
     </div>
   ),
@@ -270,7 +290,7 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
     p.isOpen ? <div>{p.children}</div> : null,
 }));
 
-// Stub the side modals + the two LEAF edit modals; ItemEventEditModals + the
+// Stub the side modals + the two LEAF edit modals; FlowEventEditModals + the
 // editing hook run for real so the bridge + hydration are genuinely exercised.
 vi.mock(
   '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal',
@@ -283,33 +303,42 @@ vi.mock(
 vi.mock(
   '@/features/budget-tracker/history/components/HistoryViewModal',
   () => ({
-    default: () => null,
+    default: (p: {
+      isOpen: boolean;
+      historyItemId?: string;
+      parentItem?: { nm?: string };
+    }) =>
+      p.isOpen ? (
+        <div data-testid="history-view">
+          {p.historyItemId}:{p.parentItem?.nm ?? 'no-parent'}
+        </div>
+      ) : null,
   }),
 );
 
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/components/ItemEditModal',
+  '@/features/budget-tracker/items-mgmt/components/FlowEditModal',
   () => ({
-    default: (p: { isOpen: boolean; item?: { nm?: string } }) =>
+    default: (p: { isOpen: boolean; flow?: { nm?: string } }) =>
       p.isOpen ? (
-        <div data-testid="item-modal">{p.item?.nm ?? 'none'}</div>
+        <div data-testid="item-modal">{p.flow?.nm ?? 'none'}</div>
       ) : null,
   }),
 );
 vi.mock(
-  '@/features/budget-tracker/planner/components/ItemEventEditModal',
+  '@/features/budget-tracker/planner/components/FlowEventEditModal',
   () => ({
     default: (p: {
       isOpen: boolean;
-      itemEvent?: { id: string; item?: unknown };
-      onEditItem?: (item: unknown) => void;
+      flowEvent?: { id: string; item?: unknown };
+      onEditFlow?: (item: unknown) => void;
     }) =>
       p.isOpen ? (
         <div data-testid="event-modal">
-          <span data-testid="event-id">{p.itemEvent?.id ?? 'none'}</span>
+          <span data-testid="event-id">{p.flowEvent?.id ?? 'none'}</span>
           <button
             data-testid="go-to-parent"
-            onClick={() => p.onEditItem?.(p.itemEvent?.item)}
+            onClick={() => p.onEditFlow?.(p.flowEvent?.item)}
           >
             parent
           </button>
@@ -322,12 +351,12 @@ import D3CashFlowSankeyChart from './D3CashFlowSankeyChart';
 
 function makeService() {
   return {
-    // items$ carries the FULL scheduled item; the thin event.item must hydrate
-    // to this on the "Go to parent item" / item-node path.
-    items$: new BehaviorSubject<unknown>([
+    // flows$ carries the FULL scheduled flow; the thin event.item must hydrate
+    // to this on the "Go to parent flow" / item-node path.
+    flows$: new BehaviorSubject<unknown>([
       { id: 'item1', nm: 'Paycheck FULL', schId: 'sch1' },
     ]),
-    selectItemEvent,
+    selectFlowEvent,
     saveAccount: vi.fn().mockResolvedValue(undefined),
     saveCategory: vi.fn().mockResolvedValue(undefined),
   };
@@ -338,7 +367,7 @@ let service = makeService();
 function renderChart() {
   return render(
     <D3CashFlowSankeyChart
-      itemEvents={[] as unknown as GridItemEvent[]}
+      itemEvents={[] as unknown as GridFlowEvent[]}
       categories={
         [
           { id: 'cat1', nm: 'Salary', typ: 'I' },
@@ -369,7 +398,35 @@ describe('D3CashFlowSankeyChart edit wiring', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sankeyRenderer.onNodeDoubleClick = null;
+    chartFeed.extraEvents = [];
+    chartFeed.historyItems = [];
     service = makeService();
+  });
+
+  it('node double-click on a HISTORY event opens the history view with the parent flow matched by flowId (6.1 wire key)', async () => {
+    chartFeed.extraEvents = [
+      {
+        ...INCOME_EVENT,
+        id: 'eh1',
+        fromHistory: true,
+        historyId: 'hist-55',
+      },
+    ];
+    chartFeed.historyItems = [
+      { id: 'hist-55', flowId: 'item1', pos: 0, nm: 'Paycheck', amt: 1000 },
+    ];
+    renderChart();
+    await waitForNodeHandler();
+
+    await act(async () => {
+      sankeyRenderer.onNodeDoubleClick!('income-event-eh1');
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId('history-view')).toHaveTextContent(
+        'hist-55:Paycheck THIN',
+      ),
+    );
   });
 
   it('node double-click on an event node opens the shared event modal', async () => {
@@ -383,7 +440,7 @@ describe('D3CashFlowSankeyChart edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('event-id')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(
+    expect(selectFlowEvent).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'e9' }),
     );
   });
@@ -398,7 +455,7 @@ describe('D3CashFlowSankeyChart edit wiring', () => {
       );
     });
 
-    // editItem hydrates the thin 'Paycheck THIN' to the FULL item from items$.
+    // editFlow hydrates the thin 'Paycheck THIN' to the FULL item from items$.
     await waitFor(() =>
       expect(screen.getByTestId('item-modal')).toHaveTextContent(
         'Paycheck FULL',
@@ -414,7 +471,7 @@ describe('D3CashFlowSankeyChart edit wiring', () => {
       sankeyRenderer.onNodeDoubleClick!('transfer__acct1__acct2');
     });
 
-    // item2 is not in items$, so editItem falls back to the raw transfer item.
+    // item2 is not in items$, so editFlow falls back to the raw transfer item.
     await waitFor(() =>
       expect(screen.getByTestId('item-modal')).toHaveTextContent('Move Money'),
     );
@@ -431,7 +488,7 @@ describe('D3CashFlowSankeyChart edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('event-id')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(
+    expect(selectFlowEvent).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'e9' }),
     );
   });
@@ -451,7 +508,7 @@ describe('D3CashFlowSankeyChart edit wiring', () => {
     );
   });
 
-  it('"Go to parent item" closes the event modal and opens the hydrated item editor', async () => {
+  it('"Go to parent flow" closes the event modal and opens the hydrated item editor', async () => {
     renderChart();
     await waitForNodeHandler();
 
@@ -470,5 +527,69 @@ describe('D3CashFlowSankeyChart edit wiring', () => {
       ),
     );
     expect(screen.queryByTestId('event-modal')).not.toBeInTheDocument();
+  });
+});
+
+describe('D3CashFlowSankeyChart legend single-click selection (event -> item fallback)', () => {
+  it('falls back to selecting the parent item/category when the event node is not drawn', async () => {
+    const onSelectionChange = vi.fn();
+    const dueOn = new Date('2026-07-05T12:00:00Z');
+    const incomeEvent = {
+      header: false,
+      id: 'e9',
+      index: 0,
+      schId: 'sch1',
+      pos: 1,
+      nm: 'Paycheck',
+      displayName: 'Paycheck',
+      sort: 0,
+      amt: 250000,
+      effAmt: 250000,
+      remAmt: 250000,
+      actAmt: 250000,
+      txTotal: 0,
+      sts: 'S',
+      dueOn,
+      payOn: dueOn,
+      adj: 0,
+      totals: [],
+      schedule: {},
+      item: {
+        id: 'item1',
+        nm: 'Paycheck',
+        act: 'acct1',
+        cat: 'cat1',
+        bgt: 'b1',
+        account: { id: 'acct1', nm: 'Checking' },
+        category: { id: 'cat1', nm: 'Salary', typ: 'I' },
+      },
+    };
+
+    render(
+      <D3CashFlowSankeyChart
+        itemEvents={[incomeEvent] as unknown as GridFlowEvent[]}
+        categories={
+          [{ id: 'cat1', nm: 'Salary', typ: 'I' }] as unknown as Category[]
+        }
+        accounts={[{ id: 'acct1', nm: 'Checking' }] as unknown as Account[]}
+        currency="USD"
+        budgetTrackerService={service as unknown as IBudgetTrackerService}
+        selectedPeriod="monthly"
+        periodOffset={0}
+        onSelectionChange={onSelectionChange}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('click-legend-event')).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByTestId('click-legend-event'));
+
+    // The event node is not in the (mocked) SVG, so the click resolves to the
+    // parent item / category selection instead of an event selection.
+    await waitFor(() => expect(onSelectionChange).toHaveBeenCalled());
+    const selection = onSelectionChange.mock.calls.at(-1)![0];
+    expect(selection).not.toBeNull();
+    expect(['item', 'category']).toContain(selection.type);
   });
 });

@@ -5,7 +5,7 @@ import {
   BudgetAnalysisAIResponseSchema,
 } from '@my-eb-app/shared';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
-import type { ItemEvent, Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent, Flow } from '@my-eb-app/shared/types/budget-tracker';
 import type { FileTransaction } from '@/features/plaid/hooks/useBudgetAnalysis';
 import { validateAIResponse } from '../utils/validateAIResponse';
 
@@ -29,10 +29,10 @@ function requireFileContent(
   return false;
 }
 
-/** Collect existing transaction hashes from planner items for dedup. */
-function collectExistingHashes(plannerItems: ItemEvent[]): Set<string> {
+/** Collect existing transaction hashes from planner flow events for dedup. */
+function collectExistingHashes(plannerFlowEvents: FlowEvent[]): Set<string> {
   const hashes = new Set<string>();
-  for (const event of plannerItems) {
+  for (const event of plannerFlowEvents) {
     for (const entry of event.item?.txHsh ?? []) {
       hashes.add(entry.h);
     }
@@ -78,7 +78,7 @@ function buildAutoResolvePromptSections(
   accountNames: Record<string, string>,
   parsedByFile: Record<string, any[]>,
   budgetAccounts: any[],
-  plannerItems: ItemEvent[],
+  plannerFlowEvents: FlowEvent[],
   existingHashes: Set<string>,
 ) {
   return fileNames.map((fileName, index) => {
@@ -101,7 +101,8 @@ function buildAutoResolvePromptSections(
       accountId: accountNames[fileName],
       accountName,
       content: lines ? `${header}\n${lines}` : header,
-      scheduledItemEvents: plannerItems.slice(0, 100),
+      // `scheduledItemEvents` is the wire key for the match-transactions payload
+      scheduledItemEvents: plannerFlowEvents.slice(0, 100),
     };
   });
 }
@@ -191,7 +192,7 @@ export function handlePlannerResult(
     skippedHashes > 0 ? 'Hash Verification Failed' : 'No Matches Found',
     skippedHashes > 0
       ? `None of the ${skippedHashes} hash value(s) in the AI response matched your uploaded transaction file. This typically happens when:\n\n• The AI modified or truncated the hash values\n• You're using an AI response from a different transaction file\n• The AI hallucinated hash values instead of copying them\n\nPlease regenerate the prompt with your current file and ask the AI to copy hash values exactly as shown.`
-      : "No matching scheduled events were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
+      : "No matching scheduled events were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled flow events, or if they have already been resolved.",
     skippedHashes > 0 ? 'warning' : 'info',
   );
 }
@@ -226,9 +227,9 @@ interface WorkflowActions {
 interface UseReconciliationHandlersConfig {
   mode: 'auto-resolve' | 'compare-budget';
   transactionSource: 'file' | 'plaid';
-  items: Item[];
+  flows: Flow[];
   budgetAccounts: any[];
-  plannerItems: ItemEvent[];
+  plannerFlowEvents: FlowEvent[];
   linkedPlaidAccountIds: string[];
   onLoadingChange?: (
     isLoading: boolean,
@@ -250,9 +251,9 @@ export function useReconciliationHandlers(
   const {
     mode,
     transactionSource,
-    items,
+    flows,
     budgetAccounts,
-    plannerItems,
+    plannerFlowEvents,
     linkedPlaidAccountIds,
     onLoadingChange,
     file,
@@ -286,8 +287,8 @@ export function useReconciliationHandlers(
           file.accountNames,
           file.parsedTransactionsByFile,
           budgetAccounts,
-          plannerItems,
-          collectExistingHashes(plannerItems),
+          plannerFlowEvents,
+          collectExistingHashes(plannerFlowEvents),
         );
         workflow.goToPromptStep(
           PromptGenerationService.generatePlannerMatchingPromptWithContext(
@@ -310,7 +311,7 @@ export function useReconciliationHandlers(
         err instanceof Error ? err.message : 'Failed to generate prompt',
       );
     }
-  }, [isAutoResolve, file, budgetAccounts, plannerItems, workflow, ai]);
+  }, [isAutoResolve, file, budgetAccounts, plannerFlowEvents, workflow, ai]);
 
   /** Process a pasted BYOAI response for the current mode. */
   const processResponse = useCallback(
@@ -339,12 +340,12 @@ export function useReconciliationHandlers(
           workflow.setValidationErrors(result.errors);
           return;
         }
-        const validIds = new Set(items.map((i) => i.id));
+        const validIds = new Set(flows.map((f) => f.id));
         result.data.updates = result.data.updates.filter((u) =>
-          validIds.has(u.itemId),
+          validIds.has(u.flowId),
         );
         result.data.removals = result.data.removals.filter((r) =>
-          validIds.has(r.itemId),
+          validIds.has(r.flowId),
         );
         setCompareBudgetAnalysis(result.data);
       } catch (err) {
@@ -353,7 +354,7 @@ export function useReconciliationHandlers(
         );
       }
     },
-    [isAutoResolve, items, ai, workflow],
+    [isAutoResolve, flows, ai, workflow],
   );
 
   /** Run integrated AI analysis for the current mode and transaction source. */

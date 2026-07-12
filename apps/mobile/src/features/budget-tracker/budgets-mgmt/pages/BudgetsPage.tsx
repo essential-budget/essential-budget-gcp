@@ -211,7 +211,7 @@ const BudgetsPage: React.FC = () => {
       const [accounts, categories, items] = await Promise.all([
         budgetTrackerService.getAccounts(budgetId),
         budgetTrackerService.getCategories(budgetId),
-        budgetTrackerService.getItems(budgetId),
+        budgetTrackerService.getFlows(budgetId),
       ]);
 
       const hasAccounts = accounts.length > 0;
@@ -443,8 +443,8 @@ const BudgetsPage: React.FC = () => {
                   size="8px"
                 />
                 <IonLabel>
-                  <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
-                  {budgetCreationSuccess?.itemCount === 1 ? ' Item' : ' Items'}
+                  <strong>{budgetCreationSuccess?.flowCount}</strong> Budget
+                  {budgetCreationSuccess?.flowCount === 1 ? ' Flow' : ' Flows'}
                 </IonLabel>
               </IonItem>
               <IonItem lines="none">

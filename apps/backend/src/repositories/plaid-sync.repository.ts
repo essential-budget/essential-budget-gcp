@@ -258,7 +258,7 @@ export class PlaidSyncRepository {
    * Gets synced transactions for multiple accounts filtered by a date cutoff.
    *
    * Use this when you need a coverage-window guarantee (e.g., 90 days of history
-   * to safely detect inactive items). Unlike the LIMIT-based variant, this returns
+   * to safely detect inactive flows). Unlike the LIMIT-based variant, this returns
    * every transaction within the window — important for inactivity detection on
    * accounts with high transaction volume where LIMIT 1000 might silently truncate.
    */

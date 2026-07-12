@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type {
   Account,
-  ItemEvent,
+  FlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import {
   IntelligentTransactionParser,
@@ -52,7 +52,7 @@ export interface PlannerModeConfig {
   // Cached parsed transactions (with original hashes) - avoids re-parsing
   parsedTransactionsByFile?: { [fileName: string]: ParsedTransactionData[] };
   budgetAccounts: Account[];
-  plannerItems: ItemEvent[]; // Now expects ItemEvent array directly (headers already filtered)
+  plannerItems: FlowEvent[]; // Now expects FlowEvent array directly (headers already filtered)
   isPremium: boolean;
   budgetId?: string; // UUID of the current budget (for security scoping)
   budgetCurrency?: string; // Currency of the current budget (e.g., 'USD')
@@ -62,6 +62,133 @@ export interface PlannerModeConfig {
     stage?: 'analyzing' | 'creating' | 'finalizing',
     message?: string,
   ) => void;
+}
+
+/**
+ * Process an AI match response (array format; `flowId` is the model-output
+ * wire key since slice 5.1) into the flat format MatchReviewModal renders.
+ * Pure module-scope function so the parser is unit-testable without the hook.
+ */
+export function processAIMatchResponseData(
+  response: Array<{
+    actId: string;
+    events: Array<{
+      flowId: string;
+      pos: number;
+      trk: boolean;
+      matches: Array<{ hash: string }>;
+    }>;
+  }>,
+  currency: string,
+  originalTransactions?: Transaction[],
+) {
+  // Create a lookup map from hash -> original transaction
+  // This ensures we use the original parsed data, not AI-returned values
+  const originalTxByHash = new Map<string, Transaction>();
+  if (originalTransactions) {
+    for (const tx of originalTransactions) {
+      if (tx.hash) {
+        originalTxByHash.set(tx.hash, tx);
+      }
+    }
+  }
+
+  // Convert to flat format for MatchReviewModal
+  const flatMatches: any[] = [];
+  const allTransactions: any[] = [];
+  const transactionMap = new Map<string, number>();
+  const skippedHashes: string[] = [];
+
+  // Process each account
+  for (const account of response) {
+    if (!Array.isArray(account.events)) continue;
+
+    // Process each event
+    for (const event of account.events) {
+      if (!Array.isArray(event.matches)) continue;
+
+      // Process each transaction match
+      for (const txMatch of event.matches) {
+        const hash = txMatch.hash || '';
+
+        if (!hash) {
+          console.warn(
+            `[usePlannerMode] Skipping match without hash for flow: ${event.flowId}`,
+          );
+          continue;
+        }
+
+        const originalTx = originalTxByHash.get(hash);
+
+        if (!originalTx) {
+          console.warn(
+            `[usePlannerMode] Skipping invalid hash "${hash.substring(0, 16)}..." for flow: ${event.flowId}`,
+          );
+          skippedHashes.push(hash.substring(0, 16));
+          continue;
+        }
+
+        // Use original transaction data
+        const txDate = originalTx.date;
+        const txDescription = originalTx.description;
+        const txAmount = originalTx.amount;
+        const txKey = `${txDate}_${txDescription}_${txAmount}`;
+
+        // Check if we've already added this transaction
+        let transactionIndex = transactionMap.get(txKey);
+        if (transactionIndex === undefined) {
+          const decimals = NumberUtils.getDecimalPlaces(currency);
+          const conversionFactor = Math.pow(10, decimals);
+          // Store as absolute value - transactions represent spending amounts
+          // The type field ('debit'/'credit') indicates direction
+          const amountInMinorUnits = Math.round(
+            Math.abs(txAmount) * conversionFactor,
+          );
+
+          transactionIndex = allTransactions.length;
+          allTransactions.push({
+            date: txDate,
+            description: txDescription,
+            amount: amountInMinorUnits,
+            type: txAmount < 0 ? 'debit' : 'credit',
+            hash: hash,
+          });
+          transactionMap.set(txKey, transactionIndex);
+        }
+
+        // Create match entry
+        const matchReason = event.trk ? 'category_amount' : 'bank_name';
+
+        flatMatches.push({
+          itemId: event.flowId,
+          eventPos: event.pos,
+          transactionIndex: transactionIndex,
+          isTracking: event.trk,
+          confidence: 95,
+          matchReason,
+          transaction: allTransactions[transactionIndex],
+        });
+      }
+    }
+  }
+
+  if (skippedHashes.length > 0) {
+    console.warn(
+      `[usePlannerMode] Skipped ${skippedHashes.length} match(es) with invalid hashes:`,
+      skippedHashes.join(', '),
+    );
+  }
+
+  return {
+    transactions: allTransactions,
+    matches: flatMatches,
+    summary: {
+      totalTransactions: allTransactions.length,
+      matchedCount: flatMatches.length,
+      unmatchedCount: 0,
+      skippedHashes: skippedHashes.length,
+    },
+  };
 }
 
 export function usePlannerMode(config: PlannerModeConfig) {
@@ -113,7 +240,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
     }
 
     // Helper to get frequency buffer days
-    const getFrequencyBuffer = (event: ItemEvent): number => {
+    const getFrequencyBuffer = (event: FlowEvent): number => {
       if (!event.item?.sch?.[0]) return 10; // Default buffer for unknown frequency
       const schedule = event.item.sch[0];
 
@@ -147,7 +274,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       // Filter items for this specific account with smart date filtering
       let accountItems = config.plannerItems.filter(
-        (event: ItemEvent) => event.item?.account?.id === accountId,
+        (event: FlowEvent) => event.item?.account?.id === accountId,
       );
 
       // Apply smart date filtering if we have transaction dates
@@ -177,7 +304,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       // Smart limiting: ensure we get enough tracking item occurrences
       const trackingItemOccurrences = new Map<string, number>();
-      const selectedItems: ItemEvent[] = [];
+      const selectedItems: FlowEvent[] = [];
 
       for (const event of accountItems) {
         const itemId = event.item?.id || event.id;
@@ -239,7 +366,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
           }
         }
 
-        // Use the period from the event (calculated during event generation in ItemEventCalculator)
+        // Use the period from the event (calculated during event generation in FlowEventCalculator)
         const periodStart = event.periodStart;
         const periodEnd = event.periodEnd;
 
@@ -583,145 +710,18 @@ export function usePlannerMode(config: PlannerModeConfig) {
   };
 
   /**
-   * Process AI response (array format) to flat format for MatchReviewModal.
-   *
-   * Input format (from AI):
-   * [
-   *   {
-   *     actId: "account-uuid",
-   *     events: [
-   *       { itmId: "item-uuid", pos: 0, trk: false, matches: [{ hash: "..." }] }
-   *     ]
-   *   }
-   * ]
-   *
-   * Output format (for MatchReviewModal):
-   * {
-   *   transactions: [...],
-   *   matches: [...],
-   *   summary: {...}
-   * }
+   * Process AI response (array format) to flat format for MatchReviewModal
+   * and hand it to the config callback. Parsing itself lives in the exported
+   * pure `processAIMatchResponseData`.
    */
   const processAIMatchResponse = (
-    response: Array<{
-      actId: string;
-      events: Array<{
-        itmId: string;
-        pos: number;
-        trk: boolean;
-        matches: Array<{ hash: string }>;
-      }>;
-    }>,
+    response: Parameters<typeof processAIMatchResponseData>[0],
     currency: string,
     originalTransactions?: Transaction[],
   ) => {
-    // Create a lookup map from hash -> original transaction
-    // This ensures we use the original parsed data, not AI-returned values
-    const originalTxByHash = new Map<string, Transaction>();
-    if (originalTransactions) {
-      for (const tx of originalTransactions) {
-        if (tx.hash) {
-          originalTxByHash.set(tx.hash, tx);
-        }
-      }
-    }
-
-    // Convert to flat format for MatchReviewModal
-    const flatMatches: any[] = [];
-    const allTransactions: any[] = [];
-    const transactionMap = new Map<string, number>();
-    const skippedHashes: string[] = [];
-
-    // Process each account
-    for (const account of response) {
-      if (!Array.isArray(account.events)) continue;
-
-      // Process each event
-      for (const event of account.events) {
-        if (!Array.isArray(event.matches)) continue;
-
-        // Process each transaction match
-        for (const txMatch of event.matches) {
-          const hash = txMatch.hash || '';
-
-          if (!hash) {
-            console.warn(
-              `[usePlannerMode] Skipping match without hash for item: ${event.itmId}`,
-            );
-            continue;
-          }
-
-          const originalTx = originalTxByHash.get(hash);
-
-          if (!originalTx) {
-            console.warn(
-              `[usePlannerMode] Skipping invalid hash "${hash.substring(0, 16)}..." for item: ${event.itmId}`,
-            );
-            skippedHashes.push(hash.substring(0, 16));
-            continue;
-          }
-
-          // Use original transaction data
-          const txDate = originalTx.date;
-          const txDescription = originalTx.description;
-          const txAmount = originalTx.amount;
-          const txKey = `${txDate}_${txDescription}_${txAmount}`;
-
-          // Check if we've already added this transaction
-          let transactionIndex = transactionMap.get(txKey);
-          if (transactionIndex === undefined) {
-            const decimals = NumberUtils.getDecimalPlaces(currency);
-            const conversionFactor = Math.pow(10, decimals);
-            // Store as absolute value - transactions represent spending amounts
-            // The type field ('debit'/'credit') indicates direction
-            const amountInMinorUnits = Math.round(
-              Math.abs(txAmount) * conversionFactor,
-            );
-
-            transactionIndex = allTransactions.length;
-            allTransactions.push({
-              date: txDate,
-              description: txDescription,
-              amount: amountInMinorUnits,
-              type: txAmount < 0 ? 'debit' : 'credit',
-              hash: hash,
-            });
-            transactionMap.set(txKey, transactionIndex);
-          }
-
-          // Create match entry
-          const matchReason = event.trk ? 'category_amount' : 'bank_name';
-
-          flatMatches.push({
-            itemId: event.itmId,
-            eventPos: event.pos,
-            transactionIndex: transactionIndex,
-            isTracking: event.trk,
-            confidence: 95,
-            matchReason,
-            transaction: allTransactions[transactionIndex],
-          });
-        }
-      }
-    }
-
-    if (skippedHashes.length > 0) {
-      console.warn(
-        `[usePlannerMode] Skipped ${skippedHashes.length} match(es) with invalid hashes:`,
-        skippedHashes.join(', '),
-      );
-    }
-
-    config.onSuccess({
-      transactions: allTransactions,
-      matches: flatMatches,
-      summary: {
-        totalTransactions: allTransactions.length,
-        matchedCount: flatMatches.length,
-        unmatchedCount: 0,
-        skippedHashes: skippedHashes.length,
-      },
-    });
+    config.onSuccess(
+      processAIMatchResponseData(response, currency, originalTransactions),
+    );
   };
 
   /**

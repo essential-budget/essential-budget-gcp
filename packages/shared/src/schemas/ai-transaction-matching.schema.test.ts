@@ -11,7 +11,7 @@ import {
   aiTransactionMatchingResponseSchema,
   aiTransactionMatchingRawSchema,
   type AITransactionMatchingResponse,
-  type AIItemEventMatch,
+  type AIFlowEventMatch,
   type AIAccountEvents,
 } from './ai-transaction-matching.schema';
 
@@ -22,7 +22,7 @@ describe('AI Transaction Matching Schema', () => {
   };
 
   const validItemEventMatch = {
-    itmId: '550e8400-e29b-41d4-a716-446655440000',
+    flowId: '550e8400-e29b-41d4-a716-446655440000',
     pos: 0,
     trk: false,
     matches: [validTransactionMatch],
@@ -101,14 +101,16 @@ describe('AI Transaction Matching Schema', () => {
     });
   });
 
-  describe('Item Event Match Schema', () => {
-    it('should parse valid item event with abbreviated fields', () => {
+  describe('Flow Event Match Schema', () => {
+    it('should parse valid flow event with abbreviated fields', () => {
       const response = aiTransactionMatchingResponseSchema.parse(validResponse);
-      const itemEvent = response[0].events[0];
+      const flowEventMatch = response[0].events[0];
 
-      expect(itemEvent.itmId).toBe('550e8400-e29b-41d4-a716-446655440000');
-      expect(itemEvent.pos).toBe(0);
-      expect(itemEvent.trk).toBe(false);
+      expect(flowEventMatch.flowId).toBe(
+        '550e8400-e29b-41d4-a716-446655440000',
+      );
+      expect(flowEventMatch.pos).toBe(0);
+      expect(flowEventMatch.trk).toBe(false);
     });
 
     it('should coerce pos from string', () => {
@@ -174,20 +176,20 @@ describe('AI Transaction Matching Schema', () => {
       expect(response[0].events[0].trk).toBe(true);
     });
 
-    it('should trim itmId whitespace', () => {
+    it('should trim flowId whitespace', () => {
       const response = aiTransactionMatchingResponseSchema.parse([
         {
           actId: 'uuid-1',
           events: [
             {
               ...validItemEventMatch,
-              itmId: '  550e8400-e29b-41d4-a716-446655440000  ',
+              flowId: '  550e8400-e29b-41d4-a716-446655440000  ',
             },
           ],
         },
       ]);
 
-      expect(response[0].events[0].itmId).toBe(
+      expect(response[0].events[0].flowId).toBe(
         '550e8400-e29b-41d4-a716-446655440000',
       );
     });
@@ -221,7 +223,7 @@ describe('AI Transaction Matching Schema', () => {
             },
             {
               ...validItemEventMatch,
-              itmId: 'uuid-2',
+              flowId: 'uuid-2',
               pos: 1,
               matches: [{ hash: 'valid-hash' }], // Valid - will be kept
             },
@@ -232,7 +234,7 @@ describe('AI Transaction Matching Schema', () => {
       // The account should still exist, but the event with empty matches should be filtered
       expect(response).toHaveLength(1);
       expect(response[0].events).toHaveLength(1);
-      expect(response[0].events[0].itmId).toBe('uuid-2'); // Only the valid one remains
+      expect(response[0].events[0].flowId).toBe('uuid-2'); // Only the valid one remains
     });
 
     it('should passthrough extra fields like itemName, period', () => {
@@ -249,7 +251,7 @@ describe('AI Transaction Matching Schema', () => {
         },
       ]);
 
-      expect(response[0].events[0].itmId).toBeDefined();
+      expect(response[0].events[0].flowId).toBeDefined();
     });
   });
 
@@ -331,7 +333,7 @@ describe('AI Transaction Matching Schema', () => {
           actId: '  uuid-account-1  ', // Whitespace
           events: [
             {
-              itmId: '  uuid-item-1  ', // Whitespace
+              flowId: '  uuid-item-1  ', // Whitespace
               pos: '0', // String instead of number
               trk: null, // null instead of boolean
               itemName: 'Electricity', // Extra field
@@ -358,7 +360,7 @@ describe('AI Transaction Matching Schema', () => {
 
       // Verify transformations
       expect(result[0].actId).toBe('uuid-account-1'); // Trimmed
-      expect(result[0].events[0].itmId).toBe('uuid-item-1'); // Trimmed
+      expect(result[0].events[0].flowId).toBe('uuid-item-1'); // Trimmed
       expect(result[0].events[0].pos).toBe(0); // String → number
       expect(typeof result[0].events[0].pos).toBe('number');
       expect(result[0].events[0].trk).toBe(false); // null → false
@@ -373,13 +375,13 @@ describe('AI Transaction Matching Schema', () => {
           actId: 'checking-account-uuid',
           events: [
             {
-              itmId: 'electricity-item-uuid',
+              flowId: 'electricity-item-uuid',
               pos: '0',
               trk: false,
               matches: [{ hash: 'tx-hash-1' }],
             },
             {
-              itmId: 'groceries-item-uuid',
+              flowId: 'groceries-item-uuid',
               pos: '1',
               trk: true, // Tracking item
               matches: [
@@ -394,7 +396,7 @@ describe('AI Transaction Matching Schema', () => {
           actId: 'savings-account-uuid',
           events: [
             {
-              itmId: 'interest-item-uuid',
+              flowId: 'interest-item-uuid',
               pos: 0,
               trk: false,
               matches: [{ hash: 'tx-hash-5' }],
@@ -423,7 +425,7 @@ describe('AI Transaction Matching Schema', () => {
             actId: 'uuid-1',
             events: [
               {
-                itmId: 'uuid-2',
+                flowId: 'uuid-2',
                 pos: '0',
                 trk: null,
                 matches: [{ hash: 'hash123' }],
@@ -434,14 +436,14 @@ describe('AI Transaction Matching Schema', () => {
 
       // These assignments verify the types are correct
       const accountEvents: AIAccountEvents = result[0];
-      const itemEvent: AIItemEventMatch = accountEvents.events[0];
+      const flowEventMatch: AIFlowEventMatch = accountEvents.events[0];
 
       // Verify boolean type (not boolean | undefined)
-      const trk: boolean = itemEvent.trk;
+      const trk: boolean = flowEventMatch.trk;
       expect(typeof trk).toBe('boolean');
 
       // Verify number type (not string | number)
-      const pos: number = itemEvent.pos;
+      const pos: number = flowEventMatch.pos;
       expect(typeof pos).toBe('number');
     });
 
@@ -454,7 +456,7 @@ describe('AI Transaction Matching Schema', () => {
             actId: 'uuid-1',
             events: [
               {
-                itmId: 'uuid-2',
+                flowId: 'uuid-2',
                 pos: 0,
                 trk: trkInput,
                 matches: [{ hash: 'hash' }],
@@ -477,7 +479,7 @@ describe('AI Transaction Matching Schema', () => {
             actId: 'uuid-1',
             events: [
               {
-                itmId: 'uuid-2',
+                flowId: 'uuid-2',
                 pos: posInput,
                 trk: false,
                 matches: [{ hash: 'hash' }],
@@ -521,9 +523,9 @@ describe('AI Transaction Matching Schema', () => {
       expect(eventItems.type).toBe('object');
       expect(eventItems.properties).toBeDefined();
 
-      // Event should have itmId, pos, trk, matches
+      // Event should have flowId, pos, trk, matches
       const eventProps = eventItems.properties as Record<string, unknown>;
-      expect(eventProps.itmId).toBeDefined();
+      expect(eventProps.flowId).toBeDefined();
       expect(eventProps.pos).toBeDefined();
       expect(eventProps.trk).toBeDefined();
       expect(eventProps.matches).toBeDefined();
@@ -545,10 +547,13 @@ describe('AI Transaction Matching Schema', () => {
       const schemaString = JSON.stringify(jsonSchema);
 
       // Descriptions help the AI understand the expected format
+      // (Flow language per the Item -> Flow rename, slice 3.3)
       expect(schemaString).toContain('UUID of the account');
-      expect(schemaString).toContain('UUID of the scheduled item');
+      expect(schemaString).toContain('UUID of the scheduled flow');
+      expect(schemaString).toContain('Whether this is a tracking flow');
       expect(schemaString).toContain('Event position');
       expect(schemaString).toContain('SHA-256 hash');
+      expect(schemaString).not.toContain('scheduled item');
     });
 
     it('should NOT have empty items (regression test for transform issue)', () => {

@@ -27,13 +27,13 @@ import {
 } from './utils/rls-test-helpers';
 import { AccountRepository } from '../src/repositories/account.repository';
 import { CategoryRepository } from '../src/repositories/category.repository';
-import { ItemRepository } from '../src/repositories/item.repository';
+import { FlowRepository } from '../src/repositories/flow.repository';
 
 describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
   let fixture: RLSTestFixture;
   let accountRepo: AccountRepository;
   let categoryRepo: CategoryRepository;
-  let itemRepo: ItemRepository;
+  let itemRepo: FlowRepository;
 
   // Second budget for cross-budget tests
   let secondBudgetId: string;
@@ -44,7 +44,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
     const repoOptions = { firebaseUid: fixture.owner.firebaseUid };
     accountRepo = new AccountRepository(repoOptions);
     categoryRepo = new CategoryRepository(repoOptions);
-    itemRepo = new ItemRepository(repoOptions);
+    itemRepo = new FlowRepository(repoOptions);
 
     // Create a second budget for cross-budget isolation tests
     const sql = getTestDatabaseConnection();
@@ -387,7 +387,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
           } as any),
         ).rejects.toThrow(
-          `An item named "${existingItem.nm}" already exists in this budget`,
+          `A flow named "${existingItem.nm}" already exists in this budget`,
         );
       });
     });
@@ -439,7 +439,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
               nm: existingItem.nm,
             }),
           ).rejects.toThrow(
-            `An item named "${existingItem.nm}" already exists in this budget`,
+            `A flow named "${existingItem.nm}" already exists in this budget`,
           );
         } finally {
           // Cleanup - note: parameter order is (pgUserId, budgetId, itemId)

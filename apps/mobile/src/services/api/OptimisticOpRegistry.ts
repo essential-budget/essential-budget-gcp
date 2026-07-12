@@ -3,7 +3,7 @@
  * section 11.1).
  *
  * The shopping-list/recipe analog of `EntityStateStore`'s optimistic-position
- * registry + `hydrateServerItems`. It exists to enforce the D15 guarantee:
+ * registry + `hydrateServerFlows`. It exists to enforce the D15 guarantee:
  *
  *   A mutation that succeeds over HTTP stays applied even if its SSE
  *   confirmation is slow, missed, or never arrives. It is reverted in exactly

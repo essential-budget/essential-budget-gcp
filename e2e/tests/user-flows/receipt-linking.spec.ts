@@ -155,7 +155,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
       TEST_USER.PASSWORD,
     );
     const editResponse = await authedPage.request.put(
-      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/items/${WALMART_ITEM_ID}`,
+      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/flows/${WALMART_ITEM_ID}`,
       {
         headers: { Authorization: `Bearer ${idToken}` },
         data: {
@@ -228,11 +228,11 @@ test.describe('Receipt linking (stubbed parse)', () => {
       Date.UTC(2026, 5 + (attached!.pos! - 1), 10, 12),
     ).toISOString();
     const resolveResponse = await authedPage.request.post(
-      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/items/${WALMART_ITEM_ID}/resolve-event`,
+      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/flows/${WALMART_ITEM_ID}/resolve-event`,
       {
         headers: { Authorization: `Bearer ${idToken}` },
         data: {
-          itemEvent: {
+          flowEvent: {
             schId: attached!.schId,
             pos: attached!.pos,
             dueOn,

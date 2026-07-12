@@ -1,5 +1,5 @@
 /**
- * Reactive state for a budget's product -> Item mappings (product-budget-item-
+ * Reactive state for a budget's product -> Flow mappings (product-budget-item-
  * mapping plan, Step 2; D15).
  *
  * The mapping analog of `ShoppingListStore`: it owns the BehaviorSubject the
@@ -9,14 +9,17 @@
  * collaborator sink must call `hydrate` (which reconciles), NEVER a raw setter.
  *
  * It also holds the session-scoped "just this time" overrides (M8): a one-off
- * `prod -> itemId` choice that the row display, the forecast (Step 4), and
+ * `prod -> flowId` choice that the row display, the forecast (Step 4), and
  * posting (Step 3) honor WITHOUT touching the persisted rule, so a one-off can
  * never corrupt the remembered mapping. Overrides are not persisted and clear on
  * a budget switch or reset. No SSE / fetch / React knowledge lives here.
+ *
+ * The mapping row's `flowId` wire key is the mapped Flow (the client keeps
+ * reading the legacy key until the wire-alias slice).
  */
 
 import { BehaviorSubject } from 'rxjs';
-import type { ProductBudgetMapping } from '@my-eb-app/shared/schemas/budget-tracker';
+import type { ProductFlowMapping } from '@my-eb-app/shared/schemas/budget-tracker';
 import { OptimisticOpRegistry } from '@/services/api/OptimisticOpRegistry';
 
 /** The rule's natural key: a product within the taxonomy version that produced it. */
@@ -27,13 +30,13 @@ export function mappingKey(prod: string, taxonomyVer: number): string {
 export class ProductMappingStore {
   private static instance: ProductMappingStore;
 
-  private subject = new BehaviorSubject<ProductBudgetMapping[] | null>(null);
+  private subject = new BehaviorSubject<ProductFlowMapping[] | null>(null);
   public readonly mappings$ = this.subject.asObservable();
 
-  private ops = new OptimisticOpRegistry<ProductBudgetMapping>();
+  private ops = new OptimisticOpRegistry<ProductFlowMapping>();
   private budgetId: string | null = null;
 
-  /** Session "just this time" overrides: mappingKey -> budget item id. */
+  /** Session "just this time" overrides: mappingKey -> budget flow id. */
   private overridesSubject = new BehaviorSubject<Map<string, string>>(
     new Map(),
   );
@@ -56,12 +59,12 @@ export class ProductMappingStore {
     this.overridesSubject.next(new Map());
   }
 
-  get currentMappings(): ProductBudgetMapping[] | null {
+  get currentMappings(): ProductFlowMapping[] | null {
     return this.subject.value;
   }
 
   /** Apply a server mappings snapshot, reconciled against pending ops. */
-  hydrate(budgetId: string, server: ProductBudgetMapping[]): void {
+  hydrate(budgetId: string, server: ProductFlowMapping[]): void {
     this.ensureBudget(budgetId);
     this.subject.next(this.ops.reconcile(server));
   }
@@ -70,28 +73,29 @@ export class ProductMappingStore {
   findByCanonical(
     prod: string,
     taxonomyVer: number,
-  ): ProductBudgetMapping | undefined {
+  ): ProductFlowMapping | undefined {
     return (this.currentMappings ?? []).find(
       (m) => m.prod === prod && m.taxonomyVer === taxonomyVer,
     );
   }
 
-  /** The budget Item a product currently resolves to: a session override wins
-   * over the persisted rule. Null when neither exists. */
-  resolveItemId(
+  /** The budget Flow a product currently resolves to: a session override wins
+   * over the persisted rule. Null when neither exists. (The rule's `flowId`
+   * wire key is the mapped Flow.) */
+  resolveFlowId(
     prod: string,
     taxonomyVer: number,
-  ): { itemId: string; viaOverride: boolean } | null {
+  ): { flowId: string; viaOverride: boolean } | null {
     const ov = this.overridesSubject.value.get(mappingKey(prod, taxonomyVer));
-    if (ov) return { itemId: ov, viaOverride: true };
+    if (ov) return { flowId: ov, viaOverride: true };
     const rule = this.findByCanonical(prod, taxonomyVer);
-    return rule ? { itemId: rule.itemId, viaOverride: false } : null;
+    return rule ? { flowId: rule.flowId, viaOverride: false } : null;
   }
 
   // ============= rule mutations (optimistic, HTTP-authoritative) =============
 
   /** Optimistically add a new rule; returns the rollback to run on HTTP failure. */
-  optimisticAdd(temp: ProductBudgetMapping): () => void {
+  optimisticAdd(temp: ProductFlowMapping): () => void {
     this.ops.register(temp.id, { kind: 'present', entity: temp });
     const prev = this.currentMappings ?? [];
     this.subject.next([...prev, temp]);
@@ -104,7 +108,7 @@ export class ProductMappingStore {
   }
 
   /** Swap the temp rule for the server row and re-key its presence op. */
-  confirmAdd(tempId: string, real: ProductBudgetMapping): void {
+  confirmAdd(tempId: string, real: ProductFlowMapping): void {
     this.ops.clear(tempId);
     this.ops.register(real.id, { kind: 'present', entity: real });
     this.subject.next(
@@ -112,11 +116,8 @@ export class ProductMappingStore {
     );
   }
 
-  /** Optimistically re-point an existing rule's Item; returns the rollback. */
-  optimisticPatch(
-    id: string,
-    patch: Partial<ProductBudgetMapping>,
-  ): () => void {
+  /** Optimistically re-point an existing rule's Flow; returns the rollback. */
+  optimisticPatch(id: string, patch: Partial<ProductFlowMapping>): () => void {
     const prev = this.currentMappings ?? [];
     const before = prev.find((m) => m.id === id);
     this.ops.register(id, {
@@ -124,7 +125,7 @@ export class ProductMappingStore {
       patch,
       satisfied: (s) =>
         Object.entries(patch).every(
-          ([k, v]) => s[k as keyof ProductBudgetMapping] === v,
+          ([k, v]) => s[k as keyof ProductFlowMapping] === v,
         ),
     });
     this.subject.next(prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
@@ -158,9 +159,9 @@ export class ProductMappingStore {
 
   // ============= "just this time" overrides (M8, session-scoped) =============
 
-  setOverride(prod: string, taxonomyVer: number, itemId: string): void {
+  setOverride(prod: string, taxonomyVer: number, flowId: string): void {
     const next = new Map(this.overridesSubject.value);
-    next.set(mappingKey(prod, taxonomyVer), itemId);
+    next.set(mappingKey(prod, taxonomyVer), flowId);
     this.overridesSubject.next(next);
   }
 

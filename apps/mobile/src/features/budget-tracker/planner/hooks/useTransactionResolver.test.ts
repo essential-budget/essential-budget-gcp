@@ -31,13 +31,17 @@ vi.mock('@/config/api', () => ({
   buildApiUrl: (p: string) => `https://api.test${p}`,
 }));
 
+const { mockBudgetTrackerService } = vi.hoisted(() => ({
+  mockBudgetTrackerService: {
+    getCurrentBudgetId: () => 'bdc6b451-4ff8-4806-a275-5c86d16f0473',
+    flows$: { pipe: () => ({ toPromise: async () => [] as unknown[] }) },
+    saveFlow: vi.fn(),
+  },
+}));
+
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({
-    budgetTrackerService: {
-      getCurrentBudgetId: () => 'bdc6b451-4ff8-4806-a275-5c86d16f0473',
-      items$: { pipe: () => ({ toPromise: async () => [] }) },
-      saveItem: vi.fn(),
-    },
+    budgetTrackerService: mockBudgetTrackerService,
   }),
 }));
 
@@ -64,9 +68,9 @@ describe('formatBulkResolveError', () => {
     );
   });
 
-  it('maps reference_not_found to a missing-item message', () => {
+  it('maps reference_not_found to a missing-flow message', () => {
     expect(formatBulkResolveError('reference_not_found')).toBe(
-      "Some transactions referenced an item that's no longer there.",
+      "Some transactions referenced a flow that's no longer there.",
     );
   });
 
@@ -106,7 +110,7 @@ describe('formatBulkResolveError', () => {
   });
 });
 
-describe('useTransactionResolver.resolveItems — throw on full failure (P2.9)', () => {
+describe('useTransactionResolver.resolveFlowEvents — throw on full failure (P2.9)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -129,7 +133,7 @@ describe('useTransactionResolver.resolveItems — throw on full failure (P2.9)',
     },
   });
 
-  const makeItemEvent = () =>
+  const makeFlowEvent = () =>
     ({
       item: { id: ITEM_ID },
       pos: 1,
@@ -155,7 +159,7 @@ describe('useTransactionResolver.resolveItems — throw on full failure (P2.9)',
 
     await act(async () => {
       await expect(
-        result.current.resolveItems([makeMatch()], [makeItemEvent()]),
+        result.current.resolveFlowEvents([makeMatch()], [makeFlowEvent()]),
       ).rejects.toThrow(/already resolved/i);
     });
 
@@ -178,9 +182,9 @@ describe('useTransactionResolver.resolveItems — throw on full failure (P2.9)',
     const { result } = renderHook(() => useTransactionResolver());
 
     await act(async () => {
-      const res = await result.current.resolveItems(
+      const res = await result.current.resolveFlowEvents(
         [makeMatch()],
-        [makeItemEvent()],
+        [makeFlowEvent()],
       );
       expect(res.successCount).toBe(1);
       expect(res.errorCount).toBe(0);
@@ -191,21 +195,21 @@ describe('useTransactionResolver.resolveItems — throw on full failure (P2.9)',
 
   it('throws (without sending) when a match cannot resolve a scheduleId', async () => {
     // Reproduces the production "Invalid UUID" toast: a match references an
-    // event that's no longer in itemEvents (e.g., resolved by an earlier
+    // event that's no longer in the flow events (e.g., resolved by an earlier
     // batch and filtered out of plannerEvents$). Previously the resolver
     // sent scheduleId: '' and let Zod reject it, surfacing an unhelpful
     // "Invalid UUID" message. Now it should throw before the API call.
     const orphanMatch = {
       ...makeMatch(),
       scheduleId: undefined, // no scheduleId on the match itself
-      itemId: 'unknown-item', // and no matching event in itemEvents either
+      itemId: 'unknown-item', // and no matching event in the flow events either
     };
 
     const { result } = renderHook(() => useTransactionResolver());
 
     await act(async () => {
       await expect(
-        result.current.resolveItems([orphanMatch], [makeItemEvent()]),
+        result.current.resolveFlowEvents([orphanMatch], [makeFlowEvent()]),
       ).rejects.toThrow(/missing scheduleId/i);
     });
 
@@ -230,12 +234,62 @@ describe('useTransactionResolver.resolveItems — throw on full failure (P2.9)',
 
     await act(async () => {
       await expect(
-        result.current.resolveItems([orphanMatch], [makeItemEvent()]),
+        result.current.resolveFlowEvents([orphanMatch], [makeFlowEvent()]),
       ).rejects.toThrow(/missing scheduleId/i);
     });
 
     expect(mockLogOrphanMatch).toHaveBeenCalledTimes(1);
     const [, , ctx] = mockLogOrphanMatch.mock.calls[0];
     expect(ctx.source).toBe('resolver-guard');
+  });
+});
+
+describe('updateFlowSchedule', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBudgetTrackerService.flows$ = {
+      pipe: () => ({ toPromise: async () => [] as unknown[] }),
+    };
+  });
+
+  it('updates the first schedule amount + frequency and saves the flow', async () => {
+    const flow = {
+      id: 'flow-1',
+      nm: 'Rent',
+      sch: [{ id: 'sch-1', amt: 1000, weekly: false, evy: 1 }],
+    };
+    mockBudgetTrackerService.flows$ = {
+      pipe: () => ({ toPromise: async () => [flow] }),
+    };
+
+    const { result } = renderHook(() => useTransactionResolver());
+    await act(async () => {
+      await result.current.updateFlowSchedule('flow-1', {
+        scheduleAmount: 2500,
+        frequency: 'bi-weekly',
+      });
+    });
+
+    expect(mockBudgetTrackerService.saveFlow).toHaveBeenCalledTimes(1);
+    const [saved] = mockBudgetTrackerService.saveFlow.mock.calls[0];
+    expect(saved.sch[0]).toMatchObject({ amt: 2500, weekly: true, evy: 2 });
+    expect(mockToast.presentSuccess).toHaveBeenCalledWith(
+      'Schedule updated successfully',
+    );
+  });
+
+  it('surfaces an API error toast when the flow is not found', async () => {
+    const { result } = renderHook(() => useTransactionResolver());
+    await act(async () => {
+      await result.current.updateFlowSchedule('missing-flow', {
+        scheduleAmount: 100,
+      });
+    });
+
+    expect(mockBudgetTrackerService.saveFlow).not.toHaveBeenCalled();
+    expect(mockToast.presentApiError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Flow not found' }),
+      'update schedule',
+    );
   });
 });

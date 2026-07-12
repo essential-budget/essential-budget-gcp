@@ -29,7 +29,7 @@ type ItemRow = {
 };
 
 /**
- * Dispatches on query text: the items SELECT returns the supplied item rows; the
+ * Dispatches on query text: the flows SELECT returns the supplied flow rows; the
  * accounts UPDATE returns the post-change balance for the account it targets
  * (read from the `a.id = ${accountId}` interpolation, values[1]). An account
  * missing from `afterByAccount` returns NO row, simulating an RLS-denied UPDATE.
@@ -40,7 +40,7 @@ function stubSql(
 ): postgres.TransactionSql {
   const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const q = strings.join(' ');
-    if (/FROM\s+items\s+i/.test(q)) return Promise.resolve(itemRows);
+    if (/FROM\s+flows\s+i/.test(q)) return Promise.resolve(itemRows);
     if (/UPDATE\s+accounts\s+a/.test(q)) {
       const accountId = values[1] as string; // a.id = ${accountId}
       const after = afterByAccount[accountId];
@@ -84,7 +84,7 @@ describe('AccountRepository.applyTransactionBalanceImpact - balanceChanges (D9)'
       ],
       { [ACC_A]: 99240 },
     ).applyTransactionBalanceImpact(PG_USER, BUDGET, [
-      { itemId: ITEM_EXP, amount: 760 },
+      { flowId: ITEM_EXP, amount: 760 },
     ]);
 
     expect(out.affectedAccountIds).toEqual([ACC_A]);
@@ -107,7 +107,7 @@ describe('AccountRepository.applyTransactionBalanceImpact - balanceChanges (D9)'
       ],
       { [ACC_A]: 1500, [ACC_B]: 2500 },
     ).applyTransactionBalanceImpact(PG_USER, BUDGET, [
-      { itemId: ITEM_XFER, amount: 500 },
+      { flowId: ITEM_XFER, amount: 500 },
     ]);
 
     const byId = new Map(out.balanceChanges.map((c) => [c.accountId, c]));
@@ -146,8 +146,8 @@ describe('AccountRepository.applyTransactionBalanceImpact - balanceChanges (D9)'
       ],
       { [ACC_A]: 99240 }, // ACC_B intentionally omitted -> RLS-denied
     ).applyTransactionBalanceImpact(PG_USER, BUDGET, [
-      { itemId: ITEM_EXP, amount: 760 },
-      { itemId: ITEM_INC, amount: 300 },
+      { flowId: ITEM_EXP, amount: 760 },
+      { flowId: ITEM_INC, amount: 300 },
     ]);
 
     expect(out.affectedAccountIds).toEqual([ACC_A]);
@@ -176,8 +176,8 @@ describe('AccountRepository.applyTransactionBalanceImpact - balanceChanges (D9)'
       ],
       { [ACC_A]: 12345 },
     ).applyTransactionBalanceImpact(PG_USER, BUDGET, [
-      { itemId: ITEM_INC, amount: 500 },
-      { itemId: ITEM_EXP, amount: 500 },
+      { flowId: ITEM_INC, amount: 500 },
+      { flowId: ITEM_EXP, amount: 500 },
     ]);
 
     expect(out).toEqual({ affectedAccountIds: [], balanceChanges: [] });

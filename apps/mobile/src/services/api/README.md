@@ -9,25 +9,30 @@ The API service layer provides optimistic updates with server-authoritative trut
 ## Core Components
 
 ### 1. ApiService
+
 **Location:** `ApiService.ts`
 
-Main service handling all entity types (budgets, accounts, categories, items, changes, history).
+Main service handling all entity types (budgets, accounts, categories, flows, changes, history).
 
 **Key Features:**
+
 - Unified service for all entity types (no separate repositories)
 - RxJS BehaviorSubjects for reactive state management
 - Type-safe SSE event handlers
 - Optimistic updates via MutationPipeline (from `@eb-app/sse-client`)
 
 ### 2. MutationPipeline
+
 **Location:** `@eb-app/sse-client` (library package)
 
 Orchestrates optimistic updates with:
+
 - **MutationQueue** - Serializes mutations per entity (prevents race conditions)
 - **OptimisticUpdateTracker** - Version-based rollback safety
 - **ApiErrorHandler** - Sanitizes errors before showing to users
 
 **Flow:**
+
 1. Validate optimistic value (if validator provided)
 2. Track optimistic update version
 3. Apply optimistic update to UI ← **Instant feedback**
@@ -36,21 +41,25 @@ Orchestrates optimistic updates with:
 6. On failure: Check version, rollback if safe
 
 ### 3. MutationQueue
+
 **Location:** `MutationQueue.ts`
 
 Serializes mutations to the same entity while allowing parallel execution for different entities.
 
 **Entity Keys:** MUST include budgetId for proper isolation
+
 - `budget:budget-123:account:456` - Account 456 in Budget 123
 - `budget:budget-123:account:789` - Account 789 in Budget 123 (runs in parallel with 456)
 - `budget:budget-456:account:456` - Account 456 in Budget 456 (runs in parallel with Budget 123)
 
 ### 4. OptimisticUpdateTracker
+
 **Location:** `OptimisticUpdateTracker.ts`
 
 Prevents stale rollbacks when SSE events change state between optimistic update and API failure.
 
 **Problem it solves:**
+
 ```typescript
 // t=0: User updates account balance: $100 → $200 (optimistic)
 const snapshot = { balance: 100 };
@@ -63,11 +72,13 @@ const snapshot = { balance: 100 };
 ```
 
 ### 5. ApiErrorHandler
+
 **Location:** `ApiErrorHandler.ts`
 
 Security layer that sanitizes errors before displaying to users.
 
 **Why needed:** Raw API errors often contain sensitive information:
+
 - Database schema details
 - File paths
 - Stack traces
@@ -109,27 +120,27 @@ async updateBudget(budgetId: string, data: UpdateBudget): Promise<void> {
 
 ### Multi-Entity Mutation
 
-When a mutation affects multiple entities (e.g., item + account):
+When a mutation affects multiple entities (e.g., flow + account):
 
 ```typescript
-async resolveItemEventAtomic(itemEvent: ItemEvent): Promise<{ success: boolean; historyId: string }> {
+async resolveFlowEventAtomic(flowEvent: FlowEvent): Promise<{ success: boolean; historyId: string }> {
   // Capture ALL affected entity states
-  const currentItems = this.itemsSubject.value ?? [];
+  const currentFlows = this.flowsSubject.value ?? [];
   const currentAccounts = this.accountsSubject.value ?? [];
 
   return await this.enhancedMutationService.executeMutation(
-    'item',
-    `budget:${this.budgetId}:item:${itemEvent.item.id}`,
+    'flow', // optimistic entity type string (matches the SSE wire string)
+    `budget:${this.budgetId}:flow:${flowEvent.item.id}`,
     {
-      operation: `resolve-item-event-atomic:${itemEvent.item.id}:${itemEvent.pos}`,
+      operation: `resolve-flow-event-atomic:${flowEvent.item.id}:${flowEvent.pos}`,
 
       optimisticUpdate: () => {
-        // Update item's schedule (add position to schedule's resolved array)
-        // Positions are stored per-schedule, not per-item
-        const updatedItems = this.updateSchedulePositions(
-          currentItems, itemEvent.item.id, itemEvent.schId, itemEvent.pos, 'res'
+        // Update flow's schedule (add position to schedule's resolved array)
+        // Positions are stored per-schedule, not per-flow
+        const updatedFlows = this.updateSchedulePositions(
+          currentFlows, flowEvent.item.id, flowEvent.schId, flowEvent.pos, 'res'
         );
-        this.stateManager.setItems(updatedItems);
+        this.stateManager.setFlows(updatedFlows);
 
         // Update account balance
         const updatedAccounts = currentAccounts.map(a => {
@@ -144,12 +155,12 @@ async resolveItemEventAtomic(itemEvent: ItemEvent): Promise<{ success: boolean; 
       },
 
       apiCall: async () => {
-        return this.request('POST', `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/resolve-event`, { itemEvent });
+        return this.request('POST', `/api/budgets/${this.budgetId}/flows/${flowEvent.item.id}/resolve-event`, { flowEvent });
       },
 
       rollback: () => {
         // Rollback BOTH entities
-        this.itemsSubject.next(currentItems);
+        this.flowsSubject.next(currentFlows);
         this.accountsSubject.next(currentAccounts);
       },
     },
@@ -229,6 +240,7 @@ private handleBudgetUpdate(event: BudgetChangeEvent): void {
 **Important:** SSE events are NOT filtered based on correlationId. They are the authoritative source of truth and will update state even for self-generated mutations.
 
 **Why this works:**
+
 1. User clicks "Update Budget Name"
 2. Optimistic update shows new name instantly
 3. API call executes
@@ -237,6 +249,7 @@ private handleBudgetUpdate(event: BudgetChangeEvent): void {
 6. If optimistic data differed → SSE corrects it automatically
 
 **Benefits:**
+
 - Instant UI feedback (optimistic update)
 - Always correct final state (SSE is authoritative)
 - Multi-tab sync works automatically
@@ -277,21 +290,25 @@ try {
 ## Testing Strategies
 
 ### 1. Optimistic Update Scenarios
+
 - **Success:** Optimistic update → API success → SSE confirms → No visual change
 - **Failure:** Optimistic update → API fails → Rollback to previous state
 - **Race:** Optimistic update → SSE event (from another tab) → API fails → No rollback (version mismatch)
 
 ### 2. Multi-Tab Sync
+
 - Open two tabs with same user
 - Perform mutation in tab 1
 - Verify tab 2 updates within 1-2 seconds
 
 ### 3. Error Scenarios
+
 - Network offline → Mutation → Verify rollback + error message
 - Invalid data → Mutation → Verify validation error
 - Permission denied → Mutation → Verify 403 error sanitized
 
 ### 4. Performance
+
 - Rapid mutations to same entity → Should queue (not race)
 - Mutations to different entities → Should run in parallel
 
@@ -304,19 +321,24 @@ try {
 apiService.enhancedMutationService.getPendingCount();
 
 // Get pending count for specific budget
-apiService.enhancedMutationService.getMutationQueue().getPendingCount('budget-123');
+apiService.enhancedMutationService
+  .getMutationQueue()
+  .getPendingCount('budget-123');
 ```
 
 ### Check Optimistic Update Tracking
 
 ```typescript
 // Get tracked update count
-apiService.enhancedMutationService.getOptimisticUpdateTracker().getTrackedCount();
+apiService.enhancedMutationService
+  .getOptimisticUpdateTracker()
+  .getTrackedCount();
 ```
 
 ### Enable Detailed Logging
 
 All mutations log:
+
 - `[OPTIMISTIC:operation]` - Optimistic update applied
 - `[API:operation]` - API call executing/succeeded/failed
 - `[ROLLBACK:operation]` - Rollback attempted/succeeded/prevented
@@ -388,6 +410,7 @@ await this.enhancedMutationService.executeMutation(
 ## Migration from Old Pattern
 
 ### Old Pattern (API First)
+
 ```typescript
 // ❌ OLD: API call first, then optimistic update
 async updateBudget(id: string, data: UpdateBudget) {
@@ -399,6 +422,7 @@ async updateBudget(id: string, data: UpdateBudget) {
 ```
 
 ### New Pattern (Optimistic First)
+
 ```typescript
 // ✅ NEW: Optimistic update first, then API call
 async updateBudget(id: string, data: UpdateBudget): Promise<void> {

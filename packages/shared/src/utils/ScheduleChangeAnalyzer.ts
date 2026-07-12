@@ -2,7 +2,7 @@ import type {
   Schedule,
   ScheduleBase,
 } from '../schemas/budget-tracker/schedule.schema';
-import type { ItemEventChange } from '../schemas/budget-tracker/change.schema';
+import type { FlowEventChange } from '../schemas/budget-tracker/change.schema';
 
 /**
  * Result of analyzing whether a schedule change requires clearing customizations.
@@ -11,7 +11,7 @@ export interface ScheduleChangeAnalysis {
   /** Whether any customizations need to be cleared */
   requiresClearing: boolean;
   /** The customizations that will be affected */
-  affectedChanges: ItemEventChange[];
+  affectedChanges: FlowEventChange[];
   /** Total number of transactions across affected changes */
   transactionCount: number;
   /** Total value of transactions in cents (absolute values summed) */
@@ -52,7 +52,7 @@ function datesEqual(a?: Date | string, b?: Date | string): boolean {
 /**
  * Counts total transactions across all changes.
  */
-function countTransactions(changes: ItemEventChange[]): number {
+function countTransactions(changes: FlowEventChange[]): number {
   return changes.reduce((sum, c) => sum + (c.txs?.length || 0), 0);
 }
 
@@ -60,7 +60,7 @@ function countTransactions(changes: ItemEventChange[]): number {
  * Sums the absolute value of all transactions across all changes.
  * Returns total in cents.
  */
-function sumTransactions(changes: ItemEventChange[]): number {
+function sumTransactions(changes: FlowEventChange[]): number {
   return changes.reduce((sum, c) => {
     if (!c.txs) return sum;
     return sum + c.txs.reduce((txSum, tx) => txSum + Math.abs(tx.amount), 0);
@@ -134,13 +134,13 @@ function isEndDateExtension(
  *
  * @param oldSchedule - The schedule before modification
  * @param newSchedule - The schedule after modification
- * @param existingChanges - All ItemEventChanges for the item (will filter by schedule)
+ * @param existingChanges - All FlowEventChanges for the flow (will filter by schedule)
  * @returns Analysis result indicating whether clearing is required
  */
 export function analyzeScheduleChange(
   oldSchedule: Schedule,
   newSchedule: Schedule | ScheduleBase,
-  existingChanges: ItemEventChange[],
+  existingChanges: FlowEventChange[],
 ): ScheduleChangeAnalysis {
   // Filter to only changes for this specific schedule
   const scheduleChanges = existingChanges.filter(
@@ -195,12 +195,12 @@ export function analyzeScheduleChange(
  * Returns true if no active customizations exist for the schedule.
  *
  * @param scheduleId - The ID of the schedule to check
- * @param changes - All ItemEventChanges for the item
+ * @param changes - All FlowEventChanges for the flow
  * @returns true if safe to delete without warning
  */
 export function canDeleteScheduleWithoutWarning(
   scheduleId: string,
-  changes: ItemEventChange[],
+  changes: FlowEventChange[],
 ): boolean {
   const scheduleChanges = changes.filter((c) => c.schId === scheduleId);
   return scheduleChanges.length === 0;
@@ -210,13 +210,13 @@ export function canDeleteScheduleWithoutWarning(
  * Gets all customizations for a specific schedule.
  *
  * @param scheduleId - The ID of the schedule
- * @param changes - All ItemEventChanges
+ * @param changes - All FlowEventChanges
  * @returns Array of changes for the specified schedule
  */
 export function getChangesForSchedule(
   scheduleId: string,
-  changes: ItemEventChange[],
-): ItemEventChange[] {
+  changes: FlowEventChange[],
+): FlowEventChange[] {
   return changes.filter((c) => c.schId === scheduleId);
 }
 

@@ -6,12 +6,12 @@
  */
 
 /**
- * Raw change record with joined item data from findChangeWithItemDataRaw
+ * Raw change record with joined item data from findChangeWithFlowDataRaw
  */
-export interface ChangeWithItemData {
+export interface ChangeWithFlowData {
   id: string;
   budget_id: string;
-  item_id: string;
+  flow_id: string;
   schedule_id: string; // Schedule ID (positions are per-schedule)
   position: number;
   name: string | null;
@@ -25,15 +25,15 @@ export interface ChangeWithItemData {
   pay_on_date: Date | null;
   paid_date: Date | null;
   in_history: boolean;
-  item_name: string;
-  item_description: string | null;
+  flow_name: string;
+  flow_description: string | null;
 }
 
 /**
  * Resolution data for batch resolve operations
  */
 export interface ResolutionOverrides {
-  itemId?: string;
+  flowId?: string;
   position?: number;
   actualAmount?: number;
   actualDate?: string;
@@ -41,9 +41,9 @@ export interface ResolutionOverrides {
 }
 
 /**
- * The itemEventData structure expected by HistoryRepository.createHistoryEntry
+ * The flowEventData structure expected by HistoryRepository.createHistoryEntry
  */
-export interface ItemEventData {
+export interface FlowEventData {
   id: string;
   schId: string; // Schedule ID (required for schedule-level positions)
   pos: number; // Schedule-local position
@@ -73,33 +73,33 @@ export interface ItemEventData {
 }
 
 /**
- * Build itemEventData from a change record with optional resolution overrides
+ * Build flowEventData from a change record with optional resolution overrides
  *
  * Used by:
- * - AtomicOperations.resolveItemEvent (no overrides)
+ * - AtomicOperations.resolveFlowEvent (no overrides)
  *
  * Encapsulates all fallback logic in one place:
- * - name: change.name || change.item_name
- * - description: resolution.notes || change.description || change.item_description
+ * - name: change.name || change.flow_name
+ * - description: resolution.notes || change.description || change.flow_description
  * - dueOn: change.pay_on_date || new Date()
  * - paidDate: resolution.actualDate || change.paid_date
  */
 export function buildFromChangeRecord(
-  change: ChangeWithItemData,
+  change: ChangeWithFlowData,
   overrides?: ResolutionOverrides,
-): ItemEventData {
+): FlowEventData {
   // Use ?? for overrides (caller explicitly passes values)
   // Use || for change fields (matches original behavior - treats empty strings as falsy)
-  const itemId = overrides?.itemId ?? change.item_id;
+  const flowId = overrides?.flowId ?? change.flow_id;
   const position = overrides?.position ?? change.position;
   const scheduledAmount = change.amount || 0;
 
   // Centralized fallback logic - uses || to match original behavior
-  const effectiveName = change.name || change.item_name;
+  const effectiveName = change.name || change.flow_name;
   const effectiveDescription =
     overrides?.notes ||
     change.description ||
-    change.item_description ||
+    change.flow_description ||
     undefined;
   // NOTE: This fallback to new Date() is a known bug when pay_on_date is null.
   // The original scheduled date should be fetched from the schedule, but we don't have access to it here.
@@ -117,7 +117,7 @@ export function buildFromChangeRecord(
       : undefined;
 
   return {
-    id: itemId,
+    id: flowId,
     schId: change.schedule_id, // Schedule ID from change record
     pos: position,
     dueOn: effectiveDueOn,
@@ -128,7 +128,7 @@ export function buildFromChangeRecord(
     }),
     schedule: { amt: scheduledAmount },
     item: {
-      id: itemId,
+      id: flowId,
       nm: effectiveName || undefined,
       des: effectiveDescription,
       act: change.account_id || undefined,
@@ -153,9 +153,9 @@ export function buildFromChangeRecord(
  */
 export interface BulkEventData {
   name: string | null;
-  item_name: string;
+  flow_name: string;
   description: string | null;
-  item_description: string | null;
+  flow_description: string | null;
   account_id: string | null;
   category_id: string | null;
   transfer_to_account_id: string | null;
@@ -163,13 +163,13 @@ export interface BulkEventData {
 }
 
 /**
- * Build itemEventData for bulk history record creation
+ * Build flowEventData for bulk history record creation
  *
  * Used by AtomicOperations.bulkCreateHistoryRecords
  * Handles the case where change record may not exist (changeId is optional)
  */
 export function buildFromBulkEventData(
-  itemId: string,
+  flowId: string,
   scheduleId: string,
   position: number,
   dueDate: string,
@@ -178,16 +178,16 @@ export function buildFromBulkEventData(
   eventData: BulkEventData,
   changeId: string | null,
   earliestTransactionDate: string | null,
-): ItemEventData {
+): FlowEventData {
   // Centralized fallback logic - uses || to match original behavior
-  const effectiveName = eventData.name || eventData.item_name;
+  const effectiveName = eventData.name || eventData.flow_name;
   const effectiveDescription =
-    eventData.description || eventData.item_description || undefined;
+    eventData.description || eventData.flow_description || undefined;
 
   // For bulk operations, dueDate is the scheduled date
   // payOn would come from change.pay_on_date if the event was moved, but bulk ops don't handle that yet
   return {
-    id: itemId,
+    id: flowId,
     schId: scheduleId, // Schedule ID for schedule-level positions
     pos: position,
     dueOn: new Date(dueDate),
@@ -196,7 +196,7 @@ export function buildFromBulkEventData(
     actualAmount: totalSpent,
     schedule: { amt: budgetedAmount },
     item: {
-      id: itemId,
+      id: flowId,
       nm: effectiveName || undefined,
       des: effectiveDescription,
       act: eventData.account_id || undefined,

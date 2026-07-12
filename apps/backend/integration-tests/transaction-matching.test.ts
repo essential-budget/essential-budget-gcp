@@ -79,7 +79,7 @@ describe('Transaction Matching & History Undo', () => {
     // Create tracking item (for transaction matching)
     trackingItemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
       VALUES (
         ${trackingItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId},
         'Grocery Shopping', 'Weekly grocery expenses at various stores',
@@ -90,14 +90,14 @@ describe('Transaction Matching & History Undo', () => {
     // Create schedules for tracking item
     trackingScheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES (${trackingScheduleId}, ${trackingItemId}, 10000, true, true, 1)
     `;
 
     // Create non-tracking item
     nonTrackingItemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
       VALUES (
         ${nonTrackingItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId},
         'Netflix Subscription', false, true, 1
@@ -107,11 +107,11 @@ describe('Transaction Matching & History Undo', () => {
     // Create schedules for non-tracking item
     nonTrackingScheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES (${nonTrackingScheduleId}, ${nonTrackingItemId}, 1999, true, false, 1)
     `;
 
-    // Create item_event_changes (simulating generated events)
+    // Create flow_event_changes (simulating generated events)
     // schedule_id is required for schedule-independent positions
     const today = new Date();
     const tomorrow = DateUtils.toDateAtNoon(
@@ -119,7 +119,7 @@ describe('Transaction Matching & History Undo', () => {
     );
 
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES
         (${randomUUID()}, ${testBudgetId}, ${trackingItemId}, ${trackingScheduleId}, 1, 10000, 'Grocery Shopping', ${tomorrow}),
         (${randomUUID()}, ${testBudgetId}, ${trackingItemId}, ${trackingScheduleId}, 2, 10000, 'Grocery Shopping', ${DateUtils.toDateAtNoon(new Date(today.getTime() + 7 * 86400000))}),
@@ -130,12 +130,12 @@ describe('Transaction Matching & History Undo', () => {
   afterAll(async () => {
     // Clean up in reverse dependency order
     // Note: transactions with in_history=true are CASCADE deleted when history is deleted
-    await sql`DELETE FROM transactions WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${testBudgetId}) AND in_history = false`;
-    await sql`DELETE FROM transaction_hashes WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${testBudgetId})`;
+    await sql`DELETE FROM transactions WHERE flow_id IN (SELECT id FROM flows WHERE budget_id = ${testBudgetId}) AND in_history = false`;
+    await sql`DELETE FROM transaction_hashes WHERE flow_id IN (SELECT id FROM flows WHERE budget_id = ${testBudgetId})`;
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM schedules WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${testBudgetId})`;
-    await sql`DELETE FROM items WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM schedules WHERE flow_id IN (SELECT id FROM flows WHERE budget_id = ${testBudgetId})`;
+    await sql`DELETE FROM flows WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM categories WHERE id = ${testCategoryId}`;
     await sql`DELETE FROM accounts WHERE id = ${testAccountId}`;
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;
@@ -189,7 +189,7 @@ describe('Transaction Matching & History Undo', () => {
         FROM history h
         LEFT JOIN transactions t ON h.id = t.history_id AND t.in_history = true
         WHERE h.budget_id = ${testBudgetId}
-        AND h.item_id = ${trackingItemId}
+        AND h.flow_id = ${trackingItemId}
         AND h.position = 1
       `;
 
@@ -294,10 +294,10 @@ describe('Transaction Matching & History Undo', () => {
     });
 
     test('should verify hash lookup is scoped by budget (via item)', async () => {
-      // The hash should be scoped to budget via item_id for security
+      // The hash should be scoped to budget via flow_id for security
       const hashResult = await sql`
         SELECT th.* FROM transaction_hashes th
-        JOIN items i ON th.item_id = i.id
+        JOIN flows i ON th.flow_id = i.id
         WHERE th.hash = ${duplicateTxHash}
         AND i.budget_id = ${testBudgetId}
       `;
@@ -319,7 +319,7 @@ describe('Transaction Matching & History Undo', () => {
       const undoItemId = randomUUID();
       const undoScheduleId = randomUUID();
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
         VALUES (
           ${undoItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId},
           'Undo Test Item', 'Item description for undo test',
@@ -328,7 +328,7 @@ describe('Transaction Matching & History Undo', () => {
       `;
 
       await sql`
-        INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+        INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
         VALUES (${undoScheduleId}, ${undoItemId}, 5000, true, true, 1)
       `;
 
@@ -337,7 +337,7 @@ describe('Transaction Matching & History Undo', () => {
       );
       // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
         VALUES (${randomUUID()}, ${testBudgetId}, ${undoItemId}, ${undoScheduleId}, 1, 5000, 'Undo Test Item', ${dueDate})
       `;
 
@@ -371,7 +371,7 @@ describe('Transaction Matching & History Undo', () => {
       const historyResult = await sql`
         SELECT id FROM history
         WHERE budget_id = ${testBudgetId}
-        AND item_id = ${undoItemId}
+        AND flow_id = ${undoItemId}
         AND position = 1
       `;
       historyIdForUndo = historyResult[0]?.id;
@@ -380,7 +380,7 @@ describe('Transaction Matching & History Undo', () => {
     test('should undo history and restore event', async () => {
       if (!historyIdForUndo) {
         throw new Error(
-          'Test setup failed: no history record created. Check that item_event_changes has schedule_id.',
+          'Test setup failed: no history record created. Check that flow_event_changes has schedule_id.',
         );
       }
 
@@ -411,7 +411,7 @@ describe('Transaction Matching & History Undo', () => {
       `;
       expect(historyAfter.length).toBe(0);
 
-      // Verify event is restored (item_event_changes should be recreated)
+      // Verify event is restored (flow_event_changes should be recreated)
       // Note: The exact behavior depends on implementation
     });
   });
@@ -419,42 +419,42 @@ describe('Transaction Matching & History Undo', () => {
   describe('Scenario 4: Item Deleted - History Preserved', () => {
     /**
      * Migration 041 changed the behavior: when an item is deleted, history
-     * records are preserved with item_id set to NULL (not cascade deleted).
+     * records are preserved with flow_id set to NULL (not cascade deleted).
      * The trigger fn_cascade_delete_history_on_item_delete now does UPDATE SET NULL.
      * History contains denormalized data (name, amount, etc.) so records
      * remain meaningful without the item reference.
      */
-    test('History is preserved with null item_id when item is deleted', async () => {
+    test('History is preserved with null flow_id when item is deleted', async () => {
       // Create an item and history record
       const tempItemId = randomUUID();
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${tempItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Temp Item', true, 20)
       `;
 
       const tempHistoryId = randomUUID();
       await sql`
-        INSERT INTO history (id, budget_id, item_id, position, status, due_date, name, amount, category_id, category_type, category_name)
+        INSERT INTO history (id, budget_id, flow_id, position, status, due_date, name, amount, category_id, category_type, category_name)
         VALUES (
           ${tempHistoryId}, ${testBudgetId}, ${tempItemId}, 1, 'R', ${new Date()},
           'Test History', 3000, ${testCategoryId}, 'E', 'Groceries'
         )
       `;
 
-      // Verify history exists with item_id set
+      // Verify history exists with flow_id set
       const historyBefore =
-        await sql`SELECT id, item_id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+        await sql`SELECT id, flow_id FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyBefore.length).toBe(1);
-      expect(historyBefore[0].item_id).toBe(tempItemId);
+      expect(historyBefore[0].flow_id).toBe(tempItemId);
 
-      // Delete the item - history should be preserved with item_id = NULL
-      await sql`DELETE FROM items WHERE id = ${tempItemId}`;
+      // Delete the item - history should be preserved with flow_id = NULL
+      await sql`DELETE FROM flows WHERE id = ${tempItemId}`;
 
-      // Verify history is preserved with item_id set to NULL
+      // Verify history is preserved with flow_id set to NULL
       const historyAfter =
-        await sql`SELECT id, item_id, name, amount FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
+        await sql`SELECT id, flow_id, name, amount FROM history WHERE id = ${tempHistoryId} AND budget_id = ${testBudgetId}`;
       expect(historyAfter.length).toBe(1);
-      expect(historyAfter[0].item_id).toBeNull();
+      expect(historyAfter[0].flow_id).toBeNull();
       expect(historyAfter[0].name).toBe('Test History');
       expect(historyAfter[0].amount).toBe(3000);
 
@@ -473,12 +473,12 @@ describe('Transaction Matching & History Undo', () => {
       modifiedItemId = randomUUID();
       modifiedScheduleId = randomUUID();
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${modifiedItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'To Be Modified', true, 30)
       `;
 
       await sql`
-        INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+        INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
         VALUES (${modifiedScheduleId}, ${modifiedItemId}, 4000, true, true, 1)
       `;
 
@@ -487,7 +487,7 @@ describe('Transaction Matching & History Undo', () => {
       );
       // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
         VALUES (${randomUUID()}, ${testBudgetId}, ${modifiedItemId}, ${modifiedScheduleId}, 1, 4000, 'To Be Modified', ${dueDate})
       `;
 
@@ -525,7 +525,7 @@ describe('Transaction Matching & History Undo', () => {
       const historyResult = await sql`
         SELECT id FROM history
         WHERE budget_id = ${testBudgetId}
-        AND item_id = ${modifiedItemId}
+        AND flow_id = ${modifiedItemId}
       `;
       historyIdForModifiedItem = historyResult[0]?.id;
 
@@ -568,8 +568,8 @@ describe('Transaction Matching & History Undo', () => {
     });
 
     afterAll(async () => {
-      await sql`DELETE FROM schedules WHERE item_id = ${modifiedItemId}`;
-      await sql`DELETE FROM items WHERE id = ${modifiedItemId}`;
+      await sql`DELETE FROM schedules WHERE flow_id = ${modifiedItemId}`;
+      await sql`DELETE FROM flows WHERE id = ${modifiedItemId}`;
     });
   });
 
@@ -580,12 +580,12 @@ describe('Transaction Matching & History Undo', () => {
       const firstItemId = randomUUID();
       const firstScheduleId = randomUUID();
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${firstItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'First Item', true, 40)
       `;
 
       await sql`
-        INSERT INTO schedules (id, item_id, amount, is_repeating)
+        INSERT INTO schedules (id, flow_id, amount, is_repeating)
         VALUES (${firstScheduleId}, ${firstItemId}, 6000, false)
       `;
 
@@ -600,7 +600,7 @@ describe('Transaction Matching & History Undo', () => {
 
       // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
         VALUES (${randomUUID()}, ${testBudgetId}, ${firstItemId}, ${firstScheduleId}, 1, 6000, 'First Item', ${dueDate})
       `;
 
@@ -632,7 +632,7 @@ describe('Transaction Matching & History Undo', () => {
 
       // Get first history ID
       const firstHistoryResult = await sql`
-        SELECT id FROM history WHERE budget_id = ${testBudgetId} AND item_id = ${firstItemId}
+        SELECT id FROM history WHERE budget_id = ${testBudgetId} AND flow_id = ${firstItemId}
       `;
       const firstHistoryId = firstHistoryResult[0]?.id;
 
@@ -647,18 +647,18 @@ describe('Transaction Matching & History Undo', () => {
       const secondItemId = randomUUID();
       const secondScheduleId = randomUUID();
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${secondItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Second Item', true, 41)
       `;
 
       await sql`
-        INSERT INTO schedules (id, item_id, amount, is_repeating)
+        INSERT INTO schedules (id, flow_id, amount, is_repeating)
         VALUES (${secondScheduleId}, ${secondItemId}, 6000, false)
       `;
 
       // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
         VALUES (${randomUUID()}, ${testBudgetId}, ${secondItemId}, ${secondScheduleId}, 1, 6000, 'Second Item', ${dueDate})
       `;
 
@@ -714,8 +714,8 @@ describe('Transaction Matching & History Undo', () => {
       }
 
       // Cleanup
-      await sql`DELETE FROM schedules WHERE item_id IN (${firstItemId}, ${secondItemId})`;
-      await sql`DELETE FROM items WHERE id IN (${firstItemId}, ${secondItemId})`;
+      await sql`DELETE FROM schedules WHERE flow_id IN (${firstItemId}, ${secondItemId})`;
+      await sql`DELETE FROM flows WHERE id IN (${firstItemId}, ${secondItemId})`;
     });
   });
 
@@ -725,12 +725,12 @@ describe('Transaction Matching & History Undo', () => {
       const cleanItemId = randomUUID();
       const cleanScheduleId = randomUUID();
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
         VALUES (${cleanItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Clean Undo Item', true, 50)
       `;
 
       await sql`
-        INSERT INTO schedules (id, item_id, amount, is_repeating)
+        INSERT INTO schedules (id, flow_id, amount, is_repeating)
         VALUES (${cleanScheduleId}, ${cleanItemId}, 7000, false)
       `;
 
@@ -745,7 +745,7 @@ describe('Transaction Matching & History Undo', () => {
 
       // schedule_id is required for schedule-independent positions
       await sql`
-        INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+        INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
         VALUES (${randomUUID()}, ${testBudgetId}, ${cleanItemId}, ${cleanScheduleId}, 1, 7000, 'Clean Undo Item', ${dueDate})
       `;
 
@@ -777,7 +777,7 @@ describe('Transaction Matching & History Undo', () => {
 
       // Get history ID
       const historyResult = await sql`
-        SELECT id FROM history WHERE budget_id = ${testBudgetId} AND item_id = ${cleanItemId}
+        SELECT id FROM history WHERE budget_id = ${testBudgetId} AND flow_id = ${cleanItemId}
       `;
       const cleanHistoryId = historyResult[0]?.id;
 
@@ -810,8 +810,8 @@ describe('Transaction Matching & History Undo', () => {
       }
 
       // Cleanup
-      await sql`DELETE FROM schedules WHERE item_id = ${cleanItemId}`;
-      await sql`DELETE FROM items WHERE id = ${cleanItemId}`;
+      await sql`DELETE FROM schedules WHERE flow_id = ${cleanItemId}`;
+      await sql`DELETE FROM flows WHERE id = ${cleanItemId}`;
     });
   });
 });

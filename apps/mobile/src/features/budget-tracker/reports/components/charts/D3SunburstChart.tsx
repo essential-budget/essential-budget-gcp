@@ -16,7 +16,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import { useTheme } from '@/core/contexts/ThemeContext';
-import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import ChartLayout from './ChartLayout';
 
@@ -108,8 +108,10 @@ interface UpdateCenterTextParams {
   formatValue: (value: number) => string;
 }
 
-// Helper to update center text with node info
-const updateCenterText = ({
+// Helper to update center text with node info.
+// Exported for unit tests: the Paid/Resolved status-label contract for event
+// nodes is asserted directly over fake selections.
+export const updateCenterText = ({
   node,
   rootValue,
   selections,
@@ -146,8 +148,8 @@ const updateCenterText = ({
       eventLabel.text(eventName);
 
       // Set status (Paid/Resolved) with icon - shown below event name
-      const isPaid = event.sts === ItemEventStatus.Paid;
-      const isResolved = event.sts === ItemEventStatus.Resolved;
+      const isPaid = event.sts === FlowEventStatus.Paid;
+      const isResolved = event.sts === FlowEventStatus.Resolved;
       const hasStatus = isPaid || isResolved;
 
       if (hasStatus) {

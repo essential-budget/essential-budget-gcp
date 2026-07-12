@@ -66,8 +66,8 @@ export interface ReceiptMatchCandidate {
     pos: number;
     histId?: string;
     txHash?: string;
-    itemId: string;
-    itemName: string;
+    flowId: string;
+    flowName: string;
     eventDate?: string;
   };
 }
@@ -109,8 +109,8 @@ export interface ReceiptSuggestion {
   pos: number;
   histId?: string;
   txHash?: string;
-  itemId: string;
-  itemName: string;
+  flowId: string;
+  flowName: string;
   eventDate?: string;
 }
 
@@ -547,7 +547,7 @@ export class ReceiptApiService {
 
   /**
    * Receipt -> event itemized split PREVIEW (slice 3a). Read-only: how the
-   * receipt's product lines would split across budget Items + their open events,
+   * receipt's product lines would split across budget Flows + their open events,
    * with tax/fees allocated proportionally and any unmapped product surfaced in
    * `needsMapping`. Scanning posts nothing (D1); the user confirms in a separate
    * step. The route wraps it as `{ proposal }`.
@@ -576,8 +576,8 @@ export class ReceiptApiService {
   }
 
   /**
-   * COMMIT the itemized split (slice 3b): posts one transaction per mapped Item
-   * toward its chosen event and turns tracking ON for every involved Item (D4).
+   * COMMIT the itemized split (slice 3b): posts one transaction per mapped Flow
+   * toward its chosen event and turns tracking ON for every involved Flow (D4).
    * The server recomputes the proposal authoritatively; the body carries only the
    * user's per-bucket event overrides (omit to accept each default). Re-confirming
    * reverses then reposts (idempotent). A mutation: pass `(opts)` so the
@@ -988,7 +988,7 @@ export class ReceiptApiService {
     receiptId: string,
   ): Promise<{
     suggestions: ReceiptSuggestion[];
-    bnkOffer?: { itemId: string; itemName: string; merchant: string };
+    bnkOffer?: { flowId: string; flowName: string; merchant: string };
   }> {
     return this.apiClient.request(
       'GET',
@@ -1059,13 +1059,13 @@ export class ReceiptApiService {
   async acceptBnkOffer(
     budgetId: string,
     receiptId: string,
-    itemId: string,
+    flowId: string,
     opts?: ApiCallOptions,
   ): Promise<void> {
     await this.apiClient.request(
       'POST',
       `/api/budgets/${budgetId}/receipts/${receiptId}/accept-bnk-offer`,
-      { itemId },
+      { flowId },
       { correlationId: opts?.correlationId },
     );
   }

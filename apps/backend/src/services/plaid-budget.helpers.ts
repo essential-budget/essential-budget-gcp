@@ -6,8 +6,8 @@
  *
  * Functions:
  * - rejectPlaidBudgetIfNotAuthorized: Guards endpoints that touch Plaid budgets
- * - buildPlaidStreamItems: Creates budget items from Plaid recurring streams
- * - mergePlaidItemsIntoAIResponse: Merges pre-created Plaid items with AI output
+ * - buildPlaidStreamFlows: Creates budget flows from Plaid recurring streams
+ * - mergePlaidFlowsIntoAIResponse: Merges pre-created Plaid flows with AI output
  * - markBudgetPlaidPresent: Sets the plaid_data_present compliance flag
  * - linkPlaidAccountsAndSeedBalances: Sets reverse links and seeds balances after budget creation
  * - syncPlaidDataForAnalysis: Syncs Plaid data and loads transactions for budget analysis
@@ -36,7 +36,7 @@ export type InMemorySchedule = {
   beg?: string;
 };
 
-export type InMemoryItem = {
+export type InMemoryFlow = {
   nm: string;
   act: string;
   cat: string;
@@ -97,25 +97,25 @@ export async function rejectPlaidBudgetIfNotAuthorized(
 // ============================================================================
 
 /**
- * Build deterministic budget items from Plaid recurring streams.
- * Maps each active stream to a category, deduplicates item names,
+ * Build deterministic budget flows from Plaid recurring streams.
+ * Maps each active stream to a category, deduplicates flow names,
  * and converts Plaid frequency to schedule format.
  *
  * Pure function — no database access, no side effects.
  */
-export function buildPlaidStreamItems(fileSections: FileSection[]): {
-  preCreatedItems: InMemoryItem[];
+export function buildPlaidStreamFlows(fileSections: FileSection[]): {
+  preCreatedFlows: InMemoryFlow[];
   preCreatedCategories: Map<string, InMemoryCategory>;
 } {
-  const preCreatedItems: InMemoryItem[] = [];
+  const preCreatedFlows: InMemoryFlow[] = [];
   const preCreatedCategories = new Map<string, InMemoryCategory>();
-  const usedItemNames = new Map<string, number>();
+  const usedFlowNames = new Map<string, number>();
 
   const hasPlaidStreams = fileSections.some((s) =>
     s.recurringStreams?.some((r) => r.streamId),
   );
   if (!hasPlaidStreams) {
-    return { preCreatedItems, preCreatedCategories };
+    return { preCreatedFlows, preCreatedCategories };
   }
 
   for (const section of fileSections) {
@@ -140,8 +140,8 @@ export function buildPlaidStreamItems(fileSections: FileSection[]): {
       const rawName = (stream.merchantName || 'Unknown').substring(0, 50);
       let itemName = rawName;
       const nameKey = rawName.toLowerCase();
-      const nameCount = usedItemNames.get(nameKey) || 0;
-      usedItemNames.set(nameKey, nameCount + 1);
+      const nameCount = usedFlowNames.get(nameKey) || 0;
+      usedFlowNames.set(nameKey, nameCount + 1);
       if (nameCount > 0) itemName = `${rawName} ${nameCount + 1}`;
 
       const schedule = mapFrequencyToSchedule(
@@ -150,7 +150,7 @@ export function buildPlaidStreamItems(fileSections: FileSection[]): {
         stream.lastAmount,
       );
 
-      preCreatedItems.push({
+      preCreatedFlows.push({
         nm: itemName,
         act: section.accountName,
         cat: mapping.name,
@@ -162,23 +162,24 @@ export function buildPlaidStreamItems(fileSections: FileSection[]): {
     }
   }
 
-  return { preCreatedItems, preCreatedCategories };
+  return { preCreatedFlows, preCreatedCategories };
 }
 
 /**
- * Merge pre-created Plaid stream items into the AI-generated budget response.
- * Adds missing categories and remaps item categories to AI-preferred names.
+ * Merge pre-created Plaid stream items into the AI-generated budget response
+ * (parsed canonical shape: the `flows` array key, slice 5.1).
+ * Adds missing categories and remaps flow categories to AI-preferred names.
  *
  * Pure function — no database access, no side effects.
  */
-export function mergePlaidItemsIntoAIResponse<
-  T extends { categories: Array<{ nm: string }>; items: unknown[] },
+export function mergePlaidFlowsIntoAIResponse<
+  T extends { categories: Array<{ nm: string }>; flows: unknown[] },
 >(
   aiData: T,
-  preCreatedItems: InMemoryItem[],
+  preCreatedFlows: InMemoryFlow[],
   preCreatedCategories: Map<string, InMemoryCategory>,
 ): T {
-  if (preCreatedItems.length === 0) return aiData;
+  if (preCreatedFlows.length === 0) return aiData;
 
   // Merge categories: add any pre-created categories not already in AI response
   const aiCategoryNames = new Set(
@@ -195,18 +196,18 @@ export function mergePlaidItemsIntoAIResponse<
   const aiCategoryMap = new Map(
     newCategories.map((c) => [c.nm.toLowerCase(), c.nm]),
   );
-  const mergedItems = [
-    ...preCreatedItems.map((item) => {
+  const mergedFlows = [
+    ...preCreatedFlows.map((item) => {
       const matchedCat = aiCategoryMap.get(item.cat.toLowerCase()) || item.cat;
       return { ...item, cat: matchedCat };
     }),
-    ...aiData.items,
+    ...aiData.flows,
   ];
 
   return {
     ...aiData,
     categories: newCategories,
-    items: mergedItems as typeof aiData.items,
+    flows: mergedFlows as typeof aiData.flows,
   };
 }
 

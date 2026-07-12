@@ -258,11 +258,11 @@ describe('per-Item budget forecast from the product->Item mapping (M7)', () => {
     const itemId = randomUUID();
     await sql`INSERT INTO categories (id, budget_id, type, name) VALUES (${categoryId}, ${budgetId}, 'E', ${categoryName})`;
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals)
       VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, ${itemName}, ${track})
     `;
     await sql`
-      INSERT INTO schedules (item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      INSERT INTO schedules (flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (${itemId}, 2000, true, true, 1, ${daysAgo(60)})
     `;
     return itemId;
@@ -272,7 +272,7 @@ describe('per-Item budget forecast from the product->Item mapping (M7)', () => {
   async function map(prod: string, itemId: string): Promise<void> {
     await sql`
       INSERT INTO product_budget_mappings
-        (budget_id, product_canonical, taxonomy_version, item_id, created_by_user_id, source)
+        (budget_id, product_canonical, taxonomy_version, flow_id, created_by_user_id, source)
       VALUES (${budgetId}, ${prod}, 1, ${itemId}, ${userId}, 'M')
     `;
   }
@@ -328,14 +328,14 @@ describe('per-Item budget forecast from the product->Item mapping (M7)', () => {
     expect(f.state).toBe('ready');
     expect(f.cur).toBe('USD');
     expect(f.total).toBe(1350); // groceries 850 + home 500
-    expect(f.items.map((i) => i.itemId)).toEqual([groceriesItem, homeItem]); // draw desc
+    expect(f.flows.map((i) => i.flowId)).toEqual([groceriesItem, homeItem]); // draw desc
 
-    const groceries = f.items.find((i) => i.itemId === groceriesItem)!;
+    const groceries = f.flows.find((i) => i.flowId === groceriesItem)!;
     expect(groceries.draw).toBe(850); // milk 2*300 + eggs 1*250 (soap is unpriced)
     expect(groceries.trk).toBe(true);
     expect(groceries.typ).toBe('E');
 
-    const home = f.items.find((i) => i.itemId === homeItem)!;
+    const home = f.flows.find((i) => i.flowId === homeItem)!;
     expect(home.draw).toBe(500); // nails 1*500
     expect(home.trk).toBe(false); // non-tracking: forecast/info only (M6)
 
@@ -371,7 +371,7 @@ describe('per-Item budget forecast from the product->Item mapping (M7)', () => {
     // user's spend.
     expect(f.state).toBe('empty');
     expect(f.total).toBe(0);
-    expect(f.items).toEqual([]);
+    expect(f.flows).toEqual([]);
   });
 
   test('a list with no mapped + priced products returns state empty', async () => {
@@ -392,7 +392,7 @@ describe('per-Item budget forecast from the product->Item mapping (M7)', () => {
     });
     expect(f.state).toBe('empty');
     expect(f.total).toBe(0);
-    expect(f.items).toEqual([]);
+    expect(f.flows).toEqual([]);
     expect(f.unmappedCount).toBe(1);
   });
 });

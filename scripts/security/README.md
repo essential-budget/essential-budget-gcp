@@ -152,12 +152,12 @@ bun scripts/security/sql-security-scanner.ts --dynamic apps/backend/src/routes
 
 ### Table Security Models
 
-| Model | Tables | Requirement |
-|-------|--------|-------------|
-| Budget-scoped | `items`, `accounts`, `categories`, `history`, etc. | `WHERE budget_id = ${budgetId}` |
-| User-scoped | `notifications`, `subscriptions`, `ai_sessions`, etc. | `WHERE user_id = ${userId}` |
-| Owned-or-public | `user_themes`, `icon_sets` | Owner check OR `is_public = true` |
-| Inherited | `schedules`, `ai_messages`, `icon_set_items` | Parent FK must be validated |
+| Model           | Tables                                                | Requirement                       |
+| --------------- | ----------------------------------------------------- | --------------------------------- |
+| Budget-scoped   | `items`, `accounts`, `categories`, `history`, etc.    | `WHERE budget_id = ${budgetId}`   |
+| User-scoped     | `notifications`, `subscriptions`, `ai_sessions`, etc. | `WHERE user_id = ${userId}`       |
+| Owned-or-public | `user_themes`, `icon_sets`                            | Owner check OR `is_public = true` |
+| Inherited       | `schedules`, `ai_messages`, `icon_set_items`          | Parent FK must be validated       |
 
 ### Dynamic Mode (`--dynamic`)
 
@@ -169,6 +169,7 @@ bun scripts/security/sql-security-scanner.ts --dynamic
 ```
 
 Benefits:
+
 - No need to update scanner when adding new tables
 - Automatically detects FK inheritance chains
 - Identifies owned-or-public patterns
@@ -180,7 +181,7 @@ Benefits:
 await sql`UPDATE ... SET ${sql(fields)}`;
 
 // row-security-ignore: Verified at route level via requireBudgetAccess()
-const items = await sql`SELECT * FROM items WHERE budget_id = ${budgetId}`;
+const items = await sql`SELECT * FROM flows WHERE budget_id = ${budgetId}`;
 
 // toctou-ignore: Atomic operation via RETURNING clause
 const [row] = await sql`UPDATE ... WHERE id = ${id} RETURNING *`;
@@ -219,13 +220,13 @@ bun scripts/security/schema-analyzer.ts --generate-config
 
 ### Security Models Detected
 
-| Model | Detection |
-|-------|-----------|
-| Budget-scoped | Has `budget_id` column |
-| User-scoped | Has `user_id`, `creator_id`, etc. |
+| Model           | Detection                           |
+| --------------- | ----------------------------------- |
+| Budget-scoped   | Has `budget_id` column              |
+| User-scoped     | Has `user_id`, `creator_id`, etc.   |
 | Owned-or-public | Has owner column + `is_public` flag |
-| Inherited | FK chain leads to secured table |
-| Public | System/lookup tables |
+| Inherited       | FK chain leads to secured table     |
+| Public          | System/lookup tables                |
 
 ---
 
@@ -279,7 +280,6 @@ Enables GCP Container Vulnerability Scanning for Artifact Registry:
 **How it works**:
 
 1. **Trivy in CI/CD**: Scans images during build (GitHub Actions)
-
    - Fails build if CRITICAL or HIGH vulnerabilities found
    - Results uploaded to GitHub Security tab
    - Fast feedback before deployment

@@ -79,14 +79,14 @@ export async function reverseReceiptPostings(opts: {
    * events), or their UIs keep showing the deleted transaction - the posting
    * engine's composite only carries the events it posts to.
    */
-  reversedEvents: Array<{ itemId: string; position: number }>;
+  reversedEvents: Array<{ flowId: string; position: number }>;
 }> {
   const sql = opts.sql ?? defaultSql;
   const { pgUserId, budgetId, receiptId } = opts;
   // toctou-ignore: DELETE with atomic RLS EXISTS; open-event rows only.
   const deleted = await sql<
     Array<{
-      item_id: string;
+      flow_id: string;
       position: number;
       hash: string | null;
       amount: number;
@@ -104,7 +104,7 @@ export async function reverseReceiptPostings(opts: {
           AND ba.accepted_at IS NOT NULL
           AND ba.permission IN ('edit', 'owner')
       )
-    RETURNING t.item_id, t.position, t.hash, t.amount, t.balance_applied
+    RETURNING t.flow_id, t.position, t.hash, t.amount, t.balance_applied
   `;
   if (deleted.length === 0)
     return { removed: 0, balanceChanges: [], reversedEvents: [] };
@@ -112,7 +112,7 @@ export async function reverseReceiptPostings(opts: {
     (
       r,
     ): r is {
-      item_id: string;
+      flow_id: string;
       position: number;
       hash: string;
       amount: number;
@@ -123,8 +123,8 @@ export async function reverseReceiptPostings(opts: {
     // row-security-ignore: item ids come from rows deleted under RLS above.
     await sql`
       DELETE FROM transaction_hashes th
-      WHERE (th.item_id, th.hash) IN (
-        SELECT unnest(${hashed.map((r) => r.item_id)}::uuid[]),
+      WHERE (th.flow_id, th.hash) IN (
+        SELECT unnest(${hashed.map((r) => r.flow_id)}::uuid[]),
                unnest(${hashed.map((r) => r.hash)}::text[])
       )
     `;
@@ -140,7 +140,7 @@ export async function reverseReceiptPostings(opts: {
     DELETE FROM receipt_transaction_lines rtl
     WHERE rtl.budget_id = ${budgetId}::uuid
       AND rtl.receipt_id = ${receiptId}::uuid
-      AND rtl.item_id = ANY(${deleted.map((r) => r.item_id)}::uuid[])
+      AND rtl.flow_id = ANY(${deleted.map((r) => r.flow_id)}::uuid[])
   `;
 
   // D8: reverse the bank-balance impact of the removed transactions - but ONLY
@@ -170,7 +170,7 @@ export async function reverseReceiptPostings(opts: {
       pgUserId,
       budgetId,
       balanceMoved.map((r) => ({
-        itemId: r.item_id,
+        flowId: r.flow_id,
         amount: -Math.abs(r.amount),
       })),
     );
@@ -192,14 +192,14 @@ export async function reverseReceiptPostings(opts: {
     removed: deleted.length,
     balanceChanges,
     reversedEvents: deleted.map((r) => ({
-      itemId: r.item_id,
+      flowId: r.flow_id,
       position: r.position,
     })),
   };
 }
 
 /**
- * Queue a composite SSE refresh for VACATED events: (item, position) tuples
+ * Queue a composite SSE refresh for VACATED events: (flow, position) tuples
  * whose receipt-posted transactions were just removed (reversal on re-confirm /
  * detach / delete) or unlinked (delete keepTransactions) and that nothing
  * re-posts to. The posting engine's own composite only carries the events it
@@ -207,8 +207,8 @@ export async function reverseReceiptPostings(opts: {
  * (or still receipt-locked) transaction until a full refetch.
  *
  * The event mirrors the bulk-resolve composite the client already applies
- * (`SSEBatchSync`): `data.items` + `data.updatedChangeRecords` upsert, and a
- * bare `affectedEntities.changeRecords` key ("itemId|pos") removes a record
+ * (`SSEBatchSync`): `data.flows` + `data.updatedChangeRecords` upsert, and a
+ * bare `affectedEntities.changeRecords` key ("flowId|pos") removes a record
  * that no longer exists. Own-action only (firebaseUid gates it, like the
  * balance broadcast above); queued into the caller's transaction so a rollback
  * publishes nothing. Lazy repository imports keep this module a leaf (see the
@@ -222,7 +222,7 @@ export async function queueVacatedEventsComposite(opts: {
   firebaseUid?: string;
   correlationId?: string;
   eventQueue?: DataChangeEvent[];
-  vacated: Array<{ itemId: string; position: number }>;
+  vacated: Array<{ flowId: string; position: number }>;
 }): Promise<void> {
   const { pgUserId, budgetId, receiptId, vacated } = opts;
   if (vacated.length === 0 || !opts.eventQueue || !opts.firebaseUid) return;
@@ -234,40 +234,42 @@ export async function queueVacatedEventsComposite(opts: {
     eventQueue: opts.eventQueue,
   };
   const [
-    { createItemRepository },
-    { createItemEventChangeRepository },
+    { createFlowRepository },
+    { createFlowEventChangeRepository },
     { createCompositeChangeEvent },
   ] = await Promise.all([
-    import('../repositories/item.repository'),
-    import('../repositories/item-event-change.repository'),
+    import('../repositories/flow.repository'),
+    import('../repositories/flow-event-change.repository'),
     import('../types/events'),
   ]);
 
-  const vacatedItemIds = [...new Set(vacated.map((v) => v.itemId))];
-  const itemRepository = createItemRepository(repoOptions);
+  const vacatedFlowIds = [...new Set(vacated.map((v) => v.flowId))];
+  const itemRepository = createFlowRepository(repoOptions);
   const items = (
     await Promise.all(
-      vacatedItemIds.map((id) =>
+      vacatedFlowIds.map((id) =>
         itemRepository.findById(pgUserId, id, budgetId),
       ),
     )
   ).filter(Boolean);
-  const changeRepository = createItemEventChangeRepository(repoOptions);
-  const changeRecords = await changeRepository.findByItemPositions(
+  const changeRepository = createFlowEventChangeRepository(repoOptions);
+  const changeRecords = await changeRepository.findByFlowPositions(
     pgUserId,
     budgetId,
-    vacated.map((v) => ({ itemId: v.itemId, position: v.position })),
+    vacated.map((v) => ({ flowId: v.flowId, position: v.position })),
   );
+  // FlowEventChange's wire field is `itemId` (recorded accepted debt); its
+  // value is the flow id, so the keys line up with `vacated`'s flowId keys.
   const returnedKeys = new Set(
     changeRecords.map((r) => `${r.itemId}|${r.pos}`),
   );
   const removedKeys = vacated
-    .map((v) => `${v.itemId}|${v.position}`)
+    .map((v) => `${v.flowId}|${v.position}`)
     .filter((k) => !returnedKeys.has(k));
 
   const event = createCompositeChangeEvent(
     'updated',
-    { items: vacatedItemIds, changeRecords: removedKeys, history: [] },
+    { flows: vacatedFlowIds, changeRecords: removedKeys, history: [] },
     {
       action: 'receipt-reverse',
       primaryEntityId: receiptId,
@@ -280,8 +282,8 @@ export async function queueVacatedEventsComposite(opts: {
   );
   (
     event as typeof event & {
-      data: { items: unknown[]; updatedChangeRecords: unknown[] };
+      data: { flows: unknown[]; updatedChangeRecords: unknown[] };
     }
-  ).data = { items, updatedChangeRecords: changeRecords };
+  ).data = { flows: items, updatedChangeRecords: changeRecords };
   opts.eventQueue.push(event);
 }

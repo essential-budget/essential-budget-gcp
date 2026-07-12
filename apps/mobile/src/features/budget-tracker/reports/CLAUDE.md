@@ -940,7 +940,7 @@ import { useChartDataWithHistory } from '../hooks/useChartDataWithHistory';
 
 const { events, historyItems, isLoadingHistory, error } =
   useChartDataWithHistory(
-    itemEvents, // Calculated events from ItemEventCalculator
+    itemEvents, // Calculated events from FlowEventCalculator
     period, // Selected period (daily, weekly, etc.)
     offset, // Period offset
     categories, // Current categories for validation
@@ -995,7 +995,7 @@ History records store denormalized data so charts work even after categories/acc
 // Check if an event came from history
 if (event.fromHistory) {
   // This event was resolved - use history styling
-  // Opens HistoryViewModal instead of ItemEventEditModal when clicked
+  // Opens HistoryViewModal instead of FlowEventEditModal when clicked
 }
 ```
 
@@ -1030,43 +1030,43 @@ useEffect(() => {
 
 ### Filtering Header Events
 
-GridItemEvent[] may contain header rows. Filter them out:
+GridFlowEvent[] may contain header rows. Filter them out:
 
 ```typescript
 const itemEvents = useMemo(
-  () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
-  [gridItemEvents],
+  () => gridFlowEvents.filter((e): e is FlowEvent => !e.header),
+  [gridFlowEvents],
 );
 ```
 
 ---
 
-## ✏️ Item-Event / Item Editing (REQUIRED unit)
+## ✏️ Flow-Event / Flow Editing (REQUIRED unit)
 
-**Chart item-event/item editing MUST go through `useItemEventEditing` + `ItemEventEditModals`. Never render `ItemEventEditModal` or an edit-mode `ItemEditModal` directly in a chart.**
+**Chart flow-event/flow editing MUST go through `useFlowEventEditing` + `FlowEventEditModals`. Never render `FlowEventEditModal` or an edit-mode `FlowEditModal` directly in a chart.**
 
-A chart lets the user open the "Edit Item Event" dialog from a bar, a segment, a sankey node, a sunburst slice, or a legend row. That dialog has a "Go to parent item" link that opens the parent `ItemEditModal`, wired through an `onEditItem` bridge. That wiring used to be hand-copied into every chart, and two copies dropped the bridge, so "Go to parent item" was a silent no-op on the Account Balances and Unresolved Transactions charts. The shared unit makes the bug structurally impossible: the bridge lives inside `ItemEventEditModals`, so rendering the component is the only way to get the dialogs and they are always wired correctly.
+A chart lets the user open the "Edit Flow Event" dialog from a bar, a segment, a sankey node, a sunburst slice, or a legend row. That dialog has a "Go to parent flow" link that opens the parent `FlowEditModal`, wired through an `onEditFlow` bridge. That wiring used to be hand-copied into every chart, and two copies dropped the bridge, so "Go to parent flow" was a silent no-op on the Account Balances and Unresolved Transactions charts. The shared unit makes the bug structurally impossible: the bridge lives inside `FlowEventEditModals`, so rendering the component is the only way to get the dialogs and they are always wired correctly.
 
 **The unit:**
 
-- `reports/hooks/useItemEventEditing.ts` - `useItemEventEditing({ budgetTrackerService, fullItems })` returns an `ItemEventEditingController` with `editItemEvent(event)`, `editItem(item)`, `editingItemEvent`, `editingItem`, `closeItemEvent`, `closeItem` (all callbacks `useCallback`-stable).
-  - `editItemEvent(event)` selects the event in the service, then opens the **raw** event. It does NOT hydrate `event.item` and does NOT apply a `schId` guard (the event modal diffs save overrides against the pristine `event.item`, so it must not be swapped for a `fullItems` reference).
-  - `editItem(item)` hydrates from `fullItems` by id (falling back to the raw item), then opens the item editor. This is the **only** hydration path and the actual "Go to parent item" fix. It no-ops on a falsy item, so the bridge can never open an empty add-mode editor.
-- `reports/components/ItemEventEditModals.tsx` - renders `ItemEditModal` + `ItemEventEditModal` and bakes in the `onEditItem` bridge: `onEditItem={(item) => { controller.closeItemEvent(); controller.editItem(item); }}`. Its optional `onSaved` is forwarded to **both** inner modals (the sunburst uses it to bump its `refreshKey` and redraw after a save on either path).
-- `reports/hooks/useFullItems.ts` - `useFullItems(budgetTrackerService)` subscribes to `budgetTrackerService.items$` and returns the latest schedule-bearing items list. It is the single owner of that subscription: a chart calls it and passes the result into `useItemEventEditing` as `fullItems` (the sunburst also reads it for its own item lookups). Do NOT hand-roll the `items$ -> setFullItems` effect in a chart - call this hook. (ChartsPage is the one exception: it already derives `items` from its core `combineLatest`, so it feeds that in directly.)
+- `reports/hooks/useFlowEventEditing.ts` - `useFlowEventEditing({ budgetTrackerService, fullFlows })` returns a `FlowEventEditingController` with `editFlowEvent(event)`, `editFlow(flow)`, `editingFlowEvent`, `editingFlow`, `closeFlowEvent`, `closeFlow` (all callbacks `useCallback`-stable).
+  - `editFlowEvent(event)` selects the event in the service, then opens the **raw** event. It does NOT hydrate `event.item` and does NOT apply a `schId` guard (the event modal diffs save overrides against the pristine `event.item`, so it must not be swapped for a `fullFlows` reference).
+  - `editFlow(flow)` (renamed from `editItem` in slice 2.1) hydrates from `fullFlows` by id (falling back to the raw item), then opens the flow editor. This is the **only** hydration path and the actual "Go to parent flow" fix. It no-ops on a falsy flow, so the bridge can never open an empty add-mode editor.
+- `reports/components/FlowEventEditModals.tsx` - renders `FlowEditModal` + `FlowEventEditModal` and bakes in the `onEditFlow` bridge: `onEditFlow={(flow) => { controller.closeFlowEvent(); controller.editFlow(flow); }}`. Its optional `onSaved` is forwarded to **both** inner modals (the sunburst uses it to bump its `refreshKey` and redraw after a save on either path).
+- `reports/hooks/useFullFlows.ts` - `useFullFlows(budgetTrackerService)` subscribes to `budgetTrackerService.flows$` and returns the latest schedule-bearing flows list. It is the single owner of that subscription: a chart calls it and passes the result into `useFlowEventEditing` as `fullFlows` (the sunburst also reads it for its own flow lookups). Do NOT hand-roll the `flows$ -> setFullFlows` effect in a chart - call this hook. (ChartsPage is the one exception: it already derives `flows` from its core `combineLatest`, so it feeds that in directly.)
 
 **Usage:**
 
 ```typescript
-const fullItems = useFullItems(budgetTrackerService);
-const editing = useItemEventEditing({ budgetTrackerService, fullItems });
+const fullFlows = useFullFlows(budgetTrackerService);
+const editing = useFlowEventEditing({ budgetTrackerService, fullFlows });
 
 // open from a double-click handler:
-editing.editItemEvent(event); // event modal (keep any inline schId guard before this call)
-editing.editItem(node.entity); // parent-item editor ("Go to parent item" path)
+editing.editFlowEvent(event); // event modal (keep any inline schId guard before this call)
+editing.editFlow(node.entity); // parent-flow editor ("Go to parent flow" path)
 
 // render once, near the other chart modals:
-<ItemEventEditModals
+<FlowEventEditModals
   controller={editing}
   accounts={accounts}
   categories={categories}
@@ -1076,8 +1076,8 @@ editing.editItem(node.entity); // parent-item editor ("Go to parent item" path)
 
 **Locked rules:**
 
-- The `schId` guard stays **inline** in the charts that already had it (the two cash-flow charts and Account Balances), applied before they call `editItemEvent`. It is deliberately NOT in the unit, so no opener gains a new silent no-op. Openers that were already guard-free (ChartsPage, the sunburst) stay that way.
-- Only `editItem` hydrates from `fullItems`; `editItemEvent` opens the raw event, identical to every chart's prior behavior.
+- The `schId` guard stays **inline** in the charts that already had it (the two cash-flow charts and Account Balances), applied before they call `editFlowEvent`. It is deliberately NOT in the unit, so no opener gains a new silent no-op. Openers that were already guard-free (ChartsPage, the sunburst) stay that way.
+- Only `editFlow` hydrates from `fullFlows`; `editFlowEvent` opens the raw event, identical to every chart's prior behavior.
 - `HistoryViewModal` routing, `AccountEditModal` / `CategoryEditModal`, and `AggregatedPeriodInfoModal` stay per-chart and untouched; only the non-history event/item open is rerouted through the unit.
 
 Full architecture and per-chart adoption notes: `/docs/core-platform/features/charts/item-event-edit-unit.md`.
@@ -1093,12 +1093,12 @@ Full architecture and per-chart adoption notes: `/docs/core-platform/features/ch
 5. **Re-rendering chart on hover** → Use separate effect for opacity updates
 6. **Not using scaled font sizes** → Charts won't respond to user font size changes
 7. **Duplicating utility functions** → Use `d3ChartUtils.ts`
-8. **Not filtering header events** → Check for `!e.header` when using GridItemEvent[]
+8. **Not filtering header events** → Check for `!e.header` when using GridFlowEvent[]
 9. **Comparing history dates without normalization** → Backend uses noon UTC, frontend uses noon local. Use `DateUtils.toDateAtNoon()` before comparing to period boundaries. See `/docs/core-platform/development/patterns/date-patterns.md` for details.
-10. **Pay period calculation** → `ItemEventCalculator` is the single source of truth. Extract income dates from `itemEvents` using `extractIncomeDatesFromEvents()`:
+10. **Pay period calculation** → `FlowEventCalculator` is the single source of truth. Extract income dates from `itemEvents` using `extractIncomeDatesFromEvents()`:
     - Resolved income events (with `sts: 'R'`) are included in `itemEvents` and still anchor pay periods
-    - Deleted income events (status 'D') do NOT anchor periods - `ItemEventCalculator` excludes deleted positions
-    - Do NOT recalculate dates from Item schedules - this duplicates `ItemEventCalculator` logic
+    - Deleted income events (status 'D') do NOT anchor periods - `FlowEventCalculator` excludes deleted positions
+    - Do NOT recalculate dates from Item schedules - this duplicates `FlowEventCalculator` logic
 
 ```typescript
 // ❌ WRONG - Recalculates from Item schedules, can produce different results
@@ -1120,9 +1120,9 @@ const { startDate, endDate } = getDateRangeForPeriod(
 );
 ```
 
-**Key insight (January 2026):** `ItemEventCalculator` now includes resolved events with `sts: 'R'`. Charts use all events directly. PlannerGrid/Calendar filter out resolved events before display.
+**Key insight (January 2026):** `FlowEventCalculator` now includes resolved events with `sts: 'R'`. Charts use all events directly. PlannerGrid/Calendar filter out resolved events before display.
 
-11. **Incomplete equivalence check in useChartDataWithHistory** → The hook's `areEventsEquivalent()` function compares events to determine if a new array reference is needed. If any property that can be modified (via ItemEventEditModal or change records) is missing from the comparison, changes won't appear in charts until page refresh. The comparison must include:
+11. **Incomplete equivalence check in useChartDataWithHistory** → The hook's `areEventsEquivalent()` function compares events to determine if a new array reference is needed. If any property that can be modified (via FlowEventEditModal or change records) is missing from the comparison, changes won't appear in charts until page refresh. The comparison must include:
     - Event-level: `nm`, `des`, `sort`, `payOn`, `pdOn`, `sts`, `amt`
     - Item-level: `id`, `nm`, `act`, `cat`, `account.nm`, `category.nm`
     - Change object: `nm`, `des`, `amt`, `sts`, `sort`, `cat`, `act`, `payOn`, `pdOn`, `txs`
@@ -1142,14 +1142,14 @@ const payOn = historyItem.payOn
   : DateUtils.toDateAtNoon(historyItem.due);
 ```
 
-13. **Resolved events appearing in wrong period after drag+resolve** → When an event is dragged to a different period and then resolved, the change record is archived (`in_history = true`). After refresh, `ItemEventCalculator` sets `payOn = dueOn` (original date), but the history has the correct `payOn`. Solution: `mergeResolvedItemsIntoEvents()` accepts an optional `allHistoryLookup` map (ALL cached history, not period-filtered) to correct `payOn` on resolved events. See `resolved-items-integration.md` for details.
+13. **Resolved events appearing in wrong period after drag+resolve** → When an event is dragged to a different period and then resolved, the change record is archived (`in_history = true`). After refresh, `FlowEventCalculator` sets `payOn = dueOn` (original date), but the history has the correct `payOn`. Solution: `mergeResolvedItemsIntoEvents()` accepts an optional `allHistoryLookup` map (ALL cached history, not period-filtered) to correct `payOn` on resolved events. See `resolved-items-integration.md` for details.
 
 ```typescript
 // In useChartDataWithHistory.ts:
 // Create lookup from ALL cached history (not period-filtered)
 const allHistoryLookup =
   allCachedHistory.length > 0
-    ? new Map(allCachedHistory.map((h) => [`${h.itmId}_${h.pos}`, h]))
+    ? new Map(allCachedHistory.map((h) => [`${h.flowId}_${h.pos}`, h]))
     : undefined;
 
 // Pass to merge function
@@ -1162,7 +1162,7 @@ processedEvents = mergeResolvedItemsIntoEvents(
 );
 ```
 
-14. **Rendering `ItemEventEditModal` or an edit-mode `ItemEditModal` directly in a chart** → Use the `useItemEventEditing` + `ItemEventEditModals` unit instead. Hand-wiring the modals is how the `onEditItem` bridge got dropped and "Go to parent item" silently broke on two charts. See the "Item-Event / Item Editing (REQUIRED unit)" section above.
+14. **Rendering `FlowEventEditModal` or an edit-mode `FlowEditModal` directly in a chart** → Use the `useFlowEventEditing` + `FlowEventEditModals` unit instead. Hand-wiring the modals is how the `onEditFlow` bridge got dropped and "Go to parent flow" silently broke on two charts. See the "Flow-Event / Flow Editing (REQUIRED unit)" section above.
 
 ---
 
@@ -1424,7 +1424,7 @@ Before submitting a new chart:
 - [ ] Groups duplicate items and shows counts
 - [ ] Animates only on initial render (use `hasAnimatedRef`)
 - [ ] Handles loading and empty states
-- [ ] Filters out header events if using GridItemEvent[]
+- [ ] Filters out header events if using GridFlowEvent[]
 - [ ] Tested currency values are correct (hover and verify amounts)
 - [ ] Responsive on mobile and desktop
 - [ ] Legend hover highlights chart elements

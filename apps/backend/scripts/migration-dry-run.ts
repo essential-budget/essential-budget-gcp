@@ -59,7 +59,7 @@ async function runAnalysis(): Promise<AnalysisResult> {
 
   // 1. Total items
   const [totalItemsResult] =
-    await sql`SELECT COUNT(*)::int as count FROM items`;
+    await sql`SELECT COUNT(*)::int as count FROM flows`;
   console.log(`Total items: ${totalItemsResult.count}`);
 
   // 2. Items by schedule count
@@ -72,8 +72,8 @@ async function runAnalysis(): Promise<AnalysisResult> {
       COUNT(*)::int as count
     FROM (
       SELECT i.id, COUNT(s.id)::int as schedule_count
-      FROM items i
-      LEFT JOIN schedules s ON s.item_id = i.id
+      FROM flows i
+      LEFT JOIN schedules s ON s.flow_id = i.id
       GROUP BY i.id
     ) sub
     GROUP BY 1
@@ -91,14 +91,14 @@ async function runAnalysis(): Promise<AnalysisResult> {
   // 3. Items with resolved/deleted positions
   const [resolvedStats] = await sql`
     SELECT
-      COUNT(DISTINCT item_id)::int as items_with_resolved,
+      COUNT(DISTINCT flow_id)::int as items_with_resolved,
       COUNT(*)::int as total_resolved
     FROM item_resolved_positions
   `;
 
   const [deletedStats] = await sql`
     SELECT
-      COUNT(DISTINCT item_id)::int as items_with_deleted,
+      COUNT(DISTINCT flow_id)::int as items_with_deleted,
       COUNT(*)::int as total_deleted
     FROM item_deleted_positions
   `;
@@ -123,20 +123,20 @@ async function runAnalysis(): Promise<AnalysisResult> {
   const migrationBreakdown = await sql`
     WITH item_schedule_counts AS (
       SELECT i.id, COUNT(s.id)::int as schedule_count
-      FROM items i
-      LEFT JOIN schedules s ON s.item_id = i.id
+      FROM flows i
+      LEFT JOIN schedules s ON s.flow_id = i.id
       GROUP BY i.id
     ),
     items_with_positions AS (
-      SELECT item_id FROM item_resolved_positions
+      SELECT flow_id FROM item_resolved_positions
       UNION
-      SELECT item_id FROM item_deleted_positions
+      SELECT flow_id FROM item_deleted_positions
     )
     SELECT
       CASE WHEN isc.schedule_count = 1 THEN 'single' ELSE 'multi' END as type,
-      COUNT(DISTINCT iwp.item_id)::int as count
+      COUNT(DISTINCT iwp.flow_id)::int as count
     FROM items_with_positions iwp
-    JOIN item_schedule_counts isc ON isc.id = iwp.item_id
+    JOIN item_schedule_counts isc ON isc.id = iwp.flow_id
     GROUP BY 1
   `;
 
@@ -172,23 +172,23 @@ async function runAnalysis(): Promise<AnalysisResult> {
         i.id,
         i.name,
         COUNT(s.id)::int as schedule_count
-      FROM items i
-      JOIN schedules s ON s.item_id = i.id
+      FROM flows i
+      JOIN schedules s ON s.flow_id = i.id
       GROUP BY i.id, i.name
       HAVING COUNT(s.id) > 1
     )
     SELECT
-      isc.id as item_id,
+      isc.id as flow_id,
       isc.name as item_name,
       isc.schedule_count,
-      COALESCE((SELECT COUNT(*)::int FROM item_resolved_positions WHERE item_id = isc.id), 0) as resolved_count,
-      COALESCE((SELECT COUNT(*)::int FROM item_deleted_positions WHERE item_id = isc.id), 0) as deleted_count
+      COALESCE((SELECT COUNT(*)::int FROM item_resolved_positions WHERE flow_id = isc.id), 0) as resolved_count,
+      COALESCE((SELECT COUNT(*)::int FROM item_deleted_positions WHERE flow_id = isc.id), 0) as deleted_count
     FROM item_schedule_counts isc
-    WHERE EXISTS (SELECT 1 FROM item_resolved_positions WHERE item_id = isc.id)
-       OR EXISTS (SELECT 1 FROM item_deleted_positions WHERE item_id = isc.id)
+    WHERE EXISTS (SELECT 1 FROM item_resolved_positions WHERE flow_id = isc.id)
+       OR EXISTS (SELECT 1 FROM item_deleted_positions WHERE flow_id = isc.id)
     ORDER BY (
-      COALESCE((SELECT COUNT(*) FROM item_resolved_positions WHERE item_id = isc.id), 0) +
-      COALESCE((SELECT COUNT(*) FROM item_deleted_positions WHERE item_id = isc.id), 0)
+      COALESCE((SELECT COUNT(*) FROM item_resolved_positions WHERE flow_id = isc.id), 0) +
+      COALESCE((SELECT COUNT(*) FROM item_deleted_positions WHERE flow_id = isc.id), 0)
     ) DESC
     LIMIT 10
   `;
@@ -228,14 +228,14 @@ async function runAnalysis(): Promise<AnalysisResult> {
   const [multiScheduleHistory] = await sql`
     WITH multi_schedule_items AS (
       SELECT i.id
-      FROM items i
-      JOIN schedules s ON s.item_id = i.id
+      FROM flows i
+      JOIN schedules s ON s.flow_id = i.id
       GROUP BY i.id
       HAVING COUNT(s.id) > 1
     )
     SELECT COUNT(*)::int as count
     FROM history h
-    JOIN multi_schedule_items msi ON msi.id = h.item_id
+    JOIN multi_schedule_items msi ON msi.id = h.flow_id
     WHERE h.item_hash IS NOT NULL
   `;
 

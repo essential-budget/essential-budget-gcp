@@ -1,7 +1,7 @@
 /**
  * Deterministic Compare Budget
  *
- * Computes Compare Budget findings (new items, amount changes, inactive items)
+ * Computes Compare Budget findings (new flows, amount changes, inactive flows)
  * directly from structured Plaid streams + recent transactions, instead of
  * asking an AI to fuzzy-derive them. Both Plaid and file paths reuse the same
  * matching helpers — the file path skips Plaid-stream-only rules and feeds the
@@ -17,13 +17,14 @@
  */
 
 import type {
-  AnalysisNewItem,
+  AnalysisNewFlow,
   AnalysisUpdate,
   AnalysisRemoval,
   BudgetAnalysisResponse,
   AnalysisFrequency,
 } from '@my-eb-app/shared';
-import type { ItemPersisted } from '@my-eb-app/shared';
+import type { FlowPersisted } from '@my-eb-app/shared';
+import { buildCompareBudgetSummary } from '@my-eb-app/shared';
 import type { PlaidSyncedTransactionRow } from '../repositories/plaid-sync.repository';
 
 // ============================================================================
@@ -48,8 +49,8 @@ export const STABILITY_LOOKBACK_DAYS = 183; // ~6 months
 
 /**
  * Coverage required before we trust "no matching transactions" as a signal
- * that an item is inactive. Below this, we suppress every removal — better
- * to under-suggest than confidently delete-suggest valid items on partial
+ * that a flow is inactive. Below this, we suppress every removal — better
+ * to under-suggest than confidently delete-suggest valid flows on partial
  * data. See plan §3c.
  */
 export const REMOVAL_LOOKBACK_DAYS = 90;
@@ -57,14 +58,14 @@ export const REMOVAL_LOOKBACK_DAYS = 90;
 /**
  * Minimum bnk/name length for substring suppression. Below this, the signal
  * is too short to discriminate (matches almost every transaction description)
- * so we skip the item rather than risk hiding new patterns. Correctness floor,
+ * so we skip the flow rather than risk hiding new patterns. Correctness floor,
  * not a tuning parameter — see plan §3a.
  */
 export const MIN_NORMALIZED_SIGNAL_LENGTH = 3;
 
 /**
  * Stream tolerance candidate threshold for hierarchy rule 3 (§3a). Used only
- * as a soft "mergeCandidate" hint surfaced alongside a new item — never to
+ * as a soft "mergeCandidate" hint surfaced alongside a new flow — never to
  * auto-suppress. Asymmetry is deliberate: false negatives (hidden new charges)
  * are worse than false positives (extra row a user dismisses).
  */
@@ -114,8 +115,8 @@ export interface CompareBudgetTransaction {
 /** Lightweight account map — id → name, used to surface human-readable strings. */
 export type AccountMap = Map<string, { id: string; name: string }>;
 
-/** Items shape consumed by the deterministic compute — strict subset of ItemPersisted. */
-export interface CompareBudgetItem {
+/** Flows shape consumed by the deterministic compute — strict subset of FlowPersisted. */
+export interface CompareBudgetFlow {
   id: string;
   nm: string;
   act: string; // account UUID
@@ -127,7 +128,7 @@ export interface CompareBudgetItem {
 }
 
 export interface CompareBudgetInput {
-  budgetItems: CompareBudgetItem[];
+  budgetFlows: CompareBudgetFlow[];
   streams: PlaidAnalysisStream[];
   recentTransactions: CompareBudgetTransaction[];
   accountMap: AccountMap;
@@ -152,7 +153,7 @@ export function normalizeMerchantString(
 
 /**
  * The 3-char floor for substring suppression. Below this, the signal is too
- * short to discriminate — items with 1- or 2-char bnk would silently hide
+ * short to discriminate — flows with 1- or 2-char bnk would silently hide
  * every transaction. Correctness floor, not a tuning parameter.
  */
 export function meetsMinimumSignalLength(normalizedSignal: string): boolean {
@@ -160,15 +161,15 @@ export function meetsMinimumSignalLength(normalizedSignal: string): boolean {
 }
 
 /**
- * Pick the comparable signal for an item: prefer normalized `bnk`, fall back
+ * Pick the comparable signal for a flow: prefer normalized `bnk`, fall back
  * to normalized `nm`. Returns '' when neither is usable. The fallback lets
- * items the AI created without a bnk still participate in suppression as
+ * flows the AI created without a bnk still participate in suppression as
  * long as their display name is long enough.
  */
-function itemSignal(item: CompareBudgetItem): string {
-  const bnk = normalizeMerchantString(item.bnk ?? '');
+function flowSignal(flow: CompareBudgetFlow): string {
+  const bnk = normalizeMerchantString(flow.bnk ?? '');
   if (bnk) return bnk;
-  return normalizeMerchantString(item.nm);
+  return normalizeMerchantString(flow.nm);
 }
 
 // ============================================================================
@@ -176,31 +177,31 @@ function itemSignal(item: CompareBudgetItem): string {
 // ============================================================================
 
 /**
- * Rule 1 — exact stream id. Strongest possible match: the item was created
+ * Rule 1 — exact stream id. Strongest possible match: the flow was created
  * from this Plaid stream and the link survived. Returns true only when both
  * sides have the same non-empty streamId.
  */
 export function matchesByPlaidStreamId(
-  item: CompareBudgetItem,
+  flow: CompareBudgetFlow,
   stream: PlaidAnalysisStream,
 ): boolean {
-  if (!item.plaidStreamId) return false;
-  return item.plaidStreamId === stream.streamId;
+  if (!flow.plaidStreamId) return false;
+  return flow.plaidStreamId === stream.streamId;
 }
 
 /**
  * Rule 2 — strong semantic match: same budget account AND normalized signal
  * matches as substring either direction. Defends against the canonical bug:
- * Plaid promotes a stream *after* the AI already created an item for it
+ * Plaid promotes a stream *after* the AI already created a flow for it
  * without `pld`, so the deterministic diff would otherwise flag the same
  * charge twice.
  */
 export function matchesByNormalizedMerchant(
-  item: CompareBudgetItem,
+  flow: CompareBudgetFlow,
   stream: PlaidAnalysisStream,
 ): boolean {
-  if (item.act !== stream.budgetAccountId) return false;
-  const signal = itemSignal(item);
+  if (flow.act !== stream.budgetAccountId) return false;
+  const signal = flowSignal(flow);
   if (!meetsMinimumSignalLength(signal)) return false;
   const merchant = normalizeMerchantString(
     stream.merchantName ?? stream.description,
@@ -213,52 +214,52 @@ export function matchesByNormalizedMerchant(
  * Rule 3 — soft tolerance candidate. Same account + amount within ±10%.
  * NEVER auto-suppresses. The stream is still surfaced as new; we attach a
  * `mergeCandidate` hint so the UI can offer "looks similar, merge?" without
- * silently hiding the row. Frequency check is loose — two items with
+ * silently hiding the row. Frequency check is loose — two flows with
  * different stored frequencies but the same amount in the same account on
  * the same merchant cluster are exactly the kind of accidental duplicate
  * we want a human to resolve.
  */
 export function matchesByToleranceCandidate(
-  item: CompareBudgetItem,
+  flow: CompareBudgetFlow,
   stream: PlaidAnalysisStream,
 ): boolean {
-  if (item.act !== stream.budgetAccountId) return false;
-  if (item.amt <= 0) return false;
+  if (flow.act !== stream.budgetAccountId) return false;
+  if (flow.amt <= 0) return false;
   const streamAmt = Math.abs(stream.lastAmount);
-  const drift = Math.abs(streamAmt - item.amt);
-  return drift / item.amt <= STREAM_TOLERANCE_AMOUNT_PERCENT;
+  const drift = Math.abs(streamAmt - flow.amt);
+  return drift / flow.amt <= STREAM_TOLERANCE_AMOUNT_PERCENT;
 }
 
 /**
- * Stream → item matcher. Returns:
+ * Stream → flow matcher. Returns:
  *   - { match, confidence: 'exact' | 'semantic' } when the stream is already
- *     covered by an item and should be suppressed.
+ *     covered by a flow and should be suppressed.
  *   - { candidate, confidence: 'tolerance' } when a soft hint should
- *     accompany the new-item suggestion.
- *   - null when no item matches.
+ *     accompany the new-flow suggestion.
+ *   - null when no flow matches.
  *
  * Two-tier: only the first variant suppresses. The second is a hint.
  */
 export type StreamMatchResult =
-  | { match: CompareBudgetItem; confidence: 'exact' | 'semantic' }
-  | { candidate: CompareBudgetItem; confidence: 'tolerance' }
+  | { match: CompareBudgetFlow; confidence: 'exact' | 'semantic' }
+  | { candidate: CompareBudgetFlow; confidence: 'tolerance' }
   | null;
 
-export function findExistingItemForStream(
+export function findExistingFlowForStream(
   stream: PlaidAnalysisStream,
-  items: CompareBudgetItem[],
+  flows: CompareBudgetFlow[],
 ): StreamMatchResult {
-  for (const item of items) {
-    if (matchesByPlaidStreamId(item, stream))
-      return { match: item, confidence: 'exact' };
+  for (const flow of flows) {
+    if (matchesByPlaidStreamId(flow, stream))
+      return { match: flow, confidence: 'exact' };
   }
-  for (const item of items) {
-    if (matchesByNormalizedMerchant(item, stream))
-      return { match: item, confidence: 'semantic' };
+  for (const flow of flows) {
+    if (matchesByNormalizedMerchant(flow, stream))
+      return { match: flow, confidence: 'semantic' };
   }
-  for (const item of items) {
-    if (matchesByToleranceCandidate(item, stream))
-      return { candidate: item, confidence: 'tolerance' };
+  for (const flow of flows) {
+    if (matchesByToleranceCandidate(flow, stream))
+      return { candidate: flow, confidence: 'tolerance' };
   }
   return null;
 }
@@ -268,27 +269,27 @@ export function findExistingItemForStream(
 // ============================================================================
 
 /**
- * File-path equivalent of `findExistingItemForStream`. Rule 1 (pld) is
+ * File-path equivalent of `findExistingFlowForStream`. Rule 1 (pld) is
  * unreachable for raw transactions — no streamId. Rule 3 (tolerance) is not
  * meaningful per-transaction without an attached periodicity signal. So this
  * is rule 2 only: normalized bnk/name match in the same account.
  *
  * Used to filter the AI's input — any transaction already covered by an
- * existing item's bnk in the same account must NOT enter the AI prompt, or
+ * existing flow's bnk in the same account must NOT enter the AI prompt, or
  * the AI will dutifully flag it as a new charge on a fresh budget.
  */
-export function findExistingItemForTransaction(
+export function findExistingFlowForTransaction(
   tx: CompareBudgetTransaction,
-  items: CompareBudgetItem[],
-): { match: CompareBudgetItem; confidence: 'semantic' } | null {
+  flows: CompareBudgetFlow[],
+): { match: CompareBudgetFlow; confidence: 'semantic' } | null {
   const description = normalizeMerchantString(tx.description);
   if (!meetsMinimumSignalLength(description)) return null;
-  for (const item of items) {
-    if (item.act !== tx.budgetAccountId) continue;
-    const signal = itemSignal(item);
+  for (const flow of flows) {
+    if (flow.act !== tx.budgetAccountId) continue;
+    const signal = flowSignal(flow);
     if (!meetsMinimumSignalLength(signal)) continue;
     if (description.includes(signal) || signal.includes(description)) {
-      return { match: item, confidence: 'semantic' };
+      return { match: flow, confidence: 'semantic' };
     }
   }
   return null;
@@ -299,18 +300,18 @@ export function findExistingItemForTransaction(
 // ============================================================================
 
 /**
- * Whether an item has enough recent stream transactions to trust the median
+ * Whether a flow has enough recent stream transactions to trust the median
  * as a price signal. ≥3 observations within the lookback window. Defends
  * against single-observation noise (annual renewal at a new price, payroll
  * with one bonus week, etc.).
  */
 export function hasStableHistory(
-  item: CompareBudgetItem,
+  flow: CompareBudgetFlow,
   transactions: CompareBudgetTransaction[],
   now: Date = new Date(),
 ): boolean {
-  const matches = filterTransactionsByItemSignal(
-    item,
+  const matches = filterTransactionsByFlowSignal(
+    flow,
     transactions,
     now,
     STABILITY_LOOKBACK_DAYS,
@@ -371,17 +372,17 @@ export function syncCoversRemovalWindow(
   );
 }
 
-function filterTransactionsByItemSignal(
-  item: CompareBudgetItem,
+function filterTransactionsByFlowSignal(
+  flow: CompareBudgetFlow,
   transactions: CompareBudgetTransaction[],
   now: Date,
   windowDays: number,
 ): CompareBudgetTransaction[] {
-  const signal = itemSignal(item);
+  const signal = flowSignal(flow);
   if (!meetsMinimumSignalLength(signal)) return [];
   const cutoff = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
   return transactions.filter((tx) => {
-    if (tx.budgetAccountId !== item.act) return false;
+    if (tx.budgetAccountId !== flow.act) return false;
     if (tx.date < cutoff) return false;
     const normTx = normalizeMerchantString(tx.description);
     return normTx.includes(signal);
@@ -411,25 +412,25 @@ function streamCategoryHint(stream: PlaidAnalysisStream): string | undefined {
 }
 
 // ============================================================================
-// computeNewItems — Plaid path (§3a)
+// computeNewFlows — Plaid path (§3a)
 // ============================================================================
 
 /**
- * Surface each stream as a new item unless an existing item already covers it
+ * Surface each stream as a new flow unless an existing flow already covers it
  * (rule 1 or 2). Tolerance candidates (rule 3) are surfaced as new with a
  * `mergeCandidate` hint, not suppressed.
  */
-export function computeNewItems(
+export function computeNewFlows(
   streams: PlaidAnalysisStream[],
-  items: CompareBudgetItem[],
-): AnalysisNewItem[] {
-  const newItems: AnalysisNewItem[] = [];
+  flows: CompareBudgetFlow[],
+): AnalysisNewFlow[] {
+  const newFlows: AnalysisNewFlow[] = [];
   for (const stream of streams) {
-    const result = findExistingItemForStream(stream, items);
+    const result = findExistingFlowForStream(stream, flows);
     if (result && 'match' in result) continue;
 
     const merchant = stream.merchantName || stream.description;
-    const newItem: AnalysisNewItem = {
+    const newFlow: AnalysisNewFlow = {
       nm: merchant.substring(0, 50),
       bnk: merchant.substring(0, 100),
       act: stream.accountName,
@@ -440,18 +441,19 @@ export function computeNewItems(
       typ: stream.streamType === 'inflow' ? 'I' : 'E',
       pld: stream.streamId,
       reason: result
-        ? `Detected as a recurring ${stream.frequency.toLowerCase()} charge — similar to existing item "${result.candidate.nm}"`
+        ? `Detected as a recurring ${stream.frequency.toLowerCase()} charge — similar to existing flow "${result.candidate.nm}"`
         : `Detected as a recurring ${stream.frequency.toLowerCase()} charge from Plaid`,
     };
     if (result && 'candidate' in result) {
-      newItem.mergeCandidate = {
-        itemId: result.candidate.id,
+      // `flowId` is the wire key for the merge-candidate flow id.
+      newFlow.mergeCandidate = {
+        flowId: result.candidate.id,
         confidence: result.confidence,
       };
     }
-    newItems.push(newItem);
+    newFlows.push(newFlow);
   }
-  return newItems;
+  return newFlows;
 }
 
 // ============================================================================
@@ -460,9 +462,9 @@ export function computeNewItems(
 
 /**
  * Suggest amount updates only when ALL of the following hold:
- *   - item is not tracking (tracking caps aren't bills; over-cap is a Reports
+ *   - flow is not tracking (tracking caps aren't bills; over-cap is a Reports
  *     concern, see plan §2)
- *   - item is linked to an active Plaid stream (we trust the stream's identity)
+ *   - flow is linked to an active Plaid stream (we trust the stream's identity)
  *   - we have ≥3 stream transactions in the last 6 months (stability)
  *   - the median of those transactions drifts > max($10, 10%) from current
  *
@@ -471,21 +473,21 @@ export function computeNewItems(
  * unusually-large invoice) wouldn't trigger an update with median.
  */
 export function computeAmountChanges(
-  items: CompareBudgetItem[],
+  flows: CompareBudgetFlow[],
   streams: PlaidAnalysisStream[],
   transactions: CompareBudgetTransaction[],
   now: Date = new Date(),
 ): AnalysisUpdate[] {
   const updates: AnalysisUpdate[] = [];
   const streamById = new Map(streams.map((s) => [s.streamId, s]));
-  for (const item of items) {
-    if (item.trk) continue;
-    if (!item.plaidStreamId) continue;
-    const stream = streamById.get(item.plaidStreamId);
+  for (const flow of flows) {
+    if (flow.trk) continue;
+    if (!flow.plaidStreamId) continue;
+    const stream = streamById.get(flow.plaidStreamId);
     if (!stream) continue;
 
-    const matches = filterTransactionsByItemSignal(
-      item,
+    const matches = filterTransactionsByFlowSignal(
+      flow,
       transactions,
       now,
       STABILITY_LOOKBACK_DAYS,
@@ -493,11 +495,11 @@ export function computeAmountChanges(
     if (matches.length < STABILITY_MIN_OBSERVATIONS) continue;
 
     const median = medianAmount(matches);
-    if (!driftExceedsThreshold(item.amt, median)) continue;
+    if (!driftExceedsThreshold(flow.amt, median)) continue;
 
     updates.push({
-      itemId: item.id,
-      currentAmt: item.amt,
+      flowId: flow.id,
+      currentAmt: flow.amt,
       suggestedAmt: median,
       reason: `Median of ${matches.length} recent ${stream.frequency.toLowerCase()} transactions is $${(median / 100).toFixed(2)}`,
     });
@@ -510,20 +512,20 @@ export function computeAmountChanges(
 // ============================================================================
 
 /**
- * Flag items that look inactive — no matching transactions in the lookback
+ * Flag flows that look inactive — no matching transactions in the lookback
  * window, AND no active Plaid stream covering them. Gated on coverage: if
  * the sync was partial or didn't fetch ≥90 days, we return [] rather than
- * risk delete-suggesting working items on incomplete data.
+ * risk delete-suggesting working flows on incomplete data.
  *
  * Two skip rules:
- *   - Items linked to an active stream are protected by their pld → stream
+ *   - Flows linked to an active stream are protected by their pld → stream
  *     mapping (the canonical defense from `budget-analyze.routes.ts:280-284`).
- *   - Items with neither pld nor a usable bnk/nm signal CAN'T be matched
+ *   - Flows with neither pld nor a usable bnk/nm signal CAN'T be matched
  *     against transactions, so they never produce a removal — silent absence
  *     of evidence isn't evidence of absence.
  */
 export function computeInactive(
-  items: CompareBudgetItem[],
+  flows: CompareBudgetFlow[],
   streams: PlaidAnalysisStream[],
   transactions: CompareBudgetTransaction[],
   syncStatus: PlaidSyncStatus,
@@ -534,15 +536,15 @@ export function computeInactive(
   const activeStreamIds = new Set(streams.map((s) => s.streamId));
   const removals: AnalysisRemoval[] = [];
 
-  for (const item of items) {
-    if (item.trk) continue;
-    if (item.plaidStreamId && activeStreamIds.has(item.plaidStreamId)) continue;
+  for (const flow of flows) {
+    if (flow.trk) continue;
+    if (flow.plaidStreamId && activeStreamIds.has(flow.plaidStreamId)) continue;
 
-    const signal = itemSignal(item);
+    const signal = flowSignal(flow);
     if (!meetsMinimumSignalLength(signal)) continue;
 
-    const matches = filterTransactionsByItemSignal(
-      item,
+    const matches = filterTransactionsByFlowSignal(
+      flow,
       transactions,
       now,
       REMOVAL_LOOKBACK_DAYS,
@@ -550,7 +552,7 @@ export function computeInactive(
     if (matches.length > 0) continue;
 
     removals.push({
-      itemId: item.id,
+      flowId: flow.id,
       reason: `No matching transactions in the last ${REMOVAL_LOOKBACK_DAYS} days`,
     });
   }
@@ -558,26 +560,9 @@ export function computeInactive(
 }
 
 // ============================================================================
-// Summary — must match buildCompareBudgetSummary in CompareBudgetResults.tsx
+// Summary — ONE builder shared with the mobile results header:
+// `buildCompareBudgetSummary` in @my-eb-app/shared (utils/compareBudgetSummary).
 // ============================================================================
-
-export function buildSummary(
-  newCount: number,
-  updateCount: number,
-  removalCount: number,
-): string {
-  const parts: string[] = [];
-  if (newCount > 0)
-    parts.push(`${newCount} new charge${newCount === 1 ? '' : 's'}`);
-  if (updateCount > 0)
-    parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
-  if (removalCount > 0)
-    parts.push(`${removalCount} inactive item${removalCount === 1 ? '' : 's'}`);
-  if (parts.length === 0) return '';
-  if (parts.length === 1) return `Found ${parts[0]}.`;
-  if (parts.length === 2) return `Found ${parts[0]} and ${parts[1]}.`;
-  return `Found ${parts[0]}, ${parts[1]}, and ${parts[2]}.`;
-}
 
 // ============================================================================
 // Top-level orchestrators
@@ -591,26 +576,26 @@ export function computeCompareBudgetForPlaid(
   input: CompareBudgetInput,
   now: Date = new Date(),
 ): BudgetAnalysisResponse {
-  const newItems = computeNewItems(input.streams, input.budgetItems);
+  const newFlows = computeNewFlows(input.streams, input.budgetFlows);
   const updates = computeAmountChanges(
-    input.budgetItems,
+    input.budgetFlows,
     input.streams,
     input.recentTransactions,
     now,
   );
   const removals = computeInactive(
-    input.budgetItems,
+    input.budgetFlows,
     input.streams,
     input.recentTransactions,
     input.syncStatus,
     now,
   );
-  const summary = buildSummary(
-    newItems.length,
+  const summary = buildCompareBudgetSummary(
+    newFlows.length,
     updates.length,
     removals.length,
   );
-  return { newItems, updates, removals, summary };
+  return { newFlows, updates, removals, summary };
 }
 
 // ============================================================================
@@ -618,47 +603,47 @@ export function computeCompareBudgetForPlaid(
 // ============================================================================
 
 /**
- * File path: filter raw transactions through `findExistingItemForTransaction`
+ * File path: filter raw transactions through `findExistingFlowForTransaction`
  * before constructing the AI prompt. Returns the remainder — only
- * transactions that don't already match an existing item's bnk/nm in the
+ * transactions that don't already match an existing flow's bnk/nm in the
  * same account. Without this, the file path reproduces the same fresh-budget
  * noise bug confirmed in plan v2.2.
  */
 export function filterTransactionsForAIPrompt(
   transactions: CompareBudgetTransaction[],
-  items: CompareBudgetItem[],
+  flows: CompareBudgetFlow[],
 ): CompareBudgetTransaction[] {
   return transactions.filter(
-    (tx) => findExistingItemForTransaction(tx, items) === null,
+    (tx) => findExistingFlowForTransaction(tx, flows) === null,
   );
 }
 
 /**
  * File-path amount changes: same shape as the Plaid version, but the
  * "stable history" check runs against the uploaded transactions (not the
- * Plaid stream history). Items without enough bnk-matched evidence surface
+ * Plaid stream history). Flows without enough bnk-matched evidence surface
  * nothing — no AI fallback for amount judgement (see plan §3e).
  */
 export function computeAmountChangesForFile(
-  items: CompareBudgetItem[],
+  flows: CompareBudgetFlow[],
   transactions: CompareBudgetTransaction[],
   now: Date = new Date(),
 ): AnalysisUpdate[] {
   const updates: AnalysisUpdate[] = [];
-  for (const item of items) {
-    if (item.trk) continue;
-    const matches = filterTransactionsByItemSignal(
-      item,
+  for (const flow of flows) {
+    if (flow.trk) continue;
+    const matches = filterTransactionsByFlowSignal(
+      flow,
       transactions,
       now,
       STABILITY_LOOKBACK_DAYS,
     );
     if (matches.length < STABILITY_MIN_OBSERVATIONS) continue;
     const median = medianAmount(matches);
-    if (!driftExceedsThreshold(item.amt, median)) continue;
+    if (!driftExceedsThreshold(flow.amt, median)) continue;
     updates.push({
-      itemId: item.id,
-      currentAmt: item.amt,
+      flowId: flow.id,
+      currentAmt: flow.amt,
       suggestedAmt: median,
       reason: `Median of ${matches.length} matched transactions is $${(median / 100).toFixed(2)}`,
     });
@@ -672,7 +657,7 @@ export function computeAmountChangesForFile(
  * cover ≥90 days (same suppression posture as Plaid §3c).
  */
 export function computeInactiveForFile(
-  items: CompareBudgetItem[],
+  flows: CompareBudgetFlow[],
   transactions: CompareBudgetTransaction[],
   now: Date = new Date(),
 ): AnalysisRemoval[] {
@@ -684,19 +669,19 @@ export function computeInactiveForFile(
   if (daysBetween(now, oldest) < REMOVAL_LOOKBACK_DAYS) return [];
 
   const removals: AnalysisRemoval[] = [];
-  for (const item of items) {
-    if (item.trk) continue;
-    const signal = itemSignal(item);
+  for (const flow of flows) {
+    if (flow.trk) continue;
+    const signal = flowSignal(flow);
     if (!meetsMinimumSignalLength(signal)) continue;
-    const matches = filterTransactionsByItemSignal(
-      item,
+    const matches = filterTransactionsByFlowSignal(
+      flow,
       transactions,
       now,
       REMOVAL_LOOKBACK_DAYS,
     );
     if (matches.length > 0) continue;
     removals.push({
-      itemId: item.id,
+      flowId: flow.id,
       reason: `No matching transactions in the last ${REMOVAL_LOOKBACK_DAYS} days`,
     });
   }
@@ -708,14 +693,14 @@ export function computeInactiveForFile(
 // ============================================================================
 
 /**
- * Convert a persisted Item to the strict matcher input. Pulls `amt` and
+ * Convert a persisted Flow to the strict matcher input. Pulls `amt` and
  * `freq` from the first schedule. Defensive against schedules being absent —
- * items without a schedule contribute nothing to amount-change suggestions.
+ * flows without a schedule contribute nothing to amount-change suggestions.
  */
-export function toCompareBudgetItem(item: ItemPersisted): CompareBudgetItem {
-  const sch = item.sch?.[0];
+export function toCompareBudgetFlow(flow: FlowPersisted): CompareBudgetFlow {
+  const sch = flow.sch?.[0];
   const amt = sch?.amt ?? 0;
-  const freq: CompareBudgetItem['freq'] = (() => {
+  const freq: CompareBudgetFlow['freq'] = (() => {
     if (!sch) return null;
     if (!sch.rep) return 'one_time';
     if (sch.weekly && (sch.evy === 1 || !sch.evy)) return 'weekly';
@@ -727,12 +712,12 @@ export function toCompareBudgetItem(item: ItemPersisted): CompareBudgetItem {
     return 'monthly';
   })();
   return {
-    id: item.id,
-    nm: item.nm,
-    act: item.act,
-    bnk: item.bnk ?? null,
-    trk: item.trk ?? null,
-    plaidStreamId: item.plaidStreamId ?? null,
+    id: flow.id,
+    nm: flow.nm,
+    act: flow.act,
+    bnk: flow.bnk ?? null,
+    trk: flow.trk ?? null,
+    plaidStreamId: flow.plaidStreamId ?? null,
     amt,
     freq,
   };

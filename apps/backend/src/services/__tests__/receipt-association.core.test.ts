@@ -1,6 +1,6 @@
 /**
  * Exhaustive unit tests for the pure proposal builder (receipt-association.core).
- * No DB: grouping by mapped Item, date-derived default event selection (D3),
+ * No DB: grouping by mapped Flow, date-derived default event selection (D3),
  * proportional tax/fee allocation via the slice-1 allocator (D2), the
  * honest-while-mapping pool (unmapped product value never inflates fees or the
  * attributed total), and the canConfirm gate (D4: all real lines mapped + every
@@ -12,10 +12,11 @@ import { describe, it, expect } from 'bun:test';
 import {
   buildProposedAssociation,
   buildCommitPlan,
+  toCommitEventOverrides,
   type BuildProposalInput,
   type ProposalLine,
   type ProposalRule,
-  type ProposalItem,
+  type ProposalFlow,
   type ProposalEvent,
 } from '../receipt/receipt-association.core';
 
@@ -38,25 +39,25 @@ function line(
   };
 }
 
-function rule(prod: string, itemId: string): ProposalRule {
-  return { prod, taxonomyVer: 1, itemId };
+function rule(prod: string, flowId: string): ProposalRule {
+  return { prod, taxonomyVer: 1, flowId };
 }
 
-function item(id: string, nm: string, trk = false): ProposalItem {
+function flow(id: string, nm: string, trk = false): ProposalFlow {
   return { id, nm, trk };
 }
 
-function evt(itemId: string, over: Partial<ProposalEvent> = {}): ProposalEvent {
+function evt(flowId: string, over: Partial<ProposalEvent> = {}): ProposalEvent {
   return {
-    schId: `sch-${itemId}`,
+    schId: `sch-${flowId}`,
     pos: 0,
     payOn: new Date('2026-06-15T12:00:00.000Z'),
     dueOn: new Date('2026-06-15T12:00:00.000Z'),
     sts: 'S',
     periodStart: '2026-06-01',
     periodEnd: '2026-06-30',
-    displayName: `${itemId} event`,
-    item: { id: itemId },
+    displayName: `${flowId} event`,
+    item: { id: flowId },
     ...over,
   };
 }
@@ -69,14 +70,20 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 600, tax: 60, tip: null, tot: 660 },
       lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
       rules: [rule('milk', 'A'), rule('bread', 'B')],
-      items: [item('A', 'Groceries', true), item('B', 'Bakery', true)],
+      flows: [flow('A', 'Groceries', true), flow('B', 'Bakery', true)],
       events: [evt('A'), evt('B')],
     });
 
     expect(out.buckets).toHaveLength(2);
     const [a, b] = out.buckets;
     // pool = 660 - 600 = 60, split 399:201 -> 39.9/20.1 -> A 40, B 20.
-    expect(a.itemId).toBe('A');
+    // Flow wire keys only (slice 5.1): the legacy twins are gone.
+    expect(a.flowId).toBe('A');
+    expect(a.flowNm).toBe('Groceries');
+    expect(a).not.toHaveProperty('itemId');
+    expect(a).not.toHaveProperty('itemNm');
+    expect(b.flowId).toBe('B');
+    expect(b.flowNm).toBe('Bakery');
     expect(a.prodSub).toBe(399);
     expect(a.fee).toEqual({ label: 'Receipt taxes/fees', amt: 40 });
     expect(a.amt).toBe(439);
@@ -104,7 +111,7 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 399, tax: 0, tip: null, tot: 399 },
       lines: [line('l1', 'milk', 399)],
       rules: [rule('milk', 'A')],
-      items: [item('A', 'Groceries', false)],
+      flows: [flow('A', 'Groceries', false)],
       events: [evt('A')],
     });
     const a = out.buckets[0];
@@ -140,7 +147,7 @@ describe('buildProposedAssociation', () => {
         line('l3', undefined, 100),
       ],
       rules: [rule('milk', 'A')],
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [evt('A')],
     });
     expect(out.buckets).toHaveLength(1);
@@ -157,7 +164,7 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 600, tax: 60, tip: null, tot: 660 },
       lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
       rules: [rule('milk', 'A')], // bread unmapped
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [evt('A')],
     });
     // pool excludes bread's 201: allocatorTotal = 660 - 201 = 459; pool = 459-399 = 60.
@@ -175,14 +182,14 @@ describe('buildProposedAssociation', () => {
     expect(out.canConfirm).toBe(false); // blocked until bread is mapped
   });
 
-  it('treats a rule pointing at an Item not in this budget as unmapped', () => {
+  it('treats a rule pointing at a Flow not in this budget as unmapped', () => {
     const out = buildProposedAssociation({
       receiptId: 'r1',
       receiptDateIso: D,
       totals: { sub: 399, tax: 0, tip: null, tot: 399 },
       lines: [line('l1', 'milk', 399)],
-      rules: [rule('milk', 'ghost')], // 'ghost' not in items
-      items: [item('A', 'Groceries')],
+      rules: [rule('milk', 'ghost')], // 'ghost' not in flows
+      flows: [flow('A', 'Groceries')],
       events: [],
     });
     expect(out.buckets).toHaveLength(0);
@@ -197,7 +204,7 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 399, tax: 60, tip: 10, tot: null },
       lines: [line('l1', 'milk', 399)],
       rules: [rule('milk', 'A')],
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [evt('A')],
     });
     expect(out.totals.pool).toBe(70); // tax 60 + tip 10
@@ -212,7 +219,7 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 399, tax: 0, tip: null, tot: 399 },
       lines: [line('l1', 'milk', 399)],
       rules: [rule('milk', 'A')],
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [evt('A')],
     });
     expect(out.buckets[0].event).toBeNull();
@@ -227,39 +234,39 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 399, tax: 0, tip: null, tot: 399 },
       lines: [line('l1', 'milk', 399)],
       rules: [rule('milk', 'A')],
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [evt('A')], // period is June; July is outside it
     });
     expect(out.buckets[0].event).toBeNull();
     expect(out.canConfirm).toBe(false);
   });
 
-  it('ignores non-open events and events for other items when selecting a default', () => {
+  it('ignores non-open events and events for other flows when selecting a default', () => {
     const out = buildProposedAssociation({
       receiptId: 'r1',
       receiptDateIso: D,
       totals: { sub: 399, tax: 0, tip: null, tot: 399 },
       lines: [line('l1', 'milk', 399)],
       rules: [rule('milk', 'A')],
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [
         evt('A', { sts: 'R' }), // resolved, not open
-        evt('B'), // open but a different item
+        evt('B'), // open but a different flow
       ],
     });
     expect(out.buckets[0].event).toBeNull();
-    // No open event for Item A -> no re-target candidates either.
+    // No open event for Flow A -> no re-target candidates either.
     expect(out.buckets[0].events).toEqual([]);
   });
 
-  it('lists the Item open events as re-target candidates, sorted, excluding resolved + other items (D3)', () => {
+  it('lists the Flow open events as re-target candidates, sorted, excluding resolved + other flows (D3)', () => {
     const out = buildProposedAssociation({
       receiptId: 'r1',
       receiptDateIso: D,
       totals: { sub: 399, tax: 0, tip: null, tot: 399 },
       lines: [line('l1', 'milk', 399)],
       rules: [rule('milk', 'A')],
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [
         // Out of order: a later A event before the date-matched one.
         evt('A', {
@@ -290,7 +297,7 @@ describe('buildProposedAssociation', () => {
     ).toBe(true);
   });
 
-  it('groups multiple lines under one Item in first-seen order', () => {
+  it('groups multiple lines under one Flow in first-seen order', () => {
     const out = buildProposedAssociation({
       receiptId: 'r1',
       receiptDateIso: D,
@@ -301,7 +308,7 @@ describe('buildProposedAssociation', () => {
         line('l3', 'milk', 200),
       ],
       rules: [rule('milk', 'A'), rule('eggs', 'A')],
-      items: [item('A', 'Groceries')],
+      flows: [flow('A', 'Groceries')],
       events: [evt('A')],
     });
     expect(out.buckets).toHaveLength(1);
@@ -316,7 +323,7 @@ describe('buildProposedAssociation', () => {
       totals: { sub: null, tax: null, tip: null, tot: 100 },
       lines: [line('l1', undefined, 100)], // non-product only
       rules: [],
-      items: [],
+      flows: [],
       events: [],
     });
     expect(out.buckets).toHaveLength(0);
@@ -335,18 +342,18 @@ describe('buildCommitPlan', () => {
     totals: { sub: 399, tax: 0, tip: null, tot: 399 },
     lines: [line('l1', 'milk', 399)],
     rules: [rule('milk', 'A')],
-    items: [item('A', 'Groceries', false)],
+    flows: [flow('A', 'Groceries', false)],
     events: [evt('A')],
     ...over,
   });
 
-  it('emits a match per bucket and flags every off-tracking Item to turn on (D4)', () => {
+  it('emits a match per bucket and flags every off-tracking Flow to turn on (D4)', () => {
     const plan = buildCommitPlan(
       base({
         totals: { sub: 600, tax: 60, tip: null, tot: 660 },
         lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
         rules: [rule('milk', 'A'), rule('bread', 'B')],
-        items: [item('A', 'Groceries', false), item('B', 'Bakery', false)],
+        flows: [flow('A', 'Groceries', false), flow('B', 'Bakery', false)],
         events: [evt('A'), evt('B')],
       }),
     );
@@ -354,21 +361,21 @@ describe('buildCommitPlan', () => {
     // Amounts mirror the proposal's allocated bucket amounts (399+40, 201+20).
     expect(plan.matches).toEqual([
       {
-        itemId: 'A',
+        flowId: 'A',
         schId: 'sch-A',
         pos: 0,
         dueDate: '2026-06-15',
         amountCents: 439,
       },
       {
-        itemId: 'B',
+        flowId: 'B',
         schId: 'sch-B',
         pos: 0,
         dueDate: '2026-06-15',
         amountCents: 221,
       },
     ]);
-    expect(plan.itemsToTrack).toEqual(['A', 'B']);
+    expect(plan.flowsToTrack).toEqual(['A', 'B']);
   });
 
   it('snapshots each bucket per-line composition (lines + fee + subtotal) for provenance (slice 3d)', () => {
@@ -379,14 +386,14 @@ describe('buildCommitPlan', () => {
         totals: { sub: 600, tax: 60, tip: null, tot: 660 },
         lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
         rules: [rule('milk', 'A'), rule('bread', 'A')],
-        items: [item('A', 'Groceries', false)],
+        flows: [flow('A', 'Groceries', false)],
         events: [evt('A')],
       }),
     );
     expect(plan.valid).toBe(true);
     expect(plan.compositions).toEqual([
       {
-        itemId: 'A',
+        flowId: 'A',
         schId: 'sch-A',
         pos: 0,
         amountCents: 660, // product subtotal 600 + fee 60
@@ -408,12 +415,12 @@ describe('buildCommitPlan', () => {
     expect(plan.compositions).toEqual([]);
   });
 
-  it('does not re-track an Item whose tracking is already on', () => {
+  it('does not re-track a Flow whose tracking is already on', () => {
     const plan = buildCommitPlan(
-      base({ items: [item('A', 'Groceries', true)] }),
+      base({ flows: [flow('A', 'Groceries', true)] }),
     );
     expect(plan.valid).toBe(true);
-    expect(plan.itemsToTrack).toEqual([]);
+    expect(plan.flowsToTrack).toEqual([]);
     expect(plan.matches).toHaveLength(1);
   });
 
@@ -428,16 +435,16 @@ describe('buildCommitPlan', () => {
     expect(plan.valid).toBe(false);
     expect(plan.reason).toBe('unmapped');
     expect(plan.matches).toEqual([]);
-    expect(plan.itemsToTrack).toEqual([]);
+    expect(plan.flowsToTrack).toEqual([]);
   });
 
-  it('reports empty when nothing maps to an Item', () => {
+  it('reports empty when nothing maps to a Flow', () => {
     const plan = buildCommitPlan(
       base({
         totals: { sub: null, tax: null, tip: null, tot: 100 },
         lines: [line('l1', undefined, 100)],
         rules: [],
-        items: [],
+        flows: [],
         events: [],
       }),
     );
@@ -464,11 +471,11 @@ describe('buildCommitPlan', () => {
           }),
         ],
       }),
-      [{ itemId: 'A', schId: 'sch-A2', pos: 1 }],
+      [{ flowId: 'A', schId: 'sch-A2', pos: 1 }],
     );
     expect(plan.valid).toBe(true);
     expect(plan.matches[0]).toEqual({
-      itemId: 'A',
+      flowId: 'A',
       schId: 'sch-A2',
       pos: 1,
       dueDate: '2026-06-20',
@@ -476,19 +483,80 @@ describe('buildCommitPlan', () => {
     });
   });
 
-  it('rejects an override that points at no open event of that Item', () => {
+  it('rejects an override that points at no open event of that Flow', () => {
     const plan = buildCommitPlan(base(), [
-      { itemId: 'A', schId: 'sch-A', pos: 99 }, // pos does not exist
+      { flowId: 'A', schId: 'sch-A', pos: 99 }, // pos does not exist
     ]);
     expect(plan.valid).toBe(false);
     expect(plan.reason).toBe('missing-event');
   });
 
-  it('ignores an override for an Item with no bucket and keeps the default for the rest', () => {
+  it('ignores an override for a Flow with no bucket and keeps the default for the rest', () => {
     const plan = buildCommitPlan(base(), [
-      { itemId: 'ghost', schId: 'x', pos: 0 }, // no such bucket
+      { flowId: 'ghost', schId: 'x', pos: 0 }, // no such bucket
     ]);
     expect(plan.valid).toBe(true);
     expect(plan.matches[0].schId).toBe('sch-A'); // default event used
+  });
+});
+
+describe('Flow-only wire keys (flow rename slice 5.1)', () => {
+  it('emits the Flow keys only on every bucket (legacy twins retired), and empty resolvedFlowIds', () => {
+    const out = buildProposedAssociation({
+      receiptId: 'r1',
+      receiptDateIso: D,
+      totals: { sub: 600, tax: 0, tip: null, tot: 600 },
+      lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
+      rules: [rule('milk', 'A'), rule('bread', 'B')],
+      flows: [flow('A', 'Groceries'), flow('B', 'Bakery')],
+      events: [evt('A'), evt('B')],
+    });
+    for (const b of out.buckets) {
+      expect(b.flowId).toBeDefined();
+      expect(b.flowNm).toBeDefined();
+      expect(b).not.toHaveProperty('itemId');
+      expect(b).not.toHaveProperty('itemNm');
+    }
+    // The pure preview has no posting knowledge: nothing is filed yet.
+    expect(out.resolvedFlowIds).toEqual([]);
+    expect(out).not.toHaveProperty('resolvedItemIds');
+  });
+});
+
+describe('toCommitEventOverrides', () => {
+  it('passes a flowId choice through', () => {
+    expect(
+      toCommitEventOverrides([{ flowId: 'A', schId: 's1', pos: 2 }]),
+    ).toEqual([{ flowId: 'A', schId: 's1', pos: 2 }]);
+  });
+
+  it('feeds buildCommitPlan: a flowId choice re-targets its bucket (D3)', () => {
+    const plan = buildCommitPlan(
+      {
+        receiptId: 'r1',
+        receiptDateIso: D,
+        totals: { sub: 399, tax: 0, tip: null, tot: 399 },
+        lines: [line('l1', 'milk', 399)],
+        rules: [rule('milk', 'A')],
+        flows: [flow('A', 'Groceries', false)],
+        events: [
+          evt('A', { schId: 'sch-A', pos: 0 }),
+          evt('A', {
+            schId: 'sch-A2',
+            pos: 1,
+            payOn: new Date('2026-06-20T12:00:00.000Z'),
+          }),
+        ],
+      },
+      toCommitEventOverrides([{ flowId: 'A', schId: 'sch-A2', pos: 1 }]),
+    );
+    expect(plan.valid).toBe(true);
+    expect(plan.matches[0]).toEqual({
+      flowId: 'A',
+      schId: 'sch-A2',
+      pos: 1,
+      dueDate: '2026-06-20',
+      amountCents: 399,
+    });
   });
 });

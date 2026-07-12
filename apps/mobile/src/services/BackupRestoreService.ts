@@ -31,7 +31,7 @@ export interface RestoreOptions {
 export interface RestoreResult {
   success: boolean;
   budgetId: string;
-  itemCount: number;
+  flowCount: number;
   accountCount: number;
   categoryCount: number;
   errors?: string[];
@@ -39,7 +39,7 @@ export interface RestoreResult {
 
 export interface ValidationResult {
   valid: boolean;
-  itemCount: number;
+  flowCount: number;
   accounts: ValidatedBackupAccount[];
   categories: ValidatedBackupCategory[];
   budget?: ValidatedBackupBudget;
@@ -151,7 +151,7 @@ export class BackupRestoreService {
       if (result.success && result.data) {
         return {
           valid: true,
-          itemCount: result.data.items?.length || 0,
+          flowCount: result.data.flows?.length || 0,
           accounts: result.data.accounts || [],
           categories: result.data.categories || [],
           budget: result.data.budget,
@@ -160,7 +160,7 @@ export class BackupRestoreService {
       } else {
         return {
           valid: false,
-          itemCount: 0,
+          flowCount: 0,
           accounts: [],
           categories: [],
           errors: result.errors || ['Validation failed'],
@@ -169,7 +169,7 @@ export class BackupRestoreService {
     } catch (error: any) {
       return {
         valid: false,
-        itemCount: 0,
+        flowCount: 0,
         accounts: [],
         categories: [],
         errors: [`Validation failed: ${error.message}`],
@@ -189,7 +189,7 @@ export class BackupRestoreService {
     } catch (jsonError: any) {
       return {
         valid: false,
-        itemCount: 0,
+        flowCount: 0,
         accounts: [],
         categories: [],
         errors: [`Invalid JSON format: ${jsonError.message}`],
@@ -237,7 +237,7 @@ export class BackupRestoreService {
       return {
         success: false,
         budgetId: '',
-        itemCount: 0,
+        flowCount: 0,
         accountCount: 0,
         categoryCount: 0,
         errors,
@@ -311,7 +311,7 @@ export class BackupRestoreService {
       },
       accounts: backup.accounts,
       categories: backup.categories,
-      items: backup.items,
+      flows: backup.flows,
     };
 
     const result = await this.restoreFromBackupData(backupData, {

@@ -26,11 +26,11 @@ import { useVisibilityGate } from '@/core/hooks/useVisibilityGate';
 import { Icon } from '@/core/components/Icon';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import {
-  GridItemEvent,
-  ItemEvent,
-  ItemEventHeader,
+  GridFlowEvent,
+  FlowEvent,
+  FlowEventHeader,
   PlannerHeaderType,
-  Item,
+  Flow,
   Account,
   Category,
   Budget,
@@ -41,7 +41,7 @@ import { OrderedEntityWithId } from '@/core/types';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
-import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import FlowEditModal from '@/features/budget-tracker/items-mgmt/components/FlowEditModal';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import {
   ReconciliationDialog,
@@ -57,23 +57,23 @@ import { subscriptionService } from '@/core/features/subscription/services/Subsc
 import { usePlaidAccess } from '@/features/plaid';
 
 // Type guard to check if an item is a header
-const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
+const isFlowEventHeader = (event: GridFlowEvent): event is FlowEventHeader => {
   return 'header' in event && event.header === true;
 };
 
 /**
- * Finds the nearest non-header ItemEvent from a given index
- * @param events Array of GridItemEvents to search
+ * Finds the nearest non-header FlowEvent from a given index
+ * @param events Array of GridFlowEvents to search
  * @param startIndex Starting index position
  * @param direction 'up' to search backwards, 'down' to search forwards
- * @returns The nearest ItemEvent or null if none found
+ * @returns The nearest FlowEvent or null if none found
  */
-export function findNearestItemEvent(
+export function findNearestFlowEvent(
   eventId: string,
-  events: GridItemEvent[],
+  events: GridFlowEvent[],
   startIndex: number,
   direction: 'up' | 'down' = 'up',
-): ItemEvent | null {
+): FlowEvent | null {
   // Ensure valid start index
   if (startIndex < 0 || startIndex >= events.length) {
     return null;
@@ -90,8 +90,8 @@ export function findNearestItemEvent(
   // Search for nearest non-header event
   for (let i = startIndex; compareFunc(i); i += increment) {
     const event = events[i];
-    if (event && !isItemEventHeader(event) && event.id !== eventId) {
-      return event as ItemEvent;
+    if (event && !isFlowEventHeader(event) && event.id !== eventId) {
+      return event as FlowEvent;
     }
   }
 
@@ -127,13 +127,13 @@ const PlannerPage: React.FC = () => {
   const { request } = useApiRequest();
   const toolbarRef = useRef<PlannerToolbarRef>(null);
   const calendarRef = useRef<PlannerCalendarRef>(null);
-  const [selectedItemEvent, setSelectedItemEvent] = useState<ItemEvent | null>(
+  const [selectedFlowEvent, setSelectedFlowEvent] = useState<FlowEvent | null>(
     null,
   );
-  const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
+  const [flowEvents, setFlowEvents] = useState<GridFlowEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
+  const [filteredEvents, setFilteredEvents] = useState<GridFlowEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
   const selectedBudgetId = selectedBudget?.id;
@@ -146,14 +146,14 @@ const PlannerPage: React.FC = () => {
   // reconciliation launcher. Defined here (not later) because the launcher needs it.
   const filteredPlannerEvents = useMemo(
     () =>
-      itemEvents.filter(
-        (event): event is ItemEvent => !isItemEventHeader(event),
+      flowEvents.filter(
+        (event): event is FlowEvent => !isFlowEventHeader(event),
       ),
-    [itemEvents],
+    [flowEvents],
   );
 
   const reconciliation = useReconciliationLauncher({
-    plannerItems: filteredPlannerEvents,
+    plannerFlowEvents: filteredPlannerEvents,
     initialDefaultMode: 'auto-resolve',
   });
 
@@ -172,7 +172,7 @@ const PlannerPage: React.FC = () => {
 
     // Only act if viewMode actually changed
     if (prevViewMode === viewMode) return;
-    if (!selectedItemEvent) return;
+    if (!selectedFlowEvent) return;
 
     if (viewMode === 'grid') {
       // Switching to grid view - signal grid to scroll to selected item
@@ -180,7 +180,7 @@ const PlannerPage: React.FC = () => {
     } else if (viewMode === 'calendar' && calendarRef.current) {
       // Switching to calendar view - navigate to selected item's date
       let eventDate: Date;
-      const payOn = selectedItemEvent.payOn;
+      const payOn = selectedFlowEvent.payOn;
 
       if (payOn && typeof payOn === 'object') {
         if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
@@ -202,11 +202,11 @@ const PlannerPage: React.FC = () => {
         calendarRef.current?.gotoDate(eventDate);
       }, 100);
     }
-  }, [viewMode, selectedItemEvent]);
+  }, [viewMode, selectedFlowEvent]);
 
   // Deep-link selection: when the planner is opened with ?itemId=&dueDate= (for
   // example from a "Bills Due Soon" notification tapping a specific bill), select
-  // that item's occurrence once events have loaded. Occurrence ids are
+  // that flow's occurrence once events have loaded. Occurrence ids are
   // itemId-scheduleId-position, so resolve the match by itemId + due date rather
   // than reconstructing the id. Keyed on the query string so a later, different
   // deep-link re-selects even if this page instance stays mounted; a target is
@@ -232,7 +232,7 @@ const PlannerPage: React.FC = () => {
     if (!match) return; // events may still be loading — retry on the next update
 
     appliedDeepLinkRef.current = location.search;
-    budgetTrackerService.selectItemEvent(match);
+    budgetTrackerService.selectFlowEvent(match);
     setShouldScrollToSelection(true);
     if (viewMode === 'calendar') {
       // Let the calendar mount before navigating (mirrors the view-switch effect).
@@ -244,11 +244,11 @@ const PlannerPage: React.FC = () => {
   // Extract totals signature to use as stable dependency
   // Only changes when accounts are added/removed, not when headers change
   const totalsSignature = useMemo(() => {
-    const firstEvent = itemEvents.find((event) => !isItemEventHeader(event)) as
-      | ItemEvent
+    const firstEvent = flowEvents.find((event) => !isFlowEventHeader(event)) as
+      | FlowEvent
       | undefined;
     return firstEvent?.totals?.map((t) => t.nm).join(',') || '';
-  }, [itemEvents]);
+  }, [flowEvents]);
 
   // Important: Only call setSelectedHeaderType in subscription
   // to stay in sync with the BudgetTrackerService state
@@ -260,12 +260,12 @@ const PlannerPage: React.FC = () => {
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
 
-  // State for ItemEditModal
-  const [isItemEditModalOpen, setIsItemEditModalOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
+  // State for FlowEditModal
+  const [isFlowEditModalOpen, setIsFlowEditModalOpen] = useState(false);
+  const [selectedFlow, setSelectedFlow] = useState<Flow | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
+  const [flows, setFlows] = useState<Flow[]>([]);
 
   // State for AccountEditModal (opened via double-click on account header)
   const [isAccountEditModalOpen, setIsAccountEditModalOpen] = useState(false);
@@ -274,7 +274,7 @@ const PlannerPage: React.FC = () => {
   const [isAccountSaving, setIsAccountSaving] = useState(false);
 
   // Only recalculate columns when totals structure, currency, or account balances change
-  // NOT when itemEvents changes (which happens when headers are added/removed)
+  // NOT when flowEvents changes (which happens when headers are added/removed)
   const accountBalancesSignature = useMemo(
     () => accounts.map((a) => `${a.id}:${a.bal}`).join(','),
     [accounts],
@@ -312,7 +312,7 @@ const PlannerPage: React.FC = () => {
   );
 
   const allColumns: DataGridColumn[] = useMemo(
-    () => getColumns(itemEvents, currency, accounts, handleAccountDoubleClick),
+    () => getColumns(flowEvents, currency, accounts, handleAccountDoubleClick),
     [
       totalsSignature,
       currency,
@@ -322,17 +322,17 @@ const PlannerPage: React.FC = () => {
   );
 
   // Create a search function with formatted category type for searching "Income", "Expense", "Transfer".
-  // Lazy (R-H4): the index used to rebuild eagerly on EVERY itemEvents
+  // Lazy (R-H4): the index used to rebuild eagerly on EVERY flowEvents
   // emission (hundreds of events x 5 indexed fields per mutation/SSE event,
   // even with search closed). The memo now returns a factory that builds the
   // index on first use per emission; with no active search nothing is built.
   const searchEvents = useMemo(() => {
-    let index: ((query: string) => ItemEvent[]) | null = null;
+    let index: ((query: string) => FlowEvent[]) | null = null;
 
     return (query: string) => {
       if (!index) {
         const eventsWithFormattedType = (
-          itemEvents.filter((event) => !isItemEventHeader(event)) as ItemEvent[]
+          flowEvents.filter((event) => !isFlowEventHeader(event)) as FlowEvent[]
         ).map((event) => ({
           ...event,
           typFormatted:
@@ -355,14 +355,14 @@ const PlannerPage: React.FC = () => {
       }
       return index(query);
     };
-  }, [itemEvents]);
+  }, [flowEvents]);
 
   // Create debounced search function ONCE using useMemo
   const debouncedSearch = useMemo(() => {
     return SearchUtils.debounce<[string], void>((query: string) => {
       if (!query.trim()) {
         // If search is empty, show all events
-        setFilteredEvents(itemEvents);
+        setFilteredEvents(flowEvents);
         setFilteredCount(0);
         return;
       }
@@ -372,11 +372,11 @@ const PlannerPage: React.FC = () => {
 
       // If we have headers, we need to include relevant headers
       if (selectedHeaderType !== PlannerHeaderType.None) {
-        const headerMap = new Map<string, ItemEventHeader>();
+        const headerMap = new Map<string, FlowEventHeader>();
 
         // Extract all headers
-        itemEvents.forEach((event) => {
-          if (isItemEventHeader(event)) {
+        flowEvents.forEach((event) => {
+          if (isFlowEventHeader(event)) {
             headerMap.set(event.id, event);
           }
         });
@@ -385,8 +385,8 @@ const PlannerPage: React.FC = () => {
         const visibleHeaderIds = new Set<string>();
 
         // For each matched event, find its associated header
-        itemEvents.forEach((event, index) => {
-          if (isItemEventHeader(event)) {
+        flowEvents.forEach((event, index) => {
+          if (isFlowEventHeader(event)) {
             return; // Skip headers
           }
 
@@ -398,8 +398,8 @@ const PlannerPage: React.FC = () => {
           if (isMatched) {
             // Find the header for this event by looking backwards
             for (let i = index - 1; i >= 0; i--) {
-              const potentialHeader = itemEvents[i];
-              if (isItemEventHeader(potentialHeader)) {
+              const potentialHeader = flowEvents[i];
+              if (isFlowEventHeader(potentialHeader)) {
                 visibleHeaderIds.add(potentialHeader.id);
                 break;
               }
@@ -408,8 +408,8 @@ const PlannerPage: React.FC = () => {
         });
 
         // Create a filtered list that includes headers and matched events
-        const filteredWithHeaders = itemEvents.filter((event) => {
-          if (isItemEventHeader(event)) {
+        const filteredWithHeaders = flowEvents.filter((event) => {
+          if (isFlowEventHeader(event)) {
             return visibleHeaderIds.has(event.id);
           }
           return matchedEvents.some((matched) => matched.id === event.id);
@@ -417,7 +417,7 @@ const PlannerPage: React.FC = () => {
 
         setFilteredEvents(filteredWithHeaders);
         const nonHeaderCount = filteredWithHeaders.filter(
-          (event) => !isItemEventHeader(event),
+          (event) => !isFlowEventHeader(event),
         ).length;
         setFilteredCount(nonHeaderCount);
       } else {
@@ -426,7 +426,7 @@ const PlannerPage: React.FC = () => {
         setFilteredCount(matchedEvents.length);
       }
     }, 300);
-  }, [itemEvents, searchEvents, selectedHeaderType]);
+  }, [flowEvents, searchEvents, selectedHeaderType]);
 
   // Load maxEventsPerDay from settings
   useEffect(() => {
@@ -457,7 +457,7 @@ const PlannerPage: React.FC = () => {
   const gate = useVisibilityGate();
 
   /**
-   * Synchronizes planner state with itemEvents$ observable stream.
+   * Synchronizes planner state with flowEvents$ observable stream.
    *
    * For financial accuracy, we must process all events without debouncing
    * or coalescing. Performance optimizations are handled by:
@@ -478,11 +478,11 @@ const PlannerPage: React.FC = () => {
         gate('headerType', () => setSelectedHeaderType(headerType));
       }),
 
-      budgetTrackerService.selectedItemEvent$.subscribe((itemEvent) =>
-        gate('selectedItemEvent', () => setSelectedItemEvent(itemEvent)),
+      budgetTrackerService.selectedFlowEvent$.subscribe((flowEvent) =>
+        gate('selectedFlowEvent', () => setSelectedFlowEvent(flowEvent)),
       ),
 
-      // Watch for accounts, categories, and items (needed for ItemEditModal)
+      // Watch for accounts, categories, and items (needed for FlowEditModal)
       budgetTrackerService.accounts$.subscribe((accounts) => {
         gate('accounts', () => setAccounts(accounts || []));
       }),
@@ -491,8 +491,8 @@ const PlannerPage: React.FC = () => {
         gate('categories', () => setCategories(categories || []));
       }),
 
-      budgetTrackerService.items$.subscribe((items) => {
-        gate('items', () => setItems(items || []));
+      budgetTrackerService.flows$.subscribe((flows) => {
+        gate('flows', () => setFlows(flows || []));
       }),
 
       // Watch for selected budget
@@ -504,7 +504,7 @@ const PlannerPage: React.FC = () => {
       budgetTrackerService.plannerEvents$.subscribe({
         next: (events) =>
           gate('plannerEvents', () => {
-            setItemEvents(events);
+            setFlowEvents(events);
             // Update filtered events when all events change
             if (searchQuery.trim()) {
               // Trigger the debounced search to update filtered events
@@ -529,9 +529,9 @@ const PlannerPage: React.FC = () => {
   // Initialize filtered events with all events
   useEffect(() => {
     if (!searchQuery.trim()) {
-      setFilteredEvents(itemEvents);
+      setFilteredEvents(flowEvents);
     }
-  }, [itemEvents, searchQuery]);
+  }, [flowEvents, searchQuery]);
 
   const selectHeaderType = async (headerType: PlannerHeaderType) => {
     await budgetTrackerService.setHeaderType(headerType);
@@ -588,35 +588,35 @@ const PlannerPage: React.FC = () => {
   );
 
   /**
-   * Handles reordering of item events in the planner grid
+   * Handles reordering of flow events in the planner grid
    *
    * @param draggedData The data of the dragged item
    * @param toIndex The index where the item was dropped
    */
   const handleReorder = (draggedData: OrderedEntityWithId, toIndex: number) => {
     // Don't allow reordering headers
-    if ((draggedData as GridItemEvent).header) return;
+    if ((draggedData as GridFlowEvent).header) return;
 
     // Call the service method to handle the complex reordering logic
     // Wrapped in request() for offline check — service handles optimistic updates internally
     request(
-      () => budgetTrackerService.reorderItemEvent(draggedData.id, toIndex),
+      () => budgetTrackerService.reorderFlowEvent(draggedData.id, toIndex),
       { context: 'reorder planner event' },
     );
   };
 
-  const handleSelected = (itemEvent: ItemEvent | null) => {
-    budgetTrackerService.selectItemEvent(itemEvent);
+  const handleSelected = (flowEvent: FlowEvent | null) => {
+    budgetTrackerService.selectFlowEvent(flowEvent);
   };
 
-  const handleEditItem = (item: Item) => {
-    setSelectedItem(item);
-    budgetTrackerService.selectItem(item.id);
-    setIsItemEditModalOpen(true);
+  const handleEditFlow = (item: Flow) => {
+    setSelectedFlow(item);
+    budgetTrackerService.selectFlow(item.id);
+    setIsFlowEditModalOpen(true);
   };
 
-  const handleRowDoubleClick = (itemEvent: ItemEvent) => {
-    toolbarRef.current?.handleEdit(itemEvent);
+  const handleRowDoubleClick = (flowEvent: FlowEvent) => {
+    toolbarRef.current?.handleEdit(flowEvent);
   };
 
   const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
@@ -681,7 +681,7 @@ const PlannerPage: React.FC = () => {
   // Events to display: resolved events are already filtered out by the service.
   // When searching, filter out orphan headers (headers with no matching events).
   const eventsToDisplay = useMemo(() => {
-    const baseEvents = searchQuery.trim() ? filteredEvents : itemEvents;
+    const baseEvents = searchQuery.trim() ? filteredEvents : flowEvents;
 
     // If not searching, use events directly (service already filters resolved)
     if (!searchQuery.trim()) {
@@ -690,14 +690,14 @@ const PlannerPage: React.FC = () => {
 
     // When searching, filter out orphan headers (headers followed by another header or end of list)
     return baseEvents.filter((event, index, arr) => {
-      if (!isItemEventHeader(event)) {
+      if (!isFlowEventHeader(event)) {
         return true; // Keep all non-header events
       }
       // For headers, check if the next item exists and is not a header
       const nextItem = arr[index + 1];
-      return nextItem !== undefined && !isItemEventHeader(nextItem);
+      return nextItem !== undefined && !isFlowEventHeader(nextItem);
     });
-  }, [searchQuery, filteredEvents, itemEvents]);
+  }, [searchQuery, filteredEvents, flowEvents]);
 
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
@@ -713,9 +713,9 @@ const PlannerPage: React.FC = () => {
         <div className="page-layout">
           <PlannerToolbar
             ref={toolbarRef}
-            selectedItemEvent={selectedItemEvent ?? undefined}
-            onEditItem={handleEditItem}
-            itemEvents={eventsToDisplay}
+            selectedFlowEvent={selectedFlowEvent ?? undefined}
+            onEditFlow={handleEditFlow}
+            flowEvents={eventsToDisplay}
             accounts={accounts}
             allColumns={allColumns}
             viewMode={viewMode}
@@ -749,10 +749,10 @@ const PlannerPage: React.FC = () => {
               />
             ) : (
               // This should never actually happen, since the planner
-              // tab should be disabled if there are no items.
+              // tab should be disabled if there are no flows.
               <EmptyListMessage
-                listName="Item Events"
-                description="These are dynamically generated from your item schedules."
+                listName="Flow Events"
+                description="These are dynamically generated from your flow schedules."
                 showToolbarTip={false}
               />
             )
@@ -763,7 +763,7 @@ const PlannerPage: React.FC = () => {
                   <PlannerGrid
                     events={eventsToDisplay}
                     categories={categories}
-                    selectedItemEvent={selectedItemEvent ?? undefined}
+                    selectedFlowEvent={selectedFlowEvent ?? undefined}
                     columns={allColumns}
                     onReorder={canEditContent ? handleReorder : undefined}
                     onSelect={handleSelected}
@@ -781,7 +781,7 @@ const PlannerPage: React.FC = () => {
                   ref={calendarRef}
                   events={eventsToDisplay}
                   categories={categories}
-                  selectedItemEvent={selectedItemEvent ?? undefined}
+                  selectedFlowEvent={selectedFlowEvent ?? undefined}
                   onSelect={handleSelected}
                   onDoubleClick={handleRowDoubleClick}
                   maxEventsPerDay={maxEventsPerDay}
@@ -792,7 +792,7 @@ const PlannerPage: React.FC = () => {
                           // flushSync ensures React renders before this returns, so
                           // PlannerCalendar can call info.revert() with correct state
                           flushSync(() => {
-                            budgetTrackerService.moveItemEventOptimistic(
+                            budgetTrackerService.moveFlowEventOptimistic(
                               eventId,
                               targetDate,
                               insertAfterEventId,
@@ -806,14 +806,14 @@ const PlannerPage: React.FC = () => {
                           // heartbeat monitor's reconnect + refetch.
                           request(
                             (opts) =>
-                              budgetTrackerService.reorderItemEventToDate(
+                              budgetTrackerService.reorderFlowEventToDate(
                                 eventId,
                                 targetDate,
                                 insertAfterEventId,
                                 opts,
                               ),
                             {
-                              context: 'reorder item event',
+                              context: 'reorder flow event',
                               awaitSSEConfirmation: true,
                             },
                           );
@@ -830,13 +830,13 @@ const PlannerPage: React.FC = () => {
         </div>
       </IonContent>
 
-      <ItemEditModal
-        isOpen={isItemEditModalOpen}
-        onClose={() => setIsItemEditModalOpen(false)}
-        item={selectedItem ?? undefined}
+      <FlowEditModal
+        isOpen={isFlowEditModalOpen}
+        onClose={() => setIsFlowEditModalOpen(false)}
+        flow={selectedFlow ?? undefined}
         accounts={accounts}
         categories={categories}
-        items={items}
+        flows={flows}
       />
 
       <AccountForm
@@ -865,11 +865,11 @@ const PlannerPage: React.FC = () => {
           defaultMode={reconciliation.defaultMode}
           budgetId={selectedBudgetId || ''}
           budgetAccounts={accounts}
-          plannerItems={filteredPlannerEvents}
+          plannerFlowEvents={filteredPlannerEvents}
           budgetHasPlaidData={isPlaidAvailable}
           accounts={accounts}
           categories={categories}
-          items={items}
+          flows={flows}
           currency={currency}
           onConfirm={reconciliation.onConfirm}
           onLoadingChange={reconciliation.onLoadingChange}

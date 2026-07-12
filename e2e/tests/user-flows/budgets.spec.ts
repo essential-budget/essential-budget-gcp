@@ -86,7 +86,7 @@ test.describe('Budgets - View & Navigation', () => {
       authedPage.locator('ion-segment-button[value="categories"]'),
     ).toBeVisible();
     await expect(
-      authedPage.locator('ion-segment-button[value="items"]'),
+      authedPage.locator('ion-segment-button[value="flows"]'),
     ).toBeVisible();
 
     // Check for the bottom tab bar
@@ -367,7 +367,7 @@ test.describe('Budgets - Backup & Restore round trip', () => {
     expect(Array.isArray(backup.accounts)).toBe(true);
     expect(backup.accounts.length).toBeGreaterThan(0);
     expect(Array.isArray(backup.categories)).toBe(true);
-    expect(Array.isArray(backup.items)).toBe(true);
+    expect(Array.isArray(backup.flows)).toBe(true);
     expect(backup.history).toBeUndefined();
 
     // --- RESTORE (with name remapping) ---

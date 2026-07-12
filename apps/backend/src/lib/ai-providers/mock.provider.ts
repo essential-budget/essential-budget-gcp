@@ -22,14 +22,14 @@ import {
 const MOCK_RESPONSES: Record<string, string> = {
   // Transaction matching response - new schema format
   // Returns array of account events with abbreviated field names:
-  // [{ actId, events: [{ itmId, pos, trk, matches: [{ hash }] }] }]
+  // [{ actId, events: [{ flowId, pos, trk, matches: [{ hash }] }] }]
   // Using mock UUIDs - in real usage these would be actual item/account UUIDs
   'transaction-match': JSON.stringify([
     {
       actId: 'mock-account-uuid-0000-0000-000000000001',
       events: [
         {
-          itmId: 'mock-item-uuid-0000-0000-000000000001',
+          flowId: 'mock-item-uuid-0000-0000-000000000001',
           pos: 0,
           trk: false,
           matches: [
@@ -39,7 +39,7 @@ const MOCK_RESPONSES: Record<string, string> = {
           ],
         },
         {
-          itmId: 'mock-item-uuid-0000-0000-000000000002',
+          flowId: 'mock-item-uuid-0000-0000-000000000002',
           pos: 0,
           trk: true,
           matches: [
@@ -156,7 +156,7 @@ const MOCK_RESPONSES: Record<string, string> = {
   // Budget analysis response - matches BudgetAnalysisResponseSchema
   // Uses mock UUIDs that tests can create items with to validate post-processing
   'budget-analyze': JSON.stringify({
-    newItems: [
+    newFlows: [
       {
         nm: 'Streaming Service',
         bnk: 'STREAMINGCO.COM',
@@ -170,13 +170,13 @@ const MOCK_RESPONSES: Record<string, string> = {
     ],
     updates: [
       {
-        itemId: '00000000-0000-4000-a000-000000000001',
+        flowId: '00000000-0000-4000-a000-000000000001',
         currentAmt: 120000,
         suggestedAmt: 135000,
         reason: 'Spending increased over last 3 months',
       },
       {
-        itemId: '00000000-0000-4000-a000-000000000099',
+        flowId: '00000000-0000-4000-a000-000000000099',
         currentAmt: 5000,
         suggestedAmt: 7500,
         reason: 'This should be filtered out',
@@ -184,15 +184,15 @@ const MOCK_RESPONSES: Record<string, string> = {
     ],
     removals: [
       {
-        itemId: '00000000-0000-4000-a000-000000000002',
+        flowId: '00000000-0000-4000-a000-000000000002',
         reason: 'No matching transactions in last 90 days',
       },
       {
-        itemId: '00000000-0000-4000-a000-000000000098',
+        flowId: '00000000-0000-4000-a000-000000000098',
         reason: 'This should also be filtered out',
       },
     ],
-    summary: 'Found 1 new charge, 1 amount increase, 1 inactive item',
+    summary: 'Found 1 new charge, 1 amount increase, 1 inactive flow',
   }),
 
   // Default fallback
@@ -209,11 +209,13 @@ export class MockAIProvider extends AIProvider {
     const content = messages.map((m) => m.content.toLowerCase()).join(' ');
 
     // Budget analyze must be checked before transaction-match because
-    // the analysis prompt also contains "match" and "transaction"
+    // the analysis prompt also contains "match" and "transaction".
+    // Accept both the Flow-worded header (slice 3.3) and the legacy one.
     if (
       content.includes('analyze') &&
       content.includes('budget') &&
-      content.includes('current budget items')
+      (content.includes('current budget flows') ||
+        content.includes('current budget items'))
     ) {
       return 'budget-analyze';
     }

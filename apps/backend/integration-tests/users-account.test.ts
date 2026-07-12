@@ -726,7 +726,7 @@ describe('User Account Management', () => {
         // Create item (requires both act and cat)
         await apiRequest({
           method: 'POST',
-          path: `/api/budgets/${budgetId}/items`,
+          path: `/api/budgets/${budgetId}/flows`,
           user: deleteUser,
           body: {
             nm: 'Item To Delete',

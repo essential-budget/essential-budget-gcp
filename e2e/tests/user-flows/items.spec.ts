@@ -53,7 +53,7 @@ test.describe('Items - View', () => {
     await expect(authedPage).toHaveURL(/.*\/accounts/, { timeout: 5000 });
 
     // Navigate back to Items
-    await authedPage.locator('ion-segment-button[value="items"]').click();
+    await authedPage.locator('ion-segment-button[value="flows"]').click();
     await expect(authedPage).toHaveURL(/.*\/items/, { timeout: 5000 });
   });
 });
@@ -67,7 +67,7 @@ test.describe('Items - Create', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item button
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+    await authedPage.getByRole('button', { name: 'Add Flow' }).click();
 
     // Wait for the modal to appear
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -76,7 +76,7 @@ test.describe('Items - Create', () => {
     // Fill in item name with unique timestamp to avoid duplicates
     const itemName = `E2E Test Item ${Date.now()}`;
     await modal
-      .locator('ion-input[placeholder="Enter item name"] input')
+      .locator('ion-input[placeholder="Enter flow name"] input')
       .fill(itemName);
 
     // Select category using the new SelectionModal UI
@@ -107,7 +107,7 @@ test.describe('Items - Create', () => {
     }
 
     // Save and wait for API response (more robust than just clicking)
-    await clickSaveAndWaitForResponse(authedPage, modal, 'item');
+    await clickSaveAndWaitForResponse(authedPage, modal, 'flow');
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });
@@ -126,7 +126,7 @@ test.describe('Items - Create', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // Click add item button
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+    await authedPage.getByRole('button', { name: 'Add Flow' }).click();
 
     // Wait for the modal to appear
     const modal = authedPage.locator('ion-modal.show-modal').last();
@@ -158,18 +158,18 @@ test.describe('Items - Edit', () => {
     await paycheckRow.click();
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    const editButton = authedPage.getByRole('button', { name: 'Edit Flow' });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Double-click to open edit modal
     await paycheckRow.dblclick();
 
-    // Handle "Please select an item" alert if it appears
+    // Handle "Please select a flow" alert if it appears
     const alert = authedPage.locator('ion-alert:not(.overlay-hidden)');
     if (await alert.isVisible({ timeout: 1000 }).catch(() => false)) {
       await alert.locator('button').filter({ hasText: 'OK' }).click();
       // Use edit button instead
-      await authedPage.getByRole('button', { name: 'Edit Item' }).click();
+      await authedPage.getByRole('button', { name: 'Edit Flow' }).click();
     }
 
     // Wait for the edit modal to appear
@@ -178,7 +178,7 @@ test.describe('Items - Edit', () => {
 
     // Verify we're in edit mode (StandardModalLayout renders the title in
     // the EBToolbar, not ion-title)
-    await expect(modal.getByText(/Edit Item|View Item/).first()).toBeVisible();
+    await expect(modal.getByText(/Edit Flow|View Flow/).first()).toBeVisible();
 
     // Close without changes
     await authedPage.getByRole('button', { name: 'Close' }).click();
@@ -199,7 +199,7 @@ test.describe('Items - Edit', () => {
     await paycheckRow.click();
 
     // Wait for Edit button to be enabled (reliable signal that selection registered)
-    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    const editButton = authedPage.getByRole('button', { name: 'Edit Flow' });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
 
     // Click edit button
@@ -260,7 +260,7 @@ test.describe('Items - Schedule Management', () => {
     await paycheckRow.click();
 
     // Open edit modal
-    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    const editButton = authedPage.getByRole('button', { name: 'Edit Flow' });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
     await editButton.click();
 
@@ -294,7 +294,7 @@ test.describe('Items - Schedule Management', () => {
     await waitForGridToLoad(itemsGrid);
 
     // Click add item button
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+    await authedPage.getByRole('button', { name: 'Add Flow' }).click();
 
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });
@@ -345,7 +345,7 @@ test.describe('Items - Schedule Management', () => {
       .first();
     await paycheckRow.click();
 
-    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    const editButton = authedPage.getByRole('button', { name: 'Edit Flow' });
     await expect(editButton).toBeEnabled({ timeout: 5000 });
     await editButton.click();
 
@@ -382,7 +382,7 @@ test.describe('Items - Schedule Management', () => {
     await waitForGridToLoad(itemsGrid);
 
     // Click add item button to create new item
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+    await authedPage.getByRole('button', { name: 'Add Flow' }).click();
 
     const modal = authedPage.locator('ion-modal.show-modal').last();
     await expect(modal).toBeVisible({ timeout: 5000 });

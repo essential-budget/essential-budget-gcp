@@ -1,12 +1,12 @@
 import { useMemo, useEffect, useRef, useState, useCallback } from 'react';
 import { DateUtils } from '@my-eb-app/shared';
-import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { getDateRangeForPeriod, formatDateRange } from '../utils/chartUtils';
 import { extractIncomeDatesFromEvents } from '../utils/chartDataMerger';
 
 interface UseCashFlowPeriodOptions {
-  itemEvents: ItemEvent[];
+  itemEvents: FlowEvent[];
   categories: Category[];
   selectedPeriod: PeriodType;
   periodOffset: number;
@@ -59,7 +59,7 @@ export function useCashFlowPeriod({
   // 2. Item's del array defines which positions are DELETED (should NOT anchor periods)
   // 3. Item's res array is IRRELEVANT (resolved events STILL anchor periods)
   //
-  // Income dates are extracted directly from itemEvents calculated by ItemEventCalculator.
+  // Income dates are extracted directly from itemEvents calculated by FlowEventCalculator.
   // This is the single source of truth - do NOT recalculate from Item schedules.
   const payPeriodIncomeDates = useMemo(() => {
     if (selectedPeriod !== 'payperiod') return [];

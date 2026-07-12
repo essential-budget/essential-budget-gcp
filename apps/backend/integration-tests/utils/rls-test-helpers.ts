@@ -244,7 +244,7 @@ export async function testReadForAllPermissions<T>(
 export async function countItemsForBudget(
   ownerPgUserId: string,
   budgetId: string,
-  table: 'accounts' | 'categories' | 'items' | 'history' | 'item_event_changes',
+  table: 'accounts' | 'categories' | 'items' | 'history' | 'flow_event_changes',
 ): Promise<number> {
   const sql = getTestDatabaseConnection();
 

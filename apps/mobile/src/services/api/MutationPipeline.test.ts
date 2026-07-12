@@ -362,7 +362,7 @@ describe('MutationPipeline', () => {
         rollback: () => {},
       });
 
-      const m2 = service.executeMutation('item', 'budget:b1:item:i1', {
+      const m2 = service.executeMutation('flow', 'budget:b1:flow:i1', {
         operation: 'op-2',
         optimisticUpdate: () => ({}),
         apiCall: async () => {

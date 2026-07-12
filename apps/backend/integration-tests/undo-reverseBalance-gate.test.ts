@@ -22,7 +22,7 @@ import { randomUUID } from 'crypto';
 import { atomicOperations } from '../src/services/AtomicOperations';
 import { createHistoryRepository } from '../src/repositories/history.repository';
 import { redisService } from '../src/services/redis';
-import { DateUtils, ItemEventStatus } from '@my-eb-app/shared';
+import { DateUtils, FlowEventStatus } from '@my-eb-app/shared';
 
 describe('undoHistoryItem ignores reverseBalance for resolved events with archived transactions', () => {
   let testUserId: string;
@@ -67,24 +67,24 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
 
     itemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
       VALUES (${itemId}, ${testBudgetId}, ${accountId}, ${categoryId}, 'Walmart', true, false, 0)
     `;
 
     scheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES (${scheduleId}, ${itemId}, ${txMagnitude}, true, true, 1)
     `;
   });
 
   afterAll(async () => {
     await sql`DELETE FROM transactions WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM transaction_hashes WHERE item_id = ${itemId}`;
+    await sql`DELETE FROM transaction_hashes WHERE flow_id = ${itemId}`;
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM schedules WHERE item_id = ${itemId}`;
-    await sql`DELETE FROM items WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM schedules WHERE flow_id = ${itemId}`;
+    await sql`DELETE FROM flows WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM categories WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM accounts WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;
@@ -152,8 +152,8 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
       const [historyRow] = await sql<Array<{ id: string }>>`
         SELECT id FROM history
         WHERE budget_id = ${testBudgetId}
-          AND item_id = ${itemId}
-          AND status = ${ItemEventStatus.Resolved}
+          AND flow_id = ${itemId}
+          AND status = ${FlowEventStatus.Resolved}
       `;
       expect(historyRow).toBeTruthy();
 
@@ -210,7 +210,7 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
       >`
         SELECT in_history, history_id FROM transactions
         WHERE budget_id = ${testBudgetId}
-          AND item_id = ${itemId}
+          AND flow_id = ${itemId}
       `;
       expect(restoredTxs).toHaveLength(1);
       expect(restoredTxs[0].in_history).toBe(false);
@@ -270,13 +270,13 @@ describe('undoHistoryItem still reverses balance for the no-transaction (manual 
 
     itemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
       VALUES (${itemId}, ${testBudgetId}, ${accountId}, ${categoryId}, 'Apartment Rent', false, false, 0)
     `;
 
     scheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES (${scheduleId}, ${itemId}, ${budgetAmount}, true, false, 1)
     `;
   });
@@ -284,9 +284,9 @@ describe('undoHistoryItem still reverses balance for the no-transaction (manual 
   afterAll(async () => {
     await sql`DELETE FROM transactions WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM schedules WHERE item_id = ${itemId}`;
-    await sql`DELETE FROM items WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM schedules WHERE flow_id = ${itemId}`;
+    await sql`DELETE FROM flows WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM categories WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM accounts WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;
@@ -322,7 +322,7 @@ describe('undoHistoryItem still reverses balance for the no-transaction (manual 
           trk: false,
         },
       },
-      ItemEventStatus.Resolved,
+      FlowEventStatus.Resolved,
       { skipSSE: true },
     );
 
@@ -377,7 +377,7 @@ describe('undoHistoryItem still reverses balance for the no-transaction (manual 
           trk: false,
         },
       },
-      ItemEventStatus.Resolved,
+      FlowEventStatus.Resolved,
       { skipSSE: true },
     );
 

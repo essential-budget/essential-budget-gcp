@@ -2,10 +2,10 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import {
-  createItemRepository,
+  createFlowRepository,
   createCategoryRepository,
 } from '../repositories';
-import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type { Flow, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import {
   PromptGenerationService,
@@ -28,9 +28,9 @@ import {
   filterTransactionsForAIPrompt,
   computeAmountChangesForFile,
   computeInactiveForFile,
-  toCompareBudgetItem,
+  toCompareBudgetFlow,
   type CompareBudgetTransaction,
-  type CompareBudgetItem,
+  type CompareBudgetFlow,
 } from '../services/compare-budget.deterministic';
 import {
   recordCompareBudgetInvocation,
@@ -184,11 +184,11 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       }
     }
 
-    // Load budget items / categories (shared by all paths)
-    const itemRepo = createItemRepository(options);
-    const budgetItemsRaw = await itemRepo.findByBudgetId(pgUser.id, budgetId);
-    const validBudgetItems = budgetItemsRaw.filter(
-      (item): item is Item => item !== null,
+    // Load budget flows / categories (shared by all paths)
+    const flowRepo = createFlowRepository(options);
+    const budgetFlowsRaw = await flowRepo.findByBudgetId(pgUser.id, budgetId);
+    const validBudgetFlows = budgetFlowsRaw.filter(
+      (flow): flow is Flow => flow !== null,
     );
     const categoryRepo = createCategoryRepository(options);
     const categoryTree = await categoryRepo.findByBudgetId(pgUser.id, budgetId);
@@ -214,7 +214,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       const plaidData = await getPlaidData();
       if (!plaidData) {
         return c.json({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: 'No bank accounts linked to this budget.',
@@ -222,12 +222,14 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         });
       }
 
-      // Hash deterministic inputs — item ids+versions+amounts, stream
+      // Hash deterministic inputs — flow ids+versions+amounts, stream
       // ids+lastAmounts, transaction-coverage window. This is what actually
       // determines the output; hashing the AI prompt text would be a misleading
-      // proxy on the deterministic path.
+      // proxy on the deterministic path. NOTE: the `items` key below is part
+      // of the hash input, so renaming it would change dataHash for identical
+      // data and spuriously invalidate client caches — keep it.
       const deterministicHashInput = JSON.stringify({
-        items: validBudgetItems
+        items: validBudgetFlows
           .map(
             (i) =>
               `${i.id}:${i.ver ?? 0}:${i.sch?.[0]?.amt ?? 0}:${i.bnk ?? ''}:${i.plaidStreamId ?? ''}:${i.trk ?? false}`,
@@ -248,7 +250,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
 
       if (hashOnly) {
         return c.json({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -257,10 +259,10 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         });
       }
 
-      const items: CompareBudgetItem[] =
-        validBudgetItems.map(toCompareBudgetItem);
+      const flows: CompareBudgetFlow[] =
+        validBudgetFlows.map(toCompareBudgetFlow);
       const result = computeCompareBudgetForPlaid({
-        budgetItems: items,
+        budgetFlows: flows,
         streams: plaidData.analysisStreams,
         recentTransactions: plaidData.recentTransactions.map((t) => ({
           date: t.date,
@@ -273,20 +275,20 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       });
 
       // Translate the stream's accountName (passed through from streams) on
-      // newItems back into the account-name string the frontend expects —
-      // already correct from computeNewItems, no remapping needed.
+      // newFlows back into the account-name string the frontend expects —
+      // already correct from computeNewFlows, no remapping needed.
 
       recordCompareBudgetInvocation({
         source: 'plaid',
         tier: 'integrated',
         path: 'plaid-deterministic',
         hasResults:
-          result.newItems.length +
+          result.newFlows.length +
             result.updates.length +
             result.removals.length >
           0,
         findingCounts: {
-          new: result.newItems.length,
+          new: result.newFlows.length,
           update: result.updates.length,
           removal: result.removals.length,
         },
@@ -294,7 +296,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       });
 
       console.log(
-        `[Budget Analyze] [${correlationId}] Deterministic Plaid: ${result.newItems.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
+        `[Budget Analyze] [${correlationId}] Deterministic Plaid: ${result.newFlows.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
       );
 
       return c.json({
@@ -362,7 +364,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       const plaidData = await getPlaidData(); // may be null
       if (!plaidData) {
         return c.json({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: 'No bank accounts linked to this budget.',
@@ -383,14 +385,14 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       }));
     }
 
-    // Deterministic suppression (file path): items that match transactions
+    // Deterministic suppression (file path): flows that match transactions
     // by bnk/nm in the same account must NOT be sent to the AI as "new
     // candidates" — that's the v2.2 file-path bug.
-    const compareItems: CompareBudgetItem[] =
-      validBudgetItems.map(toCompareBudgetItem);
+    const compareFlows: CompareBudgetFlow[] =
+      validBudgetFlows.map(toCompareBudgetFlow);
     const filteredFileTxs = filterTransactionsForAIPrompt(
       fileTxByBudgetAccountId,
-      compareItems,
+      compareFlows,
     );
 
     // Rebuild AI prompt input from the filtered transaction set.
@@ -432,7 +434,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
 
     if (accountSections.length === 0 && fileTransactions) {
       return c.json({
-        newItems: [],
+        newFlows: [],
         updates: [],
         removals: [],
         summary: 'No new transactions to analyze.',
@@ -440,10 +442,10 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       });
     }
 
-    // 5. Format budget items for prompt
-    const getFrequencyLabel = (item: Item): string => {
-      if (!item.sch?.length) return 'unknown';
-      const sch = item.sch[0];
+    // 5. Format budget flows for prompt
+    const getFrequencyLabel = (flow: Flow): string => {
+      if (!flow.sch?.length) return 'unknown';
+      const sch = flow.sch[0];
       if (!sch.rep) return 'one-time';
       if (sch.weekly && (sch.evy === 1 || !sch.evy)) return 'weekly';
       if (sch.weekly && sch.evy === 2) return 'biweekly';
@@ -454,15 +456,16 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       return 'monthly';
     };
 
-    const promptItems = validBudgetItems.map((item) => ({
-      itemId: item.id,
-      name: item.nm,
-      amount: item.sch?.[0]?.amt || 0,
-      frequency: getFrequencyLabel(item),
-      accountName: accountIdToName.get(item.act) || 'Unknown',
-      bnk: item.bnk,
-      isTracking: item.trk || false,
-      plaidStreamId: item.plaidStreamId,
+    // `flowId` is the wire label the prompt/output protocol keys off (5.1).
+    const promptFlows = validBudgetFlows.map((flow) => ({
+      flowId: flow.id,
+      name: flow.nm,
+      amount: flow.sch?.[0]?.amt || 0,
+      frequency: getFrequencyLabel(flow),
+      accountName: accountIdToName.get(flow.act) || 'Unknown',
+      bnk: flow.bnk,
+      isTracking: flow.trk || false,
+      plaidStreamId: flow.plaidStreamId,
     }));
 
     // Flatten category tree
@@ -481,7 +484,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
 
     // 6. Generate prompt and call AI
     const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(
-      promptItems,
+      promptFlows,
       accountSections,
       promptStreams,
       promptCategories,
@@ -500,7 +503,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
 
     if (hashOnly) {
       return c.json({
-        newItems: [],
+        newFlows: [],
         updates: [],
         removals: [],
         summary: '',
@@ -572,41 +575,41 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       );
     }
 
-    const validItemIds = new Set(validBudgetItems.map((i) => i.id));
+    const validFlowIds = new Set(validBudgetFlows.map((f) => f.id));
     const result = validation.data;
-    result.updates = result.updates.filter((u) => validItemIds.has(u.itemId));
-    result.removals = result.removals.filter((r) => validItemIds.has(r.itemId));
+    result.updates = result.updates.filter((u) => validFlowIds.has(u.flowId));
+    result.removals = result.removals.filter((r) => validFlowIds.has(r.flowId));
 
     // File-hybrid: replace AI's amount-changes and removals with the
-    // deterministic versions. AI keeps responsibility ONLY for new-item
+    // deterministic versions. AI keeps responsibility ONLY for new-flow
     // periodicity detection on the post-suppression remainder.
     if (fileTransactions) {
       result.updates = computeAmountChangesForFile(
-        compareItems,
+        compareFlows,
         fileTxByBudgetAccountId,
       );
       result.removals = computeInactiveForFile(
-        compareItems,
+        compareFlows,
         fileTxByBudgetAccountId,
       );
     } else {
       // Non-Plaid without file = pure AI path (legacy). Stream-active
       // protection from §4 Phase 1 still applies.
       const activeStreamIds = new Set(promptStreams.map((s) => s.streamId));
-      const streamLinkedItemIds = new Set(
-        validBudgetItems
+      const streamLinkedFlowIds = new Set(
+        validBudgetFlows
           .filter(
-            (i) => i.plaidStreamId && activeStreamIds.has(i.plaidStreamId),
+            (f) => f.plaidStreamId && activeStreamIds.has(f.plaidStreamId),
           )
-          .map((i) => i.id),
+          .map((f) => f.id),
       );
       result.removals = result.removals.filter(
-        (r) => !streamLinkedItemIds.has(r.itemId),
+        (r) => !streamLinkedFlowIds.has(r.flowId),
       );
     }
 
     console.log(
-      `[Budget Analyze] [${correlationId}] ${analysisPath}: ${result.newItems.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
+      `[Budget Analyze] [${correlationId}] ${analysisPath}: ${result.newFlows.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
     );
 
     recordCompareBudgetInvocation({
@@ -614,12 +617,12 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       tier: 'integrated',
       path: analysisPath,
       hasResults:
-        result.newItems.length +
+        result.newFlows.length +
           result.updates.length +
           result.removals.length >
         0,
       findingCounts: {
-        new: result.newItems.length,
+        new: result.newFlows.length,
         update: result.updates.length,
         removal: result.removals.length,
       },

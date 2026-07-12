@@ -216,7 +216,7 @@ export function useAIBudgetCreation() {
       });
 
       setAiLoadingMessage(
-        'Processing with AI to create categories and recurring items...',
+        'Processing with AI to create categories and recurring flows...',
       );
 
       const controller = new AbortController();
@@ -281,7 +281,7 @@ export function useAIBudgetCreation() {
 
         setBudgetCreationSuccess({
           budgetName,
-          itemCount: result.itemCount,
+          flowCount: result.flowCount,
           categoryCount: result.categoryCount,
           accountCount: result.accountCount,
           budgetId: result.budgetId,
@@ -291,7 +291,7 @@ export function useAIBudgetCreation() {
           name: budgetName,
           accounts: result.accountCount,
           categories: result.categoryCount,
-          items: result.itemCount,
+          items: result.flowCount,
           totalCost: 0,
           isComplete: true,
         });

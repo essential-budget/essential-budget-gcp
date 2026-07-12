@@ -280,4 +280,47 @@ describe('BudgetSharingSection — sole-owner demote alert', () => {
     expect(args.header).toBe('Change Your Permission?');
     expect(args.header).not.toBe('Cannot Change Permission');
   });
+
+  // Flow-terminology slice 2.2: the make-public privacy note names the budget
+  // parent "flows" ("bank merchant names on flows will be hidden").
+  it('make-public confirmation explains that merchant names on FLOWS are hidden', async () => {
+    setShares([]);
+    const privateBudget = {
+      id: BUDGET_ID,
+      nm: 'Family Budget',
+      acc: 1, // ACCESS_TYPE.PRIVATE
+      plaid: false,
+      shrVis: false,
+    } as any;
+
+    let container: HTMLElement | null = null;
+    await act(async () => {
+      ({ container } = render(
+        <BudgetSharingSection
+          budget={privateBudget}
+          isOwner={true}
+          hasUsername={true}
+          currentUserId={SOLE_OWNER_USER_ID}
+          onOpenProfileEdit={vi.fn()}
+        />,
+      ));
+    });
+
+    const accessSelect = container!.querySelector(
+      'select.access-level-select',
+    ) as HTMLSelectElement;
+    expect(accessSelect).toBeDefined();
+
+    await act(async () => {
+      fireEvent.change(accessSelect, { target: { value: 'public' } });
+    });
+
+    expect(mockPresentAlert).toHaveBeenCalledTimes(1);
+    const args = mockPresentAlert.mock.calls[0][0];
+    expect(args.header).toBe('Make Budget Public');
+    expect(args.message).toContain(
+      'bank merchant names on flows will be hidden from viewers',
+    );
+    expect(args.message).not.toContain('on items');
+  });
 });

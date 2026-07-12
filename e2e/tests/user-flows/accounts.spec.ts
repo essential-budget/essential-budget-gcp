@@ -61,7 +61,7 @@ test.describe('Accounts - View', () => {
     await expect(authedPage).toHaveURL(/.*\/categories/, { timeout: 5000 });
 
     // Click Items segment
-    await authedPage.locator('ion-segment-button[value="items"]').click();
+    await authedPage.locator('ion-segment-button[value="flows"]').click();
     await expect(authedPage).toHaveURL(/.*\/items/, { timeout: 5000 });
 
     // Click back to Accounts segment

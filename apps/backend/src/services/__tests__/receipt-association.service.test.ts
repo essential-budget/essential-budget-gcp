@@ -12,7 +12,7 @@ import { describe, it, expect, mock } from 'bun:test';
 import type {
   Receipt,
   ReceiptLineItem,
-  ProductBudgetMapping,
+  ProductFlowMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   computeProposedAssociation,
@@ -20,9 +20,9 @@ import {
   type ProposalDeps,
   type ConfirmDeps,
 } from '../receipt/receipt-association.service';
-import type { BudgetItemEvents } from '../receipt/budget-item-events.loader';
+import type { BudgetFlowEvents } from '../receipt/budget-flow-events.loader';
 import type { BuildProposalInput } from '../receipt/receipt-association.core';
-import type { Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { Flow } from '@my-eb-app/shared/types/budget-tracker';
 
 function receipt(over: Partial<Receipt> = {}): Receipt {
   return {
@@ -66,15 +66,13 @@ function line(over: Partial<ReceiptLineItem> = {}): ReceiptLineItem {
   };
 }
 
-function mapping(
-  over: Partial<ProductBudgetMapping> = {},
-): ProductBudgetMapping {
+function mapping(over: Partial<ProductFlowMapping> = {}): ProductFlowMapping {
   return {
     id: 'm1',
     bgt: 'b1',
     prod: 'milk',
     taxonomyVer: 1,
-    itemId: 'A',
+    flowId: 'A',
     src: 'M',
     cre: new Date('2026-06-15T12:00:00.000Z'),
     upd: new Date('2026-06-15T12:00:00.000Z'),
@@ -83,8 +81,8 @@ function mapping(
   };
 }
 
-const events: BudgetItemEvents = {
-  items: [{ id: 'A', nm: 'Groceries', trk: false }] as unknown as Item[],
+const events: BudgetFlowEvents = {
+  flows: [{ id: 'A', nm: 'Groceries', trk: false }] as unknown as Flow[],
   events: [
     {
       schId: 'sch-A',
@@ -107,7 +105,7 @@ function deps(over: Partial<ProposalDeps> = {}): ProposalDeps {
     resolveMappings: async () => [mapping()],
     loadEvents: async () => events,
     hasPostings: async () => false,
-    resolvedPostingItemIds: async () => [],
+    resolvedPostingFlowIds: async () => [],
     ...over,
   };
 }
@@ -136,11 +134,12 @@ describe('computeProposedAssociation', () => {
     expect(result!.receiptId).toBe('r1');
     expect(result!.buckets).toHaveLength(1);
     const bucket = result!.buckets[0];
-    expect(bucket.itemId).toBe('A');
-    expect(bucket.itemNm).toBe('Groceries');
+    // Flow wire keys only (slice 5.1).
+    expect(bucket.flowId).toBe('A');
+    expect(bucket.flowNm).toBe('Groceries');
     expect(bucket.amt).toBe(399); // pool 0 (total == subtotal), no fee
     expect(bucket.event?.schId).toBe('sch-A');
-    // D3: the bucket carries the Item's open events as re-target candidates.
+    // D3: the bucket carries the Flow's open events as re-target candidates.
     expect(bucket.events.map((e) => e.schId)).toEqual(['sch-A']);
     expect(result!.canConfirm).toBe(true);
     // Mappings were resolved only for the real product canonical.
@@ -222,8 +221,8 @@ describe('computeProposedAssociation', () => {
     expect(posted!.associated).toBe(true);
   });
 
-  it('stamps the filed Item ids and forces canConfirm off when the receipt is filed', async () => {
-    // Fully mapped receipt (canConfirm would be true) whose posting to Item A
+  it('stamps the filed Flow ids (both wire keys) and forces canConfirm off when the receipt is filed', async () => {
+    // Fully mapped receipt (canConfirm would be true) whose posting to Flow A
     // resolved into History: the split is locked - the UI must not offer a
     // re-confirm - and the ids name which card carries the filed badge.
     const filed = await computeProposedAssociation(
@@ -231,21 +230,21 @@ describe('computeProposedAssociation', () => {
       undefined,
       deps({
         hasPostings: async () => true,
-        resolvedPostingItemIds: async () => ['A'],
+        resolvedPostingFlowIds: async () => ['A'],
       }),
     );
     expect(filed!.resolvedPostings).toBe(true);
-    expect(filed!.resolvedItemIds).toEqual(['A']);
+    expect(filed!.resolvedFlowIds).toEqual(['A']);
     expect(filed!.canConfirm).toBe(false);
 
     // Open postings only: the flag is off and canConfirm keeps its built value.
     const open = await computeProposedAssociation(
       OPTS,
       undefined,
-      deps({ resolvedPostingItemIds: async () => [] }),
+      deps({ resolvedPostingFlowIds: async () => [] }),
     );
     expect(open!.resolvedPostings).toBe(false);
-    expect(open!.resolvedItemIds).toEqual([]);
+    expect(open!.resolvedFlowIds).toEqual([]);
   });
 });
 
@@ -259,8 +258,8 @@ function input(over: Partial<BuildProposalInput> = {}): BuildProposalInput {
     receiptDateIso: '2026-06-15',
     totals: { sub: 399, tax: 0, tip: null, tot: 399 },
     lines: [{ id: 'l1', prod: 'milk', taxonomyVer: 1, tot: 399, disc: false }],
-    rules: [{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }],
-    items: [{ id: 'A', nm: 'Groceries', trk: false }],
+    rules: [{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }],
+    flows: [{ id: 'A', nm: 'Groceries', trk: false }],
     events: [
       {
         schId: 'sch-A',
@@ -324,7 +323,7 @@ describe('confirmAssociation', () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it('commits a valid plan and reports what posted + which Items were tracked', async () => {
+  it('commits a valid plan and reports what posted + which Flows were tracked (both wire keys)', async () => {
     const commit = mock(async (..._a: unknown[]) => ({
       posted: 1,
       resolved: 1,
@@ -336,32 +335,36 @@ describe('confirmAssociation', () => {
     );
     expect(result).toEqual({
       status: 'ok',
-      response: { posted: 1, resolved: 1, itemsTracked: ['A'] },
+      response: {
+        posted: 1,
+        resolved: 1,
+        flowsTracked: ['A'],
+      },
     });
-    // The commit received the built matches + the off-tracking Item to turn on.
+    // The commit received the built matches + the off-tracking Flow to turn on.
     const args = commit.mock.calls[0]?.[0] as {
       matches: Array<{
-        itemId: string;
+        flowId: string;
         schId: string;
         pos: number;
         dueDate: string;
         amountCents: number;
       }>;
-      itemsToTrack: string[];
+      flowsToTrack: string[];
       receiptDateIso: string;
       description: string;
       bankMatched: boolean;
     };
     expect(args.matches).toEqual([
       {
-        itemId: 'A',
+        flowId: 'A',
         schId: 'sch-A',
         pos: 0,
         dueDate: '2026-06-15',
         amountCents: 399,
       },
     ]);
-    expect(args.itemsToTrack).toEqual(['A']);
+    expect(args.flowsToTrack).toEqual(['A']);
     expect(args.receiptDateIso).toBe('2026-06-15');
     expect(args.description).toBe('Test Mart');
     expect(args.bankMatched).toBe(false); // D8: cash/unsynced -> balance moves
@@ -438,7 +441,7 @@ describe('confirmAssociation', () => {
             totals: { sub: null, tax: null, tip: null, tot: 100 },
             lines: [{ id: 'l1', taxonomyVer: 1, tot: 100, disc: false }],
             rules: [],
-            items: [],
+            flows: [],
             events: [],
           }),
           receiptDateIso: '2026-06-15',
@@ -450,8 +453,48 @@ describe('confirmAssociation', () => {
     );
     expect(result).toEqual({
       status: 'ok',
-      response: { posted: 0, resolved: 0, itemsTracked: [] },
+      response: { posted: 0, resolved: 0, flowsTracked: [] },
     });
     expect(commit).not.toHaveBeenCalled();
+  });
+
+  it('accepts flowId overrides and re-targets the bucket', async () => {
+    const twoEvents = async () => ({
+      input: input({
+        events: [
+          ...input().events,
+          {
+            schId: 'sch-A2',
+            pos: 1,
+            payOn: new Date('2026-06-20T12:00:00.000Z'),
+            dueOn: new Date('2026-06-20T12:00:00.000Z'),
+            sts: 'S',
+            displayName: 'Groceries later',
+            item: { id: 'A' },
+          },
+        ],
+      }),
+      receiptDateIso: '2026-06-15',
+      description: 'Test Mart',
+      bankMatched: false,
+    });
+    for (const override of [{ flowId: 'A', schId: 'sch-A2', pos: 1 }]) {
+      const commit = mock(async (..._a: unknown[]) => ({
+        posted: 1,
+        resolved: 0,
+      }));
+      const result = await confirmAssociation(
+        { ...OPTS, overrides: [override] },
+        undefined,
+        confirmDeps({ loadInput: twoEvents, commit: commit as never }),
+      );
+      expect(result?.status).toBe('ok');
+      const args = commit.mock.calls[0]?.[0] as {
+        matches: Array<{ flowId: string; schId: string; pos: number }>;
+      };
+      expect(args.matches).toEqual([
+        expect.objectContaining({ flowId: 'A', schId: 'sch-A2', pos: 1 }),
+      ]);
+    }
   });
 });

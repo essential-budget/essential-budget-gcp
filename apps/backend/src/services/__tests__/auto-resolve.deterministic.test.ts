@@ -342,7 +342,7 @@ describe('computeAutoResolveMatches', () => {
       existingHashes: new Set(),
     });
     expect(result).toHaveLength(1);
-    expect(result[0].events[0].itmId).toBe('i-early');
+    expect(result[0].events[0].flowId).toBe('i-early');
   });
 
   it('two transactions compete for one event → closest date wins', () => {

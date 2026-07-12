@@ -14,9 +14,9 @@ import type {
   EventDropArg,
 } from '@fullcalendar/core';
 import {
-  GridItemEvent,
-  ItemEvent,
-  ItemEventStatus,
+  GridFlowEvent,
+  FlowEvent,
+  FlowEventStatus,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -34,11 +34,11 @@ import {
 import { useTheme } from '@/core/contexts/ThemeContext';
 
 interface PlannerCalendarProps {
-  events: GridItemEvent[];
+  events: GridFlowEvent[];
   categories: Category[];
-  selectedItemEvent?: ItemEvent;
-  onSelect: (event: ItemEvent | null) => void;
-  onDoubleClick: (itemEvent: ItemEvent) => void;
+  selectedFlowEvent?: FlowEvent;
+  onSelect: (event: FlowEvent | null) => void;
+  onDoubleClick: (flowEvent: FlowEvent) => void;
   onReorder?: (
     eventId: string,
     targetDate: Date,
@@ -69,14 +69,14 @@ interface CalendarEvent {
   textColor: string;
   order: number; // Sort order for FullCalendar's eventOrder
   extendedProps: {
-    originalEvent: ItemEvent;
+    originalEvent: FlowEvent;
     originalIndex: number;
     amount: number;
     isIncome: boolean;
     isPaid: boolean;
     categoryName?: string;
     accountName?: string;
-    periodDays?: number; // Number of days in period for tracking items
+    periodDays?: number; // Number of days in period for tracking flows
   };
 }
 
@@ -85,7 +85,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     {
       events,
       categories,
-      selectedItemEvent,
+      selectedFlowEvent,
       onSelect,
       onDoubleClick,
       onReorder,
@@ -98,7 +98,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
   ) => {
     const { palette, backgroundColor } = useTheme();
     const calendarRef = useRef<FullCalendar>(null);
-    const draggedEventRef = useRef<ItemEvent | null>(null);
+    const draggedEventRef = useRef<FlowEvent | null>(null);
     const draggedHarnessRef = useRef<HTMLElement | null>(null);
     const cleanupDragRef = useRef<(() => void) | null>(null);
     const dropTargetDateRef = useRef<Date | null>(null);
@@ -324,7 +324,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       null,
     );
 
-    // Convert GridItemEvents to FullCalendar events
+    // Convert GridFlowEvents to FullCalendar events
     // Uses caching to avoid O(n) recalculation on every render
     const calendarEvents = useMemo((): CalendarEvent[] => {
       const cache = calendarEventsCacheRef.current;
@@ -345,22 +345,22 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const currentIds = new Set<string>();
 
       // Build a map of event ID to event for quick lookup
-      const eventsById = new Map<string, { event: ItemEvent; index: number }>();
+      const eventsById = new Map<string, { event: FlowEvent; index: number }>();
       events.forEach((event, index) => {
         if ('header' in event && event.header === true) return;
-        const itemEvent = event as ItemEvent;
-        eventsById.set(itemEvent.id, { event: itemEvent, index });
+        const flowEvent = event as FlowEvent;
+        eventsById.set(flowEvent.id, { event: flowEvent, index });
       });
 
       // Process each event
       eventsById.forEach(
-        ({ event: itemEvent, index: originalIndex }, eventId) => {
+        ({ event: flowEvent, index: originalIndex }, eventId) => {
           currentIds.add(eventId);
 
           // Check if we can use cached version
           // CRITICAL: Must check ALL properties that affect the CalendarEvent output
           const cached = cache.get(eventId);
-          const isSelected = eventId === selectedItemEvent?.id;
+          const isSelected = eventId === selectedFlowEvent?.id;
           const wasSelected = cached?.borderColor === '#fbbf24';
 
           const needsUpdate =
@@ -369,27 +369,27 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             // Core event properties
             cached.order !== originalIndex ||
             cached.start.getTime() !==
-              new Date(itemEvent.payOn).setHours(12, 0, 0, 0) ||
-            cached.extendedProps.amount !== Math.abs(itemEvent.remAmt) ||
+              new Date(flowEvent.payOn).setHours(12, 0, 0, 0) ||
+            cached.extendedProps.amount !== Math.abs(flowEvent.remAmt) ||
             cached.extendedProps.isPaid !==
-              (itemEvent.sts === ItemEventStatus.Paid) ||
+              (flowEvent.sts === FlowEventStatus.Paid) ||
             // Display properties
             cached.extendedProps.originalEvent.displayName !==
-              itemEvent.displayName ||
+              flowEvent.displayName ||
             // Category properties (affects color and isIncome)
             cached.extendedProps.originalEvent.item?.category?.id !==
-              itemEvent.item?.category?.id ||
+              flowEvent.item?.category?.id ||
             cached.extendedProps.originalEvent.item?.category?.typ !==
-              itemEvent.item?.category?.typ ||
+              flowEvent.item?.category?.typ ||
             cached.extendedProps.categoryName !==
-              itemEvent.item?.category?.nm ||
+              flowEvent.item?.category?.nm ||
             // Account properties
-            cached.extendedProps.accountName !== itemEvent.item?.account?.nm ||
+            cached.extendedProps.accountName !== flowEvent.item?.account?.nm ||
             // Period properties
             cached.extendedProps.originalEvent.periodStart !==
-              itemEvent.periodStart ||
+              flowEvent.periodStart ||
             cached.extendedProps.originalEvent.periodEnd !==
-              itemEvent.periodEnd ||
+              flowEvent.periodEnd ||
             // Selection state (affects border color)
             isSelected !== wasSelected ||
             // Original index changed (need new object for immutability)
@@ -400,30 +400,30 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           }
 
           // Build new calendar event
-          const isIncome = itemEvent.item?.category?.typ === 'I';
+          const isIncome = flowEvent.item?.category?.typ === 'I';
           // Calendar shows the remaining-projection amount: the portion of
           // this event that the running balance still has to absorb. For
           // tracking events with transactions, this is `budget − Σ|tx|`
           // (zero if over-budget); for everything else it equals the
           // budgeted amount.
-          const amount = Math.abs(itemEvent.remAmt);
-          const categoryId = itemEvent.item?.category?.id;
+          const amount = Math.abs(flowEvent.remAmt);
+          const categoryId = flowEvent.item?.category?.id;
           const colorData = categoryId
             ? categoryColorMap.get(categoryId)
             : null;
           const color = colorData?.color ?? defaultColor;
           const textColor = colorData?.textColor ?? defaultTextColor;
           const borderColor =
-            itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
-          const payOn = DateUtils.toDateAtNoon(itemEvent.payOn);
+            flowEvent.id === selectedFlowEvent?.id ? '#fbbf24' : color;
+          const payOn = DateUtils.toDateAtNoon(flowEvent.payOn);
 
           let periodDays: number | undefined;
-          if (itemEvent.periodStart && itemEvent.periodEnd) {
+          if (flowEvent.periodStart && flowEvent.periodEnd) {
             const startDate = DateUtils.toDateAtNoon(
-              new Date(itemEvent.periodStart),
+              new Date(flowEvent.periodStart),
             );
             const endDate = DateUtils.toDateAtNoon(
-              new Date(itemEvent.periodEnd),
+              new Date(flowEvent.periodEnd),
             );
             periodDays =
               Math.round(
@@ -433,22 +433,22 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           }
 
           const calEvent: CalendarEvent = {
-            id: itemEvent.id,
-            title: `${NumberUtils.formatCurrency(itemEvent.remAmt, currency)} - ${itemEvent.displayName}`,
+            id: flowEvent.id,
+            title: `${NumberUtils.formatCurrency(flowEvent.remAmt, currency)} - ${flowEvent.displayName}`,
             start: payOn,
             allDay: true,
             color: color,
             borderColor: borderColor,
             textColor: textColor,
-            order: originalIndex, // Use array position from ItemEventCalculator (the single source of truth for sorting)
+            order: originalIndex, // Use array position from FlowEventCalculator (the single source of truth for sorting)
             extendedProps: {
-              originalEvent: itemEvent,
+              originalEvent: flowEvent,
               originalIndex: originalIndex,
               amount: amount,
               isIncome: isIncome,
-              isPaid: itemEvent.sts === ItemEventStatus.Paid,
-              categoryName: itemEvent.item?.category?.nm,
-              accountName: itemEvent.item?.account?.nm,
+              isPaid: flowEvent.sts === FlowEventStatus.Paid,
+              categoryName: flowEvent.item?.category?.nm,
+              accountName: flowEvent.item?.account?.nm,
               periodDays,
             },
           };
@@ -476,7 +476,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       });
 
       return calEvents;
-    }, [events, currency, selectedItemEvent, categoryColorMap, palette]);
+    }, [events, currency, selectedFlowEvent, categoryColorMap, palette]);
 
     // When calendarEvents changes, clean up any stale drag state immediately
     // This handles the case where FullCalendar reuses the same harness element
@@ -507,7 +507,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const handleEventClick = useCallback(
       (clickInfo: EventClickArg) => {
         const originalEvent = clickInfo.event.extendedProps
-          .originalEvent as ItemEvent;
+          .originalEvent as FlowEvent;
         onSelect(originalEvent);
 
         // Check if this is a double-click
@@ -643,7 +643,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         cleanupDragRef.current = null;
       }
 
-      const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
+      const originalEvent = info.event.extendedProps.originalEvent as FlowEvent;
       draggedEventRef.current = originalEvent;
       dropHandledRef.current = false; // Reset for new drag operation
 
@@ -1083,10 +1083,10 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     }, []);
 
     // Shared reorder logic - used by both eventDrop and eventDragStop
-    // Optimistic updates now happen at service level via itemEvents$ BehaviorSubject
+    // Optimistic updates now happen at service level via flowEvents$ BehaviorSubject
     const performReorder = useCallback(
       (
-        originalEvent: ItemEvent,
+        originalEvent: FlowEvent,
         targetDate: Date,
         insertAfterEventId: string | null,
       ) => {
@@ -1132,7 +1132,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         if (!onReorder) return;
 
         const originalEvent = info.event.extendedProps
-          .originalEvent as ItemEvent;
+          .originalEvent as FlowEvent;
         if (!originalEvent) return;
 
         const fcDate = info.event.start
@@ -1186,7 +1186,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       (info: any) => {
         // Check if this was a same-date drag (eventDrop won't fire for these)
         const originalEvent = info.event.extendedProps
-          .originalEvent as ItemEvent;
+          .originalEvent as FlowEvent;
         const originalDate = DateUtils.toDateAtNoon(originalEvent.payOn);
         const trackedDate = dropTargetDateRef.current;
 
@@ -1246,7 +1246,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             right: '',
           }}
           events={calendarEvents}
-          eventOrder="order" // Sort by originalIndex (array position from ItemEventCalculator)
+          eventOrder="order" // Sort by originalIndex (array position from FlowEventCalculator)
           eventOrderStrict={true} // Strictly follow eventOrder (don't reorder for compactness)
           eventClick={handleEventClick}
           eventContent={renderEventContent}

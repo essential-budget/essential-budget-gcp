@@ -267,7 +267,7 @@ describe('SSE Event Verification', () => {
 
       const response = await apiRequest<{ id: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: owner,
         body: {
           nm: 'SSE Test Item',
@@ -282,13 +282,13 @@ describe('SSE Event Verification', () => {
       expect(response.status).toBe(201);
       itemId = response.data.id;
 
-      const event = await ownerSSE.waitForEvent('item', 'created', {
+      const event = await ownerSSE.waitForEvent('flow', 'created', {
         entityId: itemId,
         timeout: 3000,
       });
 
       expect(event).toBeDefined();
-      expect(event!.eventType).toBe('item');
+      expect(event!.eventType).toBe('flow');
       expect(event!.operation).toBe('created');
 
       // Verify complete objects are included (critical for frontend)
@@ -316,7 +316,7 @@ describe('SSE Event Verification', () => {
 
       const response = await apiRequest({
         method: 'PATCH',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         user: owner,
         body: { nm: 'Updated SSE Item' },
         testName: 'sse-item-update',
@@ -324,7 +324,7 @@ describe('SSE Event Verification', () => {
 
       expect(response.status).toBe(200);
 
-      const event = await ownerSSE.waitForEvent('item', 'updated', {
+      const event = await ownerSSE.waitForEvent('flow', 'updated', {
         entityId: itemId,
         timeout: 3000,
       });
@@ -338,21 +338,21 @@ describe('SSE Event Verification', () => {
       expect(typeof itemData.category).toBe('object');
     });
 
-    it('should emit item:deleted event', async () => {
+    it('should emit flow:deleted event', async () => {
       if (!itemId) return;
 
       ownerSSE.clearEvents();
 
       const response = await apiRequest({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         user: owner,
         testName: 'sse-item-delete',
       });
 
       expect(response.status).toBe(200);
 
-      const event = await ownerSSE.waitForEvent('item', 'deleted', {
+      const event = await ownerSSE.waitForEvent('flow', 'deleted', {
         entityId: itemId,
         timeout: 3000,
       });
@@ -447,7 +447,7 @@ describe('SSE Event Verification', () => {
       // Create item
       const itemRes = await apiRequest<{ id: string }>({
         method: 'POST',
-        path: `/api/budgets/${sharedBudgetId}/items`,
+        path: `/api/budgets/${sharedBudgetId}/flows`,
         user: owner,
         body: {
           nm: 'Shared Item',
@@ -463,12 +463,12 @@ describe('SSE Event Verification', () => {
       const itemId = itemRes.data.id;
 
       // Check both users receive event
-      const ownerEvent = await ownerSSE.waitForEvent('item', 'created', {
+      const ownerEvent = await ownerSSE.waitForEvent('flow', 'created', {
         entityId: itemId,
         timeout: 3000,
       });
 
-      const sharedEvent = await sharedSSE.waitForEvent('item', 'created', {
+      const sharedEvent = await sharedSSE.waitForEvent('flow', 'created', {
         entityId: itemId,
         timeout: 3000,
       });

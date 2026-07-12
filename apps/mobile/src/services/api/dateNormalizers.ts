@@ -14,8 +14,8 @@
  */
 
 import type {
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
   HistoryItem,
   Schedule,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -60,7 +60,7 @@ export function normalizeScheduleDates(schedule: Schedule): Schedule {
  * Normalizes all schedule dates in an item. Returns the original item when
  * every schedule is already normalized.
  */
-export function normalizeItemDates(item: Item): Item {
+export function normalizeFlowDates(item: Flow): Flow {
   if (!item.sch || item.sch.length === 0) {
     return item;
   }
@@ -81,11 +81,11 @@ export function normalizeItemDates(item: Item): Item {
 }
 
 /**
- * Normalizes dates in an ItemEventChange from API (ISO strings) to Date
+ * Normalizes dates in a FlowEventChange from API (ISO strings) to Date
  * objects (payOn, pdOn, and transaction dates). Returns the original change
  * when nothing needed conversion.
  */
-export function normalizeChangeDates(change: ItemEventChange): ItemEventChange {
+export function normalizeChangeDates(change: FlowEventChange): FlowEventChange {
   const txsNeedConversion =
     !!change.txs && change.txs.some((tx) => needsConversion(tx.date));
 

@@ -43,7 +43,7 @@ test.describe('Items - Rename', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // First create an item to rename
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+    await authedPage.getByRole('button', { name: 'Add Flow' }).click();
 
     // Use .last() to get the most recently opened modal (avoids stale modal issues)
     const createModal = authedPage.locator('ion-modal.show-modal').last();
@@ -52,7 +52,7 @@ test.describe('Items - Rename', () => {
     // Use unique name to avoid duplicates
     const tempItemName = `Temp Item ${Date.now()}`;
     await createModal
-      .locator('ion-input[placeholder="Enter item name"] input')
+      .locator('ion-input[placeholder="Enter flow name"] input')
       .first()
       .fill(tempItemName);
 
@@ -105,7 +105,7 @@ test.describe('Items - Rename', () => {
 
     // Wait for Edit button to become enabled (reliable signal that selection registered)
     // Note: Don't rely on ag-row-selected CSS class - it's unreliable in Playwright
-    const editButton = authedPage.getByRole('button', { name: 'Edit Item' });
+    const editButton = authedPage.getByRole('button', { name: 'Edit Flow' });
 
     // Click row with retry - AG Grid selection can be flaky in test automation
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -130,7 +130,7 @@ test.describe('Items - Rename', () => {
     // Change name to unique value (target native input) - use .first() to avoid strict mode violations
     const renamedItemName = `Renamed Item ${Date.now()}`;
     const nameInput = editModal
-      .locator('ion-input[placeholder="Enter item name"] input')
+      .locator('ion-input[placeholder="Enter flow name"] input')
       .first();
     await nameInput.clear();
     await nameInput.fill(renamedItemName);
@@ -173,7 +173,7 @@ test.describe('Items - Delete', () => {
     await expect(itemsGrid).toBeVisible({ timeout: 10000 });
 
     // First create an item to delete
-    await authedPage.getByRole('button', { name: 'Add Item' }).click();
+    await authedPage.getByRole('button', { name: 'Add Flow' }).click();
 
     // Use .last() to get the most recently opened modal
     const createModal = authedPage.locator('ion-modal.show-modal').last();
@@ -182,7 +182,7 @@ test.describe('Items - Delete', () => {
     // Use unique name to avoid duplicates
     const itemToDeleteName = `Item To Delete ${Date.now()}`;
     await createModal
-      .locator('ion-input[placeholder="Enter item name"] input')
+      .locator('ion-input[placeholder="Enter flow name"] input')
       .first()
       .fill(itemToDeleteName);
 
@@ -242,7 +242,7 @@ test.describe('Items - Delete', () => {
     // Wait for delete button to become enabled (indicates selection registered)
     // This is more reliable than checking row class which varies by browser
     const deleteButton = authedPage.getByRole('button', {
-      name: 'Delete Item',
+      name: 'Delete Flow',
     });
 
     // Try to wait for button enabled, retry click if needed
@@ -260,13 +260,13 @@ test.describe('Items - Delete', () => {
     // Wait for delete confirmation modal
     const confirmDialog = authedPage
       .locator('ion-modal')
-      .filter({ hasText: 'Delete Item' });
+      .filter({ hasText: 'Delete Flow' });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
     // Click the danger button (labeled "Delete Item" like the dialog title)
     // and wait for dialog to close
     const confirmButton = confirmDialog.getByRole('button', {
-      name: 'Delete Item',
+      name: 'Delete Flow',
     });
     await confirmButton.click();
     await expect(confirmDialog).not.toBeVisible({ timeout: 10000 });

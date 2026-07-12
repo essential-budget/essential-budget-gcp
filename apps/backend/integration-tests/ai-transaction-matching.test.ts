@@ -185,7 +185,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Create an item first (needed for foreign key)
       const itemRes = await apiRequest<{ id: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: owner,
         body: {
           nm: 'Test Item for Duplicate',
@@ -233,7 +233,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Clean up test item
       await apiRequest({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${testItemId}`,
+        path: `/api/budgets/${budgetId}/flows/${testItemId}`,
         user: owner,
       });
     });
@@ -242,7 +242,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Create an item and resolve a transaction to store the hash
       const itemRes = await apiRequest<{ id: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: owner,
         body: {
           nm: 'Duplicate Test Item',
@@ -315,7 +315,7 @@ describe('AI Transaction Matching (/api/budgets/match-transactions)', () => {
       // Clean up
       await apiRequest({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${testItemId}`,
+        path: `/api/budgets/${budgetId}/flows/${testItemId}`,
         user: owner,
       });
     });

@@ -49,7 +49,7 @@ describe('useBudgetAnalysis', () => {
       // Phase 1: hash check
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -59,7 +59,7 @@ describe('useBudgetAnalysis', () => {
       // Phase 2: full analysis
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [
+          newFlows: [
             {
               nm: 'Netflix',
               amt: 1599,
@@ -85,7 +85,7 @@ describe('useBudgetAnalysis', () => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(mockFetch.mock.calls[0][0]).toContain('hashOnly=true');
       expect(mockFetch.mock.calls[1][0]).not.toContain('hashOnly');
-      expect(result.current.analysis?.newItems).toHaveLength(1);
+      expect(result.current.analysis?.newFlows).toHaveLength(1);
       expect(result.current.loading).toBe(false);
     });
 
@@ -93,7 +93,7 @@ describe('useBudgetAnalysis', () => {
       // First analysis
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -102,7 +102,7 @@ describe('useBudgetAnalysis', () => {
       );
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: 'ok',
@@ -119,7 +119,7 @@ describe('useBudgetAnalysis', () => {
       // Second analysis — same hash
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -181,7 +181,7 @@ describe('useBudgetAnalysis', () => {
     it('should include transactions in request body', async () => {
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -190,7 +190,7 @@ describe('useBudgetAnalysis', () => {
       );
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: 'ok',
@@ -217,7 +217,7 @@ describe('useBudgetAnalysis', () => {
     it('should not include body when no file transactions', async () => {
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -226,7 +226,7 @@ describe('useBudgetAnalysis', () => {
       );
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: 'ok',
@@ -248,7 +248,7 @@ describe('useBudgetAnalysis', () => {
     it('should skip hash check and call full analysis directly', async () => {
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: 'forced',
@@ -269,7 +269,7 @@ describe('useBudgetAnalysis', () => {
     it('should pass file transactions when provided', async () => {
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -354,7 +354,7 @@ describe('useBudgetAnalysis', () => {
       // Trigger dataUnchanged
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',
@@ -363,7 +363,7 @@ describe('useBudgetAnalysis', () => {
       );
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: 'ok',
@@ -379,7 +379,7 @@ describe('useBudgetAnalysis', () => {
       // Same hash → dataUnchanged
       mockFetch.mockResolvedValueOnce(
         mockResponse({
-          newItems: [],
+          newFlows: [],
           updates: [],
           removals: [],
           summary: '',

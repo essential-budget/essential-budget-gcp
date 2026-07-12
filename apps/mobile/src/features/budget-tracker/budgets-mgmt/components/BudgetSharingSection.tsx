@@ -739,7 +739,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
       // Privacy protections explanation (always shown)
       const privacyInfo =
-        'To protect your privacy, account names will be shown as generic types (e.g., "Checking", "Savings") and bank merchant names on items will be hidden from viewers.';
+        'To protect your privacy, account names will be shown as generic types (e.g., "Checking", "Savings") and bank merchant names on flows will be hidden from viewers.';
 
       if (shareCount > 0) {
         const userWord = shareCount === 1 ? 'user' : 'users';

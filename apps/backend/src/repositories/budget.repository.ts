@@ -846,7 +846,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       name: string;
       accountCount: number;
       categoryCount: number;
-      itemCount: number;
+      flowCount: number;
     }>
   > {
     // toctou-ignore: Read-only query for display/warning purposes only, not an authorization check
@@ -856,7 +856,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         name: string;
         account_count: number;
         category_count: number;
-        item_count: number;
+        flow_count: number;
       }>
     >`
       SELECT
@@ -864,7 +864,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.name,
         (SELECT COUNT(*)::int FROM accounts WHERE budget_id = b.id) as account_count,
         (SELECT COUNT(*)::int FROM categories WHERE budget_id = b.id) as category_count,
-        (SELECT COUNT(*)::int FROM items WHERE budget_id = b.id) as item_count
+        (SELECT COUNT(*)::int FROM flows WHERE budget_id = b.id) as flow_count
       FROM budgets b
       WHERE EXISTS (
         -- User is an owner of this budget
@@ -890,7 +890,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       name: b.name,
       accountCount: b.account_count,
       categoryCount: b.category_count,
-      itemCount: b.item_count,
+      flowCount: b.flow_count,
     }));
   }
 
@@ -1093,7 +1093,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       // Delete the budget (cascades to accounts, which sets
       // plaid_accounts.budget_account_id = NULL via ON DELETE SET NULL).
-      // Plaid items/accounts are NOT deleted — they are user-level resources
+      // Plaid Items/accounts are NOT deleted — they are user-level resources
       // that persist across budgets so the user can create new budgets from them.
       await this.sqlClient`
         SELECT fn_delete_budget(
@@ -2635,7 +2635,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       SET
         total_accounts = (SELECT COUNT(*) FROM accounts WHERE budget_id = ${budgetId}),
         total_categories = (SELECT COUNT(*) FROM categories WHERE budget_id = ${budgetId}),
-        total_items = (SELECT COUNT(*) FROM items WHERE budget_id = ${budgetId}),
+        total_items = (SELECT COUNT(*) FROM flows WHERE budget_id = ${budgetId}),
         updated_at = NOW()
       WHERE id = ${budgetId}
     `;

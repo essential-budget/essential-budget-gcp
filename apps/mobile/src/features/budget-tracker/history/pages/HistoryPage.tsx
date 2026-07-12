@@ -28,8 +28,8 @@ import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { Preferences } from '@capacitor/preferences';
 import {
   HistoryItem,
-  ItemEventStatus,
-  Item,
+  FlowEventStatus,
+  Flow,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -43,7 +43,7 @@ const HistoryPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
 
-  // History items state (like PlannerPage's itemEvents)
+  // History items state (like PlannerPage's flowEvents)
   const [_historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -58,12 +58,12 @@ const HistoryPage: React.FC = () => {
   const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedStatuses, setSelectedStatuses] = useState<
-    Set<ItemEventStatus>
-  >(new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted]));
+    Set<FlowEventStatus>
+  >(new Set([FlowEventStatus.Resolved, FlowEventStatus.Deleted]));
   const [canUndo, setCanUndo] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [currentItems, setCurrentItems] = useState<Item[]>([]);
+  const [currentFlows, setCurrentFlows] = useState<Flow[]>([]);
   const [currentAccounts, setCurrentAccounts] = useState<Account[]>([]);
   const [currentCategories, setCurrentCategories] = useState<Category[]>([]);
   const gridApiRef = useRef<GridApi | null>(null);
@@ -208,9 +208,9 @@ const HistoryPage: React.FC = () => {
 
   useEffect(() => {
     // Snapshot streams buffer latest-wins while this tab is hidden (R-H2)
-    const itemsSubscription = budgetTrackerService.items$.subscribe({
-      next: (items) => gate('items', () => setCurrentItems(items || [])),
-      error: (error) => console.error('Error loading items:', error),
+    const flowsSubscription = budgetTrackerService.flows$.subscribe({
+      next: (flows) => gate('flows', () => setCurrentFlows(flows || [])),
+      error: (error) => console.error('Error loading flows:', error),
     });
 
     const accountsSubscription = budgetTrackerService.accounts$.subscribe({
@@ -226,7 +226,7 @@ const HistoryPage: React.FC = () => {
     });
 
     return () => {
-      itemsSubscription.unsubscribe();
+      flowsSubscription.unsubscribe();
       accountsSubscription.unsubscribe();
       categoriesSubscription.unsubscribe();
     };
@@ -292,7 +292,7 @@ const HistoryPage: React.FC = () => {
             () => {
               // Filter new items based on current status filter
               const statusFiltered = newItems.filter((item) =>
-                selectedStatuses.has(item.sts as ItemEventStatus),
+                selectedStatuses.has(item.sts as FlowEventStatus),
               );
 
               if (statusFiltered.length === 0) {
@@ -365,7 +365,7 @@ const HistoryPage: React.FC = () => {
   }, [allColumns, visibleColumns]);
 
   const handleStatusToggle = useCallback(
-    async (status: ItemEventStatus) => {
+    async (status: FlowEventStatus) => {
       const newStatuses = new Set(selectedStatuses);
       if (newStatuses.has(status)) {
         if (newStatuses.size <= 1) return;
@@ -398,7 +398,7 @@ const HistoryPage: React.FC = () => {
     }
 
     // Subscribe to items$ so validation re-runs whenever items are updated via SSE
-    const subscription = budgetTrackerService.items$.subscribe({
+    const subscription = budgetTrackerService.flows$.subscribe({
       next: async () => {
         try {
           const validation =
@@ -529,7 +529,7 @@ const HistoryPage: React.FC = () => {
                   ? 'Results'
                   : selectedStatuses.size === 2
                     ? 'History Events'
-                    : selectedStatuses.has(ItemEventStatus.Resolved)
+                    : selectedStatuses.has(FlowEventStatus.Resolved)
                       ? 'Resolved Events'
                       : 'Deleted Events'
               }
@@ -538,13 +538,13 @@ const HistoryPage: React.FC = () => {
                   ? `No ${
                       selectedStatuses.size === 2
                         ? 'history events'
-                        : selectedStatuses.has(ItemEventStatus.Resolved)
+                        : selectedStatuses.has(FlowEventStatus.Resolved)
                           ? 'resolved events'
                           : 'deleted events'
                     } match your search query.`
                   : selectedStatuses.size === 2
                     ? 'Resolve or delete scheduled events from the Planner to see them here.'
-                    : selectedStatuses.has(ItemEventStatus.Resolved)
+                    : selectedStatuses.has(FlowEventStatus.Resolved)
                       ? 'Resolve scheduled events from the Planner to see them here.'
                       : 'Delete scheduled events from the Planner to see them here.'
               }
@@ -583,10 +583,10 @@ const HistoryPage: React.FC = () => {
             button
             lines="inset"
             detail={false}
-            onClick={() => handleStatusToggle(ItemEventStatus.Resolved)}
+            onClick={() => handleStatusToggle(FlowEventStatus.Resolved)}
           >
             <IonLabel>Resolved</IonLabel>
-            {selectedStatuses.has(ItemEventStatus.Resolved) && (
+            {selectedStatuses.has(FlowEventStatus.Resolved) && (
               <Icon slot="end" ionIcon={checkmarkOutline} />
             )}
           </IonItem>
@@ -594,10 +594,10 @@ const HistoryPage: React.FC = () => {
             button
             lines="inset"
             detail={false}
-            onClick={() => handleStatusToggle(ItemEventStatus.Deleted)}
+            onClick={() => handleStatusToggle(FlowEventStatus.Deleted)}
           >
             <IonLabel>Deleted</IonLabel>
-            {selectedStatuses.has(ItemEventStatus.Deleted) && (
+            {selectedStatuses.has(FlowEventStatus.Deleted) && (
               <Icon slot="end" ionIcon={checkmarkOutline} />
             )}
           </IonItem>
@@ -611,7 +611,9 @@ const HistoryPage: React.FC = () => {
         historyItemId={selectedHistoryItem?.id}
         parentItem={
           selectedHistoryItem
-            ? currentItems.find((item) => item.id === selectedHistoryItem.itmId)
+            ? currentFlows.find(
+                (item) => item.id === selectedHistoryItem.flowId,
+              )
             : undefined
         }
         accounts={currentAccounts}

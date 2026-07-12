@@ -1,7 +1,7 @@
 /**
  * Unit Tests: Bill Due Digest Job
  *
- * Runs the REAL shared ItemEventCalculator over fixture budget data (the
+ * Runs the REAL shared FlowEventCalculator over fixture budget data (the
  * characterization snapshots in packages/shared pin its behavior), with
  * SQL/repository/notification dependencies injected.
  */
@@ -26,12 +26,12 @@ import {
   type BillDueDigestJobDeps,
   type BudgetData,
 } from '../bill-due-digest.job';
-import { calculateItemEvents } from '@my-eb-app/shared';
+import { calculateFlowEvents } from '@my-eb-app/shared';
 import type {
   Account,
   Category,
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { BillDueDigestData } from '@my-eb-app/shared/schemas';
 
@@ -78,7 +78,7 @@ function makeItem(
   dayOfMonth: number,
   category: Category = expenseCategory,
   beg: Date = noon('2026-06-01'),
-): Item {
+): Flow {
   return {
     id,
     bgt: 'budget-1',
@@ -104,12 +104,12 @@ function makeItem(
     upd: '2026-01-01T00:00:00.000Z',
     category,
     account,
-  } as Item;
+  } as Flow;
 }
 
 /** Rent due on the 10th (inside the default 3-day window from Jun 9). */
 const defaultBudgetData: BudgetData = {
-  items: [
+  flows: [
     makeItem('item-rent', 'Rent', 120_000, 10),
     makeItem('item-far', 'Insurance', 30_000, 25), // outside window
     makeItem('item-salary', 'Salary', 500_000, 11, incomeCategory), // income
@@ -265,7 +265,7 @@ describe('bill-due-digest job', () => {
     const { deps, created } = makeDeps({
       candidates: [makeCandidate({ include_past_due: true })],
       budgetData: {
-        items: [
+        flows: [
           makeItem(
             'item-old',
             'Rent',
@@ -293,7 +293,7 @@ describe('bill-due-digest job', () => {
     const { deps, created } = makeDeps({
       candidates: [makeCandidate({ include_past_due: false })],
       budgetData: {
-        items: [
+        flows: [
           makeItem(
             'item-old',
             'Rent',
@@ -391,7 +391,7 @@ describe('bill-due-digest job', () => {
     const { deps, created } = makeDeps({
       candidates: [makeCandidate()],
       budgetData: {
-        items: [makeItem('item-far', 'Insurance', 30_000, 25)],
+        flows: [makeItem('item-far', 'Insurance', 30_000, 25)],
         changes: [],
         accounts: [account],
         categories: [expenseCategory],
@@ -470,8 +470,8 @@ describe('bill-due-digest job', () => {
       ],
       budgetData: {
         ...defaultBudgetData,
-        items: [
-          ...defaultBudgetData.items,
+        flows: [
+          ...defaultBudgetData.flows,
           makeItem('item-phone', 'Phone', 6_000, 15),
         ],
       },
@@ -557,9 +557,9 @@ describe('bill-due-digest job', () => {
 
   describe('selectDueBills', () => {
     it('excludes paid occurrences (change sts=P) from the digest', () => {
-      const items = [makeItem('item-rent', 'Rent', 120_000, 10)];
-      const events = calculateItemEvents({
-        items,
+      const flows = [makeItem('item-rent', 'Rent', 120_000, 10)];
+      const events = calculateFlowEvents({
+        flows,
         changes: [
           {
             id: 'chg-1',
@@ -590,8 +590,8 @@ describe('bill-due-digest job', () => {
      * in-window occurrence; the fixture schedules start Jun 1) and returns the
      * digest bills for the default window.
      */
-    function billsFor(item: Item, change?: Partial<ItemEventChange>) {
-      const changes: ItemEventChange[] = change
+    function billsFor(item: Flow, change?: Partial<FlowEventChange>) {
+      const changes: FlowEventChange[] = change
         ? [
             {
               id: 'chg-1',
@@ -604,8 +604,8 @@ describe('bill-due-digest job', () => {
             },
           ]
         : [];
-      const events = calculateItemEvents({
-        items: [item],
+      const events = calculateFlowEvents({
+        flows: [item],
         changes,
         accounts: [account],
         categories: [expenseCategory],
@@ -619,11 +619,11 @@ describe('bill-due-digest job', () => {
       );
     }
 
-    function makeTrackedItem(): Item {
+    function makeTrackedItem(): Flow {
       return { ...makeItem('item-groc', 'Groceries', 10_000, 10), trk: true };
     }
 
-    it('reports actual spend for tracked items whose transactions exceed budget', () => {
+    it('reports actual spend for tracked flows whose transactions exceed budget', () => {
       // txTotal sums ABSOLUTE tx amounts: 5600 + |-10000| = 15600 > 10000,
       // so effAmt = max(budget, txTotal) = 15600.
       const bills = billsFor(makeTrackedItem(), {
@@ -678,8 +678,8 @@ describe('bill-due-digest job', () => {
         expenseCategory,
         noon('2026-04-01'),
       );
-      const events = calculateItemEvents({
-        items: [item],
+      const events = calculateFlowEvents({
+        flows: [item],
         changes: [],
         accounts: [account],
         categories: [expenseCategory],
@@ -706,8 +706,8 @@ describe('bill-due-digest job', () => {
         expenseCategory,
         noon('2026-04-01'),
       );
-      const events = calculateItemEvents({
-        items: [item],
+      const events = calculateFlowEvents({
+        flows: [item],
         changes: [],
         accounts: [account],
         categories: [expenseCategory],

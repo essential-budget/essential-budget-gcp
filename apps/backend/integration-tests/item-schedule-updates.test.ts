@@ -171,8 +171,8 @@ describe('Item Schedule Updates Tests', () => {
 
   afterAll(async () => {
     if (testUser.pgUserId) {
-      await sql`DELETE FROM item_event_changes WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
-      await sql`DELETE FROM items WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM flow_event_changes WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
+      await sql`DELETE FROM flows WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
       await sql`DELETE FROM categories WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
       await sql`DELETE FROM accounts WHERE budget_id IN (SELECT id FROM budgets WHERE user_id = ${testUser.pgUserId})`;
       await sql`DELETE FROM budgets WHERE user_id = ${testUser.pgUserId}`;
@@ -184,7 +184,7 @@ describe('Item Schedule Updates Tests', () => {
   async function createItem(schedules: Partial<Schedule>[]): Promise<Item> {
     const response = await apiCall({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       token: testUser.token,
       body: {
         nm: `Test Item ${Date.now()}`,
@@ -204,7 +204,7 @@ describe('Item Schedule Updates Tests', () => {
   async function getItem(itemId: string): Promise<Item> {
     const response = await apiCall({
       method: 'GET',
-      path: `/api/budgets/${budgetId}/items/${itemId}`,
+      path: `/api/budgets/${budgetId}/flows/${itemId}`,
       token: testUser.token,
       expectedStatus: 200,
     });
@@ -218,7 +218,7 @@ describe('Item Schedule Updates Tests', () => {
   ): Promise<Item> {
     const response = await apiCall({
       method: 'PUT',
-      path: `/api/budgets/${budgetId}/items/${itemId}`,
+      path: `/api/budgets/${budgetId}/flows/${itemId}`,
       token: testUser.token,
       body: updates,
       expectedStatus: 200,
@@ -1409,7 +1409,7 @@ describe('Item Schedule Updates Tests', () => {
   /**
    * SMART CASCADE: Item Event Changes Preservation Tests
    *
-   * These tests verify the smart cascade logic that only deletes item_event_changes
+   * These tests verify the smart cascade logic that only deletes flow_event_changes
    * when schedule TIMING changes, not for non-timing changes like amount updates.
    *
    * The cascade delete should trigger when:
@@ -1430,8 +1430,8 @@ describe('Item Schedule Updates Tests', () => {
       options?: { amount?: number; status?: string },
     ): Promise<string> {
       const [result] = await sql<[{ id: string }]>`
-        INSERT INTO item_event_changes (
-          budget_id, item_id, schedule_id, position, amount, status
+        INSERT INTO flow_event_changes (
+          budget_id, flow_id, schedule_id, position, amount, status
         ) VALUES (
           ${budgetId}::uuid, ${itemId}::uuid, ${scheduleId}::uuid,
           ${position}, ${options?.amount ?? 15000}, ${options?.status ?? 'P'}
@@ -1444,12 +1444,12 @@ describe('Item Schedule Updates Tests', () => {
     // Helper to check if item_event_change exists
     async function itemEventChangeExists(changeId: string): Promise<boolean> {
       const [result] = await sql<[{ count: string }]>`
-        SELECT COUNT(*) as count FROM item_event_changes WHERE id = ${changeId}::uuid
+        SELECT COUNT(*) as count FROM flow_event_changes WHERE id = ${changeId}::uuid
       `;
       return parseInt(result.count) > 0;
     }
 
-    it('should PRESERVE item_event_changes when only amount changes', async () => {
+    it('should PRESERVE flow_event_changes when only amount changes', async () => {
       // Create item with schedule
       const item = await createItem([
         {
@@ -1463,7 +1463,7 @@ describe('Item Schedule Updates Tests', () => {
       ]);
       const scheduleId = item.sch[0].id!;
 
-      // Create item_event_changes for this schedule
+      // Create flow_event_changes for this schedule
       const changeId1 = await createItemEventChange(item.id, scheduleId, 1, {
         amount: 12000,
       });
@@ -1495,7 +1495,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId2)).toBe(true);
     });
 
-    it('should DELETE item_event_changes when timing changes (dts)', async () => {
+    it('should DELETE flow_event_changes when timing changes (dts)', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1508,7 +1508,7 @@ describe('Item Schedule Updates Tests', () => {
       ]);
       const scheduleId = item.sch[0].id!;
 
-      // Create item_event_changes
+      // Create flow_event_changes
       const changeId = await createItemEventChange(item.id, scheduleId, 1);
       expect(await itemEventChangeExists(changeId)).toBe(true);
 
@@ -1531,7 +1531,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(false);
     });
 
-    it('should DELETE item_event_changes when timing changes (evy)', async () => {
+    it('should DELETE flow_event_changes when timing changes (evy)', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1565,7 +1565,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(false);
     });
 
-    it('should DELETE item_event_changes when timing changes (monthly to weekly)', async () => {
+    it('should DELETE flow_event_changes when timing changes (monthly to weekly)', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1599,7 +1599,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(false);
     });
 
-    it('should DELETE item_event_changes when start date changes', async () => {
+    it('should DELETE flow_event_changes when start date changes', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1633,7 +1633,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(false);
     });
 
-    it('should PRESERVE item_event_changes when end date is EXTENDED (moved later)', async () => {
+    it('should PRESERVE flow_event_changes when end date is EXTENDED (moved later)', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1672,7 +1672,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(true);
     });
 
-    it('should PRESERVE item_event_changes when end date is REMOVED', async () => {
+    it('should PRESERVE flow_event_changes when end date is REMOVED', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1711,7 +1711,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(true);
     });
 
-    it('should DELETE item_event_changes when end date is moved EARLIER', async () => {
+    it('should DELETE flow_event_changes when end date is moved EARLIER', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1750,7 +1750,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(false);
     });
 
-    it('should DELETE item_event_changes when schedule is deleted', async () => {
+    it('should DELETE flow_event_changes when schedule is deleted', async () => {
       // Create item with TWO schedules
       const item = await createItem([
         { amt: 10000, rep: true, weekly: false, evy: 1, dts: [1] },
@@ -1844,7 +1844,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(change2)).toBe(true);
     });
 
-    it('should PRESERVE item_event_changes when updating non-schedule fields', async () => {
+    it('should PRESERVE flow_event_changes when updating non-schedule fields', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1942,7 +1942,7 @@ describe('Item Schedule Updates Tests', () => {
       amount: number,
       accountId: string,
     ): Promise<{ success: boolean; historyId?: string }> {
-      const itemEvent = {
+      const flowEvent = {
         item: {
           id: itemId,
           act: accountId,
@@ -1956,9 +1956,9 @@ describe('Item Schedule Updates Tests', () => {
 
       const response = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/${itemId}/resolve-event`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/resolve-event`,
         token: testUser.token,
-        body: { itemEvent, status: 'R' },
+        body: { flowEvent, status: 'R' },
         expectedStatus: 200,
       });
       return response.data as { success: boolean; historyId?: string };
@@ -2154,9 +2154,9 @@ describe('Item Schedule Updates Tests', () => {
 
       const response = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/${item.id}/resolve-event`,
+        path: `/api/budgets/${budgetId}/flows/${item.id}/resolve-event`,
         token: testUser.token,
-        body: { itemEvent: invalidItemEvent, status: 'R' },
+        body: { flowEvent: invalidItemEvent, status: 'R' },
       });
 
       // Should fail validation - 'non-existent-schedule-id' is not a valid UUID

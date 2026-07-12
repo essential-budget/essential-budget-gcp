@@ -49,7 +49,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
 
       const successData = {
         budgetName: backup.budget.nm,
-        itemCount: result.itemCount,
+        flowCount: result.flowCount,
         categoryCount: result.categoryCount,
         accountCount: result.accountCount,
         budgetId: result.budgetId,

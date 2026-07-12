@@ -373,7 +373,7 @@ describe('Full Stack Integration Tests', () => {
     it('should create an item', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         token: user1.idToken,
         body: {
           nm: 'Weekly Groceries',
@@ -393,16 +393,16 @@ describe('Full Stack Integration Tests', () => {
     it('should list budget items', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         token: user1.idToken,
         expectedStatus: 200,
       });
 
       expect(response.status).toBe(200);
-      expect(response.data.items).toBeArray();
-      expect(response.data.items.length).toBeGreaterThan(0);
+      expect(response.data.flows).toBeArray();
+      expect(response.data.flows.length).toBeGreaterThan(0);
 
-      const item = response.data.items.find((i: any) => i.id === itemId);
+      const item = response.data.flows.find((i: any) => i.id === itemId);
       expect(item).toBeDefined();
       expect(item.nm).toBe('Weekly Groceries');
     });
@@ -512,7 +512,7 @@ describe('Full Stack Integration Tests', () => {
       // Create an item
       const itemResponse = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${testBudgetId}/items`,
+        path: `/api/budgets/${testBudgetId}/flows`,
         token: testUser.idToken,
         body: {
           nm: 'Test Item',
@@ -574,7 +574,7 @@ describe('Full Stack Integration Tests', () => {
 
       // Verify items are deleted
       const [itemCheck] = await sql`
-        SELECT COUNT(*) as count FROM items WHERE budget_id = ${testBudgetId}::uuid
+        SELECT COUNT(*) as count FROM flows WHERE budget_id = ${testBudgetId}::uuid
       `;
       expect(Number(itemCheck.count)).toBe(0);
     });

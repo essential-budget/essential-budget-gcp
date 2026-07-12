@@ -7,10 +7,10 @@ import {
   PeriodEventData,
 } from './periodUtils';
 import type {
-  ItemEvent,
+  FlowEvent,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import type { PeriodType } from '../components/charts/PeriodSelector';
 
@@ -23,13 +23,13 @@ function createCategory(
   return { id, nm, typ, bgt: '', upd: '', sort: 0 } as Category;
 }
 
-// Helper to create a minimal ItemEvent for testing.
+// Helper to create a minimal FlowEvent for testing.
 // Mirrors the fixture style used in chartDataMerger.test.ts.
 function createItemEvent(
-  overrides: Partial<ItemEvent> & {
-    item?: Partial<ItemEvent['item']>;
+  overrides: Partial<FlowEvent> & {
+    item?: Partial<FlowEvent['item']>;
   } = {},
-): ItemEvent {
+): FlowEvent {
   return {
     header: false,
     id: 'event-1',
@@ -44,7 +44,7 @@ function createItemEvent(
     remAmt: 100,
     actAmt: 100,
     txTotal: 0,
-    sts: ItemEventStatus.Scheduled,
+    sts: FlowEventStatus.Scheduled,
     stsFormatted: 'Scheduled',
     dueOn: DateUtils.toDateAtNoon('2026-06-10'),
     payOn: DateUtils.toDateAtNoon('2026-06-10'),
@@ -68,8 +68,8 @@ function createTypedEvent(
   typ: 'I' | 'E' | 'T',
   effAmt: number,
   payOn: Date,
-  overrides: Partial<ItemEvent> = {},
-): ItemEvent {
+  overrides: Partial<FlowEvent> = {},
+): FlowEvent {
   return createItemEvent({
     payOn,
     effAmt,
@@ -96,7 +96,7 @@ function makeDayEntry(
       income,
       expense,
       net: income - expense,
-      events: Array.from({ length: eventCount }, () => ({}) as ItemEvent),
+      events: Array.from({ length: eventCount }, () => ({}) as FlowEvent),
     },
   ];
 }
@@ -180,7 +180,7 @@ describe('periodUtils', () => {
     it('keeps deleted events in the events array but they contribute 0 to totals', () => {
       const events = [
         createTypedEvent('E', 9999, noon('2026-06-10'), {
-          sts: ItemEventStatus.Deleted,
+          sts: FlowEventStatus.Deleted,
         }),
         createTypedEvent('E', 1000, noon('2026-06-10')),
       ];
@@ -677,15 +677,15 @@ describe('periodUtils', () => {
       const events = [
         createTypedEvent('E', 1000, noon('2026-06-15'), {
           nm: 'Resolved bill',
-          sts: ItemEventStatus.Resolved,
+          sts: FlowEventStatus.Resolved,
         }),
         createTypedEvent('E', 1000, noon('2026-06-15'), {
           nm: 'Deleted bill',
-          sts: ItemEventStatus.Deleted,
+          sts: FlowEventStatus.Deleted,
         }),
         createTypedEvent('E', 1000, noon('2026-06-15'), {
           nm: 'Scheduled bill',
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
         }),
       ];
 

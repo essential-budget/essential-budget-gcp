@@ -25,7 +25,7 @@ import '../receipts.scss';
 interface ReceiptEventPickerDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  itemNm: string;
+  flowNm: string;
   /** The Item's open events (server-provided re-target candidates, sorted). */
   candidates: ProposedEvent[];
   /** The currently-targeted event (default or a prior override), or null. */
@@ -41,7 +41,7 @@ const isSame = (a: ProposedEvent | null, b: ProposedEvent): boolean =>
 const ReceiptEventPickerDialog: React.FC<ReceiptEventPickerDialogProps> = ({
   isOpen,
   onClose,
-  itemNm,
+  flowNm,
   candidates,
   selected,
   defaultEvent,
@@ -64,7 +64,7 @@ const ReceiptEventPickerDialog: React.FC<ReceiptEventPickerDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       hideSave
-      title={`Choose event for ${itemNm}`}
+      title={`Choose event for ${flowNm}`}
     >
       <IonList data-testid="event-picker-list">
         {visible.map((e) => (

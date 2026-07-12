@@ -2,7 +2,7 @@ import { BaseRepository, type RepositoryOptions } from './base.repository';
 import type {
   AccountRow,
   CategoryRow,
-  ItemRow,
+  FlowRow,
   BudgetRow,
   ScheduleRow,
   ScheduleMonthlyDateRow,
@@ -21,7 +21,7 @@ import {
   createBudgetRepository,
   createAccountRepository,
   createCategoryRepository,
-  createItemRepository,
+  createFlowRepository,
   createReceiptRepository,
 } from './index';
 
@@ -34,7 +34,7 @@ import {
 
 interface ImportResult {
   budgetId: string;
-  itemCount: number;
+  flowCount: number;
   accountCount: number;
   categoryCount: number;
 }
@@ -95,7 +95,7 @@ interface MerchantAliasBackupRow {
  * BackupRepository - Handles all backup/restore data access
  *
  * This repository orchestrates backup and restore operations using existing
- * repositories (BudgetRepository, AccountRepository, CategoryRepository, ItemRepository).
+ * repositories (BudgetRepository, AccountRepository, CategoryRepository, FlowRepository).
  *
  * ARCHITECTURE:
  * - Uses executeInTransaction to create a transaction scope
@@ -105,7 +105,7 @@ interface MerchantAliasBackupRow {
  *
  * KEY METHODS:
  * - exportBudget: Budget-specific export with frontend format transformations
- * - importBudget: Coordinates budget/account/category/item repositories in single transaction
+ * - importBudget: Coordinates budget/account/category/flow repositories in single transaction
  */
 export class BackupRepository extends BaseRepository<unknown> {
   /**
@@ -130,7 +130,7 @@ export class BackupRepository extends BaseRepository<unknown> {
     const [
       accounts,
       categories,
-      items,
+      flows,
       schedules,
       monthlyDates,
       weekdays,
@@ -149,31 +149,31 @@ export class BackupRepository extends BaseRepository<unknown> {
         ORDER BY sort_order, name
       `,
       // row-security-ignore: Budget access verified above (lines 64-70), budget_id filter applied
-      this.sqlClient<ItemRow[]>`
-        SELECT * FROM items
+      this.sqlClient<FlowRow[]>`
+        SELECT * FROM flows
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-      // row-security-ignore: JOINs through items table which has budget_id filter
+      // row-security-ignore: JOINs through flows table which has budget_id filter
       this.sqlClient<ScheduleRow[]>`
         SELECT s.* FROM schedules s
-        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN flows i ON s.flow_id = i.id
         WHERE i.budget_id = ${budgetId}
-        ORDER BY s.item_id
+        ORDER BY s.flow_id
       `,
-      // row-security-ignore: JOINs through items table which has budget_id filter
+      // row-security-ignore: JOINs through flows table which has budget_id filter
       this.sqlClient<ScheduleMonthlyDateRow[]>`
         SELECT smd.* FROM schedule_monthly_dates smd
         INNER JOIN schedules s ON smd.schedule_id = s.id
-        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN flows i ON s.flow_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY smd.schedule_id, smd.day_of_month
       `,
-      // row-security-ignore: JOINs through items table which has budget_id filter
+      // row-security-ignore: JOINs through flows table which has budget_id filter
       this.sqlClient<ScheduleWeekdayRow[]>`
         SELECT sw.* FROM schedule_weekdays sw
         INNER JOIN schedules s ON sw.schedule_id = s.id
-        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN flows i ON s.flow_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY sw.schedule_id, sw.day_of_week
       `,
@@ -216,10 +216,10 @@ export class BackupRepository extends BaseRepository<unknown> {
     }
 
     const schedulesMap = new Map<string, ValidatedBackupSchedule[]>();
-    // row-security-ignore: Iterating schedules already fetched with budget_id filter via items JOIN (lines 97-101)
+    // row-security-ignore: Iterating schedules already fetched with budget_id filter via flows JOIN (lines 97-101)
     for (const schedule of schedules) {
-      if (!schedulesMap.has(schedule.item_id)) {
-        schedulesMap.set(schedule.item_id, []);
+      if (!schedulesMap.has(schedule.flow_id)) {
+        schedulesMap.set(schedule.flow_id, []);
       }
 
       // Transform schedule to backup format with date normalization
@@ -294,11 +294,12 @@ export class BackupRepository extends BaseRepository<unknown> {
         };
       }
 
-      schedulesMap.get(schedule.item_id)!.push(backupSchedule);
+      schedulesMap.get(schedule.flow_id)!.push(backupSchedule);
     }
 
-    // Transform to shared Backup format
-    // Note: sort property is omitted - items are exported in sort_order but field is not included
+    // Transform to shared Backup format (the `flows` array key is the export
+    // format since slice 5.1; import still accepts legacy `items`-keyed files, L7)
+    // Note: sort property is omitted - flows are exported in sort_order but field is not included
     const backupData: Backup = {
       backupDate: new Date().toISOString(),
       backupType: 'complete' as const,
@@ -333,7 +334,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           par: parentName,
         };
       }),
-      items: items.map((i) => {
+      flows: flows.map((i) => {
         // Look up account and category names from the arrays
         const account = accounts.find((a) => a.id === i.account_id);
         const category = categories.find((c) => c.id === i.category_id);
@@ -341,8 +342,8 @@ export class BackupRepository extends BaseRepository<unknown> {
           ? accounts.find((a) => a.id === i.transfer_to_account_id)
           : null;
 
-        // Get schedules for this item
-        const itemSchedules = schedulesMap.get(i.id) || [];
+        // Get schedules for this flow
+        const flowSchedules = schedulesMap.get(i.id) || [];
 
         return {
           nm: i.name,
@@ -353,7 +354,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           xfr: transferToAccount?.name, // Export transfer destination account name
           auto: i.auto_pay ?? false,
           trk: i.track_actuals ?? false,
-          sch: itemSchedules, // Include actual schedule data
+          sch: flowSchedules, // Include actual schedule data
         };
       }),
       // Receipts (receipt plan 1 section 6): parsed data, line items, and
@@ -468,12 +469,12 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Budget repository sends events (for budgets grid to show new budget)
       const budgetRepo = createBudgetRepository(txOptions);
 
-      // Suppress events for accounts, categories, and items during bulk restore
+      // Suppress events for accounts, categories, and flows during bulk restore
       // Frontend will fetch these when user selects the budget
       const suppressedOptions = { ...txOptions, suppressEvents: true };
       const accountRepo = createAccountRepository(suppressedOptions);
       const categoryRepo = createCategoryRepository(suppressedOptions);
-      const itemRepo = createItemRepository(suppressedOptions);
+      const flowRepo = createFlowRepository(suppressedOptions);
 
       // Extract budget data with optional theme/icon set IDs (added post-validation)
       const budgetData = validatedData.budget as typeof validatedData.budget & {
@@ -604,40 +605,40 @@ export class BackupRepository extends BaseRepository<unknown> {
         }
       }
 
-      // Import items (override AI sort values to start at 100)
+      // Import flows (override AI sort values to start at 100)
       const startDate = DateUtils.toDateAtNoon(
         scheduleStartDate ? new Date(scheduleStartDate) : new Date(),
       );
-      let itemCount = 0;
-      const usedItemNames = new Map<string, number>();
+      let flowCount = 0;
+      const usedFlowNames = new Map<string, number>();
 
       for (
-        let itemIndex = 0;
-        itemIndex < validatedData.items.length;
-        itemIndex++
+        let flowIndex = 0;
+        flowIndex < validatedData.flows.length;
+        flowIndex++
       ) {
-        const itemData = validatedData.items[itemIndex];
+        const flowData = validatedData.flows[flowIndex];
 
-        // Deduplicate item names (AI may generate duplicates like two "Monthly Salary")
-        const nameKey = itemData.nm.toLowerCase();
-        const nameCount = usedItemNames.get(nameKey) || 0;
-        usedItemNames.set(nameKey, nameCount + 1);
+        // Deduplicate flow names (AI may generate duplicates like two "Monthly Salary")
+        const nameKey = flowData.nm.toLowerCase();
+        const nameCount = usedFlowNames.get(nameKey) || 0;
+        usedFlowNames.set(nameKey, nameCount + 1);
         if (nameCount > 0) {
-          itemData.nm = `${itemData.nm} ${nameCount + 1}`;
+          flowData.nm = `${flowData.nm} ${nameCount + 1}`;
         }
         // Items use act/cat as names - look up IDs from the maps
-        let accountId = accountIdMap[itemData.act];
-        let categoryId = categoryIdMap[itemData.cat];
-        let transferToAccountId = itemData.xfr
-          ? accountIdMap[itemData.xfr]
+        let accountId = accountIdMap[flowData.act];
+        let categoryId = categoryIdMap[flowData.cat];
+        let transferToAccountId = flowData.xfr
+          ? accountIdMap[flowData.xfr]
           : undefined;
 
         // Auto-create missing account if needed
-        if (!accountId && itemData.act) {
+        if (!accountId && flowData.act) {
           const account = await accountRepo.create(userId, {
             bgt: budgetId,
-            nm: itemData.act,
-            des: 'Auto-created from item',
+            nm: flowData.act,
+            des: 'Auto-created from flow',
             bal: 0,
             icn: 'wallet-outline',
             sort: 100 + Object.keys(accountIdMap).length,
@@ -645,31 +646,31 @@ export class BackupRepository extends BaseRepository<unknown> {
           });
 
           if (account && account.id) {
-            accountIdMap[itemData.act] = account.id;
+            accountIdMap[flowData.act] = account.id;
             accountId = account.id;
             actualAccountCount++;
           }
         }
 
         // Auto-create missing category if needed
-        if (!categoryId && itemData.cat) {
+        if (!categoryId && flowData.cat) {
           // Determine type based on common patterns
           const isIncome =
-            itemData.cat.toLowerCase().includes('income') ||
-            itemData.cat.toLowerCase().includes('salary') ||
-            itemData.cat.toLowerCase().includes('paycheck');
+            flowData.cat.toLowerCase().includes('income') ||
+            flowData.cat.toLowerCase().includes('salary') ||
+            flowData.cat.toLowerCase().includes('paycheck');
 
           const category = await categoryRepo.create(userId, {
             bgt: budgetId,
             typ: isIncome ? 'I' : 'E',
-            nm: itemData.cat,
-            des: 'Auto-created from item',
+            nm: flowData.cat,
+            des: 'Auto-created from flow',
             icn: isIncome ? 'cash-outline' : 'cart-outline',
             sort: 100 + Object.keys(categoryIdMap).length,
           });
 
           if (category && category.id) {
-            categoryIdMap[itemData.cat] = category.id;
+            categoryIdMap[flowData.cat] = category.id;
             categoryId = category.id;
             actualCategoryCount++;
           }
@@ -677,7 +678,7 @@ export class BackupRepository extends BaseRepository<unknown> {
 
         if (!accountId || !categoryId) {
           console.warn(
-            `Skipping item ${itemData.nm}: unable to create account "${itemData.act}" or category "${itemData.cat}"`,
+            `Skipping flow ${flowData.nm}: unable to create account "${flowData.act}" or category "${flowData.cat}"`,
           );
           continue;
         }
@@ -696,8 +697,8 @@ export class BackupRepository extends BaseRepository<unknown> {
           end?: Date;
           dys?: number[];
         }> = [];
-        if (itemData.sch && itemData.sch.length > 0) {
-          for (const sch of itemData.sch) {
+        if (flowData.sch && flowData.sch.length > 0) {
+          for (const sch of flowData.sch) {
             // One-time schedules (rep: false) - skip if before selected start date
             if (sch.rep === false) {
               if (scheduleStartDate && sch.on) {
@@ -734,7 +735,7 @@ export class BackupRepository extends BaseRepository<unknown> {
             }
 
             // Determine which date to use as the base:
-            // - If scheduleStartDate is provided (manual restore), use it for all items
+            // - If scheduleStartDate is provided (manual restore), use it for all flows
             // - If not provided (AI budget), use each schedule's existing beg date
             const baseDate = scheduleStartDate ? startDate : originalBeg;
             const baseDateString = DateUtils.toDateAtNoon(baseDate)
@@ -752,7 +753,7 @@ export class BackupRepository extends BaseRepository<unknown> {
             // Pass original beg date for quarterly/annual schedules to determine valid months
             const correctedSchedule = correctScheduleStartDate(
               backupScheduleWithDate,
-              itemData.nm,
+              flowData.nm,
               sch.beg, // Original schedule start date for interval calculations
             );
 
@@ -801,30 +802,30 @@ export class BackupRepository extends BaseRepository<unknown> {
         }
 
         console.log(
-          `[RESTORE] Creating item "${itemData.nm}" with account ID: ${accountId} (name: "${itemData.act}"), category ID: ${categoryId} (name: "${itemData.cat}")`,
+          `[RESTORE] Creating flow "${flowData.nm}" with account ID: ${accountId} (name: "${flowData.act}"), category ID: ${categoryId} (name: "${flowData.cat}")`,
         );
 
-        const createdItem = await itemRepo.create(userId, budgetId, {
-          nm: itemData.nm,
-          des: itemData.des,
-          bnk: itemData.bnk,
-          plaidStreamId: itemData.pld,
+        const createdFlow = await flowRepo.create(userId, budgetId, {
+          nm: flowData.nm,
+          des: flowData.des,
+          bnk: flowData.bnk,
+          plaidStreamId: flowData.pld,
           act: accountId,
           cat: categoryId,
           xfr: transferToAccountId,
-          auto: itemData.auto || false,
-          trk: itemData.trk || false,
-          sort: 100 + itemIndex,
+          auto: flowData.auto || false,
+          trk: flowData.trk || false,
+          sort: 100 + flowIndex,
           sch: schedules,
-        } as Parameters<typeof itemRepo.create>[2]);
+        } as Parameters<typeof flowRepo.create>[2]);
 
-        if (createdItem) {
-          itemCount++;
+        if (createdFlow) {
+          flowCount++;
           console.log(
-            `[RESTORE] Item "${itemData.nm}" created with ID: ${createdItem.id}`,
+            `[RESTORE] Flow "${flowData.nm}" created with ID: ${createdFlow.id}`,
           );
         } else {
-          console.error(`[RESTORE] Failed to create item "${itemData.nm}"`);
+          console.error(`[RESTORE] Failed to create flow "${flowData.nm}"`);
         }
       }
 
@@ -901,7 +902,7 @@ export class BackupRepository extends BaseRepository<unknown> {
 
       return {
         budgetId,
-        itemCount,
+        flowCount,
         accountCount: actualAccountCount,
         categoryCount: actualCategoryCount,
       };

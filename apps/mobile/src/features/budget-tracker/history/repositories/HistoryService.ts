@@ -1,6 +1,7 @@
+// coverage-ignore-file: interface/type declarations only, no runtime code.
 import {
   HistoryItem,
-  ItemEventStatus,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
@@ -23,7 +24,7 @@ export interface HistoryOptions {
   /**
    * Filter by status
    */
-  status?: ItemEventStatus[];
+  status?: FlowEventStatus[];
 
   /**
    * Search text to filter by
@@ -82,7 +83,7 @@ export interface HistoryService {
     searchText: string | null,
     startAfterDoc: PaginationCursor | null,
     pageLimit: number,
-    statusFilter?: ItemEventStatus[],
+    statusFilter?: FlowEventStatus[],
   ): Promise<HistoryDataSourceResult>;
 
   /**
@@ -102,12 +103,12 @@ export interface HistoryService {
   /**
    * Gets history items for a specific item
    */
-  getByItemId(itemId: string): Promise<HistoryItem[]>;
+  getByFlowId(flowId: string): Promise<HistoryItem[]>;
 
   /**
    * Gets count of history records for an item
    */
-  getCountByItemId(itemId: string): Promise<number>;
+  getCountByFlowId(flowId: string): Promise<number>;
 
   /**
    * Selects a history item

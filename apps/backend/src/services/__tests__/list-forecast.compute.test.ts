@@ -1,18 +1,19 @@
 /**
- * Unit tests for the pure forecast math (`buildListForecast`) - the per-Item
+ * Unit tests for the pure forecast math (`buildListForecast`) - the per-Flow
  * projected-draw grouping (M7, Step 4). Imports only the dependency-free compute
  * module (no repositories / DB), so it stays a fast, isolated unit test; the
  * orchestrator's RLS-checked reads are covered by
- * integration-tests/shopping-intelligence.test.ts.
+ * integration-tests/shopping-intelligence.test.ts. Fixture `flowId` keys are
+ * the mapping's legacy wire name for the mapped Flow.
  */
 
 import { describe, test, expect } from 'bun:test';
 import { buildListForecast } from '../shopping/list-forecast.compute';
 import type {
   EnrichedShoppingListItem,
-  ProductBudgetMapping,
+  ProductFlowMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import type { Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { Flow } from '@my-eb-app/shared/types/budget-tracker';
 
 /** Minimal priced list item (only the fields buildListForecast reads). */
 function line(
@@ -31,10 +32,10 @@ function line(
 
 function rule(
   prod: string,
-  itemId: string,
+  flowId: string, // wire key: the mapped Flow's id
   taxonomyVer = 1,
-): ProductBudgetMapping {
-  return { prod, itemId, taxonomyVer } as unknown as ProductBudgetMapping;
+): ProductFlowMapping {
+  return { prod, flowId, taxonomyVer } as unknown as ProductFlowMapping;
 }
 
 function item(
@@ -42,8 +43,8 @@ function item(
   nm: string,
   typ: 'I' | 'E' | 'T',
   trk: boolean,
-): Item {
-  return { id, nm, trk, category: { typ } } as unknown as Item;
+): Flow {
+  return { id, nm, trk, category: { typ } } as unknown as Flow;
 }
 
 describe('buildListForecast', () => {
@@ -68,15 +69,15 @@ describe('buildListForecast', () => {
 
     expect(f.state).toBe('ready');
     expect(f.total).toBe(1350);
-    expect(f.items.map((i) => i.itemId)).toEqual(['groceries', 'home']); // 850 > 500
-    expect(f.items[0]).toEqual({
-      itemId: 'groceries',
+    expect(f.flows.map((i) => i.flowId)).toEqual(['groceries', 'home']); // 850 > 500
+    expect(f.flows[0]).toEqual({
+      flowId: 'groceries',
       nm: 'Weekly groceries',
       typ: 'E',
       trk: true,
       draw: 850,
     });
-    expect(f.items[1].trk).toBe(false); // non-tracking Item still shown (M6)
+    expect(f.flows[1].trk).toBe(false); // non-tracking Flow still shown (M6)
     expect(f.mappedCount).toBe(3);
     expect(f.unmappedCount).toBe(0);
     expect(f.unpricedCount).toBe(0);
@@ -112,8 +113,8 @@ describe('buildListForecast', () => {
     expect(f.total).toBe(300);
     expect(f.mappedCount).toBe(2);
     expect(f.unpricedCount).toBe(1);
-    expect(f.items).toHaveLength(1);
-    expect(f.items[0].draw).toBe(300);
+    expect(f.flows).toHaveLength(1);
+    expect(f.flows[0].draw).toBe(300);
   });
 
   test('a rule in a different taxonomy version does not match (treated unmapped)', () => {
@@ -137,7 +138,7 @@ describe('buildListForecast', () => {
     );
     expect(f.state).toBe('empty');
     expect(f.total).toBe(0);
-    expect(f.items).toEqual([]);
+    expect(f.flows).toEqual([]);
     expect(f.unmappedCount).toBe(1);
   });
 

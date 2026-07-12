@@ -313,7 +313,7 @@ describe('Comprehensive Auth & Security Tests', () => {
     it('should maintain referential integrity', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: '/api/budgets/non-existent-id/items',
+        path: '/api/budgets/non-existent-id/flows',
         user: owner,
         body: {
           nm: 'Test Item',

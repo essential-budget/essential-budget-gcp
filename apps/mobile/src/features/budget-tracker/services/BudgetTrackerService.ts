@@ -28,17 +28,17 @@ import {
   Budget,
   Account,
   Category,
-  Item,
-  ItemEvent,
-  ItemEventChange,
+  Flow,
+  FlowEvent,
+  FlowEventChange,
   HistoryItem,
   Schedule,
   PlannerHeaderType,
-  GridItemEvent,
+  GridFlowEvent,
   User,
-  ItemEventStatus,
+  FlowEventStatus,
   EXPENSE_CATEGORY,
-  formatItemEventStatus,
+  formatFlowEventStatus,
   INCOME_CATEGORY,
   TRANSFER_CATEGORY,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -54,8 +54,8 @@ import { UserRepository } from '@/core/features/user-account/repositories/UserRe
 import { BudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/BudgetService';
 import { AccountService } from '@/features/budget-tracker/accounts-mgmt/repositories/AccountService';
 import { CategoryService } from '@/features/budget-tracker/categories-mgmt/repositories/CategoryService';
-import { ItemService } from '@/features/budget-tracker/items-mgmt/repositories/ItemService';
-import { ItemChangeService } from '@/features/budget-tracker/items-mgmt/repositories/ItemChangeService';
+import { FlowService } from '@/features/budget-tracker/items-mgmt/repositories/FlowService';
+import { FlowEventChangeService } from '@/features/budget-tracker/items-mgmt/repositories/FlowEventChangeService';
 import { ApiService } from '@/services/api/ApiService';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 import {
@@ -68,7 +68,7 @@ import { IBudgetTrackerService } from './IBudgetTrackerService';
 import type { BudgetSelectionOptions } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { EntityHasher } from '@my-eb-app/shared';
-import { ItemEventState } from './state/ItemEventState';
+import { FlowEventState } from './state/FlowEventState';
 import { BudgetPermissionState } from './state/BudgetPermissionState';
 import { HeaderTypeState } from './state/HeaderTypeState';
 import { ForecastMonthsState } from './state/ForecastMonthsState';
@@ -85,7 +85,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private subscriptions: Subscription[] = [];
 
   // Core state managers (extracted for separation of concerns)
-  private itemEventState!: ItemEventState;
+  private flowEventState!: FlowEventState;
   private budgetPermissionState!: BudgetPermissionState;
   private headerTypeState!: HeaderTypeState;
   private forecastMonthsState!: ForecastMonthsState;
@@ -112,18 +112,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   // Optimistic resolution tracking - stores full event data for events being resolved
   // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
   // (falls back to `${itemId}_${pos}` for old entries without schId)
-  // Stores full ItemEvent so we can add it back if ItemEventState removes it before history confirms
+  // Stores full FlowEvent so we can add it back if FlowEventState removes it before history confirms
   private optimisticallyResolvedSubject = new BehaviorSubject<
-    Map<string, ItemEvent>
+    Map<string, FlowEvent>
   >(new Map());
   public readonly optimisticallyResolved$ =
     this.optimisticallyResolvedSubject.asObservable();
 
   // Optimistic undo tracking - stores events being undone to show as scheduled
   // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
-  // Value: The ItemEvent to display as scheduled while undo is processing
+  // Value: The FlowEvent to display as scheduled while undo is processing
   private optimisticallyUnresolvedSubject = new BehaviorSubject<
-    Map<string, ItemEvent>
+    Map<string, FlowEvent>
   >(new Map());
   public readonly optimisticallyUnresolved$ =
     this.optimisticallyUnresolvedSubject.asObservable();
@@ -141,16 +141,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedAccount$: Observable<Account | null>;
   public readonly categories$: Observable<Category[] | null>;
   public readonly selectedCategory$: Observable<Category | null>;
-  public readonly items$: Observable<Item[] | null>;
-  public readonly selectedItem$: Observable<Item | null>;
-  // Raw item events (no headers, no totals, includes resolved)
-  public readonly itemEvents$!: Observable<ItemEvent[]>;
+  public readonly flows$: Observable<Flow[] | null>;
+  public readonly selectedFlow$: Observable<Flow | null>;
+  // Raw flow events (no headers, no totals, includes resolved)
+  public readonly flowEvents$!: Observable<FlowEvent[]>;
   // Non-resolved events (resolved filtered out, totals calculated, no headers)
-  public readonly nonResolvedEvents$!: Observable<ItemEvent[]>;
+  public readonly nonResolvedEvents$!: Observable<FlowEvent[]>;
   // Planner events (resolved filtered out + headers) - for PlannerGrid
-  public readonly plannerEvents$!: Observable<GridItemEvent[]>;
-  public readonly selectedItemEvent$!: Observable<ItemEvent | null>;
-  public readonly itemChanges$: Observable<ItemEventChange[] | null>;
+  public readonly plannerEvents$!: Observable<GridFlowEvent[]>;
+  public readonly selectedFlowEvent$!: Observable<FlowEvent | null>;
+  public readonly flowEventChanges$: Observable<FlowEventChange[] | null>;
   public readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   public readonly historyRefreshTrigger$: Observable<number>;
   public readonly historyItemsRemoved$: Observable<string[]>;
@@ -163,8 +163,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     private readonly budgetRepository: BudgetService,
     private readonly accountRepository: AccountService,
     private readonly categoryRepository: CategoryService,
-    private readonly itemRepository: ItemService,
-    private readonly itemChangeRepository: ItemChangeService,
+    private readonly flowRepository: FlowService,
+    private readonly flowEventChangeRepository: FlowEventChangeService,
     private readonly historyRepository: HistoryService,
     private readonly errorRepository: ErrorRepository,
     private readonly apiService: ApiService,
@@ -200,9 +200,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.selectedAccount$ = this.accountRepository.selectedAccount$;
     this.categories$ = this.categoryRepository.categories$;
     this.selectedCategory$ = this.categoryRepository.selectedCategory$;
-    this.items$ = this.itemRepository.items$;
-    this.selectedItem$ = this.itemRepository.selectedItem$;
-    this.itemChanges$ = this.itemChangeRepository.changes$;
+    this.flows$ = this.flowRepository.flows$;
+    this.selectedFlow$ = this.flowRepository.selectedFlow$;
+    this.flowEventChanges$ = this.flowEventChangeRepository.changes$;
     this.selectedHistoryItem$ = this.historyRepository.selectedHistoryItem$;
     this.historyRefreshTrigger$ = this.apiService.historyRefreshTrigger$;
     this.historyItemsRemoved$ = this.apiService.historyItemsRemoved$;
@@ -210,28 +210,28 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.budgetAccessRevoked$ = this.apiService.budgetAccessRevoked$;
     this.sseReconnected$ = this.apiService.sseReconnected$;
 
-    // Initialize ItemEventState with dependencies
-    this.itemEventState = new ItemEventState({
+    // Initialize FlowEventState with dependencies
+    this.flowEventState = new FlowEventState({
       selectedBudget$: this.budgetRepository.selectedBudget$,
       accounts$: this.accountRepository.accounts$,
       categories$: this.categoryRepository.categories$,
-      items$: this.itemRepository.items$,
-      changes$: this.itemChangeRepository.changes$,
+      flows$: this.flowRepository.flows$,
+      changes$: this.flowEventChangeRepository.changes$,
       getBudgetId: () => this.budgetId,
       getHeaderType: () => this.headerTypeState.getCurrentHeaderType(),
       getForecastMonths: () =>
         this.forecastMonthsState.getEffectiveForecastMonths(),
       isLoadingBudget: () => this.isLoadingBudget,
     });
-    this.itemEvents$ = this.itemEventState.itemEvents$;
-    this.nonResolvedEvents$ = this.itemEventState.nonResolvedEvents$;
-    this.plannerEvents$ = this.itemEventState.plannerEvents$;
-    this.selectedItemEvent$ = this.itemEventState.selectedItemEvent$;
+    this.flowEvents$ = this.flowEventState.flowEvents$;
+    this.nonResolvedEvents$ = this.flowEventState.nonResolvedEvents$;
+    this.plannerEvents$ = this.flowEventState.plannerEvents$;
+    this.selectedFlowEvent$ = this.flowEventState.selectedFlowEvent$;
 
     // Subscribe to budget refresh signals from EntityStateStore
     // This handles SSE reconnection and heartbeat staleness detection.
     // By delegating to refreshCurrentBudget(), we ensure isLoadingBudget flag is set
-    // which prevents multiple ItemEventState recalculations during data loading.
+    // which prevents multiple FlowEventState recalculations during data loading.
     this.subscriptions.push(
       this.apiService.budgetRefreshRequired$.subscribe({
         next: () => {
@@ -274,7 +274,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             // Find items before removal to get their itemId_pos keys for optimistic state cleanup
             const itemsToRemove = this.resolvedHistoryCache.findItemsByIds(ids);
             const keysToRemove = itemsToRemove.map(
-              (item) => `${item.itmId}_${item.pos}`,
+              (item) => `${item.flowId}_${item.pos}`,
             );
 
             // Clear optimistic resolved state for removed items
@@ -302,18 +302,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             this.resolvedHistoryCache.removeItems(ids);
 
             // NOTE: optimisticUnresolved is NOT cleared here.
-            // It's cleared by the items$ subscription below when schedule.res is updated.
+            // It's cleared by the flows$ subscription below when schedule.res is updated.
           }
         },
       }),
     );
 
-    // Note: optimisticUnresolved is NOT cleared when items$ emits.
-    // Reason: The SSE clears optimistic synchronously, but the hook's itemEvents
+    // Note: optimisticUnresolved is NOT cleared when flows$ emits.
+    // Reason: The SSE clears optimistic synchronously, but the hook's flowEvents
     // state update is async. This creates a race where optimistic is cleared
-    // before the scheduled event appears in itemEvents, causing a flash.
+    // before the scheduled event appears in flowEvents, causing a flash.
     // Instead, the merge logic in useChartDataWithHistory handles it:
-    // - If scheduled event exists in itemEvents → use it (optimistic ignored via existingEventKeys check)
+    // - If scheduled event exists in flowEvents → use it (optimistic ignored via existingEventKeys check)
     // - If no scheduled event yet → use optimistic
     // Optimistic state is cleared on budget switch (in loadBudgetData).
 
@@ -345,17 +345,17 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // - If no history yet → use optimistic
     // Optimistic state is cleared on budget switch (in loadBudgetData).
 
-    // itemDeleted$ → clear history cache for that item
-    // (History items are CASCADE deleted in DB when item is deleted)
+    // flowDeleted$ → clear history cache for that flow
+    // (History items are CASCADE deleted in DB when the flow is deleted)
     this.subscriptions.push(
-      this.apiService.itemDeleted$.subscribe({
-        next: (itemId) => {
-          this.resolvedHistoryCache.removeItemsByItemId(itemId);
+      this.apiService.flowDeleted$.subscribe({
+        next: (flowId) => {
+          this.resolvedHistoryCache.removeEntriesByFlowId(flowId);
         },
       }),
     );
 
-    // Note: Entity subscriptions for item event calculation are now handled by ItemEventState
+    // Note: Entity subscriptions for flow event calculation are now handled by FlowEventState
     // Note: Budget permission subscription is now handled by BudgetPermissionState
     // Note: Header type loading from storage is now handled by HeaderTypeState
   }
@@ -419,8 +419,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     try {
       // Only allow undo for resolved and deleted items
       if (
-        historyItem.sts !== ItemEventStatus.Resolved &&
-        historyItem.sts !== ItemEventStatus.Deleted
+        historyItem.sts !== FlowEventStatus.Resolved &&
+        historyItem.sts !== FlowEventStatus.Deleted
       ) {
         return {
           canUndo: false,
@@ -430,8 +430,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Check if referenced entities still exist by exact ID
       const [currentItem, currentAccount, currentCategory] = await Promise.all([
-        historyItem.itmId
-          ? this.itemRepository.getById(historyItem.itmId)
+        historyItem.flowId
+          ? this.flowRepository.getById(historyItem.flowId)
           : null,
         historyItem.actId
           ? this.accountRepository.getById(historyItem.actId)
@@ -442,7 +442,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!currentItem) {
         return {
           canUndo: false,
-          reason: 'The parent item no longer exists.',
+          reason: 'The parent flow no longer exists.',
         };
       }
 
@@ -522,16 +522,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /** Synchronous access to current optimistic state (for useSyncExternalStore) */
-  public getOptimisticallyResolved(): Map<string, ItemEvent> {
+  public getOptimisticallyResolved(): Map<string, FlowEvent> {
     return this.optimisticallyResolvedSubject.value;
   }
 
   /** Synchronous access to current optimistic undo state (for useSyncExternalStore) */
-  public getOptimisticallyUnresolved(): Map<string, ItemEvent> {
+  public getOptimisticallyUnresolved(): Map<string, FlowEvent> {
     return this.optimisticallyUnresolvedSubject.value;
   }
 
-  /** Clears a specific entry from optimisticallyUnresolved (called when scheduled event appears in itemEvents) */
+  /** Clears a specific entry from optimisticallyUnresolved (called when scheduled event appears in flowEvents) */
   public clearOptimisticUndo(eventKey: string): void {
     if (this.optimisticallyUnresolvedSubject.value.has(eventKey)) {
       const currentMap = new Map(this.optimisticallyUnresolvedSubject.value);
@@ -570,8 +570,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       await this.userRepository.setUser(fbUser);
       await this.accountRepository.setBudgetId(userId, null);
       await this.categoryRepository.setBudgetId(userId, null);
-      await this.itemRepository.setBudgetId(userId, null);
-      await this.itemChangeRepository.setBudgetId(userId, null);
+      await this.flowRepository.setBudgetId(userId, null);
+      await this.flowEventChangeRepository.setBudgetId(userId, null);
       this.historyRepository.setBudgetId(userId, null);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -603,7 +603,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public async setHeaderType(headerType: PlannerHeaderType): Promise<void> {
     const changed = await this.headerTypeState.setHeaderType(headerType);
     if (changed) {
-      await this.recalculateItemEvents(
+      await this.recalculateFlowEvents(
         headerType,
         this.forecastMonthsState.getEffectiveForecastMonths(),
       );
@@ -618,7 +618,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public async setForecastYears(years: number): Promise<void> {
     const changed = await this.forecastMonthsState.setForecastYears(years);
     if (changed) {
-      await this.recalculateItemEvents(
+      await this.recalculateFlowEvents(
         this.headerTypeState.getCurrentHeaderType(),
         this.forecastMonthsState.getEffectiveForecastMonths(),
       );
@@ -633,8 +633,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     budgetRepository: BudgetService;
     accountRepository: AccountService;
     categoryRepository: CategoryService;
-    itemRepository: ItemService;
-    itemChangeRepository: ItemChangeService;
+    flowRepository: FlowService;
+    flowEventChangeRepository: FlowEventChangeService;
     historyRepository: HistoryService;
     errorRepository: ErrorRepository;
     apiService: ApiService;
@@ -645,8 +645,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         repositories.budgetRepository,
         repositories.accountRepository,
         repositories.categoryRepository,
-        repositories.itemRepository,
-        repositories.itemChangeRepository,
+        repositories.flowRepository,
+        repositories.flowEventChangeRepository,
         repositories.historyRepository,
         repositories.errorRepository,
         repositories.apiService,
@@ -681,7 +681,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Internal method to load all data for a budget.
    * Extracted to avoid duplication between selectBudget() and refreshCurrentBudget().
    * @param budgetId The budget ID to load data for
-   * @param preserveExistingEvents When true, keeps existing item events visible until new data arrives.
+   * @param preserveExistingEvents When true, keeps existing flow events visible until new data arrives.
    *                               Used when refreshing the same budget to avoid showing "No Items" flash.
    */
   private async loadBudgetData(
@@ -694,12 +694,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.isLoadingBudget = true;
 
     // Cancel any in-flight event calculations
-    this.itemEventState.cancelCurrentCalculation();
+    this.flowEventState.cancelCurrentCalculation();
 
-    // Only clear item events when switching budgets (not when refreshing same budget)
-    // This prevents the "No Item Events Found" flash when returning to an inactive tab
+    // Only clear flow events when switching budgets (not when refreshing same budget)
+    // This prevents the "No Flow Events Found" flash when returning to an inactive tab
     if (!preserveExistingEvents) {
-      this.itemEventState.clearItemEvents();
+      this.flowEventState.clearFlowEvents();
       // Clear optimistic state for the old budget
       if (this.optimisticallyResolvedSubject.value.size > 0) {
         this.optimisticallyResolvedSubject.next(new Map());
@@ -726,13 +726,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // (S1/S2) only emit when a slice actually changed, so if this count is
     // unchanged after hydration, none of the recalc inputs (accounts,
     // categories, items, changes) changed (S3).
-    const emissionsBefore = this.itemEventState.getEntityEmissionCount();
+    const emissionsBefore = this.flowEventState.getEntityEmissionCount();
 
     this.apiService.hydrateBudgetBootstrap({
       budget: bootstrap.budget,
       accounts: bootstrap.accounts,
       categories: bootstrap.categories,
-      items: bootstrap.items,
+      items: bootstrap.flows,
       changes: bootstrap.changes,
     });
 
@@ -745,16 +745,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Clear loading flag before recalculation
     this.isLoadingBudget = false;
 
-    // Recalculate item events unless this was a same-budget refetch that
+    // Recalculate flow events unless this was a same-budget refetch that
     // changed nothing (S3). Only skip on the preserveExistingEvents path: the
     // budget-switch path (preserveExistingEvents=false) cleared events above,
     // so it must always recalculate to repopulate them. When nothing emitted,
     // the existing planner events are still valid, so recalculating would just
     // reproduce them and flash the planner for no reason.
     const entitiesUnchanged =
-      this.itemEventState.getEntityEmissionCount() === emissionsBefore;
+      this.flowEventState.getEntityEmissionCount() === emissionsBefore;
     if (!(preserveExistingEvents && entitiesUnchanged)) {
-      await this.itemEventState.recalculateItemEvents(
+      await this.flowEventState.recalculateFlowEvents(
         this.headerTypeState.getCurrentHeaderType(),
         this.forecastMonthsState.getEffectiveForecastMonths(),
       );
@@ -768,7 +768,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Refreshes data for the currently selected budget.
    * Used by useAppLifecycle for multi-tab sync on focus.
    * Unlike selectBudget(), this always fetches fresh data even if already selected.
-   * Preserves existing item events to avoid "No Item Events Found" flash.
+   * Preserves existing flow events to avoid "No Flow Events Found" flash.
    */
   async refreshCurrentBudget(): Promise<void> {
     if (!this.budgetId || !this.userId) {
@@ -1435,15 +1435,32 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Item Operations
+   * Flow Operations
    */
 
-  async selectItem(itemId: string | null): Promise<void> {
-    await this.itemRepository.selectItem(itemId);
+  async selectFlow(flowId: string | null): Promise<void> {
+    await this.flowRepository.selectFlow(flowId);
   }
 
-  async saveItem(
-    item: Item,
+  /**
+   * Rejects a save when a DIFFERENT flow in the current budget already uses
+   * the name (case-insensitive), using cached flows (no network request).
+   * Shared by saveFlow and saveFlowWithScheduleReset so the user-facing
+   * message cannot drift between the two save paths; the wording matches
+   * FlowEditModal's inline duplicate-name error.
+   */
+  private async assertFlowNameAvailable(flow: Flow): Promise<void> {
+    const existingFlows = (await firstValueFrom(this.flows$)) || [];
+    const duplicate = existingFlows.find(
+      (f) => f.nm.toLowerCase() === flow.nm.toLowerCase() && f.id !== flow.id, // Exclude the current flow when updating
+    );
+    if (duplicate) {
+      throw new Error(`A flow named "${flow.nm}" already exists`);
+    }
+  }
+
+  async saveFlow(
+    item: Flow,
     select: boolean = false,
     opts?: ApiCallOptions,
   ): Promise<void> {
@@ -1452,28 +1469,21 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      // Check for duplicate item name using cached items (no network request)
-      const existingItems = (await firstValueFrom(this.items$)) || [];
-      const duplicateItem = existingItems.find(
-        (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
-      );
-      if (duplicateItem) {
-        throw new Error(`An item named "${item.nm}" already exists`);
-      }
+      await this.assertFlowNameAvailable(item);
 
-      await this.itemRepository.saveItem(item, undefined, select, opts);
+      await this.flowRepository.saveFlow(item, undefined, select, opts);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'saveItem',
-        entity: 'Item',
-        data: { itemId: item.id },
+        operation: 'saveFlow',
+        entity: 'Flow',
+        data: { flowId: item.id },
       });
     }
   }
 
-  async updateItem(
-    itemId: string,
-    updates: Partial<Item>,
+  async updateFlow(
+    flowId: string,
+    updates: Partial<Flow>,
     opts?: ApiCallOptions,
   ): Promise<void> {
     try {
@@ -1481,53 +1491,53 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Direct partial update — bypasses saveItem's duplicate-name check
-      // (irrelevant when nm isn't changing) and avoids carrying along Item
-      // fields that may fail UpdateItemSchema for legacy data
+      // (irrelevant when nm isn't changing) and avoids carrying along Flow
+      // fields that may fail UpdateFlowSchema for legacy data
       // (sort: 0, ver: 0, schedules with empty dts/dys arrays, etc.).
       // See docs/production-incidents/2026-05-01-reconciliation-dialog-issues.md issue #1.
-      await this.apiService.updateItem(itemId, updates, opts);
+      await this.apiService.updateFlow(flowId, updates, opts);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'updateItem',
-        entity: 'Item',
-        data: { itemId },
+        operation: 'updateFlow',
+        entity: 'Flow',
+        data: { flowId },
       });
     }
   }
 
-  async deleteItem(itemId: string, opts?: ApiCallOptions): Promise<void> {
+  async deleteFlow(flowId: string, opts?: ApiCallOptions): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Database CASCADE handles item_event_changes deletion automatically
-      await this.itemRepository.delete(itemId, opts);
+      await this.flowRepository.delete(flowId, opts);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'deleteItem',
-        entity: 'Item',
-        data: { itemId },
+        operation: 'deleteFlow',
+        entity: 'Flow',
+        data: { flowId },
       });
     }
   }
 
-  async clearItemEventChanges(itemId: string): Promise<void> {
+  async clearFlowEventChanges(flowId: string): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      await this.itemChangeRepository.deleteChangesForItem(itemId);
+      await this.flowEventChangeRepository.deleteChangesForFlow(flowId);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'clearItemEventChanges',
-        entity: 'ItemEventChange',
-        data: { itemId },
+        operation: 'clearFlowEventChanges',
+        entity: 'FlowEventChange',
+        data: { flowId },
       });
     }
   }
 
-  async saveItemWithScheduleReset(
-    item: Item,
+  async saveFlowWithScheduleReset(
+    item: Flow,
     select: boolean = false,
     opts?: ApiCallOptions,
   ): Promise<void> {
@@ -1536,53 +1546,46 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      // Check for duplicate item name using cached items (no network request)
-      const existingItems = (await firstValueFrom(this.items$)) || [];
-      const duplicateItem = existingItems.find(
-        (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
-      );
-      if (duplicateItem) {
-        throw new Error(`An item named "${item.nm}" already exists`);
-      }
+      await this.assertFlowNameAvailable(item);
 
       // First clear all changes for this item since positions are no longer valid
-      await this.itemChangeRepository.deleteChangesForItem(item.id);
+      await this.flowEventChangeRepository.deleteChangesForFlow(item.id);
 
       // Then save the item (this will trigger event recalculation)
-      await this.itemRepository.saveItem(item, undefined, select, opts);
+      await this.flowRepository.saveFlow(item, undefined, select, opts);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'saveItemWithScheduleReset',
-        entity: 'Item',
-        data: { itemId: item.id },
+        operation: 'saveFlowWithScheduleReset',
+        entity: 'Flow',
+        data: { flowId: item.id },
       });
     }
   }
 
-  async reorderItems(itemId: string, newPosition: number): Promise<void> {
+  async reorderFlows(flowId: string, newPosition: number): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      await this.itemRepository.reorder(itemId, newPosition);
+      await this.flowRepository.reorder(flowId, newPosition);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'reorderItems',
-        entity: 'Item',
-        data: { itemId, newPosition },
+        operation: 'reorderFlows',
+        entity: 'Flow',
+        data: { flowId, newPosition },
       });
     }
   }
 
   /**
-   * Reorders an item event in the planner view
+   * Reorders a flow event in the planner view
    * Handles both position changes and date context changes
    *
    * @param eventId ID of the event being reordered
    * @param toIndex New index position in the events array
    * @returns Promise that resolves when the reordering is complete
    */
-  async reorderItemEvent(eventId: string, toIndex: number): Promise<void> {
+  async reorderFlowEvent(eventId: string, toIndex: number): Promise<void> {
     // Prevent concurrent reorder operations
     if (this.isReordering) {
       return;
@@ -1595,7 +1598,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // The toIndex is based on the planner grid array which includes headers
       const currentEvents = this.getCurrentPlannerEvents();
       // Call the repository method to handle the reordering logic
-      await this.itemChangeRepository.reorderItemEvent(
+      await this.flowEventChangeRepository.reorderFlowEvent(
         eventId,
         toIndex,
         currentEvents,
@@ -1606,21 +1609,21 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     } catch (error) {
       // Log but don't re-throw - optimistic update already happened,
       // and re-throwing causes unhandled promise rejections that can break UI
-      console.error('Error reordering item event:', error);
+      console.error('Error reordering flow event:', error);
     } finally {
       this.isReordering = false;
     }
   }
 
   /**
-   * Moves an item event to a specific date.
+   * Moves a flow event to a specific date.
    * Used by the calendar view for drag-and-drop operations.
    *
    * @param eventId ID of the event being moved (format: 'itemId-position')
    * @param targetDate The date to move the event to
    * @returns Promise that resolves when the move is complete
    */
-  async moveItemEventToDate(eventId: string, targetDate: Date): Promise<void> {
+  async moveFlowEventToDate(eventId: string, targetDate: Date): Promise<void> {
     try {
       // Parse the eventId to get itemId and position
       // Event ID format is 'itemId-position' where itemId may contain hyphens
@@ -1638,30 +1641,30 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Find the event in our current events (raw events, no headers)
-      const currentEvents = this.getCurrentItemEvents();
-      let itemEvent = currentEvents.find((e) => e.id === eventId);
+      const currentEvents = this.getCurrentFlowEvents();
+      let flowEvent = currentEvents.find((e) => e.id === eventId);
 
-      if (!itemEvent) {
+      if (!flowEvent) {
         // Try to find by item ID and position as fallback
-        itemEvent = currentEvents.find(
+        flowEvent = currentEvents.find(
           (e) => e.item?.id === itemId && e.pos === position,
         );
 
-        if (!itemEvent) {
+        if (!flowEvent) {
           throw new Error(`Event with ID ${eventId} not found`);
         }
       }
 
       // Create or update the change for this event
-      await this.saveItemEventChange(itemEvent, { payOn: targetDate });
+      await this.saveFlowEventChange(flowEvent, { payOn: targetDate });
     } catch (error) {
-      console.error('Error moving item event to date:', error);
+      console.error('Error moving flow event to date:', error);
       throw error;
     }
   }
 
   /**
-   * Reorders an item event to a specific date and position.
+   * Reorders a flow event to a specific date and position.
    * Used by the calendar view for drag-and-drop operations.
    * Calculates the sort value based on insertAfterEventId.
    *
@@ -1670,7 +1673,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * @param insertAfterEventId The event ID to insert after (null = insert at start)
    * @returns Promise that resolves when the move is complete
    */
-  async reorderItemEventToDate(
+  async reorderFlowEventToDate(
     eventId: string,
     targetDate: Date,
     insertAfterEventId: string | null,
@@ -1681,7 +1684,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Don't re-sort by sort value - that would give us the old order before the drag
       const plannerEvents = this.getCurrentPlannerEvents();
       const draggedEvent = plannerEvents.find(
-        (e): e is ItemEvent =>
+        (e): e is FlowEvent =>
           !('header' in e && e.header === true) && e.id === eventId,
       );
 
@@ -1693,7 +1696,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Find all events on the target date in their VISUAL order (from planner events)
       // This preserves the order from the optimistic update
       const allEventsOnTargetDate = plannerEvents.filter(
-        (event): event is ItemEvent => {
+        (event): event is FlowEvent => {
           if ('header' in event && event.header === true) return false;
           const eventDate = DateUtils.toDateAtNoon(event.payOn);
           return eventDate.getTime() === targetDate.getTime();
@@ -1738,7 +1741,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         // Find the nearest Same-Priority neighbors
 
         // 1. Scan BACKWARDS from insertion point to find prevSame
-        let prevSame: ItemEvent | undefined;
+        let prevSame: FlowEvent | undefined;
         if (insertAfterIndexMixed !== -1) {
           for (let i = insertAfterIndexMixed; i >= 0; i--) {
             const event = eventsExcludingDragged[i];
@@ -1752,7 +1755,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         }
 
         // 2. Scan FORWARDS from insertion point to find nextSame
-        let nextSame: ItemEvent | undefined;
+        let nextSame: FlowEvent | undefined;
         // Start from index + 1 (if index is -1, starts at 0, which is correct)
         for (
           let i = insertAfterIndexMixed + 1;
@@ -1786,16 +1789,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         }
       }
 
-      // Build the change object - same pattern as reorderItemEvent for consistent optimistic updates
-      const existingChange = this.itemChangeRepository
+      // Build the change object - same pattern as reorderFlowEvent for consistent optimistic updates
+      const existingChange = this.flowEventChangeRepository
         .getCurrentChanges()
         .find(
           (c) => c.schId === draggedEvent.schId && c.pos === draggedEvent.pos,
         );
 
-      const change: ItemEventChange = {
+      const change: FlowEventChange = {
         ...existingChange,
-        id: existingChange?.id || this.itemChangeRepository.generateChangeId(),
+        id:
+          existingChange?.id ||
+          this.flowEventChangeRepository.generateChangeId(),
         budgetId: draggedEvent.item.bgt,
         itemId: draggedEvent.item.id,
         schId: draggedEvent.schId || '',
@@ -1805,65 +1810,65 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         upd: new Date().toISOString(),
       };
 
-      // Use bulkUpsertChanges directly for immediate optimistic update (same as grid's reorderItemEvent)
-      await this.itemChangeRepository.bulkUpsertChanges([change], opts);
+      // Use bulkUpsertChanges directly for immediate optimistic update (same as grid's reorderFlowEvent)
+      await this.flowEventChangeRepository.bulkUpsertChanges([change], opts);
     } catch (error) {
-      console.error('Error reordering item event to date:', error);
+      console.error('Error reordering flow event to date:', error);
       throw error;
     }
   }
 
-  getChangesCountForItem(itemId: string): number {
-    return this.itemChangeRepository.getChangeCount(itemId);
+  getChangesCountForFlow(flowId: string): number {
+    return this.flowEventChangeRepository.getChangeCount(flowId);
   }
 
-  getChangesForSchedule(scheduleId: string): ItemEventChange[] {
-    return this.itemChangeRepository.getChangesForSchedule(scheduleId);
+  getChangesForSchedule(scheduleId: string): FlowEventChange[] {
+    return this.flowEventChangeRepository.getChangesForSchedule(scheduleId);
   }
 
   async deleteChangesForSchedule(scheduleId: string): Promise<void> {
-    await this.itemChangeRepository.deleteChangesForSchedule(scheduleId);
+    await this.flowEventChangeRepository.deleteChangesForSchedule(scheduleId);
   }
 
   /**
-   * Item Event Operations
+   * Flow Event Operations
    */
 
-  selectItemEvent(itemEvent: ItemEvent | null): void {
-    this.itemEventState.selectItemEvent(itemEvent);
+  selectFlowEvent(flowEvent: FlowEvent | null): void {
+    this.flowEventState.selectFlowEvent(flowEvent);
   }
 
   /**
-   * Optimistically move an item event to a new date/position.
-   * Updates the itemEvents$ BehaviorSubject immediately for instant UI feedback.
-   * Used by PlannerCalendar for optimistic updates before calling reorderItemEventToDate.
+   * Optimistically move a flow event to a new date/position.
+   * Updates the flowEvents$ BehaviorSubject immediately for instant UI feedback.
+   * Used by PlannerCalendar for optimistic updates before calling reorderFlowEventToDate.
    */
-  moveItemEventOptimistic(
+  moveFlowEventOptimistic(
     eventId: string,
     targetDate: Date,
     insertAfterEventId: string | null,
   ): void {
-    this.itemEventState.moveItemEventOptimistic(
+    this.flowEventState.moveFlowEventOptimistic(
       eventId,
       targetDate,
       insertAfterEventId,
     );
   }
 
-  async payItemEvent(opts?: ApiCallOptions): Promise<void> {
+  async payFlowEvent(opts?: ApiCallOptions): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {
       return;
     }
 
-    const itemEvent = this.itemEventState.getSelectedItemEvent();
+    const flowEvent = this.flowEventState.getSelectedFlowEvent();
 
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      if (!itemEvent) {
-        throw new Error('No item event selected.');
+      if (!flowEvent) {
+        throw new Error('No flow event selected.');
       }
 
       // Set operation in progress
@@ -1871,16 +1876,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Toggle between Paid and Scheduled status
       const newStatus =
-        itemEvent.sts === ItemEventStatus.Paid
-          ? ItemEventStatus.Scheduled
-          : ItemEventStatus.Paid;
+        flowEvent.sts === FlowEventStatus.Paid
+          ? FlowEventStatus.Scheduled
+          : FlowEventStatus.Paid;
 
-      await this.saveItemEventChange(itemEvent, { sts: newStatus }, opts);
+      await this.saveFlowEventChange(flowEvent, { sts: newStatus }, opts);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'payItemEvent',
-        entity: 'ItemEvent',
-        data: { itemId: itemEvent?.item.id, position: itemEvent?.pos },
+        operation: 'payFlowEvent',
+        entity: 'FlowEvent',
+        data: { itemId: flowEvent?.item.id, position: flowEvent?.pos },
       });
     } finally {
       // Always reset operation state
@@ -1915,15 +1920,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Gets an ItemEvent from the current itemEvents by itemId and position
+   * Gets an FlowEvent from the current flowEvents by itemId and position
    */
-  private getItemEventByIdAndPosition(
+  private getFlowEventByIdAndPosition(
     itemId: string,
     position: number,
     schId: string,
-  ): ItemEvent | null {
-    // getCurrentItemEvents() returns ItemEvent[] (no headers)
-    const events = this.itemEventState.getCurrentItemEvents();
+  ): FlowEvent | null {
+    // getCurrentItemEvents() returns FlowEvent[] (no headers)
+    const events = this.flowEventState.getCurrentFlowEvents();
 
     // Must match item ID, position, AND schedule ID to uniquely identify the event
     // An item can have multiple schedules with the same position number
@@ -1938,11 +1943,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Resolves a specific item event by itemId, position, and scheduleId
-   * This is the core resolution logic used by both resolveItemEvent and transaction matching
+   * Resolves a specific flow event by itemId, position, and scheduleId
+   * This is the core resolution logic used by both resolveFlowEvent and transaction matching
    */
-  async resolveItemByIdAndPosition(
-    itemId: string,
+  async resolveFlowByIdAndPosition(
+    flowId: string,
     position: number,
     schId: string,
     opts?: ApiCallOptions,
@@ -1952,59 +1957,59 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      // Get the actual ItemEvent from the planner grid data
+      // Get the actual FlowEvent from the planner grid data
       // Must include schId to uniquely identify the event (item can have multiple schedules)
-      const itemEvent = this.getItemEventByIdAndPosition(
-        itemId,
+      const flowEvent = this.getFlowEventByIdAndPosition(
+        flowId,
         position,
         schId,
       );
 
-      if (!itemEvent) {
+      if (!flowEvent) {
         throw new Error(
-          `ItemEvent not found for itemId: ${itemId}, position: ${position}`,
+          `FlowEvent not found for flowId: ${flowId}, position: ${position}`,
         );
       }
 
       // Check if already resolved (positions are per-schedule)
-      const schedule = itemEvent.item.sch?.find(
-        (s: Schedule) => s.id === itemEvent.schId,
+      const schedule = flowEvent.item.sch?.find(
+        (s: Schedule) => s.id === flowEvent.schId,
       );
       if (schedule?.res?.includes(position)) {
         // Already resolved, skip
         return;
       }
 
-      // Validate transfer items have a destination account
-      const isTransferCategory = itemEvent.item.category?.typ === 'T';
-      const transferToAccountId = itemEvent.change?.xfr || itemEvent.item.xfr;
+      // Validate transfer flows have a destination account
+      const isTransferCategory = flowEvent.item.category?.typ === 'T';
+      const transferToAccountId = flowEvent.change?.xfr || flowEvent.item.xfr;
       if (isTransferCategory && !transferToAccountId) {
         throw new Error(
-          'Cannot resolve transfer item: No destination account specified. ' +
-            'Please edit the item and select a destination account.',
+          'Cannot resolve transfer flow: No destination account specified. ' +
+            'Please edit the flow and select a destination account.',
         );
       }
 
       // Get the latest change data from in-memory (synchronous, no overhead)
-      const latestChange = this.itemChangeRepository
+      const latestChange = this.flowEventChangeRepository
         .getCurrentChanges()
-        .find((c) => c.itemId === itemEvent.item.id && c.pos === itemEvent.pos);
+        .find((c) => c.itemId === flowEvent.item.id && c.pos === flowEvent.pos);
 
       // Update the event with latest change data if it exists
       if (latestChange) {
-        itemEvent.change = latestChange;
+        flowEvent.change = latestChange;
       }
 
       // Add optimistic resolution BEFORE API call for immediate UI feedback
-      // Store full event data so charts can display it even after ItemEventState removes it
+      // Store full event data so charts can display it even after FlowEventState removes it
       // Key includes schId to distinguish between different schedules with same position
       // (e.g., multiple one-time schedules all with pos=1)
-      const eventKey = itemEvent.schId
-        ? `${itemId}_${itemEvent.schId}_${position}`
-        : `${itemId}_${position}`;
+      const eventKey = flowEvent.schId
+        ? `${flowId}_${flowEvent.schId}_${position}`
+        : `${flowId}_${position}`;
 
       const currentMap = new Map(this.optimisticallyResolvedSubject.value);
-      currentMap.set(eventKey, itemEvent);
+      currentMap.set(eventKey, flowEvent);
       this.optimisticallyResolvedSubject.next(currentMap);
 
       // Clear from optimisticallyUnresolved if present (e.g., resolve after undo)
@@ -2024,8 +2029,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         // intended balance impact (createHistoryEntry uses `amount` both for
         // the history row and for the no-tx balance update).
         let actualAmount: number | undefined;
-        if (itemEvent.item.trk) {
-          const txs = itemEvent.change?.txs;
+        if (flowEvent.item.trk) {
+          const txs = flowEvent.change?.txs;
           if (txs && txs.length > 0) {
             actualAmount = txs.reduce(
               (sum: number, tx: { amount: number }) =>
@@ -2042,8 +2047,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         // 4. Deletes change record
         // 5. Publishes SSE event with [item, history, account]
         // SSE historyItemsAdded$ will clear the optimistic state
-        await ApiService.getInstance().resolveItemEventAtomic(
-          itemEvent,
+        await ApiService.getInstance().resolveFlowEventAtomic(
+          flowEvent,
           'R',
           actualAmount,
           opts,
@@ -2057,9 +2062,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'resolveItemByIdAndPosition',
-        entity: 'Item',
-        data: { itemId, position },
+        operation: 'resolveFlowByIdAndPosition',
+        entity: 'Flow',
+        data: { flowId, position },
       });
       throw error; // Re-throw so caller knows it failed
     }
@@ -2069,47 +2074,47 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Checks if a tracked item cannot be resolved due to no transactions
    * Returns true if item is tracked and has no transactions
    */
-  needsBalanceConfirmation(itemEvent: ItemEvent): boolean {
-    if (!itemEvent.item.trk) {
+  needsBalanceConfirmation(flowEvent: FlowEvent): boolean {
+    if (!flowEvent.item.trk) {
       return false; // Non-tracked items can always be resolved
     }
 
     // Check if there's at least one transaction (expenses have negative amounts)
-    const hasTransaction = (itemEvent.change?.txs?.length ?? 0) > 0;
+    const hasTransaction = (flowEvent.change?.txs?.length ?? 0) > 0;
 
     // Prevent resolution only if there are no transactions
     return !hasTransaction;
   }
 
   // Deprecated - kept for backward compatibility
-  async resolveItemEventManually(opts?: ApiCallOptions): Promise<void> {
-    return this.resolveItemEvent(opts);
+  async resolveFlowEventManually(opts?: ApiCallOptions): Promise<void> {
+    return this.resolveFlowEvent(opts);
   }
 
   /**
-   * Resolves an item event manually
+   * Resolves a flow event manually
    * For tracked items: Only updates balance if transactions meet budget
    * For non-tracked items: Always updates balance
    * Note: UI prevents resolution of tracked items with insufficient transactions
    */
-  async resolveItemEvent(opts?: ApiCallOptions): Promise<void> {
+  async resolveFlowEvent(opts?: ApiCallOptions): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {
       return;
     }
 
-    const itemEvent = this.itemEventState.getSelectedItemEvent();
+    const flowEvent = this.flowEventState.getSelectedFlowEvent();
 
     try {
-      if (!itemEvent) {
+      if (!flowEvent) {
         return;
       }
 
-      if (!itemEvent.schId) {
-        console.error('[resolveItemEvent] Missing schId on item event:', {
-          itemId: itemEvent.item?.id,
-          itemName: itemEvent.item?.nm,
-          pos: itemEvent.pos,
+      if (!flowEvent.schId) {
+        console.error('[resolveFlowEvent] Missing schId on flow event:', {
+          itemId: flowEvent.item?.id,
+          itemName: flowEvent.item?.nm,
+          pos: flowEvent.pos,
         });
       }
 
@@ -2119,20 +2124,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // For non-tracked items: always update balance
       // For tracked items: balance already handled by transactions (safety check prevents update)
       // Use the shared resolution method (must include schId to uniquely identify the event)
-      await this.resolveItemByIdAndPosition(
-        itemEvent.item.id,
-        itemEvent.pos,
-        itemEvent.schId,
+      await this.resolveFlowByIdAndPosition(
+        flowEvent.item.id,
+        flowEvent.pos,
+        flowEvent.schId,
         opts,
       );
 
-      // Clear the selected item event to prevent duplicate operations
-      this.itemEventState.clearSelectedItemEvent();
+      // Clear the selected flow event to prevent duplicate operations
+      this.flowEventState.clearSelectedFlowEvent();
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'resolveItemEvent',
-        entity: 'ItemEvent',
-        data: { itemId: itemEvent?.item.id, position: itemEvent?.pos },
+        operation: 'resolveFlowEvent',
+        entity: 'FlowEvent',
+        data: { itemId: flowEvent?.item.id, position: flowEvent?.pos },
       });
     } finally {
       // Always reset operation state
@@ -2140,9 +2145,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async saveItemEventChange(
-    event: ItemEvent,
-    eventChange: Partial<ItemEventChange>,
+  async saveFlowEventChange(
+    event: FlowEvent,
+    eventChange: Partial<FlowEventChange>,
     opts?: ApiCallOptions,
   ): Promise<void> {
     try {
@@ -2151,25 +2156,25 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
       if (eventChange.sts === 'R') {
         throw new Error(
-          'saveItemEventChange can not be called to resolve an item event. Call resolveItemEvent instead.',
+          'saveFlowEventChange can not be called to resolve a flow event. Call resolveFlowEvent instead.',
         );
       }
 
-      if (eventChange.sts === ItemEventStatus.Paid && !eventChange.pdOn) {
+      if (eventChange.sts === FlowEventStatus.Paid && !eventChange.pdOn) {
         eventChange.pdOn = new Date();
       }
 
       // Get existing change from in-memory (synchronous, no overhead)
       // Changes are keyed by schId + pos (schedule-level positions)
-      const existingChange = this.itemChangeRepository
+      const existingChange = this.flowEventChangeRepository
         .getCurrentChanges()
         .find((c) => c.schId === event.schId && c.pos === event.pos);
 
       // Build a new change object preserving existing fields and overlaying new changes
       // Support two patterns:
-      // 1. Partial updates (payItemEvent): preserve all existing fields
+      // 1. Partial updates (payFlowEvent): preserve all existing fields
       // 2. Explicit deletion: undefined values remove fields
-      const updatedChange: ItemEventChange = {
+      const updatedChange: FlowEventChange = {
         // Start with existing change to preserve all fields (like txs, amt, etc.)
         ...existingChange,
         // Always include required fields
@@ -2185,7 +2190,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       };
 
       // Remove fields explicitly set to undefined (for field deletion)
-      (Object.keys(updatedChange) as Array<keyof ItemEventChange>).forEach(
+      (Object.keys(updatedChange) as Array<keyof FlowEventChange>).forEach(
         (key) => {
           if (
             updatedChange[key] === undefined &&
@@ -2199,18 +2204,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         },
       );
 
-      await this.itemChangeRepository.saveChange(updatedChange, opts);
+      await this.flowEventChangeRepository.saveChange(updatedChange, opts);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'saveItemEventChange',
-        entity: 'ItemEventChange',
+        operation: 'saveFlowEventChange',
+        entity: 'FlowEventChange',
         data: { itemId: event.item.id, position: event.pos },
       });
     }
   }
 
-  async batchUpdateItemEventChanges(
-    changes: Array<ItemEventChange>,
+  async batchUpdateFlowEventChanges(
+    changes: Array<FlowEventChange>,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -2220,7 +2225,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!changes.length) return;
 
       // Step 1: Get existing changes from in-memory (synchronous, no overhead)
-      const allChanges = this.itemChangeRepository.getCurrentChanges();
+      const allChanges = this.flowEventChangeRepository.getCurrentChanges();
 
       // Step 2: Prepare all changes with the correct IDs
       const preparedChanges = changes.map((change) => {
@@ -2236,7 +2241,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           // Generate new ID if needed
           return {
             ...change,
-            id: this.itemChangeRepository.generateChangeId(),
+            id: this.flowEventChangeRepository.generateChangeId(),
           };
         }
 
@@ -2248,7 +2253,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Add all changes to the batch
       for (const change of preparedChanges) {
         // Use simplified saveChange that won't do lookups in batch mode
-        this.itemChangeRepository.saveChange(change);
+        this.flowEventChangeRepository.saveChange(change);
       }
 
       // Step 4: Commit the batch
@@ -2256,20 +2261,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // console.log('Batch committed successfully')
 
       // Step 5: Refresh the changes stream
-      await this.itemChangeRepository.loadChanges();
+      await this.flowEventChangeRepository.loadChanges();
     } catch (error) {
       console.error('Error in batchUpdateItemEventChanges:', error);
       await this.handleError(error as Error, {
-        operation: 'batchUpdateItemEventChanges',
-        entity: 'ItemEventChange',
+        operation: 'batchUpdateFlowEventChanges',
+        entity: 'FlowEventChange',
         data: { changeCount: changes.length },
       });
       throw error;
     }
   }
 
-  async deleteItemEvent(
-    event: ItemEvent,
+  async deleteFlowEvent(
+    event: FlowEvent,
     opts?: ApiCallOptions,
   ): Promise<void> {
     // Prevent duplicate operations
@@ -2286,7 +2291,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       this.isOperationInProgress = true;
 
       // Get the latest change data from in-memory (synchronous, no overhead)
-      const latestChange = this.itemChangeRepository
+      const latestChange = this.flowEventChangeRepository
         .getCurrentChanges()
         .find((c) => c.itemId === event.item.id && c.pos === event.pos);
 
@@ -2302,14 +2307,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // 4. Publishes SSE event with [item, history]
       // Note: Delete operations never affect account balance
       // SSE event will update UI - no optimistic update needed
-      await ApiService.getInstance().deleteItemEventAtomic(event, opts);
+      await ApiService.getInstance().deleteFlowEventAtomic(event, opts);
 
-      // Clear the selected item event to prevent duplicate operations
-      this.itemEventState.clearSelectedItemEvent();
+      // Clear the selected flow event to prevent duplicate operations
+      this.flowEventState.clearSelectedFlowEvent();
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'deleteItemEvent',
-        entity: 'ItemEvent',
+        operation: 'deleteFlowEvent',
+        entity: 'FlowEvent',
         data: { itemId: event.item.id, position: event.pos },
       });
     } finally {
@@ -2318,11 +2323,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async getChangeFromEvent(event: ItemEvent): Promise<ItemEventChange | null> {
-    return this.itemChangeRepository.getByPosition(event.item.id, event.pos);
+  async getChangeFromEvent(event: FlowEvent): Promise<FlowEventChange | null> {
+    return this.flowEventChangeRepository.getByPosition(
+      event.item.id,
+      event.pos,
+    );
   }
 
-  async deleteChangeForItemEvent(
+  async deleteChangeForFlowEvent(
     itemId: string,
     position: number,
     opts?: ApiCallOptions,
@@ -2331,15 +2339,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      await this.itemChangeRepository.deleteChangeForPosition(
+      await this.flowEventChangeRepository.deleteChangeForPosition(
         itemId,
         position,
         opts,
       );
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'deleteChangeForItemEvent',
-        entity: 'ItemEventChange',
+        operation: 'deleteChangeForFlowEvent',
+        entity: 'FlowEventChange',
         data: { itemId, position },
       });
     }
@@ -2349,61 +2357,61 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Scheule Operations
    */
 
-  async addScheduleToItem(itemId: string, schedule: Schedule): Promise<void> {
+  async addScheduleToFlow(flowId: string, schedule: Schedule): Promise<void> {
     try {
-      const item = await this.itemRepository.getById(itemId);
-      if (!item) throw new Error('Item not found');
+      const item = await this.flowRepository.getById(flowId);
+      if (!item) throw new Error('Flow not found');
 
       item.sch.push(schedule);
-      await this.itemRepository.saveItem(item);
+      await this.flowRepository.saveFlow(item);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'addScheduleToItem',
+        operation: 'addScheduleToFlow',
         entity: 'Schedule',
-        data: { itemId },
+        data: { flowId },
       });
     }
   }
 
-  async updateScheduleInItem(
-    itemId: string,
+  async updateScheduleInFlow(
+    flowId: string,
     scheduleIndex: number,
     schedule: Schedule,
   ): Promise<void> {
     try {
-      const item = await this.itemRepository.getById(itemId);
-      if (!item) throw new Error('Item not found');
+      const item = await this.flowRepository.getById(flowId);
+      if (!item) throw new Error('Flow not found');
       if (scheduleIndex >= item.sch.length)
         throw new Error('Invalid schedule index');
 
       item.sch[scheduleIndex] = schedule;
-      await this.itemRepository.saveItem(item);
+      await this.flowRepository.saveFlow(item);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'updateScheduleInItem',
+        operation: 'updateScheduleInFlow',
         entity: 'Schedule',
-        data: { itemId, scheduleIndex },
+        data: { flowId, scheduleIndex },
       });
     }
   }
 
-  async removeScheduleFromItem(
-    itemId: string,
+  async removeScheduleFromFlow(
+    flowId: string,
     scheduleIndex: number,
   ): Promise<void> {
     try {
-      const item = await this.itemRepository.getById(itemId);
-      if (!item) throw new Error('Item not found');
+      const item = await this.flowRepository.getById(flowId);
+      if (!item) throw new Error('Flow not found');
       if (scheduleIndex >= item.sch.length)
         throw new Error('Invalid schedule index');
 
       item.sch.splice(scheduleIndex, 1);
-      await this.itemRepository.saveItem(item);
+      await this.flowRepository.saveFlow(item);
     } catch (error) {
       await this.handleError(error as Error, {
-        operation: 'removeScheduleFromItem',
+        operation: 'removeScheduleFromFlow',
         entity: 'Schedule',
-        data: { itemId, scheduleIndex },
+        data: { flowId, scheduleIndex },
       });
     }
   }
@@ -2481,9 +2489,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Reversing a resolve/delete: drop the refetch-guard entry so a later
       // refetch does not re-apply the position change we are undoing.
-      if (historyItem.itmId && historyItem.schId) {
+      if (historyItem.flowId && historyItem.schId) {
         this.apiService.clearOptimisticPositionOp(
-          historyItem.itmId,
+          historyItem.flowId,
           historyItem.schId,
           historyItem.pos,
         );
@@ -2492,10 +2500,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Add optimistic undo BEFORE API call for immediate UI feedback
       // Store the event to display as scheduled while undo is processing
       // Key includes schId to distinguish between different schedules with same position
-      const itmIdKey = historyItem.itmId || `orphan_${historyItem.id}`;
+      const flowIdKey = historyItem.flowId || `orphan_${historyItem.id}`;
       const eventKey = historyItem.schId
-        ? `${itmIdKey}_${historyItem.schId}_${historyItem.pos}`
-        : `${itmIdKey}_${historyItem.pos}`;
+        ? `${flowIdKey}_${historyItem.schId}_${historyItem.pos}`
+        : `${flowIdKey}_${historyItem.pos}`;
       const resolvedEvent =
         this.optimisticallyResolvedSubject.value.get(eventKey);
 
@@ -2503,7 +2511,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Use the event from optimisticallyResolved if available (preserves full event data)
       // CRITICAL: Use the history item's pd (paid date) as payOn so the event stays in the same
       // bar position as the resolved event. Otherwise it would jump to its original scheduled date.
-      let scheduledEvent: ItemEvent | null = null;
+      let scheduledEvent: FlowEvent | null = null;
       if (resolvedEvent) {
         // Transform resolved event back to scheduled, keeping same payOn as history item
         // Use payOn (effective/displayed date), not pd (paid date), for sort stability
@@ -2513,7 +2521,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         scheduledEvent = {
           ...resolvedEvent,
           payOn: resolvedPayOn,
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
           stsFormatted: 'Scheduled',
           fromHistory: false,
           historyId: undefined,
@@ -2529,7 +2537,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
         scheduledEvent = {
           header: false as const,
-          id: `${historyItem.itmId}_${historyItem.pos}`,
+          id: `${historyItem.flowId}_${historyItem.pos}`,
           index: 0,
           schId: historyItem.schId || '',
           pos: historyItem.pos,
@@ -2545,7 +2553,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           remAmt: historyItem.amt,
           actAmt: historyItem.amt,
           txTotal: 0,
-          sts: ItemEventStatus.Scheduled,
+          sts: FlowEventStatus.Scheduled,
           stsFormatted: 'Scheduled',
           dueOn,
           payOn,
@@ -2554,7 +2562,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           ),
           totals: [],
           item: {
-            id: historyItem.itmId,
+            id: historyItem.flowId,
             nm: historyItem.nm,
             des: historyItem.des,
             cat: historyItem.catId,
@@ -2605,7 +2613,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         // SSE historyItemsRemoved$ will clear the optimistic state
         // The API service reloads items and changes, so we just need to trigger
         // event recalculation by reloading the planner grid data
-        // This ensures ItemEventCalculator recalculates all events with the updated data
+        // This ensures FlowEventCalculator recalculates all events with the updated data
       } catch (apiError) {
         // Rollback optimistic update on failure
         const rollbackMap = new Map(this.optimisticallyUnresolvedSubject.value);
@@ -2617,7 +2625,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       await this.handleError(error as Error, {
         operation: 'undoHistoryItem',
         entity: 'HistoryItem',
-        data: { historyItemId: historyItem.id, itemId: historyItem.itmId },
+        data: { historyItemId: historyItem.id, itemId: historyItem.flowId },
       });
       throw error;
     }
@@ -2697,40 +2705,40 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Recalculates all item events based on current data state.
-   * Delegates to ItemEventState which handles all calculation logic.
+   * Recalculates all flow events based on current data state.
+   * Delegates to FlowEventState which handles all calculation logic.
    */
-  public recalculateItemEvents(
+  public recalculateFlowEvents(
     headerType: PlannerHeaderType = PlannerHeaderType.PayPeriod,
     forecastMonths: number = 12,
   ): Promise<void> {
-    return this.itemEventState.recalculateItemEvents(
+    return this.flowEventState.recalculateFlowEvents(
       headerType,
       forecastMonths,
     );
   }
 
-  // Returns raw item events (no headers, includes resolved) - for general lookups
-  getCurrentItemEvents(): ItemEvent[] {
-    return this.itemEventState.getCurrentItemEvents();
+  // Returns raw flow events (no headers, includes resolved) - for general lookups
+  getCurrentFlowEvents(): FlowEvent[] {
+    return this.flowEventState.getCurrentFlowEvents();
   }
 
   // Returns planner events (resolved filtered out + headers) - for PlannerGrid/export
-  getCurrentPlannerEvents(): GridItemEvent[] {
-    return this.itemEventState.getCurrentPlannerEvents();
+  getCurrentPlannerEvents(): GridFlowEvent[] {
+    return this.flowEventState.getCurrentPlannerEvents();
   }
 
   /**
    * Export Operations
    */
 
-  async getItemEventsExportData(columns: ColDef[]): Promise<any[]> {
+  async getFlowEventsExportData(columns: ColDef[]): Promise<any[]> {
     // Use raw events for export data (no headers to filter)
-    const events = this.itemEventState.getCurrentItemEvents();
+    const events = this.flowEventState.getCurrentFlowEvents();
     const accounts = await firstValueFrom(this.accounts$);
     const selectedBudget = await firstValueFrom(this.selectedBudget$);
 
-    return events.map((itemEvent) => {
+    return events.map((flowEvent) => {
       const row: Record<string, any> = {};
       for (const col of columns) {
         if (!col.headerName || !col.field) continue;
@@ -2740,29 +2748,29 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         switch (col.field) {
           case 'amt':
             row[name] =
-              itemEvent.item.category.typ === EXPENSE_CATEGORY
-                ? -itemEvent.effAmt
-                : itemEvent.effAmt;
+              flowEvent.item.category.typ === EXPENSE_CATEGORY
+                ? -flowEvent.effAmt
+                : flowEvent.effAmt;
             break;
           case 'dueOn':
-            row[name] = DateUtils.formatDate(itemEvent.dueOn);
+            row[name] = DateUtils.formatDate(flowEvent.dueOn);
             break;
           case 'payOn':
-            row[name] = DateUtils.formatDate(itemEvent.payOn);
+            row[name] = DateUtils.formatDate(flowEvent.payOn);
             break;
           case 'sts':
-            row[name] = itemEvent.sts === formatItemEventStatus(itemEvent.sts);
+            row[name] = flowEvent.sts === formatFlowEventStatus(flowEvent.sts);
             break;
           case 'totals':
             accounts?.forEach((account, i) => {
               row[account.nm] = NumberUtils.formatCurrency(
-                itemEvent.totals[i].bal,
+                flowEvent.totals[i].bal,
                 selectedBudget?.cur ?? 'USD',
               );
             });
             break;
           default:
-            row[name] = itemEvent[col.field as keyof typeof itemEvent];
+            row[name] = flowEvent[col.field as keyof typeof flowEvent];
         }
       }
       return row;
@@ -2777,7 +2785,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.budgetId = null;
     this.subscriptions.forEach((sub) => sub.unsubscribe());
     this.headerTypeState.dispose();
-    this.itemEventState.dispose();
+    this.flowEventState.dispose();
     this.budgetPermissionState.dispose();
 
     // Dispose repositories
@@ -2785,8 +2793,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.budgetRepository.dispose();
     this.accountRepository.dispose();
     this.categoryRepository.dispose();
-    this.itemRepository.dispose();
-    this.itemChangeRepository.dispose();
+    this.flowRepository.dispose();
+    this.flowEventChangeRepository.dispose();
     this.historyRepository.dispose();
     this.errorRepository.dispose();
   }
@@ -2832,14 +2840,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Fetch items for a specific budget directly from API.
+   * Fetch flows for a specific budget directly from API.
    * Does NOT switch the currently selected budget.
    */
-  async getItems(budgetId: string): Promise<Item[]> {
-    const response = await ApiService.getInstance().request<{ items: Item[] }>(
+  async getFlows(budgetId: string): Promise<Flow[]> {
+    const response = await ApiService.getInstance().request<{ flows: Flow[] }>(
       'GET',
-      `/api/budgets/${budgetId}/items`,
+      `/api/budgets/${budgetId}/flows`,
     );
-    return response.items;
+    return response.flows;
   }
 }

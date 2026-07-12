@@ -166,7 +166,7 @@ export async function performDeleteAndWait(
 export async function performDeleteAndWaitForRefetch(
   page: Page,
   clickAction: () => Promise<void>,
-  _entityType: 'budget' | 'account' | 'categor' | 'item' | 'histor',
+  _entityType: 'budget' | 'account' | 'categor' | 'flow' | 'histor',
   timeout = 10000,
 ): Promise<void> {
   // Set up listener BEFORE clicking to ensure we catch the response
@@ -537,7 +537,7 @@ export async function resolveSelectedEvent(
 ): Promise<void> {
   const resolvePromise = page.waitForResponse(
     (response) =>
-      /\/api\/budgets\/[^/]+\/items\/[^/]+\/resolve-event/.test(
+      /\/api\/budgets\/[^/]+\/flows\/[^/]+\/resolve-event/.test(
         response.url(),
       ) &&
       response.request().method() === 'POST' &&
@@ -624,7 +624,7 @@ export async function undoHistoryItem(
 export async function clickSaveAndWaitForResponse(
   page: Page,
   modal: Locator,
-  entityType: 'budget' | 'account' | 'categor' | 'item',
+  entityType: 'budget' | 'account' | 'categor' | 'flow',
   timeout = 10000,
 ): Promise<void> {
   const saveButton = modal.getByRole('button', { name: 'Save', exact: true });

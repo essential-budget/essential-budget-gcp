@@ -20,7 +20,7 @@ import { PeriodType } from './PeriodSelector';
 import { getDateRangeForPeriod, formatDateRange } from '../../utils/chartUtils';
 import { getPeriodDisplayName } from '../../utils/periodUtils';
 import {
-  ItemEvent,
+  FlowEvent,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -36,12 +36,12 @@ import { calculateDimensions, createLinearScale } from './d3/d3ChartUtils';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { ZoomControls } from './ZoomControls';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
-import ItemEventEditModals from '../ItemEventEditModals';
-import { useItemEventEditing } from '../../hooks/useItemEventEditing';
-import { useFullItems } from '../../hooks/useFullItems';
+import FlowEventEditModals from '../FlowEventEditModals';
+import { useFlowEventEditing } from '../../hooks/useFlowEventEditing';
+import { useFullFlows } from '../../hooks/useFullFlows';
 
 interface AccountBalanceChartProps {
-  itemEvents: ItemEvent[]; // Pre-filtered non-resolved events with totals calculated
+  itemEvents: FlowEvent[]; // Pre-filtered non-resolved events with totals calculated
   accounts: Account[];
   categories: Category[];
   budgetTrackerService: IBudgetTrackerService;
@@ -131,13 +131,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   // parent item when the user picks "Go to parent item". This chart previously
   // subscribed only to forecastYears$ and had no item hydration - the gap that
   // made "Go to parent item" a silent no-op here.
-  const fullItems = useFullItems(budgetTrackerService);
+  const fullFlows = useFullFlows(budgetTrackerService);
 
   // The single item-event / item edit controller, rendered through
-  // <ItemEventEditModals> (which bakes in the "Go to parent item" bridge so it
-  // can never be dropped). editItemEvent is useCallback-stable.
-  const editing = useItemEventEditing({ budgetTrackerService, fullItems });
-  const { editItemEvent } = editing;
+  // <FlowEventEditModals> (which bakes in the "Go to parent item" bridge so it
+  // can never be dropped). editFlowEvent is useCallback-stable.
+  const editing = useFlowEventEditing({ budgetTrackerService, fullFlows });
+  const { editFlowEvent } = editing;
 
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(
@@ -317,7 +317,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     );
 
     // Group events by date
-    const eventsByDate = new Map<string, ItemEvent[]>();
+    const eventsByDate = new Map<string, FlowEvent[]>();
     itemEvents.forEach((itemEvent) => {
       const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
       if (!eventsByDate.has(dateKey)) {
@@ -448,7 +448,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
     // Build a map of account name -> array of transaction events
     const transactionEventsMap = new Map<string, TransactionEvent[]>();
-    const eventsByAccountMap = new Map<string, ItemEvent[]>();
+    const eventsByAccountMap = new Map<string, FlowEvent[]>();
 
     // Track all events for each account (itemEvents excludes resolved)
     itemEvents.forEach((itemEvent) => {
@@ -686,12 +686,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     (item: TreeLegendItem) => {
       // Check if this is an event node
       if (item.id.includes('-event-') && item.metadata?.entity) {
-        const event = item.metadata.entity as ItemEvent;
+        const event = item.metadata.entity as FlowEvent;
         // Validate event has required data for editing. The schId guard stays
         // inline here (preserving this chart's existing behavior); the shared
         // hook deliberately does not guard, so callers keep their own.
         if (event.schId) {
-          editItemEvent(event);
+          editFlowEvent(event);
         }
         return;
       }
@@ -702,7 +702,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         setEditingAccount(account);
       }
     },
-    [accounts, editItemEvent],
+    [accounts, editFlowEvent],
   );
 
   // Render chart
@@ -2063,7 +2063,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         account={editingAccount || undefined}
         isSaving={false}
       />
-      <ItemEventEditModals
+      <FlowEventEditModals
         controller={editing}
         accounts={accounts}
         categories={categories}

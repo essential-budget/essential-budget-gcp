@@ -42,7 +42,7 @@ const linesResult = { value: [] as object[] };
 // skip. The reversal no longer reads the receipt's matched_transaction_hash.
 const reverseDeleted = {
   value: [] as Array<{
-    item_id: string;
+    flow_id: string;
     position: number;
     hash: string | null;
     amount: number;
@@ -287,7 +287,7 @@ describe('POST receipts/:receiptId/proposed-association preview (in-process)', (
     receiptsResult.value = [receiptRow()];
     linesResult.value = [lineRow()];
     const res = await postPreview({
-      draft: [{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }],
+      draft: [{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }],
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -311,7 +311,7 @@ describe('POST receipts/:receiptId/proposed-association preview (in-process)', (
 
   it('returns 404 when the receipt is not accessible (no row)', async () => {
     const res = await postPreview({
-      draft: [{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }],
+      draft: [{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }],
     });
     expect(res.status).toBe(404);
   });
@@ -347,7 +347,7 @@ describe('POST receipts/:receiptId/confirm-association (in-process)', () => {
     expect(await res.json()).toEqual({
       posted: 0,
       resolved: 0,
-      itemsTracked: [],
+      flowsTracked: [],
     });
   });
 
@@ -358,6 +358,29 @@ describe('POST receipts/:receiptId/confirm-association (in-process)', () => {
     expect(((await res.json()) as { error: string }).error).toBe(
       'Invalid request body',
     );
+  });
+
+  it('accepts an event choice keyed by flowId (slice 5.1 wire)', async () => {
+    receiptsResult.value = [receiptRow()];
+    linesResult.value = []; // nothing maps -> no-op 200; the schema gate is the point
+    const res = await postConfirm({
+      events: [{ flowId: 'A', schId: 's1', pos: 0 }],
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects an event choice without flowId, including the retired legacy itemId key (400)', async () => {
+    receiptsResult.value = [receiptRow()];
+    for (const events of [
+      [{ schId: 's1', pos: 0 }], // no key
+      [{ itemId: 'A', schId: 's1', pos: 0 }], // retired legacy key
+    ]) {
+      const res = await postConfirm({ events });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe(
+        'Invalid request body',
+      );
+    }
   });
 });
 
@@ -373,8 +396,8 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     receiptDateIso: '2026-06-15',
     totals: { sub: 399, tax: 0, tip: null, tot: 399 },
     lines: [{ id: 'l1', prod: 'milk', taxonomyVer: 1, tot: 399, disc: false }],
-    rules: [{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }],
-    items: [{ id: 'A', nm: 'Groceries', trk: false }],
+    rules: [{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }],
+    flows: [{ id: 'A', nm: 'Groceries', trk: false }],
     events: [
       {
         schId: 'sch-A',
@@ -410,8 +433,12 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     expect(result).toEqual({
       status: 'ok',
       // The stub posts nothing, but the commit orchestration ran end to end and
-      // flagged Item A to turn tracking on.
-      response: { posted: 0, resolved: 0, itemsTracked: ['A'] },
+      // flagged Flow A to turn tracking on.
+      response: {
+        posted: 0,
+        resolved: 0,
+        flowsTracked: ['A'],
+      },
     });
   });
 
@@ -420,7 +447,7 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     // deletes it and reverses its balance.
     reverseDeleted.value = [
       {
-        item_id: 'A',
+        flow_id: 'A',
         position: 0,
         hash: 'h1',
         amount: 399,
@@ -441,7 +468,7 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     // touches no balance - immune to the receipt's matched_transaction_hash state.
     reverseDeleted.value = [
       {
-        item_id: 'A',
+        flow_id: 'A',
         position: 0,
         hash: 'h1',
         amount: 399,
@@ -465,7 +492,7 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     publishedEvents.length = 0;
     reverseDeleted.value = [
       {
-        item_id: 'A',
+        flow_id: 'A',
         position: 5,
         hash: 'h1',
         amount: 399,
@@ -485,11 +512,11 @@ describe('confirmAssociation real commit path (over the stub)', () => {
             eventType?: string;
             context?: { action?: string };
             affectedEntities?: {
-              items?: string[];
+              flows?: string[];
               changeRecords?: string[];
               history?: string[];
             };
-            data?: { items?: unknown[]; updatedChangeRecords?: unknown[] };
+            data?: { flows?: unknown[]; updatedChangeRecords?: unknown[] };
             correlationId?: string;
           },
       )
@@ -500,11 +527,11 @@ describe('confirmAssociation real commit path (over the stub)', () => {
       );
     expect(composite).toBeDefined();
     expect(composite!.affectedEntities).toEqual({
-      items: ['A'],
+      flows: ['A'],
       changeRecords: ['A|5'],
       history: [],
     });
-    expect(composite!.data).toEqual({ items: [], updatedChangeRecords: [] });
+    expect(composite!.data).toEqual({ flows: [], updatedChangeRecords: [] });
   });
 
   it('does NOT queue the vacated composite when every reversed event is re-posted', async () => {
@@ -513,7 +540,7 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     publishedEvents.length = 0;
     reverseDeleted.value = [
       {
-        item_id: 'A',
+        flow_id: 'A',
         position: 0,
         hash: 'h1',
         amount: 399,
@@ -568,10 +595,10 @@ describe('POST receipts/:receiptId/clarify-products guards (in-process)', () => 
 
 // The draft-rule overlay (edit-mode preview): drafts overlay the persisted
 // rules per canonical for the PREVIEW only. Deps injected wholesale (no DB):
-// two budget Items with no events, one milk line; persisted rules vary.
+// two budget Flows with no events, one milk line; persisted rules vary.
 describe('computeProposedAssociation draft-rule overlay (preview-only)', () => {
   const makeDeps = (
-    persisted: Array<{ prod: string; taxonomyVer: number; itemId: string }>,
+    persisted: Array<{ prod: string; taxonomyVer: number; flowId: string }>,
   ) =>
     ({
       loadReceipt: async () =>
@@ -606,14 +633,14 @@ describe('computeProposedAssociation draft-rule overlay (preview-only)', () => {
       resolveMappings: async () => persisted as never,
       loadEvents: async () =>
         ({
-          items: [
+          flows: [
             { id: 'A', nm: 'Groceries', trk: false },
             { id: 'B', nm: 'Household', trk: false },
           ],
           events: [],
         }) as never,
       hasPostings: async () => false,
-      resolvedPostingItemIds: async () => [],
+      resolvedPostingFlowIds: async () => [],
     }) as never;
 
   const opts = (draftRules?: Array<Record<string, unknown>>) =>
@@ -626,35 +653,35 @@ describe('computeProposedAssociation draft-rule overlay (preview-only)', () => {
 
   it('a draft rule maps an unmapped product in the preview (nothing persisted)', async () => {
     const proposal = await computeProposedAssociation(
-      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'A', src: 'M' }]),
+      opts([{ prod: 'milk', taxonomyVer: 1, flowId: 'A', src: 'M' }]),
       undefined,
       makeDeps([]),
     );
     expect(proposal?.needsMapping).toHaveLength(0);
-    expect(proposal?.buckets.map((b) => b.itemId)).toEqual(['A']);
+    expect(proposal?.buckets.map((b) => b.flowId)).toEqual(['A']);
   });
 
   it('a draft rule re-points a persisted rule for the preview', async () => {
     const proposal = await computeProposedAssociation(
-      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'B', src: 'M' }]),
+      opts([{ prod: 'milk', taxonomyVer: 1, flowId: 'B', src: 'M' }]),
       undefined,
-      makeDeps([{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }]),
+      makeDeps([{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }]),
     );
-    expect(proposal?.buckets.map((b) => b.itemId)).toEqual(['B']);
+    expect(proposal?.buckets.map((b) => b.flowId)).toEqual(['B']);
   });
 
   it('without drafts the persisted rules stand', async () => {
     const proposal = await computeProposedAssociation(
       opts(undefined),
       undefined,
-      makeDeps([{ prod: 'milk', taxonomyVer: 1, itemId: 'A' }]),
+      makeDeps([{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }]),
     );
-    expect(proposal?.buckets.map((b) => b.itemId)).toEqual(['A']);
+    expect(proposal?.buckets.map((b) => b.flowId)).toEqual(['A']);
   });
 
-  it('a draft pointing at an Item not in the budget stays unmapped', async () => {
+  it('a draft pointing at a Flow not in the budget stays unmapped', async () => {
     const proposal = await computeProposedAssociation(
-      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'not-here', src: 'M' }]),
+      opts([{ prod: 'milk', taxonomyVer: 1, flowId: 'not-here', src: 'M' }]),
       undefined,
       makeDeps([]),
     );
@@ -665,7 +692,7 @@ describe('computeProposedAssociation draft-rule overlay (preview-only)', () => {
   it('confirmAssociation strips preview-only drafts before loading', async () => {
     let seen: { draftRules?: unknown } | undefined;
     const result = await confirmAssociation(
-      opts([{ prod: 'milk', taxonomyVer: 1, itemId: 'A', src: 'M' }]),
+      opts([{ prod: 'milk', taxonomyVer: 1, flowId: 'A', src: 'M' }]),
       { firebaseUid: 'fb-uid' },
       {
         loadInput: async (o) => {

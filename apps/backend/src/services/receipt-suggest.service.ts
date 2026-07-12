@@ -25,14 +25,14 @@
 import { sql as defaultSql } from '../db/config';
 import type postgres from 'postgres';
 import {
-  calculateItemEvents,
+  calculateFlowEvents,
   normalizeFrequency,
   type CanonicalFrequency,
 } from '@my-eb-app/shared';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import type {
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -46,10 +46,7 @@ import {
   type AutoResolveTransaction,
 } from './auto-resolve.deterministic';
 import { normalizeMerchantString } from './compare-budget.deterministic';
-import { createItemRepository } from '../repositories/item.repository';
-import { createItemEventChangeRepository } from '../repositories/item-event-change.repository';
-import { createAccountRepository } from '../repositories/account.repository';
-import { createCategoryRepository } from '../repositories/category.repository';
+import { loadBudgetData } from './budget-data.loader';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Stage 1 date window around the receipt date, days each direction.
@@ -71,15 +68,15 @@ export interface ReceiptSuggestion {
   histId?: string;
   /** Bank transaction hash backing a stage-1 match (stored on attach). */
   txHash?: string;
-  itemId: string;
-  itemName: string;
+  flowId: string;
+  flowName: string;
   /** Event due date (ISO) for display. */
   eventDate?: string;
 }
 
 export interface ReceiptBnkOffer {
-  itemId: string;
-  itemName: string;
+  flowId: string;
+  flowName: string;
   merchant: string;
 }
 
@@ -94,30 +91,21 @@ interface SuggestDeps {
     pgUserId: string,
     budgetId: string,
   ) => Promise<{
-    items: Item[];
-    changes: ItemEventChange[];
+    flows: Flow[];
+    changes: FlowEventChange[];
     accounts: Account[];
     categories: Category[];
   }>;
 }
 
-function defaultDeps(): SuggestDeps {
+// The shared budget-data loader replaced an identical inline Promise.all
+// closure here and in bill-due-digest.job.ts (slice 2.1 dedupe). Exported
+// for the default-wiring identity test; production entry points call the
+// exported service functions, which default to these deps.
+export function defaultDeps(): SuggestDeps {
   return {
     sql: defaultSql,
-    loadBudgetData: async (pgUserId, budgetId) => {
-      const [items, changes, accounts, categories] = await Promise.all([
-        createItemRepository().findByBudgetId(pgUserId, budgetId),
-        createItemEventChangeRepository().findByBudgetId(pgUserId, budgetId),
-        createAccountRepository().findByBudgetId(pgUserId, budgetId),
-        createCategoryRepository().findByBudgetId(pgUserId, budgetId),
-      ]);
-      return { items, changes, accounts, categories } as {
-        items: Item[];
-        changes: ItemEventChange[];
-        accounts: Account[];
-        categories: Category[];
-      };
-    },
+    loadBudgetData,
   };
 }
 
@@ -259,17 +247,17 @@ export async function computeReceiptSuggestions(
       description: string;
       hash: string | null;
       in_history: boolean;
-      item_id: string;
+      flow_id: string;
       item_name: string;
       account_id: string;
       date: Date;
     }>
   >`
     SELECT t.schedule_id, t.position, t.amount, t.description, t.hash,
-           t.in_history, i.id as item_id, i.name as item_name,
+           t.in_history, i.id as flow_id, i.name as flow_name,
            i.account_id, t.date
     FROM transactions t
-    INNER JOIN items i ON i.id = t.item_id
+    INNER JOIN flows i ON i.id = t.flow_id
     INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
     WHERE t.budget_id = ${budgetId}::uuid
       AND t.date BETWEEN ${windowStart} AND ${windowEnd}
@@ -317,8 +305,8 @@ export async function computeReceiptSuggestions(
       pos: tx.position,
       ...(histId && { histId }),
       ...(tx.hash && { txHash: tx.hash }),
-      itemId: tx.item_id,
-      itemName: tx.item_name,
+      flowId: tx.flow_id,
+      flowName: tx.item_name,
       eventDate: tx.date.toISOString().split('T')[0],
     });
   }
@@ -329,9 +317,9 @@ export async function computeReceiptSuggestions(
   const data = await deps.loadBudgetData(pgUserId, budgetId);
   let bnkOffer: ReceiptBnkOffer | undefined;
 
-  if (data.items.length > 0) {
-    const events = calculateItemEvents({
-      items: data.items,
+  if (data.flows.length > 0) {
+    const events = calculateFlowEvents({
+      flows: data.flows,
       changes: data.changes,
       accounts: data.accounts,
       categories: data.categories,
@@ -363,12 +351,12 @@ export async function computeReceiptSuggestions(
     // ------------------------------------------------------------------------
     if (merchant) {
       const prior = await deps.sql<
-        Array<{ item_id: string; confirmations: string }>
+        Array<{ flow_id: string; confirmations: string }>
       >`
-        SELECT i.id as item_id, COUNT(*) as confirmations
+        SELECT i.id as flow_id, COUNT(*) as confirmations
         FROM receipts r
         INNER JOIN schedules s ON s.id = r.schedule_id
-        INNER JOIN items i ON i.id = s.item_id
+        INNER JOIN flows i ON i.id = s.flow_id
         INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
         WHERE r.budget_id = ${budgetId}::uuid
           AND r.merchant_normalized = ${merchant}
@@ -381,18 +369,18 @@ export async function computeReceiptSuggestions(
         LIMIT 1
       `;
       if (prior.length > 0) {
-        const learnedItem = data.items.find((i) => i.id === prior[0].item_id);
+        const learnedFlow = data.flows.find((i) => i.id === prior[0].flow_id);
         const itemEvents = openEvents
-          .filter((e) => e.item!.id === prior[0].item_id)
+          .filter((e) => e.item!.id === prior[0].flow_id)
           .sort(
             (a, b) =>
               Math.abs(toNoonUtc(a.dueOn).getTime() - receiptDate.getTime()) -
               Math.abs(toNoonUtc(b.dueOn).getTime() - receiptDate.getTime()),
           );
         const nearest = itemEvents[0];
-        if (nearest && learnedItem) {
+        if (nearest && learnedFlow) {
           const frequency = scheduleToFrequency(
-            (learnedItem.sch?.[0] ?? {}) as Parameters<
+            (learnedFlow.sch?.[0] ?? {}) as Parameters<
               typeof scheduleToFrequency
             >[0],
           );
@@ -413,19 +401,19 @@ export async function computeReceiptSuggestions(
             autoAttach: dateAgrees && amountAgrees,
             schId: nearest.schId!,
             pos: nearest.pos,
-            itemId: learnedItem.id,
-            itemName: learnedItem.nm,
+            flowId: learnedFlow.id,
+            flowName: learnedFlow.nm,
             eventDate: toNoonUtc(nearest.dueOn).toISOString().split('T')[0],
           });
 
           if (
             Number(prior[0].confirmations) >= BNK_OFFER_MIN_CONFIRMATIONS &&
-            !learnedItem.bnk &&
+            !learnedFlow.bnk &&
             receipt.mer
           ) {
             bnkOffer = {
-              itemId: learnedItem.id,
-              itemName: learnedItem.nm,
+              flowId: learnedFlow.id,
+              flowName: learnedFlow.nm,
               merchant: receipt.mer,
             };
           }
@@ -485,7 +473,7 @@ export async function computeReceiptSuggestions(
     for (const accountMatch of matchResult) {
       for (const eventMatch of accountMatch.events) {
         const event = openEvents.find(
-          (e) => e.item!.id === eventMatch.itmId && e.pos === eventMatch.pos,
+          (e) => e.item!.id === eventMatch.flowId && e.pos === eventMatch.pos,
         );
         if (!event) continue;
         push({
@@ -494,8 +482,8 @@ export async function computeReceiptSuggestions(
           autoAttach: false, // below the strict auto-link threshold
           schId: event.schId!,
           pos: event.pos,
-          itemId: event.item!.id,
-          itemName: event.item!.nm ?? '',
+          flowId: event.item!.id,
+          flowName: event.item!.nm ?? '',
           eventDate: toNoonUtc(event.dueOn).toISOString().split('T')[0],
         });
       }
@@ -520,8 +508,8 @@ export interface BatchMatchedEvent {
     pos: number;
     histId?: string;
     txHash?: string;
-    itemId: string;
-    itemName: string;
+    flowId: string;
+    flowName: string;
     eventDate?: string;
   };
 }
@@ -585,8 +573,8 @@ export async function computeBatchMatchedEvents(
         pos: top.pos,
         ...(top.histId && { histId: top.histId }),
         ...(top.txHash && { txHash: top.txHash }),
-        itemId: top.itemId,
-        itemName: top.itemName,
+        flowId: top.flowId,
+        flowName: top.flowName,
         ...(top.eventDate && { eventDate: top.eventDate }),
       },
     });

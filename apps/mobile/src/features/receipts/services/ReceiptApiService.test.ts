@@ -453,9 +453,9 @@ describe('itemized association API methods (slice 5b)', () => {
     mockApiClient.request.mockResolvedValueOnce({
       posted: 2,
       resolved: 0,
-      itemsTracked: ['i-1'],
+      flowsTracked: ['i-1'],
     });
-    const events = [{ itemId: 'i-1', schId: 's-1', pos: 3 }];
+    const events = [{ flowId: 'i-1', schId: 's-1', pos: 3 }];
     const out = await service.confirmAssociation('b-1', 'r-1', events, {
       correlationId: 'corr-9',
     });
@@ -465,14 +465,14 @@ describe('itemized association API methods (slice 5b)', () => {
       { events },
       { correlationId: 'corr-9' },
     );
-    expect(out).toEqual({ posted: 2, resolved: 0, itemsTracked: ['i-1'] });
+    expect(out).toEqual({ posted: 2, resolved: 0, flowsTracked: ['i-1'] });
   });
 
   it('confirmAssociation sends an empty body when no overrides are given', async () => {
     mockApiClient.request.mockResolvedValueOnce({
       posted: 0,
       resolved: 0,
-      itemsTracked: [],
+      flowsTracked: [],
     });
     await service.confirmAssociation('b-1', 'r-1');
     expect(mockApiClient.request).toHaveBeenCalledWith(

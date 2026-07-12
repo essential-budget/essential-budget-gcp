@@ -1,23 +1,23 @@
 /**
- * Pure logic for AI product->Item placement (M4, Step 6): build the model prompt
- * and map its output back to real Item ids. Dependency-light (type-only AI
+ * Pure logic for AI product->Flow placement (M4, Step 6): build the model prompt
+ * and map its output back to real Flow ids. Dependency-light (type-only AI
  * import + zod) so it unit-tests without the AI provider / DB graph; the service
  * does the RLS read + the model call and hands the rows here.
  *
- * Items and products are referenced to the model by their 1-based POSITION in
+ * Flows and products are referenced to the model by their 1-based POSITION in
  * the prompt, never by their opaque database id. An LLM reliably emits a small
  * integer but frequently garbles a 36-char UUID, and a single wrong character
  * used to fail the id-validity check and null the whole suggestion - which is
  * why "Suggest with AI" could never confidently map anything. The model returns
- * numbers; we resolve them to real Item ids here.
+ * numbers; we resolve them to real Flow ids here.
  */
 
 import { z } from 'zod';
 import type { AIMessage } from '../../lib/ai-providers';
 import type { ProductMappingSuggestion } from '@my-eb-app/shared/schemas/budget-tracker';
 
-/** A budget Item as the model sees it (a candidate to map a product to). */
-export interface SuggestCandidateItem {
+/** A budget Flow as the model sees it (a candidate to map a product to). */
+export interface SuggestCandidateFlow {
   id: string;
   nm: string;
   catNm: string;
@@ -32,50 +32,53 @@ export interface SuggestInputProduct {
 /**
  * The model's raw output shape, and the structured-output schema handed to
  * Gemini (so the two can never drift). Both references are 1-based indices into
- * the prompt's lists: `product` into the products list, `item` into the Items
- * list, with `item: 0` meaning "no confident match". Plain integers only - no
- * ids, no nullable union - so the model has nothing hard to transcribe.
+ * the prompt's lists: `product` into the products list, `flow` into the Flows
+ * list, with `flow: 0` meaning "no confident match" (the key renamed from the
+ * legacy `item` with the protocol in slice 5.1). Plain integers only - no ids,
+ * no nullable union - so the model has nothing hard to transcribe.
  */
 export const SuggestModelResponseSchema = z.object({
   suggestions: z.array(
     z.object({
       product: z.number().int(),
-      item: z.number().int(),
+      flow: z.number().int(),
       confidence: z.number(),
     }),
   ),
 });
 
 /**
- * Build the system+user messages: the budget's Items are the numbered candidate
+ * Build the system+user messages: the budget's Flows are the numbered candidate
  * list, the products the numbered things to classify. The model returns, per
- * product, the Item's NUMBER (or 0 for none). We ask it to be conservative so an
- * unsure guess comes back 0 rather than mis-mapping spend.
+ * product, the Flow's NUMBER (or 0 for none) under the `flow` output key. We
+ * ask it to be conservative so an unsure guess comes back 0 rather than
+ * mis-mapping spend.
  */
 export function buildSuggestMessages(
-  items: SuggestCandidateItem[],
+  flows: SuggestCandidateFlow[],
   products: SuggestInputProduct[],
 ): AIMessage[] {
-  const itemLines = items
-    .map((it, i) => `${i + 1}. "${it.nm}" - category "${it.catNm}" (${it.typ})`)
+  const flowLines = flows
+    .map((f, i) => `${i + 1}. "${f.nm}" - category "${f.catNm}" (${f.typ})`)
     .join('\n');
 
   const system = [
-    "You map household shopping products to a budget's line items (Items).",
-    'For each product, return the NUMBER of the SINGLE Item that purchase best',
-    'belongs to. Map a product whenever a listed Item is a reasonable home for',
+    "You map household shopping products to a budget's Flows (its named",
+    'budget lines, e.g. a groceries Flow or a household Flow).',
+    'For each product, return the NUMBER of the SINGLE Flow that purchase best',
+    'belongs to. Map a product whenever a listed Flow is a reasonable home for',
     'that kind of purchase - for example food, drink, and groceries to a',
-    'food/groceries Item; cleaning, paper, and kitchen/home goods to a household',
-    'Item; toiletries and grooming to a personal-care Item. Do NOT return 0 just',
-    'because two Items could both fit - pick the better one. Return 0 ONLY when no',
-    'listed Item is a plausible home for the product, or the product text is too',
-    'unclear to place. Prefer expense Items (type E); never map to a transfer Item',
-    '(type T). Use only the Item numbers shown.',
+    'food/groceries Flow; cleaning, paper, and kitchen/home goods to a household',
+    'Flow; toiletries and grooming to a personal-care Flow. Do NOT return 0 just',
+    'because two Flows could both fit - pick the better one. Return 0 ONLY when no',
+    'listed Flow is a plausible home for the product, or the product text is too',
+    'unclear to place. Prefer expense Flows (type E); never map to a transfer Flow',
+    '(type T). Use only the Flow numbers shown.',
     '',
-    'Budget Items:',
-    itemLines,
+    'Budget Flows:',
+    flowLines,
     '',
-    'Respond as JSON: {"suggestions":[{"product":<product number>,"item":<Item',
+    'Respond as JSON: {"suggestions":[{"product":<product number>,"flow":<Flow',
     'number, 0 for none>,"confidence":<0..1>}]}, exactly one entry per product.',
   ].join('\n');
 
@@ -92,23 +95,23 @@ export function buildSuggestMessages(
 
 /**
  * Validate the model's raw output into one suggestion per input product (in
- * input order; the model may drop, reorder, or duplicate). The product/Item
+ * input order; the model may drop, reorder, or duplicate). The product/Flow
  * numbers are resolved back to real rows: an out-of-range product number is
- * ignored, and an `item` of 0 or out of range resolves to null (no match) - so a
+ * ignored, and a `flow` of 0 or out of range resolves to null (no match) - so a
  * mis-numbered guess degrades to "unmapped" rather than mis-mapping spend.
  * Confidence is clamped to 0..1. A malformed response degrades to all-null (the
  * user just maps manually) rather than throwing.
  */
 export function parseAndValidateSuggestions(
   rawContent: string,
-  items: SuggestCandidateItem[],
+  flows: SuggestCandidateFlow[],
   inputProducts: SuggestInputProduct[],
 ): ProductMappingSuggestion[] {
   // product number (1-based) -> resolved mapping; the first entry per product
   // wins if the model duplicates one.
   const byProduct = new Map<
     number,
-    { itemId: string | null; confidence: number }
+    { flowId: string | null; confidence: number }
   >();
   try {
     const parsed = SuggestModelResponseSchema.safeParse(JSON.parse(rawContent));
@@ -116,12 +119,12 @@ export function parseAndValidateSuggestions(
       for (const s of parsed.data.suggestions) {
         if (s.product < 1 || s.product > inputProducts.length) continue;
         if (byProduct.has(s.product)) continue;
-        const itemId =
-          s.item >= 1 && s.item <= items.length ? items[s.item - 1].id : null;
+        const flowId =
+          s.flow >= 1 && s.flow <= flows.length ? flows[s.flow - 1].id : null;
         const confidence = Number.isFinite(s.confidence)
           ? Math.min(1, Math.max(0, s.confidence))
           : 0;
-        byProduct.set(s.product, { itemId, confidence });
+        byProduct.set(s.product, { flowId, confidence });
       }
     }
   } catch {
@@ -132,7 +135,7 @@ export function parseAndValidateSuggestions(
     const m = byProduct.get(i + 1);
     return {
       prod: p.prod,
-      itemId: m?.itemId ?? null,
+      flowId: m?.flowId ?? null,
       confidence: m?.confidence ?? 0,
     };
   });

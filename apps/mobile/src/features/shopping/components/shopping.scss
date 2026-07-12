@@ -135,7 +135,7 @@
   }
 
   // qty + budget + assignee share one wrapping line, spaced so the labels never
-  // run together ("Set budget item" / "Assign").
+  // run together ("Set budget flow" / "Assign").
   &__meta {
     display: flex;
     flex-wrap: wrap;

@@ -274,11 +274,11 @@ describe('Plaid Budget Analysis', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(response.data).toHaveProperty('newItems');
+      expect(response.data).toHaveProperty('newFlows');
       expect(response.data).toHaveProperty('updates');
       expect(response.data).toHaveProperty('removals');
       expect(response.data).toHaveProperty('summary');
-      expect(Array.isArray(response.data.newItems)).toBe(true);
+      expect(Array.isArray(response.data.newFlows)).toBe(true);
       expect(Array.isArray(response.data.updates)).toBe(true);
       expect(Array.isArray(response.data.removals)).toBe(true);
     });
@@ -299,7 +299,7 @@ describe('Plaid Budget Analysis', () => {
         expectedStatus: 200,
       });
 
-      expect(response.data.newItems).toHaveLength(0);
+      expect(response.data.newFlows).toHaveLength(0);
       expect(response.data.updates).toHaveLength(0);
       expect(response.data.removals).toHaveLength(0);
     });
@@ -379,11 +379,11 @@ describe('Plaid Budget Analysis', () => {
       });
 
       expect(response.status).toBe(200);
-      expect(response.data).toHaveProperty('newItems');
+      expect(response.data).toHaveProperty('newFlows');
       expect(response.data).toHaveProperty('updates');
       expect(response.data).toHaveProperty('removals');
       expect(response.data).toHaveProperty('summary');
-      expect(Array.isArray(response.data.newItems)).toBe(true);
+      expect(Array.isArray(response.data.newFlows)).toBe(true);
       // dataHash is present when AI completes, but may be absent if AI returns no content
       // in test environments — so we only check the structural response
     });
@@ -462,7 +462,7 @@ describe('Plaid Budget Analysis', () => {
       expect(response.status).toBe(400);
       expect(response.data).toHaveProperty('error');
       expect(response.data).not.toHaveProperty('prompt');
-      expect(response.data).not.toHaveProperty('newItems');
+      expect(response.data).not.toHaveProperty('newFlows');
     });
 
     it('should return prompt text with promptOnly=true (file upload path)', async () => {
@@ -503,7 +503,7 @@ describe('Plaid Budget Analysis', () => {
       expect(response.data).toHaveProperty('prompt');
       expect(typeof response.data.prompt).toBe('string');
       expect(response.data.prompt).toContain('Netflix'); // Prompt should include transaction data
-      expect(response.data).not.toHaveProperty('newItems');
+      expect(response.data).not.toHaveProperty('newFlows');
     });
 
     // ========================================================================
@@ -824,13 +824,13 @@ describe('Plaid Budget Analysis', () => {
   // ==========================================================================
 
   describe('History preservation on item deletion', () => {
-    it('should preserve history records when budget items are deleted', async () => {
+    it('should preserve history records when budget flows are deleted', async () => {
       const testDb = getTestDb();
 
-      // Verify migration 041 is applied (item_id nullable with ON DELETE SET NULL)
+      // Verify migration 041 is applied (flow_id nullable with ON DELETE SET NULL)
       const [colInfo] = await testDb<Array<{ is_nullable: string }>>`
         SELECT is_nullable FROM information_schema.columns
-        WHERE table_name = 'history' AND column_name = 'item_id'
+        WHERE table_name = 'history' AND column_name = 'flow_id'
       `;
       if (colInfo?.is_nullable !== 'YES') {
         console.log('[SKIP] Migration 041 not applied — run reset-local-db.sh');
@@ -864,7 +864,7 @@ describe('Plaid Budget Analysis', () => {
 
       const itemResp = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         token: testUser.token,
         body: {
           nm: 'Netflix',
@@ -878,32 +878,32 @@ describe('Plaid Budget Analysis', () => {
 
       // Create a history record for this item via DB (simulates a resolved payment)
       await testDb`
-        INSERT INTO history (budget_id, item_id, name, amount, account_name, category_name, category_type, status, due_date, paid_date, position)
+        INSERT INTO history (budget_id, flow_id, name, amount, account_name, category_name, category_type, status, due_date, paid_date, position)
         VALUES (${budgetId}::uuid, ${itemId}::uuid, 'Netflix', 1599, 'Checking', 'Bills', 'E', 'R', CURRENT_DATE, CURRENT_DATE, 0)
       `;
 
       // Verify history exists
-      const [historyBefore] = await testDb<Array<{ item_id: string }>>`
-        SELECT item_id FROM history WHERE budget_id = ${budgetId}::uuid AND name = 'Netflix'
+      const [historyBefore] = await testDb<Array<{ flow_id: string }>>`
+        SELECT flow_id FROM history WHERE budget_id = ${budgetId}::uuid AND name = 'Netflix'
       `;
-      expect(historyBefore.item_id).toBe(itemId);
+      expect(historyBefore.flow_id).toBe(itemId);
 
       // Delete the item
       await apiCall({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         token: testUser.token,
         expectedStatus: 200,
       });
 
-      // Verify history is preserved with item_id set to NULL (not cascaded)
+      // Verify history is preserved with flow_id set to NULL (not cascaded)
       const historyAfter = await testDb<
-        Array<{ item_id: string | null; name: string }>
+        Array<{ flow_id: string | null; name: string }>
       >`
-        SELECT item_id, name FROM history WHERE budget_id = ${budgetId}::uuid AND name = 'Netflix'
+        SELECT flow_id, name FROM history WHERE budget_id = ${budgetId}::uuid AND name = 'Netflix'
       `;
       expect(historyAfter.length).toBeGreaterThan(0);
-      expect(historyAfter[0].item_id).toBeNull();
+      expect(historyAfter[0].flow_id).toBeNull();
       expect(historyAfter[0].name).toBe('Netflix');
     });
   });

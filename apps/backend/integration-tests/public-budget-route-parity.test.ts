@@ -11,9 +11,9 @@
  *
  *   - GET /api/budgets/:id/accounts                 (subscriber masking, owner real)
  *   - GET /api/budgets/:id/categories
- *   - GET /api/budgets/:id/items                    (bnk strip both)
- *   - GET /api/budgets/:id/items/by-account/:id     (bnk strip both)
- *   - GET /api/budgets/:id/items/by-category/:id    (bnk strip both)
+ *   - GET /api/budgets/:id/flows                    (bnk strip both)
+ *   - GET /api/budgets/:id/flows/by-account/:id     (bnk strip both)
+ *   - GET /api/budgets/:id/flows/by-category/:id    (bnk strip both)
  *   - GET /api/budgets/:id/changes                  ← bug: subscriber got [] before fix
  *   - GET /api/budgets/:id/bootstrap?include=changes      ← same bug surface
  *   - GET /api/budgets/:id/bootstrap?include=categories   (uncovered)
@@ -126,7 +126,7 @@ describe('Public Budget Route Parity', () => {
 
     const itemRes = await apiRequest<ItemResponse>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user: owner,
       body: {
         nm: 'Tracked Item',
@@ -150,7 +150,7 @@ describe('Public Budget Route Parity', () => {
     scheduleId = itemRes.data.sch[0].id;
 
     // Three change records — sort, payOn, name — one of each override that
-    // calculateItemEvents overlays on the planner. These are the rows the
+    // calculateFlowEvents overlays on the planner. These are the rows the
     // public viewer didn't see before the fix.
     await apiRequest({
       method: 'POST',
@@ -253,29 +253,29 @@ describe('Public Budget Route Parity', () => {
   });
 
   // -------------------------------------------------------------------------
-  // GET /items — bnk stripped on every response from a public budget
+  // GET /flows — bnk stripped on every response from a public budget
   // -------------------------------------------------------------------------
-  describe('GET /api/budgets/:budgetId/items', () => {
+  describe('GET /api/budgets/:budgetId/flows', () => {
     it('subscriber sees items with bnk stripped', async () => {
-      const res = await apiRequest<{ items: ItemRow[] }>({
+      const res = await apiRequest<{ flows: ItemRow[] }>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: subscriber,
       });
       expect(res.status).toBe(200);
-      const item = res.data.items.find((i) => i.id === itemId);
+      const item = res.data.flows.find((i) => i.id === itemId);
       expect(item).toBeDefined();
       expect(item).not.toHaveProperty('bnk');
     });
 
     it('owner of public budget also has bnk stripped (legal compliance)', async () => {
-      const res = await apiRequest<{ items: ItemRow[] }>({
+      const res = await apiRequest<{ flows: ItemRow[] }>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: owner,
       });
       expect(res.status).toBe(200);
-      const item = res.data.items.find((i) => i.id === itemId);
+      const item = res.data.flows.find((i) => i.id === itemId);
       expect(item).toBeDefined();
       expect(item).not.toHaveProperty('bnk');
     });
@@ -284,11 +284,11 @@ describe('Public Budget Route Parity', () => {
   // -------------------------------------------------------------------------
   // GET /items/by-account/:accountId — same bnk-strip rule
   // -------------------------------------------------------------------------
-  describe('GET /api/budgets/:budgetId/items/by-account/:accountId', () => {
+  describe('GET /api/budgets/:budgetId/flows/by-account/:accountId', () => {
     it('subscriber sees items with bnk stripped', async () => {
       const res = await apiRequest<ItemRow[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/by-account/${accountId}`,
+        path: `/api/budgets/${budgetId}/flows/by-account/${accountId}`,
         user: subscriber,
       });
       expect(res.status).toBe(200);
@@ -301,7 +301,7 @@ describe('Public Budget Route Parity', () => {
     it('owner sees the same set with bnk stripped', async () => {
       const res = await apiRequest<ItemRow[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/by-account/${accountId}`,
+        path: `/api/budgets/${budgetId}/flows/by-account/${accountId}`,
         user: owner,
       });
       expect(res.status).toBe(200);
@@ -314,11 +314,11 @@ describe('Public Budget Route Parity', () => {
   // -------------------------------------------------------------------------
   // GET /items/by-category/:categoryId — same bnk-strip rule
   // -------------------------------------------------------------------------
-  describe('GET /api/budgets/:budgetId/items/by-category/:categoryId', () => {
+  describe('GET /api/budgets/:budgetId/flows/by-category/:categoryId', () => {
     it('subscriber sees items with bnk stripped', async () => {
       const res = await apiRequest<ItemRow[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/by-category/${categoryId}`,
+        path: `/api/budgets/${budgetId}/flows/by-category/${categoryId}`,
         user: subscriber,
       });
       expect(res.status).toBe(200);
@@ -330,7 +330,7 @@ describe('Public Budget Route Parity', () => {
     it('owner sees the same set with bnk stripped', async () => {
       const res = await apiRequest<ItemRow[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/by-category/${categoryId}`,
+        path: `/api/budgets/${budgetId}/flows/by-category/${categoryId}`,
         user: owner,
       });
       expect(res.status).toBe(200);

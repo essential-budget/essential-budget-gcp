@@ -112,12 +112,12 @@ beforeAll(async () => {
   await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${budgetId}, 'Groceries', 'E', 0)`;
   itemId = randomUUID();
   await sql`
-    INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
     VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, 'Groceries Run', false, false, 0)
   `;
   scheduleId = randomUUID();
   await sql`
-    INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+    INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
     VALUES (${scheduleId}, ${itemId}, 5000, true, true, 1, (NOW() - interval '21 days')::date)
   `;
   await sql`
@@ -243,7 +243,7 @@ describe('bulkAttachReceipts', () => {
     // `posted` already itemized-posted (an open receipt_id-tagged transaction that
     // moved the balance). A bulk bank-match onto it must be skipped, not link it.
     await sql`
-      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
+      INSERT INTO transactions (budget_id, flow_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
       VALUES (${budgetId}, ${itemId}, ${scheduleId}, 0, 500, ${TODAY}, 'itemized', 'manual', ${posted.id}::uuid, false)
     `;
 

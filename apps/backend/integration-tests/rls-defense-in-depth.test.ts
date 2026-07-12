@@ -27,7 +27,7 @@ import postgres from 'postgres';
 
 // Direct imports for repository testing (bypassing routes)
 import { createBudgetRepository } from '../src/repositories/budget.repository';
-import { createItemRepository } from '../src/repositories/item.repository';
+import { createFlowRepository } from '../src/repositories/flow.repository';
 import { createCategoryRepository } from '../src/repositories/category.repository';
 import { createAccountRepository } from '../src/repositories/account.repository';
 // createHistoryRepository reserved for future history RLS tests
@@ -102,7 +102,7 @@ describe('RLS Defense-in-Depth Tests', () => {
 
     const itemRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user: owner,
       body: {
         nm: 'Test Item',
@@ -168,7 +168,7 @@ describe('RLS Defense-in-Depth Tests', () => {
     it('should block outsider from mutation at route level', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: outsider,
         body: { nm: 'Outsider Item', cat: categoryId, act: accountId },
         testName: 'layer1-outsider-mutation-block',
@@ -271,7 +271,7 @@ describe('RLS Defense-in-Depth Tests', () => {
 
     describe('Item Repository', () => {
       it('should return empty when outsider queries items directly', async () => {
-        const itemRepo = createItemRepository({});
+        const itemRepo = createFlowRepository({});
 
         // Call repository directly with outsider's pgUserId
         const items = await itemRepo.findByBudgetId(outsiderPgUserId, budgetId);
@@ -281,7 +281,7 @@ describe('RLS Defense-in-Depth Tests', () => {
       });
 
       it('should return items when owner queries directly', async () => {
-        const itemRepo = createItemRepository({});
+        const itemRepo = createFlowRepository({});
 
         const items = await itemRepo.findByBudgetId(ownerPgUserId, budgetId);
 
@@ -289,7 +289,7 @@ describe('RLS Defense-in-Depth Tests', () => {
       });
 
       it('should return items when viewer queries directly (read allowed)', async () => {
-        const itemRepo = createItemRepository({});
+        const itemRepo = createFlowRepository({});
 
         const items = await itemRepo.findByBudgetId(viewerPgUserId, budgetId);
 
@@ -343,7 +343,7 @@ describe('RLS Defense-in-Depth Tests', () => {
 
   describe('Layer 2: Repository Mutation RLS Guards', () => {
     it('should silently fail when outsider tries to create item via repository', async () => {
-      const itemRepo = createItemRepository({});
+      const itemRepo = createFlowRepository({});
 
       // Attempt to create item with outsider's pgUserId
       // The repository should use WHERE EXISTS checks that fail
@@ -369,7 +369,7 @@ describe('RLS Defense-in-Depth Tests', () => {
     });
 
     it('should silently fail when viewer tries to update item via repository', async () => {
-      const itemRepo = createItemRepository({});
+      const itemRepo = createFlowRepository({});
 
       // Get original item state
       const originalItems = await itemRepo.findByBudgetId(
@@ -419,7 +419,7 @@ describe('RLS Defense-in-Depth Tests', () => {
     });
 
     it('should not return victim items when querying with attacker budget context', async () => {
-      const itemRepo = createItemRepository({});
+      const itemRepo = createFlowRepository({});
 
       // Outsider has access to their own budget but tries to access victim's items
       // by passing victim's budgetId with their own pgUserId
@@ -430,7 +430,7 @@ describe('RLS Defense-in-Depth Tests', () => {
     });
 
     it('should not allow creating item in victim budget using attacker session', async () => {
-      const itemRepo = createItemRepository({});
+      const itemRepo = createFlowRepository({});
 
       // Outsider tries to create item in victim's budget
       try {
@@ -498,7 +498,7 @@ describe('RLS Defense-in-Depth Tests', () => {
       // Query items with outsider's user ID
       const result = await sql`
         SELECT i.id, i.name
-        FROM items i
+        FROM flows i
         INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
         WHERE i.budget_id = ${budgetId}::uuid
           AND ba.shared_with_user_id = ${outsiderPgUserId}::uuid
@@ -511,7 +511,7 @@ describe('RLS Defense-in-Depth Tests', () => {
     it('should verify mutation RLS blocks viewer writes', async () => {
       // Attempt raw UPDATE as viewer (should affect 0 rows)
       const result = await sql`
-        UPDATE items
+        UPDATE flows
         SET name = 'SQL Injection Attempt'
         WHERE id = ${itemId}::uuid
           AND budget_id = ${budgetId}::uuid
@@ -529,7 +529,7 @@ describe('RLS Defense-in-Depth Tests', () => {
 
       // Verify item unchanged
       const [item] =
-        await sql`SELECT name FROM items WHERE id = ${itemId}::uuid`;
+        await sql`SELECT name FROM flows WHERE id = ${itemId}::uuid`;
       expect(item.name).not.toBe('SQL Injection Attempt');
     });
   });

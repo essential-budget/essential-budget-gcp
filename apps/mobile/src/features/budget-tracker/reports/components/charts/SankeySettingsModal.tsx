@@ -164,10 +164,10 @@ export const SankeySettingsModal: React.FC<SankeySettingsModalProps> = ({
     const nameMap: Record<string, string> = {
       incomeCategories: 'Show categories',
       incomeSubcategories: 'Show subcategories',
-      incomeItems: 'Show items',
+      incomeItems: 'Show flows',
       expenseCategories: 'Show categories',
       expenseSubcategories: 'Show subcategories',
-      expenseItems: 'Show items',
+      expenseItems: 'Show flows',
     };
     return nameMap[level] || level;
   };

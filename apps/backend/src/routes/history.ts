@@ -3,7 +3,7 @@ import { createHistoryRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
-import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import {
   HistoryQuerySchema,
   CreateHistoryEntrySchema,
@@ -53,8 +53,8 @@ historyApp.get(
 
       const history = await historyRepository.loadHistory(pgUserId, budgetId, {
         status: validated.status as
-          | ItemEventStatus
-          | ItemEventStatus[]
+          | FlowEventStatus
+          | FlowEventStatus[]
           | undefined,
         searchText: validated.searchText,
         startDate: validated.startDate,
@@ -92,27 +92,29 @@ historyApp.get(
   },
 );
 
-// GET /api/budgets/:budgetId/history/item/:itemId - Get history for a specific item
+// GET /api/budgets/:budgetId/history/flow/:flowId - Get history for a specific flow
+// (renamed from /history/item/:itemId in slice 5.1; the old path 404s)
 historyApp.get(
-  '/budgets/:budgetId/history/item/:itemId',
+  '/budgets/:budgetId/history/flow/:flowId',
   requireBudgetAccess(),
   async (c) => {
     const budgetId = c.get('budgetId')!;
     const pgUserId = c.get('pgUserId')!;
-    const itemId = c.req.param('itemId');
+    const flowId = c.req.param('flowId');
 
     try {
       const options = getRepositoryOptions(c);
       const historyRepository = createHistoryRepository(options);
-      const history = await historyRepository.findByItemId(
+      // findByFlowId reads the history.flow_id column (renamed in slice 6.1).
+      const history = await historyRepository.findByFlowId(
         pgUserId,
-        itemId,
+        flowId,
         budgetId,
       );
       return c.json(history);
     } catch (error) {
-      console.error('Error fetching item history:', error);
-      return c.json({ error: 'Failed to fetch item history' }, 500);
+      console.error('Error fetching flow history:', error);
+      return c.json({ error: 'Failed to fetch flow history' }, 500);
     }
   },
 );
@@ -211,7 +213,8 @@ historyApp.get(
   },
 );
 
-// POST /api/budgets/:budgetId/history - Create a history entry (resolve/delete item)
+// POST /api/budgets/:budgetId/history - Create a history entry (resolve/delete flow event)
+// Request key `flowEvent` (renamed from `itemEvent` in slice 5.1; legacy bodies 400)
 historyApp.post(
   '/budgets/:budgetId/history',
   requireBudgetAccess('edit'),
@@ -228,8 +231,8 @@ historyApp.post(
       const historyId = await historyRepository.createHistoryEntry(
         pgUserId,
         budgetId,
-        validated.itemEvent,
-        validated.status as ItemEventStatus.Resolved | ItemEventStatus.Deleted,
+        validated.flowEvent,
+        validated.status as FlowEventStatus.Resolved | FlowEventStatus.Deleted,
       );
 
       return c.json({ id: historyId }, 201);

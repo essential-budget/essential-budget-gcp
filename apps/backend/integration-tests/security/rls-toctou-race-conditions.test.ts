@@ -30,19 +30,19 @@ import {
 import { createTestUser, cleanupTestUsers } from '../utils/test-auth';
 
 // Direct repository imports for Layer 2 testing
-import { ItemRepository } from '../../src/repositories/item.repository';
+import { FlowRepository } from '../../src/repositories/flow.repository';
 import { AccountRepository } from '../../src/repositories/account.repository';
 import { CategoryRepository } from '../../src/repositories/category.repository';
 
 describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
   let fixture: RLSTestFixture;
-  let itemRepo: ItemRepository;
+  let itemRepo: FlowRepository;
   let accountRepo: AccountRepository;
   let categoryRepo: CategoryRepository;
 
   beforeAll(async () => {
     fixture = await createRLSTestFixture('TOCTOU');
-    itemRepo = new ItemRepository({});
+    itemRepo = new FlowRepository({});
     accountRepo = new AccountRepository({});
     categoryRepo = new CategoryRepository({});
   });
@@ -628,7 +628,7 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       // Create a temporary item for this test via API
       const tempItemRes = await apiRequest<{ id: string }>({
         method: 'POST',
-        path: `/api/budgets/${fixture.budget.id}/items`,
+        path: `/api/budgets/${fixture.budget.id}/flows`,
         user: fixture.owner,
         body: {
           nm: 'TOCTOU Temp Item',

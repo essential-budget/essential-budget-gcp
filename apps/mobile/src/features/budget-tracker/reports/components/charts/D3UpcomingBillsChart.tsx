@@ -28,7 +28,7 @@ import {
   getPeriodDisplayName,
 } from '../../utils/periodUtils';
 import {
-  ItemEvent,
+  FlowEvent,
   Category,
   Account,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -58,7 +58,7 @@ export interface UpcomingExpenseSelection {
   id: string;
   nodeId: string; // Bar identifier for highlighting
   legendId?: string; // For legend sync
-  entity: ItemEvent;
+  entity: FlowEvent;
 }
 
 // Handle type for imperative methods
@@ -67,7 +67,7 @@ export interface D3UpcomingBillsChartHandle {
 }
 
 interface UpcomingBillsChartProps {
-  itemEvents: ItemEvent[];
+  itemEvents: FlowEvent[];
   categories: Category[];
   accounts: Account[];
   currency: string;
@@ -83,7 +83,7 @@ interface UpcomingBillsChartProps {
   /** Callback when selection changes */
   onSelectionChange?: (selection: UpcomingExpenseSelection | null) => void;
   /** Callback when user double-clicks/taps to edit an event */
-  onEventDoubleClick?: (event: ItemEvent) => void;
+  onEventDoubleClick?: (event: FlowEvent) => void;
   /** Callback when user double-clicks/taps to edit an account */
   onAccountDoubleClick?: (account: Account) => void;
 }
@@ -103,7 +103,7 @@ interface ChartDataItem {
   isPaid?: boolean;
   originalName?: string;
   sortIndex?: number;
-  event: ItemEvent; // Reference to the original ItemEvent for selection/editing
+  event: FlowEvent; // Reference to the original FlowEvent for selection/editing
 }
 
 const D3UpcomingBillsChart = forwardRef<
@@ -198,7 +198,7 @@ const D3UpcomingBillsChart = forwardRef<
     });
 
     // Filter out transaction tracked items and hidden accounts
-    // Note: Resolved events and headers are filtered centrally in ItemEventState
+    // Note: Resolved events and headers are filtered centrally in FlowEventState
     const filteredEvents = useMemo(
       () =>
         itemEvents.filter((e) => {
@@ -557,7 +557,7 @@ const D3UpcomingBillsChart = forwardRef<
           id: item.id,
           nodeId: item.id,
           legendId: item.id,
-          entity: item.metadata.entity as ItemEvent,
+          entity: item.metadata.entity as FlowEvent,
         };
         setSelectedNode(selection);
         onSelectionChange?.(selection);
@@ -580,7 +580,7 @@ const D3UpcomingBillsChart = forwardRef<
 
         // Handle item event nodes
         if (item.metadata?.entity) {
-          onEventDoubleClick?.(item.metadata.entity as ItemEvent);
+          onEventDoubleClick?.(item.metadata.entity as FlowEvent);
         }
       },
       [accounts, onAccountDoubleClick, onEventDoubleClick],

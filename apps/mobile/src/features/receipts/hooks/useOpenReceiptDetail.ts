@@ -16,7 +16,7 @@ import { receiptDetailPath } from '../utils/receiptRoutes';
  *
  * `dismissHost` runs the host's own close and reports whether the dismissal
  * actually went through. A host with an unsaved-changes guard (e.g.
- * `ItemEventEditModal`, which passes `canDismiss` to `StandardModalLayout`)
+ * `FlowEventEditModal`, which passes `canDismiss` to `StandardModalLayout`)
  * returns `false` when the user chooses to keep editing; the hook then does NOT
  * navigate. This keeps the guard authoritative: navigating first would strand
  * the "Discard changes?" prompt over the already-changed receipts route and

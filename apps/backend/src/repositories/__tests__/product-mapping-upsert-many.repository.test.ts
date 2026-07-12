@@ -28,7 +28,7 @@ function mappingRow(overrides: Record<string, unknown> = {}) {
     budget_id: 'b1',
     product_canonical: 'milk',
     taxonomy_version: 1,
-    item_id: 'i1',
+    flow_id: 'i1',
     created_by_user_id: 'owner',
     source: 'M',
     created_at: new Date('2026-06-25T00:00:00Z'),
@@ -67,15 +67,15 @@ function makeRepo(rowFor: (canonical: string) => object | null) {
 describe('ProductMappingRepository.upsertMany', () => {
   it('upserts every input and collects the saved mappings', async () => {
     const { repo, upserts } = makeRepo((canonical) =>
-      mappingRow({ product_canonical: canonical, item_id: 'i1' }),
+      mappingRow({ product_canonical: canonical, flow_id: 'i1' }),
     );
     const result = await repo.upsertMany('owner', 'b1', [
-      { prod: 'milk', itemId: 'i1', src: 'M' },
-      { prod: 'eggs', itemId: 'i1', src: 'A' },
+      { prod: 'milk', flowId: 'i1', src: 'M' },
+      { prod: 'eggs', flowId: 'i1', src: 'A' },
     ]);
     expect(result.skipped).toEqual([]);
     expect(result.mappings.map((m) => m.prod)).toEqual(['milk', 'eggs']);
-    expect(result.mappings[0]!.itemId).toBe('i1');
+    expect(result.mappings[0]!.flowId).toBe('i1');
     expect(upserts()).toHaveLength(2); // one INSERT per input row
   });
 
@@ -87,9 +87,9 @@ describe('ProductMappingRepository.upsertMany', () => {
         : mappingRow({ product_canonical: canonical }),
     );
     const result = await repo.upsertMany('owner', 'b1', [
-      { prod: 'milk', itemId: 'i1', src: 'M' },
-      { prod: 'caviar', itemId: 'other', src: 'M' },
-      { prod: 'eggs', itemId: 'i1', src: 'M' },
+      { prod: 'milk', flowId: 'i1', src: 'M' },
+      { prod: 'caviar', flowId: 'other', src: 'M' },
+      { prod: 'eggs', flowId: 'i1', src: 'M' },
     ]);
     expect(result.mappings.map((m) => m.prod)).toEqual(['milk', 'eggs']);
     expect(result.skipped).toEqual(['caviar']);
@@ -98,8 +98,8 @@ describe('ProductMappingRepository.upsertMany', () => {
   it('reports every input as skipped when access is denied (no rows at all)', async () => {
     const { repo } = makeRepo(() => null); // the WHERE EXISTS RLS guard rejects all
     const result = await repo.upsertMany('viewer', 'b1', [
-      { prod: 'milk', itemId: 'i1', src: 'M' },
-      { prod: 'eggs', itemId: 'i1', src: 'M' },
+      { prod: 'milk', flowId: 'i1', src: 'M' },
+      { prod: 'eggs', flowId: 'i1', src: 'M' },
     ]);
     expect(result.mappings).toEqual([]);
     expect(result.skipped).toEqual(['milk', 'eggs']);
@@ -110,7 +110,7 @@ describe('ProductMappingRepository.upsertMany', () => {
       mappingRow({ product_canonical: canonical, version: 2, inserted: false }),
     );
     const result = await repo.upsertMany('owner', 'b1', [
-      { prod: 'milk', itemId: 'i2', src: 'M' },
+      { prod: 'milk', flowId: 'i2', src: 'M' },
     ]);
     expect(result.mappings[0]!.ver).toBe(2);
   });
@@ -121,7 +121,7 @@ describe('ProductMappingRepository.upsertMany', () => {
     );
     const mapping = await repo.upsertMapping('owner', 'b1', {
       prod: 'milk',
-      itemId: 'i1',
+      flowId: 'i1',
       src: 'M',
     });
     expect(mapping?.prod).toBe('milk');
@@ -132,7 +132,7 @@ describe('ProductMappingRepository.upsertMany', () => {
     const { repo } = makeRepo(() => null);
     const mapping = await repo.upsertMapping('viewer', 'b1', {
       prod: 'milk',
-      itemId: 'i1',
+      flowId: 'i1',
       src: 'M',
     });
     expect(mapping).toBeNull();

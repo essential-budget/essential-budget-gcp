@@ -152,15 +152,15 @@ vi.mock(
   }),
 );
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/repositories/ApiItemService',
+  '@/features/budget-tracker/items-mgmt/repositories/ApiFlowService',
   () => ({
-    ApiItemService: vi.fn(),
+    ApiFlowService: vi.fn(),
   }),
 );
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/repositories/ApiItemChangeService',
+  '@/features/budget-tracker/items-mgmt/repositories/ApiFlowEventChangeService',
   () => ({
-    ApiItemChangeService: vi.fn(),
+    ApiFlowEventChangeService: vi.fn(),
   }),
 );
 vi.mock(

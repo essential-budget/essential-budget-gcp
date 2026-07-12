@@ -38,7 +38,7 @@ function stubSql(): postgres.TransactionSql {
       // repository parses on read; the stub mirrors that.
       return Promise.resolve([
         {
-          item_id: ITEM,
+          flow_id: ITEM,
           schedule_id: SCHEDULE,
           position: 0,
           amount: 660,
@@ -62,7 +62,7 @@ function repo() {
 }
 
 const entry = (over: Partial<CompositionEntry> = {}): CompositionEntry => ({
-  itemId: ITEM,
+  flowId: ITEM,
   schId: SCHEDULE,
   pos: 0,
   amountCents: 660,
@@ -87,7 +87,7 @@ describe('ReceiptTransactionLinesRepository.upsertCompositions', () => {
     await repo().upsertCompositions(PG_USER, BUDGET, RECEIPT, [
       entry(),
       entry({
-        itemId: '55555555-5555-4555-8555-555555555555',
+        flowId: '55555555-5555-4555-8555-555555555555',
         amountCents: 250,
       }),
     ]);
@@ -110,7 +110,7 @@ describe('ReceiptTransactionLinesRepository.getForReceipt', () => {
     const out = await repo().getForReceipt(PG_USER, BUDGET, RECEIPT);
     expect(out).toEqual([
       {
-        itemId: ITEM,
+        flowId: ITEM,
         schId: SCHEDULE,
         pos: 0,
         amt: 660,

@@ -69,7 +69,7 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
     itemAId = randomUUID();
     itemBId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
       VALUES
         (${itemAId}, ${testBudgetId}, ${accountAId}, ${categoryId}, 'Walmart', true, false, 0),
         (${itemBId}, ${testBudgetId}, ${accountBId}, ${categoryId}, 'Costco',  true, false, 1)
@@ -78,7 +78,7 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
     scheduleAId = randomUUID();
     scheduleBId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES
         (${scheduleAId}, ${itemAId}, 10000, true, true, 1),
         (${scheduleBId}, ${itemBId},  5000, true, true, 1)
@@ -86,7 +86,7 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
 
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES
         (${randomUUID()}, ${testBudgetId}, ${itemAId}, ${scheduleAId}, 1, 10000, 'Walmart', ${tomorrow}),
         (${randomUUID()}, ${testBudgetId}, ${itemBId}, ${scheduleBId}, 1,  5000, 'Costco',  ${tomorrow})
@@ -95,11 +95,11 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
 
   afterAll(async () => {
     await sql`DELETE FROM transactions WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM transaction_hashes WHERE item_id IN (${itemAId}, ${itemBId})`;
+    await sql`DELETE FROM transaction_hashes WHERE flow_id IN (${itemAId}, ${itemBId})`;
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM schedules WHERE item_id IN (${itemAId}, ${itemBId})`;
-    await sql`DELETE FROM items WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM schedules WHERE flow_id IN (${itemAId}, ${itemBId})`;
+    await sql`DELETE FROM flows WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM categories WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM accounts WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;

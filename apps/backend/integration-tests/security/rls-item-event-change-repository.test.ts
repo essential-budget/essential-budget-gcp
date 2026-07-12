@@ -8,7 +8,7 @@
  * - pending, rejected, revoked, outsider: no valid access
  *
  * Permission Matrix:
- * - Read (findByBudgetId, findByItemId, findById, etc.): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
+ * - Read (findByBudgetId, findByFlowId, findById, etc.): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
  * - Write (upsert, delete, updateTransactions, etc.): owner, editor ✅ | viewer, pending, rejected, revoked, outsider ❌
  */
 
@@ -21,15 +21,15 @@ import {
   type PermissionLevel,
 } from '../utils/rls-test-fixture';
 import { closeTestDatabaseConnection } from '../utils/rls-test-helpers';
-import { ItemEventChangeRepository } from '../../src/repositories/item-event-change.repository';
+import { FlowEventChangeRepository } from '../../src/repositories/flow-event-change.repository';
 
 describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
   let fixture: RLSTestFixture;
-  let changeRepo: ItemEventChangeRepository;
+  let changeRepo: FlowEventChangeRepository;
 
   beforeAll(async () => {
     fixture = await createRLSTestFixture('ItemEventChangeRLS');
-    changeRepo = new ItemEventChangeRepository({});
+    changeRepo = new FlowEventChangeRepository({});
   });
 
   afterAll(async () => {
@@ -78,16 +78,16 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
   });
 
   // ==========================================================================
-  // IEC-R02: findByItemId
+  // IEC-R02: findByFlowId
   // ==========================================================================
 
-  describe('IEC-R02: findByItemId', () => {
+  describe('IEC-R02: findByFlowId', () => {
     describe('Allowed: owner, editor, viewer', () => {
       it.each(PERMISSION_MATRIX.readAllowed)(
         '%s can find changes by item ID',
         async (role: PermissionLevel) => {
           const user = getUser(role);
-          const changes = await changeRepo.findByItemId(
+          const changes = await changeRepo.findByFlowId(
             user.pgUserId,
             fixture.items[0].id,
             fixture.budget.id,
@@ -104,7 +104,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
         '%s cannot find changes by item ID',
         async (role: PermissionLevel) => {
           const user = getUser(role);
-          const changes = await changeRepo.findByItemId(
+          const changes = await changeRepo.findByFlowId(
             user.pgUserId,
             fixture.items[0].id,
             fixture.budget.id,
@@ -221,7 +221,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const user = getUser(role);
 
           // Create a change as owner to test access
-          const repoWithUid = new ItemEventChangeRepository({
+          const repoWithUid = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
           const testItem = fixture.items[0];
@@ -270,7 +270,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const user = getUser(role);
           const testItem = fixture.items[0];
 
-          const repoWithUid = new ItemEventChangeRepository({
+          const repoWithUid = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -308,7 +308,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const user = getUser(role);
           const testItem = fixture.items[0];
 
-          const repoWithUid = new ItemEventChangeRepository({
+          const repoWithUid = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -345,7 +345,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create change as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 
@@ -364,7 +364,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           );
 
           // Delete as the role being tested
-          const userRepo = new ItemEventChangeRepository({
+          const userRepo = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -389,7 +389,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create change as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 
@@ -408,7 +408,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           );
 
           // Try to delete as unauthorized user
-          const userRepo = new ItemEventChangeRepository({
+          const userRepo = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -447,7 +447,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create change as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 
@@ -465,7 +465,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           );
 
           // Try to add transaction as unauthorized user
-          const userRepo = new ItemEventChangeRepository({
+          const userRepo = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -506,7 +506,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create change as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 
@@ -524,7 +524,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           );
 
           // Try to update transactions as unauthorized user
-          const userRepo = new ItemEventChangeRepository({
+          const userRepo = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -568,7 +568,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create change as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 
@@ -586,7 +586,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           );
 
           // Try to mark as in history as unauthorized user - should silently fail
-          const userRepo = new ItemEventChangeRepository({
+          const userRepo = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -631,7 +631,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create and mark as in history as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 
@@ -655,7 +655,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           );
 
           // Try to restore as unauthorized user - should silently fail
-          const userRepo = new ItemEventChangeRepository({
+          const userRepo = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -704,7 +704,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const user = getUser(role);
           const testItem = fixture.items[0];
 
-          const repoWithUid = new ItemEventChangeRepository({
+          const repoWithUid = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
@@ -765,19 +765,19 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
             )
           ).length;
 
-          const userRepo = new ItemEventChangeRepository({
+          const userRepo = new FlowEventChangeRepository({
             firebaseUid: user.firebaseUid,
           });
 
           const basePosition = 11000 + Math.floor(Math.random() * 1000);
           await userRepo.bulkCreateMinimal(user.pgUserId, fixture.budget.id, [
             {
-              itemId: testItem.id,
+              flowId: testItem.id,
               scheduleId: testItem.scheduleId!,
               position: basePosition,
             },
             {
-              itemId: testItem.id,
+              flowId: testItem.id,
               scheduleId: testItem.scheduleId!,
               position: basePosition + 1,
             },
@@ -798,10 +798,10 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
   });
 
   // ==========================================================================
-  // IEC-R06: findChangeWithItemDataRaw
+  // IEC-R06: findChangeWithFlowDataRaw
   // ==========================================================================
 
-  describe('IEC-R06: findChangeWithItemDataRaw', () => {
+  describe('IEC-R06: findChangeWithFlowDataRaw', () => {
     describe('Denied: pending, rejected, revoked, outsider', () => {
       it.each(PERMISSION_MATRIX.readDenied)(
         '%s cannot find change with item data',
@@ -810,7 +810,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create change as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 
@@ -828,7 +828,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           );
 
           // Try to find as unauthorized user
-          const found = await changeRepo.findChangeWithItemDataRaw(
+          const found = await changeRepo.findChangeWithFlowDataRaw(
             user.pgUserId,
             testItem.id,
             position,
@@ -861,7 +861,7 @@ describe('ItemEventChange Repository RLS (IEC-R01 to IEC-W09)', () => {
           const testItem = fixture.items[0];
 
           // Create change as owner
-          const ownerRepo = new ItemEventChangeRepository({
+          const ownerRepo = new FlowEventChangeRepository({
             firebaseUid: fixture.owner.firebaseUid,
           });
 

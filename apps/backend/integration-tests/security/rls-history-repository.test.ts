@@ -8,7 +8,7 @@
  * - pending, rejected, revoked, outsider: no valid access
  *
  * Permission Matrix:
- * - Read (loadHistory, findByItemId, getResolvedForDateRange, getHistoryCount, findById): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
+ * - Read (loadHistory, findByFlowId, getResolvedForDateRange, getHistoryCount, findById): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
  * - Write (createHistoryEntry, deleteHistoryEntry, undoHistoryItem): owner, editor ✅ | viewer, pending, rejected, revoked, outsider ❌
  */
 
@@ -22,7 +22,7 @@ import {
 } from '../utils/rls-test-fixture';
 import { closeTestDatabaseConnection } from '../utils/rls-test-helpers';
 import { HistoryRepository } from '../../src/repositories/history.repository';
-import { ItemEventStatus } from '@my-eb-app/shared';
+import { FlowEventStatus } from '@my-eb-app/shared';
 
 describe('History Repository RLS (HST-R01 to HST-W03)', () => {
   let fixture: RLSTestFixture;
@@ -79,17 +79,17 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
   });
 
   // ==========================================================================
-  // HST-R02: findByItemId
+  // HST-R02: findByFlowId
   // ==========================================================================
 
-  describe('HST-R02: findByItemId', () => {
+  describe('HST-R02: findByFlowId', () => {
     describe('Allowed: owner, editor, viewer', () => {
       it.each(PERMISSION_MATRIX.readAllowed)(
         '%s can find history by item ID',
         async (role: PermissionLevel) => {
           const user = getUser(role);
           // Should return array (possibly empty if no history for this item)
-          const history = await historyRepo.findByItemId(
+          const history = await historyRepo.findByFlowId(
             user.pgUserId,
             fixture.items[0].id,
             fixture.budget.id,
@@ -105,7 +105,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
         async (role: PermissionLevel) => {
           const user = getUser(role);
           // RLS should return empty array (no access to item's history)
-          const history = await historyRepo.findByItemId(
+          const history = await historyRepo.findByFlowId(
             user.pgUserId,
             fixture.items[0].id,
             fixture.budget.id,
@@ -222,7 +222,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
             act: testItem.act,
           },
         },
-        ItemEventStatus.Resolved,
+        FlowEventStatus.Resolved,
         { skipSSE: true },
       );
       createdHistoryIds.push(testHistoryId);
@@ -302,7 +302,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
                 act: testItem.act,
               },
             },
-            ItemEventStatus.Resolved,
+            FlowEventStatus.Resolved,
             { skipSSE: true },
           );
 
@@ -340,7 +340,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
                   act: testItem.act,
                 },
               },
-              ItemEventStatus.Resolved,
+              FlowEventStatus.Resolved,
               { skipSSE: true },
             ),
           ).rejects.toThrow(/access denied/i);
@@ -378,7 +378,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
                 act: testItem.act,
               },
             },
-            ItemEventStatus.Deleted, // Use Deleted status to avoid balance updates
+            FlowEventStatus.Deleted, // Use Deleted status to avoid balance updates
             { skipSSE: true },
           );
 
@@ -390,7 +390,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
           );
 
           // Verify deletion by checking count for this history ID
-          const history = await historyRepo.findByItemId(
+          const history = await historyRepo.findByFlowId(
             fixture.owner.pgUserId,
             testItem.id,
             fixture.budget.id,
@@ -425,7 +425,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
                 act: testItem.act,
               },
             },
-            ItemEventStatus.Deleted,
+            FlowEventStatus.Deleted,
             { skipSSE: true },
           );
 
@@ -442,7 +442,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
           ).rejects.toThrow(/not found|access denied/i);
 
           // Verify it still exists
-          const history = await historyRepo.findByItemId(
+          const history = await historyRepo.findByFlowId(
             fixture.owner.pgUserId,
             testItem.id,
             fixture.budget.id,
@@ -485,7 +485,7 @@ describe('History Repository RLS (HST-R01 to HST-W03)', () => {
                 act: testItem.act,
               },
             },
-            ItemEventStatus.Resolved,
+            FlowEventStatus.Resolved,
             { skipSSE: true },
           );
 

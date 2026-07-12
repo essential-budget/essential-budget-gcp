@@ -41,7 +41,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
     await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${budgetId}, ${'Cat ' + suffix}, 'E', 0)`;
     const itemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, sort_order)
       VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, ${'Item ' + suffix}, 0)
     `;
     return { budgetId, accountId, categoryId, itemId };
@@ -57,7 +57,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
   }) {
     const id = randomUUID();
     return sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, position, account_id, category_id, transfer_to_account_id, in_history)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, position, account_id, category_id, transfer_to_account_id, in_history)
       VALUES (${id}, ${opts.budgetId}, ${opts.itemId}, 0, ${opts.accountId ?? null}, ${opts.categoryId ?? null}, ${opts.transferToAccountId ?? null}, ${opts.inHistory ?? false})
     `.then(() => id);
   }
@@ -79,7 +79,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
     // the fn_search_history assertions exercise both the tsvector and ILIKE arms.
     const searchText = `${name} $${(amount / 100).toFixed(2)}`;
     return sql`
-      INSERT INTO history (id, budget_id, item_id, position, status, due_date, name, amount, account_id, category_id, transfer_to_account_id, change_id, search_text)
+      INSERT INTO history (id, budget_id, flow_id, position, status, due_date, name, amount, account_id, category_id, transfer_to_account_id, change_id, search_text)
       VALUES (${id}, ${opts.budgetId}, ${opts.itemId}, 0, 'R', '2026-06-01', ${name}, ${amount}, ${opts.accountId ?? null}, ${opts.categoryId ?? null}, ${opts.transferToAccountId ?? null}, ${opts.changeId ?? null}, ${searchText})
     `.then(() => id);
   }
@@ -138,7 +138,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
       await expect(
         insertHistory({ budgetId: budgetA, itemId: itemA, changeId: changeB }),
       ).rejects.toThrow(/does not exist in budget/);
-      await sql`DELETE FROM item_event_changes WHERE id = ${changeB} AND budget_id = ${budgetB}`;
+      await sql`DELETE FROM flow_event_changes WHERE id = ${changeB} AND budget_id = ${budgetB}`;
     });
 
     test('rejects a transaction whose history_id belongs to another budget', async () => {
@@ -151,7 +151,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
       await expect(
         (async () => {
           await sql`
-            INSERT INTO transactions (id, budget_id, item_id, position, amount, date, history_id, in_history)
+            INSERT INTO transactions (id, budget_id, flow_id, position, amount, date, history_id, in_history)
             VALUES (${randomUUID()}, ${budgetA}, ${itemA}, 0, 100, '2026-06-01', ${historyB}, true)
           `;
         })(),
@@ -178,7 +178,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
       `;
       expect(row.account_id).toBe(accountA);
       await sql`DELETE FROM history WHERE id = ${historyA} AND budget_id = ${budgetA}`;
-      await sql`DELETE FROM item_event_changes WHERE id = ${changeA} AND budget_id = ${budgetA}`;
+      await sql`DELETE FROM flow_event_changes WHERE id = ${changeA} AND budget_id = ${budgetA}`;
     });
   });
 
@@ -225,10 +225,10 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
         await sql`SELECT transfer_to_account_id FROM history WHERE id = ${histTransfer} AND budget_id = ${budgetA}`;
       expect(h2.transfer_to_account_id).toBeNull();
       const [c1] =
-        await sql`SELECT account_id FROM item_event_changes WHERE id = ${changeActive} AND budget_id = ${budgetA}`;
+        await sql`SELECT account_id FROM flow_event_changes WHERE id = ${changeActive} AND budget_id = ${budgetA}`;
       expect(c1.account_id).toBeNull();
       const [c2] =
-        await sql`SELECT account_id FROM item_event_changes WHERE id = ${changeArchived} AND budget_id = ${budgetA}`;
+        await sql`SELECT account_id FROM flow_event_changes WHERE id = ${changeArchived} AND budget_id = ${budgetA}`;
       expect(c2.account_id).toBeNull();
       // Budget B untouched.
       const [hB] =
@@ -237,7 +237,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
 
       await sql`DELETE FROM history WHERE id IN (${histA}, ${histTransfer}) AND budget_id = ${budgetA}`;
       await sql`DELETE FROM history WHERE id = ${histB} AND budget_id = ${budgetB}`;
-      await sql`DELETE FROM item_event_changes WHERE id IN (${changeActive}, ${changeArchived}) AND budget_id = ${budgetA}`;
+      await sql`DELETE FROM flow_event_changes WHERE id IN (${changeActive}, ${changeArchived}) AND budget_id = ${budgetA}`;
     });
   });
 
@@ -268,7 +268,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
         await sql`SELECT category_id FROM history WHERE id = ${histA} AND budget_id = ${budgetA}`;
       expect(h.category_id).toBeNull();
       const [c] =
-        await sql`SELECT category_id FROM item_event_changes WHERE id = ${changeA} AND budget_id = ${budgetA}`;
+        await sql`SELECT category_id FROM flow_event_changes WHERE id = ${changeA} AND budget_id = ${budgetA}`;
       expect(c.category_id).toBeNull();
       const [hB] =
         await sql`SELECT category_id FROM history WHERE id = ${histB} AND budget_id = ${budgetB}`;
@@ -276,7 +276,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
 
       await sql`DELETE FROM history WHERE id = ${histA} AND budget_id = ${budgetA}`;
       await sql`DELETE FROM history WHERE id = ${histB} AND budget_id = ${budgetB}`;
-      await sql`DELETE FROM item_event_changes WHERE id = ${changeA} AND budget_id = ${budgetA}`;
+      await sql`DELETE FROM flow_event_changes WHERE id = ${changeA} AND budget_id = ${budgetA}`;
     });
   });
 
@@ -285,7 +285,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
       const hist = await insertHistory({ budgetId: budgetA, itemId: itemA });
       const txId = randomUUID();
       await sql`
-        INSERT INTO transactions (id, budget_id, item_id, position, amount, date, history_id, in_history)
+        INSERT INTO transactions (id, budget_id, flow_id, position, amount, date, history_id, in_history)
         VALUES (${txId}, ${budgetA}, ${itemA}, 0, 500, '2026-06-01', ${hist}, true)
       `;
 
@@ -298,10 +298,10 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
   });
 
   describe('item delete (045 semantics preserved post-FK-drop)', () => {
-    test('history preserved with null item_id, changes detached, transactions gone', async () => {
+    test('history preserved with null flow_id, changes detached, transactions gone', async () => {
       const doomedItem = randomUUID();
       await sql`
-        INSERT INTO items (id, budget_id, account_id, category_id, name, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, sort_order)
         VALUES (${doomedItem}, ${budgetA}, ${accountA}, ${categoryA}, 'Doomed Item', 1)
       `;
       const hist = await insertHistory({
@@ -319,27 +319,27 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
       });
       const txId = randomUUID();
       await sql`
-        INSERT INTO transactions (id, budget_id, item_id, position, amount, date, in_history)
+        INSERT INTO transactions (id, budget_id, flow_id, position, amount, date, in_history)
         VALUES (${txId}, ${budgetA}, ${doomedItem}, 0, 100, '2026-06-01', false)
       `;
 
-      await sql`DELETE FROM items WHERE id = ${doomedItem}`;
+      await sql`DELETE FROM flows WHERE id = ${doomedItem}`;
 
       const [h] =
-        await sql`SELECT item_id FROM history WHERE id = ${hist} AND budget_id = ${budgetA}`;
-      expect(h.item_id).toBeNull(); // preserved, detached (045 semantics)
+        await sql`SELECT flow_id FROM history WHERE id = ${hist} AND budget_id = ${budgetA}`;
+      expect(h.flow_id).toBeNull(); // preserved, detached (045 semantics)
       const [cA] =
-        await sql`SELECT item_id FROM item_event_changes WHERE id = ${changeActive} AND budget_id = ${budgetA}`;
-      expect(cA.item_id).toBeNull(); // NOT cascade-deleted (fk_changes_active_item dropped)
+        await sql`SELECT flow_id FROM flow_event_changes WHERE id = ${changeActive} AND budget_id = ${budgetA}`;
+      expect(cA.flow_id).toBeNull(); // NOT cascade-deleted (fk_changes_active_item dropped)
       const [cArch] =
-        await sql`SELECT item_id FROM item_event_changes WHERE id = ${changeArchived} AND budget_id = ${budgetA}`;
-      expect(cArch.item_id).toBeNull();
+        await sql`SELECT flow_id FROM flow_event_changes WHERE id = ${changeArchived} AND budget_id = ${budgetA}`;
+      expect(cArch.flow_id).toBeNull();
       const txs =
         await sql`SELECT id FROM transactions WHERE id = ${txId} AND budget_id = ${budgetA}`;
       expect(txs.length).toBe(0); // transactions ARE deleted
 
       await sql`DELETE FROM history WHERE id = ${hist} AND budget_id = ${budgetA}`;
-      await sql`DELETE FROM item_event_changes WHERE id IN (${changeActive}, ${changeArchived}) AND budget_id = ${budgetA}`;
+      await sql`DELETE FROM flow_event_changes WHERE id IN (${changeActive}, ${changeArchived}) AND budget_id = ${budgetA}`;
     });
   });
 
@@ -372,7 +372,7 @@ describe('Migration 071: scoped triggers + hardened validators', () => {
       expect(byAmount.map((r) => r.id)).toContain(hist);
 
       await sql`DELETE FROM history WHERE id = ${hist} AND budget_id = ${budgetA}`;
-      await sql`DELETE FROM item_event_changes WHERE id = ${change} AND budget_id = ${budgetA}`;
+      await sql`DELETE FROM flow_event_changes WHERE id = ${change} AND budget_id = ${budgetA}`;
     });
   });
 });

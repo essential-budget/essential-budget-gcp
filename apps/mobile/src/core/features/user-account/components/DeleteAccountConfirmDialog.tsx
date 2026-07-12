@@ -45,7 +45,7 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
             <ul style={{ marginBottom: '1rem', paddingLeft: '1.5rem' }}>
               <li>
                 Budgets where you are the only owner (including all accounts,
-                categories, items, and history)
+                categories, flows, and history)
               </li>
               <li>Private themes and icon sets</li>
             </ul>

@@ -98,21 +98,21 @@ const ShoppingListDetailPage: React.FC = () => {
       ROUTES.BUDGET_TRACKER_SHOPPING_LISTS.replace(':budgetId', budgetId),
     );
 
-  // The budget Item the currently-edited product maps to (resolved rule or
+  // The budget Flow the currently-edited product maps to (resolved rule or
   // override), surfaced as the dropdown in the edit dialog. Null for products
   // without a canonical key (they cannot map).
-  const editMappedItemId = editingItem?.prod
-    ? (mapping.resolve(editingItem.prod, editingItem.taxonomyVer)?.item.id ??
+  const editMappedFlowId = editingItem?.prod
+    ? (mapping.resolve(editingItem.prod, editingItem.taxonomyVer)?.flow.id ??
       null)
     : null;
-  // Map the edited product to a budget Item (persisted "always" rule), or clear
+  // Map the edited product to a budget Flow (persisted "always" rule), or clear
   // it. Applied immediately on selection like the app's other tap-to-act
   // mappings; the budget forecast refetches off the resulting SSE.
-  const setBudgetItem = (itemId: string | null) => {
+  const setBudgetFlow = (flowId: string | null) => {
     if (!editingItem?.prod) return;
     const { prod, taxonomyVer } = editingItem;
-    if (itemId) {
-      void mapping.setAlways(prod, taxonomyVer, itemId);
+    if (flowId) {
+      void mapping.setAlways(prod, taxonomyVer, flowId);
     } else {
       const rule = mapping.ruleFor(prod, taxonomyVer);
       if (rule) void mapping.unmap(rule.id);
@@ -278,9 +278,9 @@ const ShoppingListDetailPage: React.FC = () => {
         onClose={() => setEditingItem(null)}
         item={editingItem}
         onSave={editItem}
-        budgetItems={mapping.items}
-        mappedItemId={editMappedItemId}
-        onSetBudgetItem={setBudgetItem}
+        budgetFlows={mapping.flows}
+        mappedFlowId={editMappedFlowId}
+        onSetBudgetFlow={setBudgetFlow}
       />
 
       <AssigneePickerSheet

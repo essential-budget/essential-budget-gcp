@@ -27,12 +27,12 @@ import {
 } from '../../utils/chartUtils';
 import { getPeriodDisplayName } from '../../utils/periodUtils';
 import {
-  ItemEvent,
-  ItemEventStatus,
+  FlowEvent,
+  FlowEventStatus,
   Category,
-  GridItemEvent,
+  GridFlowEvent,
   Account,
-  Item,
+  Flow,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -48,9 +48,9 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
-import ItemEventEditModals from '../ItemEventEditModals';
-import { useItemEventEditing } from '../../hooks/useItemEventEditing';
-import { useFullItems } from '../../hooks/useFullItems';
+import FlowEventEditModals from '../FlowEventEditModals';
+import { useFlowEventEditing } from '../../hooks/useFlowEventEditing';
+import { useFullFlows } from '../../hooks/useFullFlows';
 import type { TreeLegendItem } from './d3/TreeLegend';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { ZoomControls } from './ZoomControls';
@@ -68,12 +68,12 @@ export interface SunburstSelection {
   id: string;
   nodeId: string;
   legendId?: string;
-  entity: Account | Category | Item | ItemEvent;
+  entity: Account | Category | Flow | FlowEvent;
   fromHistory?: boolean;
 }
 
 interface CategoryBreakdown3LevelChartProps {
-  itemEvents: GridItemEvent[];
+  itemEvents: GridFlowEvent[];
   categories: Category[];
   accounts: Account[];
   currency: string;
@@ -161,7 +161,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
   ) => {
     // Filter out header events for this chart
     const itemEvents = useMemo(
-      () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
+      () => gridItemEvents.filter((e): e is FlowEvent => !e.header),
       [gridItemEvents],
     );
 
@@ -224,7 +224,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
     >(null);
 
     // Full items list with schedules (for editing)
-    const fullItems = useFullItems(budgetTrackerService);
+    const fullFlows = useFullFlows(budgetTrackerService);
+    // One owner for the schedule-bearing parent lookup (previously copied
+    // inline at every hydration site).
+    const findFullFlow = useCallback(
+      (id?: string) => fullFlows.find((i) => i.id === id),
+      [fullFlows],
+    );
 
     // Expose deselect method via ref
     useImperativeHandle(
@@ -274,10 +280,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
     ]);
 
     // The single item-event / item edit controller, rendered through
-    // <ItemEventEditModals> (which bakes in the "Go to parent item" bridge so it
-    // can never be dropped). editItemEvent / editItem are useCallback-stable.
-    const editing = useItemEventEditing({ budgetTrackerService, fullItems });
-    const { editItemEvent, editItem } = editing;
+    // <FlowEventEditModals> (which bakes in the "Go to parent item" bridge so it
+    // can never be dropped). editFlowEvent / editFlow are useCallback-stable.
+    const editing = useFlowEventEditing({
+      budgetTrackerService,
+      fullFlows,
+    });
+    const { editFlowEvent, editFlow } = editing;
 
     // Register settings click handler with toolbar
     useEffect(() => {
@@ -377,7 +386,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
 
     const canNavigatePrevious = useMemo(() => {
       const nonHeaderEvents = mergedEvents.filter(
-        (e): e is ItemEvent => !e.header,
+        (e): e is FlowEvent => !e.header,
       );
       return canNavigateToPreviousPeriod(
         nonHeaderEvents,
@@ -399,7 +408,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
 
     const canNavigateNext = useMemo(() => {
       const nonHeaderEvents = mergedEvents.filter(
-        (e): e is ItemEvent => !e.header,
+        (e): e is FlowEvent => !e.header,
       );
       return canNavigateToNextPeriod(
         nonHeaderEvents,
@@ -415,7 +424,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
     }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
     // Build hierarchical data for D3 Sunburst with events support
-    // Hierarchy: Account → Category → Subcategory → Item → Event
+    // Hierarchy: Account → Category → Subcategory → Flow → Event
     const { sunburstData, summaryStats } = useMemo(() => {
       const { startDate, endDate } = getDateRangeForPeriod(
         selectedPeriod,
@@ -425,12 +434,12 @@ const CategoryBreakdown3LevelChart = forwardRef<
         periodOffset,
       );
 
-      // Nested structure: Account → Category → Subcategory → Item → Events
+      // Nested structure: Account → Category → Subcategory → Flow → Events
       type ItemData = {
         value: number;
         itemName: string;
         itemId?: string;
-        events: ItemEvent[];
+        events: FlowEvent[];
         subcategoryId?: string;
         categoryId: string;
       };
@@ -454,7 +463,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
 
       // Filter and process events
       const filteredEvents = mergedEvents.filter(
-        (event): event is ItemEvent => {
+        (event): event is FlowEvent => {
           if (event.header) return false;
           const eventDate = event.payOn;
           const category =
@@ -463,7 +472,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
           const accountId =
             event.item?.account?.id || event.item?.act || 'unknown';
           return (
-            event.sts !== ItemEventStatus.Deleted &&
+            event.sts !== FlowEventStatus.Deleted &&
             category?.typ === 'E' &&
             eventDate >= startDate &&
             eventDate < endDate &&
@@ -479,7 +488,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         if (!category) return;
 
         // Sunburst aggregates spending per category — period-aggregation
-        // amount per ItemEventSchema. effAmt = actuals for resolved
+        // amount per FlowEventSchema. effAmt = actuals for resolved
         // events, max(budget, actuals) for unresolved tracking with txs.
         const amountInMinorUnits = Math.abs(event.effAmt);
         const accountId =
@@ -489,13 +498,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
           accounts.find((a) => a.id === accountId)?.nm ||
           'Unknown Account';
         const currentItem = event.item?.id
-          ? fullItems.find((i) => i.id === event.item?.id)
+          ? findFullFlow(event.item?.id)
           : null;
         const itemName =
           currentItem?.nm ||
           event.item?.nm ||
           event.displayName ||
-          'Unknown Item';
+          'Unknown Flow';
 
         // Get or create account
         if (!accountsMap.has(accountId)) {
@@ -523,7 +532,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         const categoryData = accountData.categories.get(parentCategoryId)!;
         categoryData.value += amountInMinorUnits;
 
-        // Item key includes account to keep items separate per account
+        // Flow key includes account to keep items separate per account
         const itemKey = `${accountId}-${category.id}-${event.item?.id || itemName}`;
 
         if (isSubcategory) {
@@ -598,7 +607,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         0,
       );
 
-      // Build hierarchical tree structure: Account → Category → Subcategory → Item → Event
+      // Build hierarchical tree structure: Account → Category → Subcategory → Flow → Event
       // Use a global category color index so each category gets a unique color from the palette
       // (like the sankey chart does), rather than deriving from account colors
       let globalCategoryColorIndex = 0;
@@ -638,7 +647,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
                     .map(([itemKey, itemData]) => {
                       const itemEntity =
                         itemData.events[0]?.item ||
-                        fullItems.find((i) => i.id === itemData.itemId);
+                        findFullFlow(itemData.itemId);
                       const itemColor = adjustColor(subcatColor, colorDir * 12);
                       const itemIdPrefix = `${subcatIdPrefix}__item__${itemKey}`;
 
@@ -657,16 +666,14 @@ const CategoryBreakdown3LevelChart = forwardRef<
                         itemNode.children = itemData.events
                           .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
                           .map((event) => {
-                            const freshItem = fullItems.find(
-                              (i) => i.id === event.item?.id,
-                            );
+                            const freshItem = findFullFlow(event.item?.id);
                             const updatedEvent = freshItem
                               ? { ...event, item: freshItem }
                               : event;
                             // When items are hidden, include item name: "ItemName: Date"
                             const isPaid =
-                              event.sts === ItemEventStatus.Paid ||
-                              event.sts === ItemEventStatus.Resolved;
+                              event.sts === FlowEventStatus.Paid ||
+                              event.sts === FlowEventStatus.Resolved;
                             const eventName = displayLevels.items
                               ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
                               : `${itemData.itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`;
@@ -704,8 +711,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
                 .sort((a, b) => b[1].value - a[1].value)
                 .forEach(([itemKey, itemData]) => {
                   const itemEntity =
-                    itemData.events[0]?.item ||
-                    fullItems.find((i) => i.id === itemData.itemId);
+                    itemData.events[0]?.item || findFullFlow(itemData.itemId);
                   const itemColor = adjustColor(categoryColor, colorDir * 15);
                   const itemIdPrefix = `${catIdPrefix}__item__${itemKey}`;
 
@@ -722,16 +728,14 @@ const CategoryBreakdown3LevelChart = forwardRef<
                     itemNode.children = itemData.events
                       .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
                       .map((event) => {
-                        const freshItem = fullItems.find(
-                          (i) => i.id === event.item?.id,
-                        );
+                        const freshItem = findFullFlow(event.item?.id);
                         const updatedEvent = freshItem
                           ? { ...event, item: freshItem }
                           : event;
                         // When items are hidden, include item name: "ItemName: Date"
                         const isPaid =
-                          event.sts === ItemEventStatus.Paid ||
-                          event.sts === ItemEventStatus.Resolved;
+                          event.sts === FlowEventStatus.Paid ||
+                          event.sts === FlowEventStatus.Resolved;
                         const eventName = displayLevels.items
                           ? `${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`
                           : `${itemData.itemName}: ${formatEventDate(event.payOn)}${isPaid ? ' ✓' : ''}`;
@@ -832,7 +836,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
               return child.children;
             }
             if (child.entityType === 'item') {
-              // Item with no event children - convert to event-like leaf
+              // Flow with no event children - convert to event-like leaf
               return [
                 {
                   ...child,
@@ -893,7 +897,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
       showIndividualEvents,
       hiddenAccountIds,
       displayLevels,
-      fullItems,
+      findFullFlow,
       refreshKey,
     ]);
 
@@ -918,7 +922,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
       const currentNode = findNodeInTree(sunburstData, selectedNode.nodeId);
       if (!currentNode?.entity) return;
 
-      const currentEntity = currentNode.entity as ItemEvent;
+      const currentEntity = currentNode.entity as FlowEvent;
 
       // Use functional update to avoid race conditions if user selects
       // a different node while this effect is pending
@@ -927,7 +931,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         // If user selected a different node, don't overwrite their selection
         if (prev.nodeId !== selectedNode.nodeId) return prev;
 
-        const prevEntity = prev.entity as ItemEvent;
+        const prevEntity = prev.entity as FlowEvent;
 
         // Check if key properties changed that would affect toolbar operations
         if (
@@ -1026,18 +1030,18 @@ const CategoryBreakdown3LevelChart = forwardRef<
             break;
           case 'item':
             if (node.entity) {
-              // editItem hydrates from fullItems (schedule-bearing) - the
+              // editFlow hydrates from fullFlows (schedule-bearing) - the
               // "Go to parent item" fix.
-              editItem(node.entity as Item);
+              editFlow(node.entity as Flow);
             }
             break;
           case 'event':
             if (node.entity) {
-              const event = node.entity as ItemEvent;
+              const event = node.entity as FlowEvent;
               if (event.fromHistory) {
                 // Find history item ID for viewing
                 const historyItem = historyItems.find(
-                  (h) => h.itmId === event.item?.id && h.pos === event.pos,
+                  (h) => h.flowId === event.item?.id && h.pos === event.pos,
                 );
                 if (historyItem) {
                   setViewingHistoryEventId(historyItem.id!);
@@ -1045,13 +1049,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
               } else {
                 // The controller selects the event in the service, then opens
                 // the raw event modal (no hydration, no schId guard).
-                editItemEvent(event);
+                editFlowEvent(event);
               }
             }
             break;
         }
       },
-      [historyItems, onSelectionChange, editItemEvent, editItem],
+      [historyItems, onSelectionChange, editFlowEvent, editFlow],
     );
 
     // Handle legend item click
@@ -1111,17 +1115,17 @@ const CategoryBreakdown3LevelChart = forwardRef<
             break;
           case 'item':
             if (item.metadata.entity) {
-              // editItem hydrates from fullItems (schedule-bearing) - the
+              // editFlow hydrates from fullFlows (schedule-bearing) - the
               // "Go to parent item" fix.
-              editItem(item.metadata.entity as Item);
+              editFlow(item.metadata.entity as Flow);
             }
             break;
           case 'event':
             if (item.metadata.entity) {
-              const event = item.metadata.entity as ItemEvent;
+              const event = item.metadata.entity as FlowEvent;
               if (event.fromHistory) {
                 const historyItem = historyItems.find(
-                  (h) => h.itmId === event.item?.id && h.pos === event.pos,
+                  (h) => h.flowId === event.item?.id && h.pos === event.pos,
                 );
                 if (historyItem) {
                   setViewingHistoryEventId(historyItem.id!);
@@ -1129,13 +1133,13 @@ const CategoryBreakdown3LevelChart = forwardRef<
               } else {
                 // The controller selects the event in the service, then opens
                 // the raw event modal (no hydration, no schId guard).
-                editItemEvent(event);
+                editFlowEvent(event);
               }
             }
             break;
         }
       },
-      [historyItems, onSelectionChange, editItemEvent, editItem],
+      [historyItems, onSelectionChange, editFlowEvent, editFlow],
     );
 
     // Toggle account visibility
@@ -1279,7 +1283,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
                 setDisplayLevels((prev) => ({ ...prev, items: !prev.items }))
               }
             >
-              <IonLabel style={{ fontSize: '1rem' }}>Show items</IonLabel>
+              <IonLabel style={{ fontSize: '1rem' }}>Show flows</IonLabel>
               <EBToggle slot="end" checked={displayLevels.items} />
             </IonItem>
             <IonItem
@@ -1533,7 +1537,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
           category={editingCategory || undefined}
           isSaving={false}
         />
-        <ItemEventEditModals
+        <FlowEventEditModals
           controller={editing}
           accounts={accounts}
           categories={categories}
@@ -1547,10 +1551,9 @@ const CategoryBreakdown3LevelChart = forwardRef<
             const historyItem = historyItems.find(
               (h) => h.id === viewingHistoryEventId,
             );
-            if (!historyItem) return undefined;
-            return fullItems.find((i) => i.id === historyItem.itmId) as
-              | Item
-              | undefined;
+            return historyItem
+              ? (findFullFlow(historyItem.flowId) as Flow | undefined)
+              : undefined;
           })()}
           accounts={accounts}
           categories={categories}

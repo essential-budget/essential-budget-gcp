@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import type { ScheduleForItemUpdate } from '@my-eb-app/shared/schemas';
+import type { ScheduleForFlowUpdate } from '@my-eb-app/shared/schemas';
 
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ currency: 'USD' }),
@@ -84,7 +84,7 @@ import ScheduleForm from './ScheduleForm';
 
 /**
  * Closes the loop on issue #2 (schedule validation visibility).
- * ItemEditModal.scheduleErrors.test.tsx already covers that the modal
+ * FlowEditModal.scheduleErrors.test.tsx already covers that the modal
  * passes `validateOnMount=true` to ScheduleForm when a schedule has
  * errors and that the danger icon renders. This test confirms the
  * downstream effect: the inline FormError message is visible inside
@@ -93,7 +93,7 @@ import ScheduleForm from './ScheduleForm';
 describe('ScheduleForm — validateOnMount surfaces inline errors immediately', () => {
   it('renders the "Start date must match a selected date" error text on mount when the start date does not match the selected day-of-month', async () => {
     // Monthly on the 1st but beg=Apr 30 — guaranteed mismatch.
-    const schedule: ScheduleForItemUpdate = {
+    const schedule: ScheduleForFlowUpdate = {
       id: 'sch-1',
       amt: 1605,
       rep: true,
@@ -121,7 +121,7 @@ describe('ScheduleForm — validateOnMount surfaces inline errors immediately', 
   });
 
   it('does NOT render the start-date error on mount when validateOnMount is false (default)', async () => {
-    const schedule: ScheduleForItemUpdate = {
+    const schedule: ScheduleForFlowUpdate = {
       id: 'sch-1',
       amt: 1605,
       rep: true,

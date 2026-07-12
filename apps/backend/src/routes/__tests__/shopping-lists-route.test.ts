@@ -7,7 +7,7 @@
  * shapes, idempotent delete, and the 409 version-conflict mapping.
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
 import type {
@@ -68,7 +68,7 @@ const forecast = mock(
     state: 'empty',
     cur: 'USD',
     total: 0,
-    items: [],
+    flows: [],
     mappedCount: 0,
     unmappedCount: 0,
     unpricedCount: 0,
@@ -89,10 +89,46 @@ mock.module('../../utils/access-control', () => ({
     await next();
   },
 }));
+// Capture-then-delegate, spreading the FULL real barrel: mocking the barrel
+// with a bare 3-key object write-through-corrupts the SOURCE modules'
+// factory bindings for every later direct importer in the aggregate run
+// (bun aliases a re-export to the source module's binding slot). The real
+// bindings are captured as VALUES first; the three stubbed factories
+// delegate back to the real ones once this file's tests finish.
+const realReposBarrel = await import('../../repositories');
+const realReposBarrelValues = { ...realReposBarrel };
+let shoppingRouteMockActive = true;
+afterAll(() => {
+  shoppingRouteMockActive = false;
+});
 mock.module('../../repositories', () => ({
-  createShoppingListRepository: () => repo,
-  createRecipeRepository: () => recipeRepo,
-  createReceiptRepository: () => receiptRepo,
+  ...realReposBarrelValues,
+  createShoppingListRepository: (
+    ...args: Parameters<
+      typeof realReposBarrelValues.createShoppingListRepository
+    >
+  ) =>
+    shoppingRouteMockActive
+      ? (repo as unknown as ReturnType<
+          typeof realReposBarrelValues.createShoppingListRepository
+        >)
+      : realReposBarrelValues.createShoppingListRepository(...args),
+  createRecipeRepository: (
+    ...args: Parameters<typeof realReposBarrelValues.createRecipeRepository>
+  ) =>
+    shoppingRouteMockActive
+      ? (recipeRepo as unknown as ReturnType<
+          typeof realReposBarrelValues.createRecipeRepository
+        >)
+      : realReposBarrelValues.createRecipeRepository(...args),
+  createReceiptRepository: (
+    ...args: Parameters<typeof realReposBarrelValues.createReceiptRepository>
+  ) =>
+    shoppingRouteMockActive
+      ? (receiptRepo as unknown as ReturnType<
+          typeof realReposBarrelValues.createReceiptRepository
+        >)
+      : realReposBarrelValues.createReceiptRepository(...args),
 }));
 mock.module('../../services/shopping/list-pricing.service', () => ({
   enrichShoppingListItems: enrich,
@@ -107,8 +143,24 @@ mock.module('../../services/shopping/store-comparison.service', () => ({
 mock.module('../../services/shopping/replenish.service', () => ({
   getReplenishSuggestions: replenish,
 }));
+// Capture-then-delegate (see changes-route.test.ts): bun's mock.module is
+// process-global, so a bare permanent mock would shadow the real module for
+// the whole aggregate run and starve later test files (the slice 2.1
+// flow-repository-shopping-consumers tests) of the real implementation. The
+// real function is captured as a VALUE first, and the mock delegates back to
+// it once this file's tests finish.
+const realListForecast = await import(
+  '../../services/shopping/list-forecast.service'
+);
+const realComputeListBudgetForecast =
+  realListForecast.computeListBudgetForecast;
 mock.module('../../services/shopping/list-forecast.service', () => ({
-  computeListBudgetForecast: forecast,
+  computeListBudgetForecast: (
+    ...args: Parameters<typeof realComputeListBudgetForecast>
+  ) =>
+    shoppingRouteMockActive
+      ? (forecast as unknown as typeof realComputeListBudgetForecast)(...args)
+      : realComputeListBudgetForecast(...args),
 }));
 
 const { default: shoppingListsApp } = await import('../shopping-lists');
@@ -248,15 +300,15 @@ describe('shopping-lists route wiring', () => {
     expect(replenish).toHaveBeenCalledTimes(1);
   });
 
-  it('GET budget-forecast returns the per-Item forecast for the list', async () => {
+  it('GET budget-forecast returns the per-Flow forecast for the list', async () => {
     repo.getListById.mockResolvedValueOnce({ id: 'l1', nm: 'Groceries' });
     forecast.mockResolvedValueOnce({
       state: 'ready',
       cur: 'USD',
       total: 10000,
-      items: [
-        { itemId: 'it1', nm: 'Groceries', typ: 'E', trk: true, draw: 8000 },
-        { itemId: 'it2', nm: 'Home', typ: 'E', trk: false, draw: 2000 },
+      flows: [
+        { flowId: 'it1', nm: 'Groceries', typ: 'E', trk: true, draw: 8000 },
+        { flowId: 'it2', nm: 'Home', typ: 'E', trk: false, draw: 2000 },
       ],
       mappedCount: 5,
       unmappedCount: 1,
@@ -266,7 +318,7 @@ describe('shopping-lists route wiring', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as ListBudgetForecast;
     expect(body.total).toBe(10000);
-    expect(body.items[0].itemId).toBe('it1');
+    expect(body.flows[0].flowId).toBe('it1');
     // the listId reaches the service
     expect(
       (forecast.mock.calls[0] as Array<{ listId: string }>)[0].listId,
@@ -455,5 +507,66 @@ describe('shopping-lists route wiring', () => {
       json({ receiptIds: ['rc1'] }),
     );
     expect(res.status).toBe(500);
+  });
+});
+
+/**
+ * Slice 2.1 (Item -> Flow rename): the REAL computeListBudgetForecast (the
+ * value captured above, immune to mock.module ordering) loads the budget
+ * parents through createFlowRepository().findByBudgetId. Prototype spies
+ * intercept the repository reads, so no DB is touched.
+ */
+describe('computeListBudgetForecast loads budget parents through the Flow repository', () => {
+  it('threads pgUserId/budgetId into the RLS-checked flow read', async () => {
+    const { FlowRepository } = await import(
+      '../../repositories/flow.repository'
+    );
+    const { ShoppingListRepository } = await import(
+      '../../repositories/shopping-list.repository'
+    );
+    const { ProductMappingRepository } = await import(
+      '../../repositories/product-mapping.repository'
+    );
+    const { spyOn } = await import('bun:test');
+
+    const flowCalls: unknown[][] = [];
+    const flowSpy = spyOn(
+      FlowRepository.prototype,
+      'findByBudgetId',
+    ).mockImplementation(async (...args: unknown[]) => {
+      flowCalls.push(args);
+      return [] as never;
+    });
+    const listItemsSpy = spyOn(
+      ShoppingListRepository.prototype,
+      'getItems',
+    ).mockResolvedValue([
+      { id: 'sli-1', nm: 'Milk', prod: 'milk', qty: 1 },
+    ] as never);
+    const mappingsSpy = spyOn(
+      ProductMappingRepository.prototype,
+      'resolveForCanonicals',
+    ).mockResolvedValue([] as never);
+
+    // Let the delegating barrel factories hand out REAL repositories for
+    // this test (the prototype spies intercept their reads).
+    shoppingRouteMockActive = false;
+    try {
+      const result = await realComputeListBudgetForecast({
+        pgUserId: PG_USER_ID,
+        budgetId: 'b1',
+        listId: 'l1',
+        sql: (() => Promise.resolve([])) as never,
+      });
+      expect(flowCalls).toEqual([[PG_USER_ID, 'b1']]);
+      expect(result.cur).toBe('USD');
+      // No mappings + no flows -> everything unmapped, nothing drawn.
+      expect(result.flows).toEqual([]);
+    } finally {
+      shoppingRouteMockActive = true;
+      flowSpy.mockRestore();
+      listItemsSpy.mockRestore();
+      mappingsSpy.mockRestore();
+    }
   });
 });

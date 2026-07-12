@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { of } from 'rxjs';
-import type { Category, Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { Category, Flow } from '@my-eb-app/shared/types/budget-tracker';
 
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
@@ -14,7 +14,7 @@ vi.mock('firebase/auth', () => ({
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
 
 const mockBudgetTrackerService = {
-  items$: of<Item[]>([]),
+  flows$: of<Flow[]>([]),
   categories$: of<Category[]>([]),
 };
 
@@ -66,7 +66,7 @@ function makeCategory(overrides: Partial<Category>): Category {
 describe('CategoryDeleteConfirmDialog — loading state', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockBudgetTrackerService.items$ = of([]);
+    mockBudgetTrackerService.flows$ = of([]);
     mockBudgetTrackerService.categories$ = of([]);
   });
 
@@ -148,7 +148,7 @@ describe('CategoryDeleteConfirmDialog — loading state', () => {
 describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockBudgetTrackerService.items$ = of([]);
+    mockBudgetTrackerService.flows$ = of([]);
     mockBudgetTrackerService.categories$ = of([]);
   });
 
@@ -175,9 +175,9 @@ describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () =>
     ).toBeNull();
   });
 
-  it('shows the replacement picker when items use the category and another same-type category exists', async () => {
-    mockBudgetTrackerService.items$ = of([
-      { id: 'item-1', nm: 'Apples', cat: 'cat-1' } as Item,
+  it('shows the replacement picker when flows use the category and another same-type category exists', async () => {
+    mockBudgetTrackerService.flows$ = of([
+      { id: 'item-1', nm: 'Apples', cat: 'cat-1' } as Flow,
     ]);
     mockBudgetTrackerService.categories$ = of([
       sampleCategory,
@@ -194,7 +194,7 @@ describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () =>
     );
 
     expect(
-      await screen.findByText(/1 item currently uses this category/i),
+      await screen.findByText(/1 flow currently uses this category/i),
     ).toBeTruthy();
     expect(screen.getByText('Replacement Category (Optional)')).toBeTruthy();
     expect(
@@ -205,10 +205,10 @@ describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () =>
     ).toBeTruthy();
   });
 
-  it('warns that items will be deleted when no replacement candidates exist', async () => {
-    mockBudgetTrackerService.items$ = of([
-      { id: 'item-1', nm: 'Apples', cat: 'cat-1' } as Item,
-      { id: 'item-2', nm: 'Bread', cat: 'cat-1' } as Item,
+  it('warns that flows will be deleted when no replacement candidates exist', async () => {
+    mockBudgetTrackerService.flows$ = of([
+      { id: 'item-1', nm: 'Apples', cat: 'cat-1' } as Flow,
+      { id: 'item-2', nm: 'Bread', cat: 'cat-1' } as Flow,
     ]);
     mockBudgetTrackerService.categories$ = of([sampleCategory]);
 
@@ -223,7 +223,7 @@ describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () =>
 
     expect(
       await screen.findByText(
-        /2 items will be permanently deleted with this category/i,
+        /2 flows will be permanently deleted with this category/i,
       ),
     ).toBeTruthy();
   });

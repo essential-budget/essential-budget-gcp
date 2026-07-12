@@ -61,7 +61,7 @@ const CategoriesPage: React.FC = () => {
             navigate(
               ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId),
             );
-          } else if (value === 'items') {
+          } else if (value === 'flows') {
             navigate(
               ROUTES.BUDGET_TRACKER_ITEMS.replace(':budgetId', budgetId),
             );
@@ -74,8 +74,8 @@ const CategoriesPage: React.FC = () => {
         <IonSegmentButton value="categories">
           <IonLabel>Categories</IonLabel>
         </IonSegmentButton>
-        <IonSegmentButton value="items">
-          <IonLabel>Items</IonLabel>
+        <IonSegmentButton value="flows">
+          <IonLabel>Flows</IonLabel>
         </IonSegmentButton>
       </IonSegment>
     ),

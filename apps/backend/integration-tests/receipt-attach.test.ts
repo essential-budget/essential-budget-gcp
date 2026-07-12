@@ -99,13 +99,13 @@ beforeAll(async () => {
   `;
   itemId = randomUUID();
   await sql`
-    INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
     VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, 'Groceries Run', false, false, 0)
   `;
   scheduleId = randomUUID();
   // Weekly schedule anchored recently so open events exist around today
   await sql`
-    INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+    INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
     VALUES (${scheduleId}, ${itemId}, 5000, true, true, 1, (NOW() - interval '21 days')::date)
   `;
   await sql`
@@ -132,12 +132,12 @@ describe('suggestion engine stages (7.3)', () => {
   test('stage 1: transaction match wins, includes resolved rows via histId', async () => {
     const txHash = 'sugtxhash0000001';
     await sql`
-      INSERT INTO transactions (budget_id, item_id, schedule_id, position, amount, date, description, source, hash, in_history)
+      INSERT INTO transactions (budget_id, flow_id, schedule_id, position, amount, date, description, source, hash, in_history)
       VALUES (${budgetId}, ${itemId}, ${scheduleId}, 7, 5000, ${TODAY}, 'WAL-MART #2392', 'bank-reconciled', ${txHash}, true)
     `;
     const historyId = randomUUID();
     await sql`
-      INSERT INTO history (id, budget_id, item_id, schedule_id, position, status, due_date, name, amount, category_id, category_type, category_name)
+      INSERT INTO history (id, budget_id, flow_id, schedule_id, position, status, due_date, name, amount, category_id, category_type, category_name)
       VALUES (${historyId}, ${budgetId}, ${itemId}, ${scheduleId}, 7, 'R', ${TODAY}, 'Groceries Run', 5000, ${categoryId}, 'E', 'Groceries')
     `;
 
@@ -167,7 +167,7 @@ describe('suggestion engine stages (7.3)', () => {
     // stage-1 "transaction" suggestion carrying its hash.
     const txHash = 'sugtxhash0000d8x';
     await sql`
-      INSERT INTO transactions (budget_id, item_id, schedule_id, position, amount, date, description, source, hash, in_history)
+      INSERT INTO transactions (budget_id, flow_id, schedule_id, position, amount, date, description, source, hash, in_history)
       VALUES (${budgetId}, ${itemId}, ${scheduleId}, 8, 5000, ${TODAY}, 'WAL-MART #2392', 'bank-reconciled', ${txHash}, false)
     `;
 
@@ -179,7 +179,7 @@ describe('suggestion engine stages (7.3)', () => {
     // exists, so a bank-match attach would violate D8 and the suggestion must
     // disappear (the attach guard would otherwise reject the Link).
     await sql`
-      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
+      INSERT INTO transactions (budget_id, flow_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
       VALUES (${budgetId}, ${itemId}, ${scheduleId}, 9, 1399, ${TODAY}, 'Primo Water Pump', 'manual', ${receipt.id}, false)
     `;
     const after = await computeReceiptSuggestions(userId, budgetId, receipt);
@@ -217,12 +217,12 @@ describe('suggestion engine stages (7.3)', () => {
       (s) => s.stage === 'merchant',
     );
     expect(merchantSuggestion).toBeDefined();
-    expect(merchantSuggestion!.itemId).toBe(itemId);
+    expect(merchantSuggestion!.flowId).toBe(itemId);
     // amount (5000 vs 5000) and weekly date agreement -> auto-link eligible
     expect(merchantSuggestion!.autoAttach).toBe(true);
     // item.bnk is empty and confirmations >= 2 -> offer
     expect(result.bnkOffer).toBeDefined();
-    expect(result.bnkOffer!.itemId).toBe(itemId);
+    expect(result.bnkOffer!.flowId).toBe(itemId);
 
     await sql`DELETE FROM receipts WHERE id IN (${prior1.id}, ${prior2.id}, ${receipt.id})`;
   });
@@ -241,7 +241,7 @@ describe('suggestion engine stages (7.3)', () => {
     const matcherSuggestion = suggestions.find((s) => s.stage === 'matcher');
     expect(matcherSuggestion).toBeDefined();
     expect(matcherSuggestion!.autoAttach).toBe(false); // one-tap, not auto
-    expect(matcherSuggestion!.itemId).toBe(itemId);
+    expect(matcherSuggestion!.flowId).toBe(itemId);
     await sql`DELETE FROM receipts WHERE id = ${receipt.id}`;
   });
 
@@ -321,7 +321,7 @@ describe('attach / detach (7.3, D5)', () => {
     // Simulate a confirmed itemized association: a receipt_id-tagged, open
     // (in_history=false) transaction that moved the bank balance as a cash spend.
     await sql`
-      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
+      INSERT INTO transactions (budget_id, flow_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history)
       VALUES (${budgetId}, ${itemId}, ${scheduleId}, 0, 500, ${TODAY}, 'itemized', 'manual', ${receipt.id}::uuid, false)
     `;
 
@@ -368,7 +368,7 @@ describe('attach / detach (7.3, D5)', () => {
     // wrongly allowed the bank-match attach during the resolve window. The
     // broadened guard refuses while ANY receipt_id-tagged transaction exists.
     await sql`
-      INSERT INTO transactions (budget_id, item_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history, balance_applied)
+      INSERT INTO transactions (budget_id, flow_id, schedule_id, "position", amount, date, description, source, receipt_id, in_history, balance_applied)
       VALUES (${budgetId}, ${itemId}, ${scheduleId}, 0, 500, ${TODAY}, 'itemized', 'manual', ${receipt.id}::uuid, true, true)
     `;
 

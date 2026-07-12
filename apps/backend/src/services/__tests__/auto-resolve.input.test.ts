@@ -4,7 +4,7 @@
  * Fixtures mirror what `usePlannerMode.ts` actually sends to
  * POST /api/budgets/match-transactions: CSV content with always-quoted
  * descriptions, the mapped event shape (itemId/amount/bnk at top level,
- * producer frequency strings like 'bi-weekly'), and the raw ItemEvent
+ * producer frequency strings like 'bi-weekly'), and the raw FlowEvent
  * shape (nested `item`). Payloads run through `AccountSectionSchema`
  * first, exactly like the route does.
  */
@@ -49,7 +49,7 @@ const MAPPED_EVENT = {
   periodEnd: '2026-05-31T18:00:00.000Z',
 };
 
-/** Raw ItemEvent shape (passthrough fields nested under `item`). */
+/** Raw FlowEvent shape (passthrough fields nested under `item`). */
 const RAW_ITEM_EVENT = {
   id: 'event-9',
   nm: 'Groceries',
@@ -81,7 +81,7 @@ describe('buildAutoResolveEvent', () => {
     expect(event.periodEnd?.toISOString()).toBe('2026-05-31T18:00:00.000Z');
   });
 
-  it('falls back to nested item fields for the raw ItemEvent shape', () => {
+  it('falls back to nested item fields for the raw FlowEvent shape', () => {
     const event = buildAutoResolveEvent(
       parseSection({
         accountName: 'Checking',

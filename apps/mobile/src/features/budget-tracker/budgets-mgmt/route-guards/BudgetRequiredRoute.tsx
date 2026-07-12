@@ -125,7 +125,7 @@ const BudgetGuard: React.FC<{
 
   // Subscribe to items to track when they load
   useEffect(() => {
-    const subscription = budgetTrackerService.items$.subscribe({
+    const subscription = budgetTrackerService.flows$.subscribe({
       next: (items) => {
         if (!isMountedRef.current) return;
 
@@ -213,7 +213,7 @@ const BudgetGuard: React.FC<{
       budgetTrackerService.categories$
         .subscribe((c) => (currentCategories = c))
         .unsubscribe();
-      budgetTrackerService.items$
+      budgetTrackerService.flows$
         .subscribe((i) => (currentItems = i))
         .unsubscribe();
 

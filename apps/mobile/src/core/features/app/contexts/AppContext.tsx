@@ -14,8 +14,8 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { ApiBudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/ApiBudgetService';
 import { ApiAccountService } from '@/features/budget-tracker/accounts-mgmt/repositories/ApiAccountService';
 import { ApiCategoryService } from '@/features/budget-tracker/categories-mgmt/repositories/ApiCategoryService';
-import { ApiItemService } from '@/features/budget-tracker/items-mgmt/repositories/ApiItemService';
-import { ApiItemChangeService } from '@/features/budget-tracker/items-mgmt/repositories/ApiItemChangeService';
+import { ApiFlowService } from '@/features/budget-tracker/items-mgmt/repositories/ApiFlowService';
+import { ApiFlowEventChangeService } from '@/features/budget-tracker/items-mgmt/repositories/ApiFlowEventChangeService';
 import { ApiHistoryService } from '@/features/budget-tracker/history/repositories/ApiHistoryService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
@@ -61,7 +61,7 @@ interface PreferencesActions {
 
 interface BudgetCreationSuccess {
   budgetName: string;
-  itemCount: number;
+  flowCount: number;
   categoryCount: number;
   accountCount: number;
   budgetId: string;
@@ -162,8 +162,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         budgetRepository: new ApiBudgetService(),
         accountRepository: new ApiAccountService(),
         categoryRepository: new ApiCategoryService(),
-        itemRepository: new ApiItemService(),
-        itemChangeRepository: new ApiItemChangeService(),
+        flowRepository: new ApiFlowService(),
+        flowEventChangeRepository: new ApiFlowEventChangeService(),
         historyRepository: new ApiHistoryService(),
         errorRepository: new ApiErrorRepository(),
         apiService: ApiService.getInstance(),

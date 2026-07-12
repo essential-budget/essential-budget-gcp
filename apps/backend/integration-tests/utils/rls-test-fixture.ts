@@ -299,7 +299,7 @@ export async function createRLSTestFixture(
     const actIdx = (i - 1) % accounts.length;
     const res = await apiRequest<ItemResponse>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user: owner,
       body: {
         nm: `Item ${i}`,
@@ -480,7 +480,7 @@ export async function createRLSTestFixture(
     const actIdx = (i - 1) % publicAccounts.length;
     const res = await apiRequest<ItemResponse>({
       method: 'POST',
-      path: `/api/budgets/${publicBudgetId}/items`,
+      path: `/api/budgets/${publicBudgetId}/flows`,
       user: owner,
       body: {
         nm: `Public Item ${i}`,
@@ -633,7 +633,7 @@ export async function createMinimalRLSFixture(
 
   const itemRes = await apiRequest<{ id: string }>({
     method: 'POST',
-    path: `/api/budgets/${budgetId}/items`,
+    path: `/api/budgets/${budgetId}/flows`,
     user: owner,
     body: {
       nm: 'Test Item',

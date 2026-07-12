@@ -40,7 +40,7 @@ function createMockService(
 function createHistoryItem(overrides: Partial<HistoryItem> = {}): HistoryItem {
   return {
     id: 'hist-1',
-    itmId: 'item-1',
+    flowId: 'item-1',
     schId: 'sch-1',
     pos: 1,
     due: DateUtils.toDateAtNoon('2025-01-10'),

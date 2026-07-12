@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ItemEventSchema } from './item-event.schema';
+import { FlowEventSchema } from './flow-event.schema';
 
 /**
  * Dashboard Schema - Matches dashboard-related interfaces from budget-tracker.ts
@@ -37,7 +37,7 @@ export const DashboardDataSchema = z.object({
   totalBalance: z.number(),
   remaining: z.number(),
   categoryTotals: z.array(CategoryTotalSchema),
-  itemEvents: z.array(ItemEventSchema),
+  flowEvents: z.array(FlowEventSchema),
 });
 
 // Type exports

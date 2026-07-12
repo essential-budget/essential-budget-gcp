@@ -271,6 +271,51 @@ export function coverageExemptLines(
 }
 
 /**
+ * Parse a unified diff (as produced by `git diff -U0 -M`) into a map of
+ * NEW-path -> set of added line numbers.
+ *
+ * Why whole-tree parsing exists (rename-awareness): the previous per-file
+ * `git diff -- <newPath>` limited the diff to the new path only, so git could
+ * never pair a `git mv`-ed file with its old path and reported EVERY line of
+ * the renamed file as added - demanding full-file coverage for a mechanical
+ * rename. Parsing ONE whole-tree `-M` diff keeps the rename pair together, so
+ * a renamed file contributes only its genuinely edited lines. SAFETY: added
+ * or edited lines inside a renamed file still appear as `+` lines in the `-M`
+ * diff, so they are still gated; a deleted file (`+++ /dev/null`) contributes
+ * nothing. Exported for direct unit testing (diff-coverage-check.test.ts).
+ */
+export function parseAddedLinesByFile(diff: string): Map<string, Set<number>> {
+  const out = new Map<string, Set<number>>();
+  let cur: string | null = null; // repo-relative NEW path of the current file
+  let newLine = 0;
+  for (const l of diff.split('\n')) {
+    if (l.startsWith('+++ ')) {
+      // `+++ b/<path>` (dst-prefix pinned by the caller) or `+++ /dev/null`.
+      let target = l.slice(4).trim();
+      if (target.startsWith('"') && target.endsWith('"')) {
+        target = target.slice(1, -1); // git quotes unusual paths
+      }
+      cur = target === '/dev/null' ? null : target.replace(/^b\//, '');
+      continue;
+    }
+    const m = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (m) {
+      newLine = parseInt(m[1], 10);
+      continue;
+    }
+    // -U0 diffs carry no context lines, so ONLY `+` lines advance the counter
+    // (mirrors the pre-rename-aware parser); headers/`-` lines never do.
+    if (cur && l.startsWith('+') && !l.startsWith('+++')) {
+      const set = out.get(cur) ?? new Set<number>();
+      set.add(newLine);
+      out.set(cur, set);
+      newLine++;
+    }
+  }
+  return out;
+}
+
+/**
  * Classify whether a CHANGED source line is "declarative route-shell wiring": the
  * kind of code that lives in a top-level router/tabs container which eagerly imports
  * the whole feature stack (+ Ionic's router) and so is NEVER loaded by a Vitest unit
@@ -437,30 +482,21 @@ if (import.meta.main) {
 
   const changed = new Map<string, Set<number>>();
 
-  // tracked: unstaged + staged added lines (-U0 = added lines only)
-  const tracked = new Set(
-    `${sh(`git diff --name-only ${base}`)}\n${sh('git diff --name-only --cached')}`
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean),
-  );
-  for (const f of tracked) {
-    if (!isSource(f)) continue;
-    const diff = sh(
-      `git diff -U0 --no-color ${base} -- "${f}"; git diff -U0 --no-color --cached -- "${f}"`,
-    );
-    const set = changed.get(f) ?? new Set<number>();
-    let newLine = 0;
-    for (const l of diff.split('\n')) {
-      const m = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-      if (m) {
-        newLine = parseInt(m[1], 10);
-      } else if (l.startsWith('+') && !l.startsWith('+++')) {
-        set.add(newLine);
-        newLine++;
-      }
+  // tracked: unstaged + staged added lines (-U0 = added lines only), parsed
+  // from ONE whole-tree diff per source so `-M` rename detection can pair a
+  // `git mv`-ed file with its old path (see parseAddedLinesByFile). Prefixes
+  // are pinned so the parser never depends on local git prefix config.
+  const DIFF_FLAGS = '-U0 -M --no-color --src-prefix=a/ --dst-prefix=b/';
+  for (const diffText of [
+    sh(`git diff ${DIFF_FLAGS} ${base}`),
+    sh(`git diff ${DIFF_FLAGS} --cached`),
+  ]) {
+    for (const [f, lines] of parseAddedLinesByFile(diffText)) {
+      if (!isSource(f)) continue;
+      const set = changed.get(f) ?? new Set<number>();
+      for (const ln of lines) set.add(ln);
+      if (set.size) changed.set(f, set);
     }
-    if (set.size) changed.set(f, set);
   }
 
   // untracked new files: every line is added

@@ -3,16 +3,16 @@
  * Q-b' / slice 3d).
  *
  * Persists, per posted transaction, the per-line snapshot that composed it: the
- * receipt's product lines for that Item plus the single synthetic
+ * receipt's product lines for that Flow plus the single synthetic
  * "Receipt taxes/fees" line (slice 1 allocation). The row is keyed by
- * (budget_id, receipt_id, item_id) - 1:1 with each posted transaction because the
- * posting rule is hash(receipt_id, item_id) - which is STABLE across resolve/undo
+ * (budget_id, receipt_id, flow_id) - 1:1 with each posted transaction because the
+ * posting rule is hash(receipt_id, flow_id) - which is STABLE across resolve/undo
  * (those flip the transaction's in_history in place, never touching this table), so
  * the composition survives an event resolving to history AND an undo unchanged.
  *
  * The write is an upsert (a re-confirm reverses + reposts, then upserts the new
  * composition in place); the reversal (`reverseReceiptPostings`) deletes exactly
- * the reversed items' rows, and a full receipt delete removes them via the
+ * the reversed flows' rows, and a full receipt delete removes them via the
  * receipt_id ON DELETE CASCADE. No SSE: this is supporting provenance read on
  * demand by the receipt detail view, not a live-synced entity (the confirm already
  * broadcasts the transaction + account changes).
@@ -41,7 +41,7 @@ export interface StoredComposition {
 
 /** What `upsertCompositions` writes for one posted transaction. */
 export interface CompositionEntry {
-  itemId: string;
+  flowId: string;
   schId: string;
   pos: number;
   amountCents: number;
@@ -49,8 +49,8 @@ export interface CompositionEntry {
 }
 
 /** What `getForReceipt` returns for one posted transaction. */
-export interface ReceiptItemComposition {
-  itemId: string;
+export interface ReceiptFlowComposition {
+  flowId: string;
   schId: string | null;
   pos: number | null;
   amt: number;
@@ -60,7 +60,7 @@ export interface ReceiptItemComposition {
 }
 
 interface CompositionRow {
-  item_id: string;
+  flow_id: string;
   schedule_id: string | null;
   position: number | null;
   amount: number;
@@ -69,10 +69,10 @@ interface CompositionRow {
   composition: string;
 }
 
-function rowToComposition(row: CompositionRow): ReceiptItemComposition {
+function rowToComposition(row: CompositionRow): ReceiptFlowComposition {
   const composition = JSON.parse(row.composition) as StoredComposition;
   return {
-    itemId: row.item_id,
+    flowId: row.flow_id,
     schId: row.schedule_id,
     pos: row.position,
     amt: row.amount,
@@ -82,7 +82,7 @@ function rowToComposition(row: CompositionRow): ReceiptItemComposition {
   };
 }
 
-export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptItemComposition> {
+export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptFlowComposition> {
   constructor(options?: RepositoryOptions) {
     super(options);
   }
@@ -90,7 +90,7 @@ export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptIte
   /**
    * Snapshot the per-line composition for each of a receipt's posted
    * transactions, called at confirm time AFTER the transactions post. Upsert keyed
-   * by (budget_id, receipt_id, item_id) so a re-confirm overwrites in place; the
+   * by (budget_id, receipt_id, flow_id) so a re-confirm overwrites in place; the
    * atomic RLS ('edit'/'owner') is embedded in the INSERT's WHERE, so no access
    * yields no row and the whole burst commits or rolls back together. An empty
    * batch is a no-op.
@@ -107,8 +107,8 @@ export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptIte
         // toctou-ignore: atomic upsert; RLS embedded in the WHERE EXISTS.
         await this.sqlClient`
           INSERT INTO receipt_transaction_lines
-            (budget_id, receipt_id, item_id, schedule_id, "position", amount, composition)
-          SELECT ${budgetId}::uuid, ${receiptId}::uuid, ${e.itemId}::uuid,
+            (budget_id, receipt_id, flow_id, schedule_id, "position", amount, composition)
+          SELECT ${budgetId}::uuid, ${receiptId}::uuid, ${e.flowId}::uuid,
                  ${e.schId}::uuid, ${e.pos}, ${e.amountCents},
                  ${JSON.stringify(e.composition)}::jsonb
           WHERE EXISTS (
@@ -118,7 +118,7 @@ export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptIte
               AND ba.accepted_at IS NOT NULL
               AND ba.permission IN ('edit', 'owner')
           )
-          ON CONFLICT (budget_id, receipt_id, item_id)
+          ON CONFLICT (budget_id, receipt_id, flow_id)
           DO UPDATE SET
             schedule_id = EXCLUDED.schedule_id,
             "position" = EXCLUDED."position",
@@ -133,7 +133,7 @@ export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptIte
   /**
    * Whether this receipt currently has ANY posted transaction (its split was
    * confirmed and not since reversed). One composition row exists per posted
-   * transaction - written at confirm, dropped by the reversal for un-posted items -
+   * transaction - written at confirm, dropped by the reversal for un-posted flows -
    * so an existing row is the "this receipt is in the budget" signal the detail
    * view uses to show a settled state instead of re-inviting a confirm. Read-level
    * RLS via budget_access (any accepted access).
@@ -166,9 +166,9 @@ export class ReceiptTransactionLinesRepository extends BaseRepository<ReceiptIte
     pgUserId: string,
     budgetId: string,
     receiptId: string,
-  ): Promise<ReceiptItemComposition[]> {
+  ): Promise<ReceiptFlowComposition[]> {
     const rows = await this.sqlClient<CompositionRow[]>`
-      SELECT rtl.item_id, rtl.schedule_id, rtl."position", rtl.amount::int AS amount,
+      SELECT rtl.flow_id, rtl.schedule_id, rtl."position", rtl.amount::int AS amount,
              rtl.composition
       FROM receipt_transaction_lines rtl
       INNER JOIN budget_access ba ON ba.budget_id = rtl.budget_id

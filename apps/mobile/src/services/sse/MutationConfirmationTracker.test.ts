@@ -256,7 +256,7 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
     expect(mutationConfirmationTracker.pendingCount).toBe(1);
 
     // Simulate SSE event with matching correlationId
-    const itemHandler = getHandler('item');
+    const itemHandler = getHandler('flow');
     if (itemHandler) {
       itemHandler({ correlationId: 'corr-1', operation: 'created', data: {} });
     }
@@ -271,7 +271,7 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
     mutationConfirmationTracker.trackMutation('corr-1', 5000, true);
     mutationConfirmationTracker.armTimeout('corr-1');
 
-    const itemHandler = getHandler('item');
+    const itemHandler = getHandler('flow');
     if (itemHandler) {
       itemHandler({ operation: 'created', data: {} }); // No correlationId
     }
@@ -286,7 +286,7 @@ describe('MutationConfirmationTracker - SSE Event Confirmation', () => {
     mutationConfirmationTracker.trackMutation('corr-1', 5000, true);
     mutationConfirmationTracker.armTimeout('corr-1');
 
-    const itemHandler = getHandler('item');
+    const itemHandler = getHandler('flow');
     if (itemHandler) {
       itemHandler({
         correlationId: 'other-corr',
@@ -416,7 +416,7 @@ describe('MutationConfirmationTracker - Rapid Sequential Mutations', () => {
     mockIsConnected.mockReturnValue(true);
     mockBudgetId.mockReturnValue('budget-123');
 
-    const itemHandler = getHandler('item');
+    const itemHandler = getHandler('flow');
 
     // Track 5 mutations
     for (let i = 0; i < 5; i++) {
@@ -516,6 +516,17 @@ describe('MutationConfirmationTracker - Shopping List / Recipe Events', () => {
   // mutation hook passes `awaitSSEConfirmation: true`, so the tracker MUST be
   // subscribed to these event types or the confirmation always times out and
   // forces a spurious SSE reconnect. One case per type proves the subscription.
+  // Slice 5.2 wire rename trap guard: the tracker must subscribe on the
+  // RENAMED budget-parent strings and must NOT keep stale 'item'/'item-event'
+  // subscriptions (a stale entry would listen on events that never arrive and
+  // every budget mutation confirmation would silently time out).
+  it("subscribes 'flow' and 'flow-event' and drops the retired 'item'/'item-event'", () => {
+    expect(getHandler('flow')).toBeDefined();
+    expect(getHandler('flow-event')).toBeDefined();
+    expect(getHandler('item')).toBeUndefined();
+    expect(getHandler('item-event')).toBeUndefined();
+  });
+
   const newEntityTypes = [
     'shopping-list',
     'shopping-list-item',
@@ -652,7 +663,7 @@ describe('MutationConfirmationTracker - Edge Cases', () => {
     mutationConfirmationTracker.cancelTracking('corr-1');
 
     // SSE event arrives after cancellation
-    const itemHandler = getHandler('item');
+    const itemHandler = getHandler('flow');
     if (itemHandler) {
       itemHandler({ correlationId: 'corr-1', operation: 'created', data: {} });
     }

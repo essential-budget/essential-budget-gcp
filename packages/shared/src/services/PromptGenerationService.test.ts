@@ -3,7 +3,7 @@
  *
  * Tests prompt generation for AI transaction matching, ensuring:
  * - No `undefined` values appear in generated prompts
- * - Both raw ItemEvent and transformed formats are supported
+ * - Both raw FlowEvent and transformed formats are supported
  * - Edge cases are handled gracefully
  */
 
@@ -15,9 +15,9 @@ import {
 
 describe('PromptGenerationService', () => {
   describe('generatePlannerMatchingPrompt', () => {
-    describe('with raw ItemEvent format', () => {
+    describe('with raw FlowEvent format', () => {
       /**
-       * Raw ItemEvent objects have:
+       * Raw FlowEvent objects have:
        * - nm (name)
        * - amt (amount in cents)
        * - dueOn (Date object)
@@ -122,8 +122,8 @@ describe('PromptGenerationService', () => {
 
         const prompt =
           PromptGenerationService.generatePlannerMatchingPrompt(sections);
-        expect(prompt).toContain('itmId:nested-item-id-789');
-        expect(prompt).not.toContain('itmId:undefined');
+        expect(prompt).toContain('flowId:nested-item-id-789');
+        expect(prompt).not.toContain('flowId:undefined');
       });
 
       it('should extract bnk from nested item.bnk', () => {
@@ -274,7 +274,7 @@ describe('PromptGenerationService', () => {
 
         const prompt =
           PromptGenerationService.generatePlannerMatchingPrompt(sections);
-        expect(prompt).toContain('itmId:direct-item-id');
+        expect(prompt).toContain('flowId:direct-item-id');
       });
 
       it('should use bnk field directly', () => {
@@ -372,7 +372,7 @@ describe('PromptGenerationService', () => {
 
         const prompt =
           PromptGenerationService.generatePlannerMatchingPrompt(sections);
-        expect(prompt).toContain('itmId:fallback-event-id');
+        expect(prompt).toContain('flowId:fallback-event-id');
       });
 
       it('should default pos to 0 when missing', () => {
@@ -409,7 +409,7 @@ describe('PromptGenerationService', () => {
         const prompt =
           PromptGenerationService.generatePlannerMatchingPrompt(sections);
         expect(prompt).toContain(
-          'SCHEDULED ITEMS (use itmId and pos values exactly as shown):\nNone',
+          'SCHEDULED FLOWS (use flowId and pos values exactly as shown):\nNone',
         );
       });
 
@@ -425,7 +425,7 @@ describe('PromptGenerationService', () => {
         const prompt =
           PromptGenerationService.generatePlannerMatchingPrompt(sections);
         expect(prompt).toContain(
-          'SCHEDULED ITEMS (use itmId and pos values exactly as shown):\nNone',
+          'SCHEDULED FLOWS (use flowId and pos values exactly as shown):\nNone',
         );
       });
 
@@ -480,13 +480,13 @@ describe('PromptGenerationService', () => {
 
     describe('no undefined values regression test', () => {
       /**
-       * This test ensures that the bug where raw ItemEvent objects
+       * This test ensures that the bug where raw FlowEvent objects
        * produced undefined values in the prompt doesn't regress.
        */
       it('should never output "undefined" string for any field combination', () => {
         // Test various combinations of missing/present fields
         const testCases = [
-          // Raw ItemEvent with all fields
+          // Raw FlowEvent with all fields
           {
             nm: 'Full Event',
             amt: 10000,
@@ -496,7 +496,7 @@ describe('PromptGenerationService', () => {
             periodStart: '2025-01-01',
             periodEnd: '2025-01-07',
           },
-          // Raw ItemEvent with minimal fields
+          // Raw FlowEvent with minimal fields
           {
             nm: 'Minimal',
             amt: 5000,
@@ -704,7 +704,7 @@ describe('PromptGenerationService', () => {
   describe('generateBudgetAnalysisPrompt', () => {
     const sampleItems = [
       {
-        itemId: 'item-1',
+        flowId: 'item-1',
         name: 'Netflix',
         amount: 1599,
         frequency: 'monthly',
@@ -713,7 +713,7 @@ describe('PromptGenerationService', () => {
         isTracking: false,
       },
       {
-        itemId: 'item-2',
+        flowId: 'item-2',
         name: 'Groceries',
         amount: 40000,
         frequency: 'weekly',
@@ -750,7 +750,7 @@ describe('PromptGenerationService', () => {
       { name: 'Salary', type: 'I' },
     ];
 
-    it('should include budget items with itemId', () => {
+    it('should include budget flows with flowId', () => {
       const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(
         sampleItems,
         sampleSections,
@@ -825,7 +825,7 @@ describe('PromptGenerationService', () => {
         sampleStreams,
         sampleCategories,
       );
-      expect(prompt).toContain('"newItems"');
+      expect(prompt).toContain('"newFlows"');
       expect(prompt).toContain('"updates"');
       expect(prompt).toContain('"removals"');
       expect(prompt).toContain('"summary"');
@@ -848,7 +848,7 @@ describe('PromptGenerationService', () => {
         [],
         [],
       );
-      expect(prompt).toContain('(no items)');
+      expect(prompt).toContain('(no flows)');
       expect(prompt).toContain('(none detected)');
       expect(prompt).toContain('(no transactions)');
       expect(prompt).not.toContain('undefined');
@@ -888,6 +888,79 @@ describe('PromptGenerationService', () => {
       );
       expect(prompt).toContain('=== AVAILABLE CATEGORIES ===');
       expect(prompt).toContain('(none)');
+    });
+  });
+
+  // Flow terminology (Item -> Flow rename): the model-facing language says
+  // Flow (slice 3.3) and the OUTPUT protocol keys renamed with the wire in
+  // slice 5.1 (newFlows/flowId).
+  describe('Flow terminology in prompts', () => {
+    it('budget analysis prompt speaks Flow and keeps the legacy output keys', () => {
+      const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(
+        [
+          {
+            flowId: 'flow-uuid-1',
+            name: 'Netflix',
+            amount: 1599,
+            frequency: 'monthly',
+            accountName: 'Checking',
+            bnk: 'NETFLIX',
+          },
+        ],
+        [],
+        [],
+        [],
+      );
+      expect(prompt).toContain('=== CURRENT BUDGET FLOWS ===');
+      expect(prompt).toContain('NEW FLOWS (the "newFlows" array)');
+      expect(prompt).toContain('FLOWS TO REVIEW (the "removals" array)');
+      expect(prompt).toContain(
+        '"summary": "Found 2 new charges, 1 amount increase, 1 inactive flow"',
+      );
+      // Output protocol keys renamed with the wire (slice 5.1)
+      expect(prompt).toContain('"newFlows"');
+      expect(prompt).toContain('"flowId"');
+      expect(prompt).toContain('flowId: flow-uuid-1');
+      expect(prompt).not.toContain('"newItems"');
+      expect(prompt).not.toContain('"itemId"');
+      // No budget-parent Item language remains in the analysis prompt
+      expect(prompt).not.toMatch(/BUDGET ITEMS|NEW ITEMS:|ITEMS TO REVIEW/);
+      expect(prompt).not.toMatch(/budget item\b/i);
+    });
+
+    it('planner matching prompt speaks Flow with the flowId output key', () => {
+      const prompt = PromptGenerationService.generatePlannerMatchingPrompt([
+        {
+          accountName: 'Checking',
+          content: 'Date,Description,Amount,Hash',
+          scheduledItemEvents: [],
+        },
+      ]);
+      expect(prompt).toContain(
+        'TASK: Match bank transactions to scheduled budget flows.',
+      );
+      expect(prompt).toContain('SCHEDULED FLOWS');
+      expect(prompt).toContain('=== FLOW TYPES ===');
+      expect(prompt).toContain('FIXED FLOWS (no trk flag)');
+      expect(prompt).toContain('TRACKING FLOWS (trk=true)');
+      expect(prompt).toContain('flowId=flow ID');
+      expect(prompt).toContain('"flowId": "flow_uuid_from_scheduled_flow"');
+      expect(prompt).not.toContain('itmId');
+      expect(prompt).toContain(
+        'resolve older scheduled flows before newer ones',
+      );
+      expect(prompt).not.toMatch(
+        /scheduled budget items|ITEM TYPES|FIXED ITEMS|TRACKING ITEMS/,
+      );
+    });
+
+    it('transaction matching system context speaks Flow', () => {
+      const context =
+        PromptGenerationService.getTransactionMatchingSystemContext();
+      expect(context).toContain(
+        'matching bank transactions to scheduled budget flows',
+      );
+      expect(context).not.toMatch(/budget items/i);
     });
   });
 });

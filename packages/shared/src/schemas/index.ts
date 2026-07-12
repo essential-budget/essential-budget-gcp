@@ -107,83 +107,6 @@ export const dbCategorySchema = z.object({
 
 export type DbCategory = z.infer<typeof dbCategorySchema>;
 
-// Database item schema (transactions/scheduled events) - normalized version
-export const dbItemSchema = z.object({
-  id: z.uuid(),
-  user_id: z.uuid(),
-  budget_id: z.uuid().nullable().optional(),
-  account_id: z.uuid().nullable().optional(),
-  category_id: z.uuid().nullable().optional(),
-  name: z.string(),
-  amount: z.number(),
-  type: z.enum(['income', 'expense']),
-  date: z.date(),
-  is_recurring: z.boolean().optional().default(false),
-  recurring_schedule: z.record(z.string(), z.unknown()).nullable().optional(), // Keep as JSONB
-  status: z
-    .enum(['pending', 'completed', 'cancelled'])
-    .optional()
-    .default('pending'),
-  notes: z.string().nullable().optional(),
-  metadata: z.record(z.string(), z.unknown()).nullable().optional(), // Keep as JSONB
-  created_at: z.date(),
-  updated_at: z.date(),
-});
-
-export type DbItem = z.infer<typeof dbItemSchema>;
-
-// Tag schema
-export const tagSchema = z.object({
-  id: z.uuid(),
-  name: z.string().max(50),
-  created_at: z.date(),
-});
-
-export type Tag = z.infer<typeof tagSchema>;
-
-// Item-Tag relationship
-export const itemTagSchema = z.object({
-  item_id: z.uuid(),
-  tag_id: z.uuid(),
-  created_at: z.date(),
-});
-
-export type ItemTag = z.infer<typeof itemTagSchema>;
-
-// Attachment schema
-export const attachmentSchema = z.object({
-  id: z.uuid(),
-  item_id: z.uuid(),
-  url: z.string(),
-  type: z.string().nullable().optional(),
-  name: z.string().max(255).nullable().optional(),
-  size_bytes: z.number().nullable().optional(),
-  uploaded_at: z.date(),
-  created_at: z.date(),
-});
-
-export type Attachment = z.infer<typeof attachmentSchema>;
-
-// Transaction hash schema for deduplication
-export const transactionHashSchema = z.object({
-  id: z.uuid(),
-  item_id: z.uuid(),
-  hash: z.string().max(64),
-  source: z.string().max(50).nullable().optional(),
-  created_at: z.date(),
-});
-
-export type TransactionHash = z.infer<typeof transactionHashSchema>;
-
-// Extended item with relations (for queries)
-export const dbItemWithRelationsSchema = dbItemSchema.extend({
-  tags: z.array(tagSchema).optional(),
-  attachments: z.array(attachmentSchema).optional(),
-  transaction_hashes: z.array(transactionHashSchema).optional(),
-});
-
-export type DbItemWithRelations = z.infer<typeof dbItemWithRelationsSchema>;
-
 // Budget share schema
 export const budgetShareSchema = z.object({
   id: z.uuid(),
@@ -231,45 +154,6 @@ export const updateBudgetDto = dbBudgetSchema.partial().omit({
 });
 
 export type UpdateBudgetDto = z.infer<typeof updateBudgetDto>;
-
-export const createItemDto = dbItemSchema.omit({
-  id: true,
-  user_id: true,
-  created_at: true,
-  updated_at: true,
-});
-
-export type CreateItemDto = z.infer<typeof createItemDto>;
-
-export const updateItemDto = dbItemSchema.partial().omit({
-  id: true,
-  user_id: true,
-  created_at: true,
-  updated_at: true,
-});
-
-export type UpdateItemDto = z.infer<typeof updateItemDto>;
-
-// DTOs for creating items with relations
-export const createItemWithRelationsDto = z.object({
-  ...createItemDto.shape,
-  tags: z.array(z.string()).optional(), // Tag names to attach
-  attachments: z
-    .array(
-      z.object({
-        url: z.string(),
-        type: z.string().optional(),
-        name: z.string().optional(),
-        size_bytes: z.number().optional(),
-      }),
-    )
-    .optional(),
-  transaction_hash: z.string().optional(), // Single hash for new transactions
-});
-
-export type CreateItemWithRelationsDto = z.infer<
-  typeof createItemWithRelationsDto
->;
 
 // Frontend error schema
 export const frontendErrorSchema = z.object({

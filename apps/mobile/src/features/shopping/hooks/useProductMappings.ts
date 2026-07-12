@@ -1,19 +1,22 @@
 /**
- * Product -> budget Item mapping state hook (product-budget-item-mapping plan,
+ * Product -> budget Flow mapping state hook (product-budget-item-mapping plan,
  * Step 2; D15).
  *
  * Holds a budget's mapping rules + the session "just this time" overrides from
- * the reconciled store, plus the budget's Items (from `EntityStateStore`) so a
- * caller can resolve "what Item does this product map to" for display. Mutations
+ * the reconciled store, plus the budget's Flows (from `EntityStateStore`) so a
+ * caller can resolve "what Flow does this product map to" for display. Mutations
  * go through the service (HTTP-authoritative, optimistic) via `useApiRequest`
  * passing `(opts)` with `awaitSSEConfirmation`; a `product-mapping` SSE event (or
  * reconnect) triggers a debounced refetch into the store's reconciling hydrate.
+ *
+ * Wire note: the mapping rule's `flowId` key is the mapped Flow (the legacy
+ * `itemId` wire window closed in slice 5.1).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type { Flow, Category } from '@my-eb-app/shared/types/budget-tracker';
 import type {
-  ProductBudgetMapping,
+  ProductFlowMapping,
   SetProductMapping,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -24,15 +27,17 @@ import { mappingKey } from '../services/ProductMappingStore';
 export const MAPPINGS_REFETCH_DEBOUNCE_MS = 250;
 
 export interface ResolvedMapping {
-  item: Item;
+  flow: Flow;
   viaOverride: boolean; // true = a "just this time" override, not the saved rule
 }
 
 export function useProductMappings(budgetId: string) {
-  const [mappings, setMappings] = useState<ProductBudgetMapping[]>([]);
+  const [mappings, setMappings] = useState<ProductFlowMapping[]>([]);
   const [overrides, setOverrides] = useState<Map<string, string>>(new Map());
-  const [items, setItems] = useState<Item[]>(
-    () => EntityStateStore.getInstance().currentItems ?? [],
+  // EntityStateStore's `items$`/`currentItems` are the budget Flows (the
+  // store's member names are keyed to the legacy 'item' wire contract).
+  const [flows, setFlows] = useState<Flow[]>(
+    () => EntityStateStore.getInstance().currentFlows ?? [],
   );
   const [categories, setCategories] = useState<Category[]>(
     () => EntityStateStore.getInstance().currentCategories ?? [],
@@ -54,8 +59,8 @@ export function useProductMappings(budgetId: string) {
   }, []);
 
   useEffect(() => {
-    const sub = EntityStateStore.getInstance().items$.subscribe((i) =>
-      setItems(i ?? []),
+    const sub = EntityStateStore.getInstance().flows$.subscribe((f) =>
+      setFlows(f ?? []),
     );
     return () => sub.unsubscribe();
   }, []);
@@ -97,33 +102,33 @@ export function useProductMappings(budgetId: string) {
     };
   }, [budgetId, scheduleRefetch]);
 
-  /** The budget Item a product currently resolves to (override beats rule). */
+  /** The budget Flow a product currently resolves to (override beats rule). */
   const resolve = useCallback(
     (prod: string, taxonomyVer: number): ResolvedMapping | null => {
       const ov = overrides.get(mappingKey(prod, taxonomyVer));
-      const itemId =
+      const flowId =
         ov ??
         mappings.find((m) => m.prod === prod && m.taxonomyVer === taxonomyVer)
-          ?.itemId;
-      if (!itemId) return null;
-      const item = items.find((i) => i.id === itemId);
-      return item ? { item, viaOverride: ov !== undefined } : null;
+          ?.flowId;
+      if (!flowId) return null;
+      const flow = flows.find((f) => f.id === flowId);
+      return flow ? { flow, viaOverride: ov !== undefined } : null;
     },
-    [mappings, overrides, items],
+    [mappings, overrides, flows],
   );
 
   /** Persist (or re-point) a product's rule - the "always" path (M8). */
   const setAlways = useCallback(
-    (prod: string, taxonomyVer: number, itemId: string) =>
+    (prod: string, taxonomyVer: number, flowId: string) =>
       request(
         (opts) =>
           productMappingApiService.setMapping(
             budgetId,
-            { prod, taxonomyVer, itemId, src: 'M' },
+            { prod, taxonomyVer, flowId, src: 'M' },
             opts,
           ),
         {
-          context: 'map product to budget item',
+          context: 'map product to budget flow',
           awaitSSEConfirmation: true,
           onSuccess: scheduleRefetch,
         },
@@ -132,7 +137,7 @@ export function useProductMappings(budgetId: string) {
   );
 
   /**
-   * Ask the AI which budget Item each product best maps to (premium accept-all,
+   * Ask the AI which budget Flow each product best maps to (premium accept-all,
    * slice 7). A plain read (no store hydration, no optimism, no SSE
    * confirmation), but it goes through the same `request` seam for the offline
    * check + the error toast (a lapsed-premium 403 / daily-limit 429 surfaces).
@@ -161,7 +166,7 @@ export function useProductMappings(budgetId: string) {
       request(
         (opts) => productMappingApiService.setMany(budgetId, inputs, opts),
         {
-          context: 'map products to budget items',
+          context: 'map products to budget flows',
           awaitSSEConfirmation: true,
           onSuccess: scheduleRefetch,
         },
@@ -171,8 +176,8 @@ export function useProductMappings(budgetId: string) {
 
   /** Record a one-off override that does NOT change the saved rule (M8). */
   const setJustThisTime = useCallback(
-    (prod: string, taxonomyVer: number, itemId: string) =>
-      productMappingApiService.setJustThisTime(prod, taxonomyVer, itemId),
+    (prod: string, taxonomyVer: number, flowId: string) =>
+      productMappingApiService.setJustThisTime(prod, taxonomyVer, flowId),
     [],
   );
 
@@ -193,14 +198,14 @@ export function useProductMappings(budgetId: string) {
 
   /** The saved rule for a product (ignores overrides), or undefined. */
   const ruleFor = useCallback(
-    (prod: string, taxonomyVer: number): ProductBudgetMapping | undefined =>
+    (prod: string, taxonomyVer: number): ProductFlowMapping | undefined =>
       mappings.find((m) => m.prod === prod && m.taxonomyVer === taxonomyVer),
     [mappings],
   );
 
   return {
     mappings,
-    items,
+    flows,
     categories,
     resolve,
     ruleFor,

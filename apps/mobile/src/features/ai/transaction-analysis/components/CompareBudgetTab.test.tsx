@@ -32,7 +32,7 @@ vi.mock('./ActionButtons', () => ({
 import { CompareBudgetTab } from './CompareBudgetTab';
 import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
 import type {
-  Item,
+  Flow,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -40,7 +40,7 @@ import type {
 const baseProps = {
   accounts: [] as Account[],
   categories: [] as Category[],
-  items: [] as Item[],
+  flows: [] as Flow[],
   budgetId: 'budget-1',
   currency: 'USD',
   inputPanelProps: {} as any,
@@ -116,7 +116,7 @@ describe('CompareBudgetTab error state', () => {
     // A 200 response with empty arrays is a legitimate "Budget Up to Date" — not an error.
     // The error card must only appear when analysisError is set (i.e., backend returned non-2xx).
     const emptyAnalysis: BudgetAnalysisResponse = {
-      newItems: [],
+      newFlows: [],
       updates: [],
       removals: [],
       summary: '',
@@ -135,5 +135,24 @@ describe('CompareBudgetTab error state', () => {
 
     expect(screen.queryByText('Unable to complete analysis')).toBeNull();
     expect(screen.queryByText('Try Again')).toBeNull();
+  });
+
+  it('help copy explains results in Flow terms (Item -> Flow rename, slice 3.3)', () => {
+    render(
+      <CompareBudgetTab
+        {...baseProps}
+        analysis={null}
+        analysisLoading={false}
+        analysisError={null}
+        dataUnchanged={false}
+        onForceAnalysis={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Inactive flows:')).toBeTruthy();
+    expect(screen.getByText(/Budget flows you may no longer/)).toBeTruthy();
+    expect(screen.getByText(/Flows where your actual/)).toBeTruthy();
+    expect(screen.queryByText(/budget items/i)).toBeNull();
+    expect(screen.queryByText('Inactive items:')).toBeNull();
   });
 });

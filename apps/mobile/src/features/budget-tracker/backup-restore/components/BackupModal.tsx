@@ -18,7 +18,7 @@ import { useTheme } from '@/core/contexts/ThemeContext';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
 import { getCategoryColor, type CategoryForColor } from '@my-eb-app/shared';
-import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
+import type { Flow, Category } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { getBudgetingIcon } from '@/core/features/icons/generated/BudgetingIconMap';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
@@ -39,7 +39,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   const { palette, backgroundColor } = useTheme();
   const { present, presentSuccess, guardOffline, presentApiError } =
     useAppToast();
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<Flow[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
     new Set(),
@@ -81,14 +81,14 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     setIsLoading(true);
     try {
       const [itemsData, categoriesData, budgetsData] = await Promise.all([
-        budgetTrackerService.getItems(budgetId),
+        budgetTrackerService.getFlows(budgetId),
         budgetTrackerService.getCategories(budgetId),
         budgetTrackerService.getBudgets(),
       ]);
 
       setItems(itemsData);
       setCategories(categoriesData);
-      setSelectedItemIds(new Set(itemsData.map((item: Item) => item.id)));
+      setSelectedItemIds(new Set(itemsData.map((item: Flow) => item.id)));
 
       // Find the current budget and set currency
       const currentBudget = budgetsData.find((b) => b.id === budgetId);
@@ -152,7 +152,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       });
 
       presentSuccess(
-        `Backup created successfully (${selectedItemIds.size} items)`,
+        `Backup created successfully (${selectedItemIds.size} flows)`,
       );
       // Close modal after successful backup
       onDismiss();
@@ -224,14 +224,14 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                   </p>
                 </IonLabel>
                 <IonChip color={isPartialBackup ? 'warning' : 'success'}>
-                  {selectedItemIds.size} of {items.length} items
+                  {selectedItemIds.size} of {items.length} flows
                 </IonChip>
               </IonItem>
             </IonList>
 
             <IonList>
               <IonItemDivider>
-                <IonLabel>Select Items</IonLabel>
+                <IonLabel>Select Flows</IonLabel>
                 <IonButtons slot="end">
                   <IonButton size="small" onClick={handleSelectAll}>
                     Select All
@@ -296,7 +296,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                           <div>
                             <h2 style={{ margin: 0 }}>{category.nm}</h2>
                             <p style={{ margin: 0 }}>
-                              {selectedCount} of {totalCount} items selected
+                              {selectedCount} of {totalCount} flows selected
                             </p>
                           </div>
                         </div>

@@ -106,7 +106,8 @@ let CONFIG = {
    */
   budgetScopedTables: new Set([
     // Core budget data
-    'items',
+    'flows',
+    'items', // pre-107 name (kept so scans of migration SQL still classify)
     'accounts',
     'categories',
     'history',
@@ -116,7 +117,8 @@ let CONFIG = {
     'transactions_active',
     'transactions_archived',
     'transactions_partitioned',
-    'item_event_changes',
+    'flow_event_changes',
+    'item_event_changes', // pre-107 name
     'item_event_changes_partitioned',
     'changes_active',
     'changes_archived',

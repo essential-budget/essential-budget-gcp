@@ -5,13 +5,7 @@ import {
   forwardRef,
   useMemo,
 } from 'react';
-import {
-  IonPopover,
-  IonList,
-  IonItem,
-  IonLabel,
-  IonButton,
-} from '@ionic/react';
+import { IonPopover, IonList, IonItem, IonLabel } from '@ionic/react';
 import {
   addOutline,
   checkmarkOutline,
@@ -31,25 +25,25 @@ import CalendarDateRangeNavigator from './CalendarDateRangeNavigator';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import {
-  ItemEvent,
-  GridItemEvent,
+  FlowEvent,
+  GridFlowEvent,
   Account,
   Category,
-  Item,
-  ItemEventStatus,
+  Flow,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import ItemEventEditModal from './ItemEventEditModal';
-import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import FlowEventEditModal from './FlowEventEditModal';
+import FlowEditModal from '@/features/budget-tracker/items-mgmt/components/FlowEditModal';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import { setToastHandler } from '@/utils/fileSaver';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
-import StandardModalLayout from '@/core/components/StandardModalLayout';
+import ResolveConfirmDialog from '@/features/budget-tracker/components/ResolveConfirmDialog';
 
 interface PlannerToolbarProps {
-  selectedItemEvent?: ItemEvent;
-  onEditItem?: (item: Item) => void;
-  itemEvents?: GridItemEvent[];
+  selectedFlowEvent?: FlowEvent;
+  onEditFlow?: (flow: Flow) => void;
+  flowEvents?: GridFlowEvent[];
   accounts?: Account[];
   allColumns?: DataGridColumn[];
   viewMode?: 'grid' | 'calendar';
@@ -67,15 +61,15 @@ interface PlannerToolbarProps {
 }
 
 export interface PlannerToolbarRef {
-  handleEdit: (itemEvent?: ItemEvent) => void;
+  handleEdit: (flowEvent?: FlowEvent) => void;
 }
 
 const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
   (
     {
-      selectedItemEvent,
-      onEditItem,
-      itemEvents,
+      selectedFlowEvent,
+      onEditFlow,
+      flowEvents,
       accounts: propsAccounts,
       allColumns,
       viewMode = 'grid',
@@ -99,10 +93,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const { permission, canEditContent } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
     // Snapshot of the event the edit modal is acting on (see handleEdit)
-    const [actionItemEvent, setActionItemEvent] = useState<
-      ItemEvent | undefined
+    const [actionFlowEvent, setActionFlowEvent] = useState<
+      FlowEvent | undefined
     >(undefined);
-    const [isAddItemModalOpen, setIsAddItemModalOpen] = useState(false);
+    const [isAddFlowModalOpen, setIsAddFlowModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -171,7 +165,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
     const handleExcelExport = async () => {
       try {
-        if (!itemEvents || !allColumns || !budget || !accountsToUse) {
+        if (!flowEvents || !allColumns || !budget || !accountsToUse) {
           throw new Error('Missing required data for export');
         }
 
@@ -181,7 +175,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         const { ExportService } = await import('@/services/ExportService');
         const exportService = ExportService.getInstance();
         await exportService.exportPlannerToExcel(
-          itemEvents,
+          flowEvents,
           accountsToUse,
           budget.nm || 'Budget',
           visibleColumns,
@@ -196,7 +190,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
     const handleCSVExport = async () => {
       try {
-        if (!itemEvents || !allColumns || !budget || !accountsToUse) {
+        if (!flowEvents || !allColumns || !budget || !accountsToUse) {
           throw new Error('Missing required data for export');
         }
 
@@ -206,7 +200,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         const { ExportService } = await import('@/services/ExportService');
         const exportService = ExportService.getInstance();
         await exportService.exportPlannerToCSV(
-          itemEvents,
+          flowEvents,
           accountsToUse,
           budget.nm || 'Budget',
           visibleColumns,
@@ -219,26 +213,26 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
     };
 
-    const handleEdit = (itemEvent?: ItemEvent) => {
-      // Use passed itemEvent (from iOS double-tap) or fall back to selectedItemEvent
-      const eventToEdit = itemEvent || selectedItemEvent;
+    const handleEdit = (flowEvent?: FlowEvent) => {
+      // Use passed flowEvent (from iOS double-tap) or fall back to selectedFlowEvent
+      const eventToEdit = flowEvent || selectedFlowEvent;
       if (eventToEdit) {
-        // Select the item so the modal shows the correct data
-        if (itemEvent && itemEvent.id !== selectedItemEvent?.id) {
-          budgetTrackerService.selectItemEvent(itemEvent);
+        // Select the flow so the modal shows the correct data
+        if (flowEvent && flowEvent.id !== selectedFlowEvent?.id) {
+          budgetTrackerService.selectFlowEvent(flowEvent);
         }
-        // Snapshot the event for the modal: the live selectedItemEvent prop
+        // Snapshot the event for the modal: the live selectedFlowEvent prop
         // can become undefined while the modal is open (the grid drops its
         // selection when row data re-emits, e.g. on an SSE update), which
         // made the modal's save silently no-op.
-        setActionItemEvent(eventToEdit);
+        setActionFlowEvent(eventToEdit);
         setIsModalOpen(true);
       }
     };
 
-    const handleAddItem = () => {
-      budgetTrackerService.selectItem(null);
-      setIsAddItemModalOpen(true);
+    const handleAddFlow = () => {
+      budgetTrackerService.selectFlow(null);
+      setIsAddFlowModalOpen(true);
     };
 
     useImperativeHandle(ref, () => ({
@@ -265,7 +259,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
       // Grid-specific items
       if (viewMode === 'grid') {
-        const hasRows = itemEvents && itemEvents.length > 0;
+        const hasRows = flowEvents && flowEvents.length > 0;
         items.push({
           id: 'download',
           icon: '/assets/icons/file-down.svg',
@@ -283,7 +277,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
 
       return items;
-    }, [viewMode, onOpenGridSettings, itemEvents]);
+    }, [viewMode, onOpenGridSettings, flowEvents]);
 
     // Calendar view options for popover - only dayGrid views are available
     // Week/Day views require @fullcalendar/timegrid plugin which is not installed
@@ -299,14 +293,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     // Build right toolbar items
     const rightItems = useMemo((): EBToolbarItem[] => {
       const items: EBToolbarItem[] = [];
-      const hasRows = itemEvents && itemEvents.length > 0;
+      const hasRows = flowEvents && flowEvents.length > 0;
 
-      // Add Item
+      // Add Flow
       items.push({
         id: 'add-item',
         icon: addOutline,
-        label: 'Add Item',
-        onClick: handleAddItem,
+        label: 'Add Flow',
+        onClick: handleAddFlow,
         disabled: !canEditContent,
       });
 
@@ -331,7 +325,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
       // Toggle Paid status
       const payActionLabel =
-        selectedItemEvent?.sts === ItemEventStatus.Paid
+        selectedFlowEvent?.sts === FlowEventStatus.Paid
           ? 'Mark Event as Unpaid'
           : 'Mark Event as Paid';
 
@@ -340,18 +334,18 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         icon: checkmarkOutline,
         label: payActionLabel,
         onClick: async () => {
-          if (selectedItemEvent) {
-            budgetTrackerService.selectItemEvent(selectedItemEvent);
-            await request((opts) => budgetTrackerService.payItemEvent(opts), {
+          if (selectedFlowEvent) {
+            budgetTrackerService.selectFlowEvent(selectedFlowEvent);
+            await request((opts) => budgetTrackerService.payFlowEvent(opts), {
               context:
-                selectedItemEvent.sts === ItemEventStatus.Paid
+                selectedFlowEvent.sts === FlowEventStatus.Paid
                   ? 'mark as unpaid'
                   : 'mark as paid',
               awaitSSEConfirmation: true,
             });
           }
         },
-        disabled: !selectedItemEvent || !canEditContent,
+        disabled: !selectedFlowEvent || !canEditContent,
       });
 
       // Resolve Event
@@ -362,16 +356,16 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           ? 'Read-only access - cannot modify'
           : 'Resolve Event',
         onClick: async () => {
-          if (selectedItemEvent) {
+          if (selectedFlowEvent) {
             if (
-              budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
+              budgetTrackerService.needsBalanceConfirmation(selectedFlowEvent)
             ) {
               setIsResolveConfirmOpen(true);
             } else {
-              budgetTrackerService.selectItemEvent(selectedItemEvent);
+              budgetTrackerService.selectFlowEvent(selectedFlowEvent);
               await new Promise((resolve) => setTimeout(resolve, 50));
               await request(
-                (opts) => budgetTrackerService.resolveItemEvent(opts),
+                (opts) => budgetTrackerService.resolveFlowEvent(opts),
                 {
                   context: 'resolve',
                   optimistic: true,
@@ -381,7 +375,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             }
           }
         },
-        disabled: !canEditContent || !selectedItemEvent,
+        disabled: !canEditContent || !selectedFlowEvent,
       });
 
       // Edit
@@ -390,7 +384,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         icon: '/assets/icons/pencil.svg',
         label: 'Edit Event',
         onClick: () => handleEdit(),
-        disabled: !selectedItemEvent || !canEditContent,
+        disabled: !selectedFlowEvent || !canEditContent,
       });
 
       // Delete
@@ -400,10 +394,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         isLucideIcon: true,
         label: 'Delete Event',
         onClick: async () => {
-          if (!selectedItemEvent) return;
+          if (!selectedFlowEvent) return;
           await request(
             (opts) =>
-              budgetTrackerService.deleteItemEvent(selectedItemEvent, opts),
+              budgetTrackerService.deleteFlowEvent(selectedFlowEvent, opts),
             {
               context: 'delete event',
               optimistic: true,
@@ -411,19 +405,19 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             },
           );
         },
-        disabled: !selectedItemEvent || !canEditContent,
+        disabled: !selectedFlowEvent || !canEditContent,
       });
 
       return items;
     }, [
-      selectedItemEvent,
+      selectedFlowEvent,
       canEditContent,
       canAccessPremiumFeatures,
-      handleAddItem,
+      handleAddFlow,
       onImportTransactions,
       budgetTrackerService,
       handleEdit,
-      itemEvents,
+      flowEvents,
       permission,
       request,
     ]);
@@ -480,75 +474,48 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           aria-hidden="true"
         />
 
-        <ItemEventEditModal
+        <FlowEventEditModal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
-          itemEvent={actionItemEvent}
+          flowEvent={actionFlowEvent}
           accounts={accounts}
           categories={categories}
-          onEditItem={onEditItem}
+          onEditFlow={onEditFlow}
         />
 
-        <ItemEditModal
-          isOpen={isAddItemModalOpen}
-          onClose={() => setIsAddItemModalOpen(false)}
-          item={undefined}
+        <FlowEditModal
+          isOpen={isAddFlowModalOpen}
+          onClose={() => setIsAddFlowModalOpen(false)}
+          flow={undefined}
           accounts={accounts}
           categories={categories}
         />
 
-        <StandardModalLayout
+        <ResolveConfirmDialog
           isOpen={isResolveConfirmOpen}
           onClose={() => setIsResolveConfirmOpen(false)}
-          title="No Transactions Recorded"
-          hideSave
-        >
-          <div style={{ padding: '16px' }}>
-            <p style={{ marginBottom: '24px' }}>
-              This item has transaction tracking enabled but no transactions
-              have been recorded. Would you like to add a transaction before
-              resolving?
-            </p>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'center',
-                gap: '12px',
-              }}
-            >
-              <IonButton
-                onClick={() => {
-                  setIsResolveConfirmOpen(false);
-                  if (selectedItemEvent) {
-                    handleEdit(selectedItemEvent);
-                  }
-                }}
-              >
-                Add Transaction
-              </IonButton>
-              <IonButton
-                color="medium"
-                onClick={async () => {
-                  setIsResolveConfirmOpen(false);
-                  if (selectedItemEvent) {
-                    budgetTrackerService.selectItemEvent(selectedItemEvent);
-                    await new Promise((resolve) => setTimeout(resolve, 50));
-                    await request(
-                      (opts) => budgetTrackerService.resolveItemEvent(opts),
-                      {
-                        context: 'resolve',
-                        optimistic: true,
-                        awaitSSEConfirmation: true,
-                      },
-                    );
-                  }
-                }}
-              >
-                Resolve Anyway
-              </IonButton>
-            </div>
-          </div>
-        </StandardModalLayout>
+          onAddTransaction={() => {
+            setIsResolveConfirmOpen(false);
+            if (selectedFlowEvent) {
+              handleEdit(selectedFlowEvent);
+            }
+          }}
+          onResolveAnyway={async () => {
+            setIsResolveConfirmOpen(false);
+            if (selectedFlowEvent) {
+              budgetTrackerService.selectFlowEvent(selectedFlowEvent);
+              await new Promise((resolve) => setTimeout(resolve, 50));
+              await request(
+                (opts) => budgetTrackerService.resolveFlowEvent(opts),
+                {
+                  context: 'resolve',
+                  optimistic: true,
+                  awaitSSEConfirmation: true,
+                },
+              );
+            }
+          }}
+        />
 
         {/* Export menu */}
         {viewMode === 'grid' && (

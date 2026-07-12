@@ -67,7 +67,7 @@ describe('Public Budgets Extended Tests', () => {
     if (accountRes.status === 201 && categoryRes.status === 201) {
       await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${publicBudgetId}/items`,
+        path: `/api/budgets/${publicBudgetId}/flows`,
         user: publicBudgetOwner,
         body: {
           nm: 'Public Item',

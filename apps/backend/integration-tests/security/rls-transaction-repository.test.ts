@@ -8,7 +8,7 @@
  * - pending, rejected, revoked, outsider: no valid access
  *
  * Permission Matrix:
- * - Read (findExistingHashes, getSumsByItemPositions): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
+ * - Read (findExistingHashes, getSumsByFlowPositions): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
  * - Write (bulkInsert, bulkInsertHashes): owner, editor ✅ | viewer, pending, rejected, revoked, outsider ❌
  */
 
@@ -44,7 +44,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
     if (createdTransactionHashes.length > 0) {
       const sql = getTestSqlClient();
       for (const tx of createdTransactionHashes) {
-        await sql`DELETE FROM transaction_hashes WHERE item_id = ${tx.itemId} AND hash = ${tx.hash}`;
+        await sql`DELETE FROM transaction_hashes WHERE flow_id = ${tx.itemId} AND hash = ${tx.hash}`;
       }
     }
     await cleanupRLSTestFixture(fixture);
@@ -101,10 +101,10 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
   });
 
   // ==========================================================================
-  // TXN-R02: getSumsByItemPositions
+  // TXN-R02: getSumsByFlowPositions
   // ==========================================================================
 
-  describe('TXN-R02: getSumsByItemPositions', () => {
+  describe('TXN-R02: getSumsByFlowPositions', () => {
     describe('Allowed: owner, editor, viewer', () => {
       it.each(PERMISSION_MATRIX.readAllowed)(
         '%s can get transaction sums by item positions',
@@ -113,7 +113,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           const testItem = fixture.items[0];
 
           // Should return a Map (possibly empty if no transactions exist)
-          const sums = await transactionRepo.getSumsByItemPositions(
+          const sums = await transactionRepo.getSumsByFlowPositions(
             user.pgUserId,
             fixture.budget.id,
             [testItem.id],
@@ -133,7 +133,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           const testItem = fixture.items[0];
 
           // RLS should return empty Map (no access to budget transactions)
-          const sums = await transactionRepo.getSumsByItemPositions(
+          const sums = await transactionRepo.getSumsByFlowPositions(
             user.pgUserId,
             fixture.budget.id,
             [testItem.id],
@@ -165,7 +165,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           const beforeResult = await sql<Array<{ count: string }>>`
           SELECT COUNT(*)::text as count FROM transactions
           WHERE budget_id = ${fixture.budget.id}
-            AND item_id = ${testItem.id}
+            AND flow_id = ${testItem.id}
             AND position = ${testPosition}
         `;
           const beforeCount = parseInt(beforeResult[0]?.count ?? '0');
@@ -173,7 +173,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           // Bulk insert should succeed
           await transactionRepo.bulkInsert(user.pgUserId, fixture.budget.id, [
             {
-              itemId: testItem.id,
+              flowId: testItem.id,
               scheduleId: testItem.scheduleId!,
               position: testPosition,
               amount: 100,
@@ -187,7 +187,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           const afterResult = await sql<Array<{ count: string }>>`
           SELECT COUNT(*)::text as count FROM transactions
           WHERE budget_id = ${fixture.budget.id}
-            AND item_id = ${testItem.id}
+            AND flow_id = ${testItem.id}
             AND position = ${testPosition}
         `;
           const afterCount = parseInt(afterResult[0]?.count ?? '0');
@@ -198,7 +198,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           await sql`
           DELETE FROM transactions
           WHERE budget_id = ${fixture.budget.id}
-            AND item_id = ${testItem.id}
+            AND flow_id = ${testItem.id}
             AND hash = ${testHash}
         `;
         },
@@ -218,7 +218,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           const beforeResult = await sql<Array<{ count: string }>>`
             SELECT COUNT(*)::text as count FROM transactions
             WHERE budget_id = ${fixture.budget.id}
-              AND item_id = ${testItem.id}
+              AND flow_id = ${testItem.id}
               AND position = ${testPosition}
           `;
           const beforeCount = parseInt(beforeResult[0]?.count ?? '0');
@@ -226,7 +226,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           // Attempt to bulk insert should silently fail (no rows inserted due to RLS)
           await transactionRepo.bulkInsert(user.pgUserId, fixture.budget.id, [
             {
-              itemId: testItem.id,
+              flowId: testItem.id,
               scheduleId: testItem.scheduleId!,
               position: testPosition,
               amount: 9999,
@@ -240,7 +240,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           const afterResult = await sql<Array<{ count: string }>>`
             SELECT COUNT(*)::text as count FROM transactions
             WHERE budget_id = ${fixture.budget.id}
-              AND item_id = ${testItem.id}
+              AND flow_id = ${testItem.id}
               AND position = ${testPosition}
           `;
           const afterCount = parseInt(afterResult[0]?.count ?? '0');
@@ -269,7 +269,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           // Check if hash exists before
           const beforeResult = await sql<Array<{ count: string }>>`
             SELECT COUNT(*)::text as count FROM transaction_hashes
-            WHERE item_id = ${testItem.id}
+            WHERE flow_id = ${testItem.id}
               AND hash = ${testHash}
           `;
           const beforeCount = parseInt(beforeResult[0]?.count ?? '0');
@@ -281,7 +281,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
             fixture.budget.id,
             [
               {
-                itemId: testItem.id,
+                flowId: testItem.id,
                 hash: testHash,
                 date: '2024-06-15',
               },
@@ -291,7 +291,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           // Verify hash was created
           const afterResult = await sql<Array<{ count: string }>>`
             SELECT COUNT(*)::text as count FROM transaction_hashes
-            WHERE item_id = ${testItem.id}
+            WHERE flow_id = ${testItem.id}
               AND hash = ${testHash}
           `;
           const afterCount = parseInt(afterResult[0]?.count ?? '0');
@@ -320,7 +320,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           // Check hash doesn't exist before
           const beforeResult = await sql<Array<{ count: string }>>`
             SELECT COUNT(*)::text as count FROM transaction_hashes
-            WHERE item_id = ${testItem.id}
+            WHERE flow_id = ${testItem.id}
               AND hash = ${testHash}
           `;
           const beforeCount = parseInt(beforeResult[0]?.count ?? '0');
@@ -332,7 +332,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
             fixture.budget.id,
             [
               {
-                itemId: testItem.id,
+                flowId: testItem.id,
                 hash: testHash,
                 date: '2024-06-15',
               },
@@ -342,7 +342,7 @@ describe('Transaction Repository RLS (TXN-R01 to TXN-W02)', () => {
           // Verify hash was NOT created
           const afterResult = await sql<Array<{ count: string }>>`
             SELECT COUNT(*)::text as count FROM transaction_hashes
-            WHERE item_id = ${testItem.id}
+            WHERE flow_id = ${testItem.id}
               AND hash = ${testHash}
           `;
           const afterCount = parseInt(afterResult[0]?.count ?? '0');

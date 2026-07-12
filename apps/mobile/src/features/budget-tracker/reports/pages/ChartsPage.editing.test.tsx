@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * Render-based tests for ChartsPage's item-event/item edit wiring (slice 1.1 of
@@ -11,43 +11,43 @@ import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
  * handler bodies inline (asserting local variables, never the real handlers) and
  * would have silently encoded the OLD wiring after this refactor.
  *
- * These mount the real ChartsPage with the real useItemEventEditing controller
+ * These mount the real ChartsPage with the real useFlowEventEditing controller
  * and assert that every opener routes through it: the Unresolved-Transactions
  * double-click, the toolbar Edit on an item and on an event, and the
- * resolve-confirm "Add Transaction" button. The shared ItemEventEditModals is
+ * resolve-confirm "Add Transaction" button. The shared FlowEventEditModals is
  * stubbed to surface the controller's open state.
  */
 
-const TEST_EVENT: ItemEvent = {
+const TEST_EVENT: FlowEvent = {
   id: 'e9',
   pos: 0,
   schId: 'sch1',
   sts: 'S',
   fromHistory: false,
   item: { id: 'item1', nm: 'Rent' },
-} as unknown as ItemEvent;
+} as unknown as FlowEvent;
 
 // ---- service + hooks ----
-const selectItemEvent = vi.fn();
+const selectFlowEvent = vi.fn();
 const needsBalanceConfirmation = vi.fn(() => true);
 
 function makeService() {
   return {
-    items$: new BehaviorSubject<unknown>([
+    flows$: new BehaviorSubject<unknown>([
       { id: 'item1', nm: 'Rent FULL', schId: 'sch1' },
     ]),
     accounts$: new BehaviorSubject<unknown>([]),
     categories$: new BehaviorSubject<unknown>([]),
-    itemEvents$: new BehaviorSubject<unknown>([TEST_EVENT]),
+    flowEvents$: new BehaviorSubject<unknown>([TEST_EVENT]),
     nonResolvedEvents$: new BehaviorSubject<unknown>([TEST_EVENT]),
     selectedBudget$: new BehaviorSubject<unknown>({ id: 'b1', cur: 'USD' }),
-    selectItemEvent,
-    selectItem: vi.fn(),
+    selectFlowEvent,
+    selectFlow: vi.fn(),
     needsBalanceConfirmation,
-    payItemEvent: vi.fn(),
-    resolveItemEvent: vi.fn(),
-    deleteItem: vi.fn(),
-    deleteItemEvent: vi.fn(),
+    payFlowEvent: vi.fn(),
+    resolveFlowEvent: vi.fn(),
+    deleteFlow: vi.fn(),
+    deleteFlowEvent: vi.fn(),
     deleteAccount: vi.fn(),
     deleteCategory: vi.fn(),
     saveAccount: vi.fn(),
@@ -68,7 +68,12 @@ vi.mock('@/core/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock('@/core/hooks/useApiRequest', () => ({
-  useApiRequest: () => ({ request: vi.fn(), requestOrThrow: vi.fn() }),
+  // Executes the passed mutation so the (opts) => service.xyz(opts) arrows
+  // genuinely run (the toolbar action tests depend on it).
+  useApiRequest: () => ({
+    request: vi.fn(async (fn: (o?: unknown) => unknown) => fn({})),
+    requestOrThrow: vi.fn(async (fn: (o?: unknown) => unknown) => fn({})),
+  }),
 }));
 vi.mock('@/core/hooks/useVisibilityGate', () => ({
   useVisibilityGate: () => (_name: string, fn: () => void) => fn(),
@@ -128,27 +133,32 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
 }));
 
 // ---- edit modals + reconcile dialog ----
-vi.mock('../components/ItemEventEditModals', () => ({
+vi.mock('../components/FlowEventEditModals', () => ({
   default: (p: {
     controller: {
-      editingItemEvent: { id: string } | null;
-      editingItem: { nm: string } | null;
+      editingFlowEvent: { id: string } | null;
+      editingFlow: { nm: string } | null;
     };
   }) => (
     <div data-testid="edit-modals">
       <span data-testid="open-event">
-        {p.controller.editingItemEvent?.id ?? 'none'}
+        {p.controller.editingFlowEvent?.id ?? 'none'}
       </span>
       <span data-testid="open-item">
-        {p.controller.editingItem?.nm ?? 'none'}
+        {p.controller.editingFlow?.nm ?? 'none'}
       </span>
     </div>
   ),
 }));
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/components/ItemEditModal',
+  '@/features/budget-tracker/items-mgmt/components/FlowEditModal',
   () => ({
-    default: () => null,
+    default: ({ isOpen, onClose }: any) =>
+      isOpen ? (
+        <button data-testid="close-add-flow" onClick={onClose}>
+          close
+        </button>
+      ) : null,
   }),
 );
 vi.mock(
@@ -227,7 +237,7 @@ vi.mock('../components/charts/CategoryBreakdown3LevelChart', () => ({
 vi.mock('../components/charts/D3UpcomingBillsChart', () => ({
   default: React.forwardRef(
     (
-      p: { onEventDoubleClick?: (e: ItemEvent) => void },
+      p: { onEventDoubleClick?: (e: FlowEvent) => void },
       _ref: React.Ref<unknown>,
     ) => (
       <div data-testid="unresolved">
@@ -297,7 +307,7 @@ describe('ChartsPage item-event edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('open-event')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(TEST_EVENT);
+    expect(selectFlowEvent).toHaveBeenCalledWith(TEST_EVENT);
   });
 
   it('toolbar Edit on an item selection opens the hydrated parent item', async () => {
@@ -307,9 +317,13 @@ describe('ChartsPage item-event edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('tb-edit')).toBeInTheDocument(),
     );
+    // The toolbar copy maps the chart-internal discriminator ('item') to the
+    // user-facing noun (slice 5.1): never "Edit item".
+    expect(screen.getByTestId('tb-edit')).toHaveTextContent('Edit Flow');
+    expect(screen.getByTestId('tb-delete')).toHaveTextContent('Delete Flow');
     fireEvent.click(screen.getByTestId('tb-edit'));
 
-    // editItem hydrates the thin selection from fullItems (items$ payload),
+    // editFlow hydrates the thin selection from fullFlows (items$ payload),
     // so the FULL item (with schedule) is opened, not the thin 'Rent THIN'.
     await waitFor(() =>
       expect(screen.getByTestId('open-item')).toHaveTextContent('Rent FULL'),
@@ -320,12 +334,14 @@ describe('ChartsPage item-event edit wiring', () => {
     await renderPage('category');
 
     fireEvent.click(screen.getByTestId('sun-select-event'));
+    // 'event' maps to the plain display label, not the raw discriminator.
+    expect(screen.getByTestId('tb-edit')).toHaveTextContent('Edit Event');
     fireEvent.click(screen.getByTestId('tb-edit'));
 
     await waitFor(() =>
       expect(screen.getByTestId('open-event')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(TEST_EVENT);
+    expect(selectFlowEvent).toHaveBeenCalledWith(TEST_EVENT);
   });
 
   it('resolve-confirm "Add Transaction" routes through the controller', async () => {
@@ -343,6 +359,85 @@ describe('ChartsPage item-event edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('open-event')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(TEST_EVENT);
+    expect(selectFlowEvent).toHaveBeenCalledWith(TEST_EVENT);
+  });
+});
+
+describe('ChartsPage toolbar flow actions (slice 2.1 Flow-named facade calls)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    needsBalanceConfirmation.mockReturnValue(true);
+    mockService = makeService();
+  });
+
+  it('Add Flow deselects the flow, opens the add modal, and closes it again', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('tb-add-item'));
+    await waitFor(() =>
+      expect(mockService.selectFlow).toHaveBeenCalledWith(null),
+    );
+
+    // The add editor is open; closing it unmounts it.
+    fireEvent.click(await screen.findByTestId('close-add-flow'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('close-add-flow')).toBeNull(),
+    );
+  });
+
+  it('Pay on an event selection toggles paid through payFlowEvent', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-event'));
+    fireEvent.click(screen.getByTestId('tb-pay'));
+    await waitFor(() => expect(mockService.payFlowEvent).toHaveBeenCalled());
+    expect(selectFlowEvent).toHaveBeenCalledWith(TEST_EVENT);
+  });
+
+  it('Resolve resolves directly when no balance confirmation is needed', async () => {
+    needsBalanceConfirmation.mockReturnValue(false);
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-event'));
+    fireEvent.click(screen.getByTestId('tb-resolve'));
+    await waitFor(() =>
+      expect(mockService.resolveFlowEvent).toHaveBeenCalled(),
+    );
+    expect(selectFlowEvent).toHaveBeenCalledWith(TEST_EVENT);
+    expect(screen.queryByTestId('resolve-confirm')).toBeNull();
+  });
+
+  it('resolve-confirm "Resolve Anyway" resolves the selected event', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-event'));
+    fireEvent.click(screen.getByTestId('tb-resolve'));
+    await waitFor(() =>
+      expect(screen.getByTestId('resolve-confirm')).toBeInTheDocument(),
+    );
+    // Copy comes from the shared ResolveConfirmDialog and must say "flow",
+    // matching the planner's identical dialog (slice 2.2 parent-copy rename).
+    expect(screen.getByTestId('resolve-confirm')).toHaveTextContent(
+      'This flow has transaction tracking enabled',
+    );
+    fireEvent.click(screen.getByText('Resolve Anyway'));
+    await waitFor(() =>
+      expect(mockService.resolveFlowEvent).toHaveBeenCalled(),
+    );
+    expect(selectFlowEvent).toHaveBeenCalledWith(TEST_EVENT);
+  });
+
+  it('Delete on an item selection deletes the flow', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-item'));
+    fireEvent.click(screen.getByTestId('tb-delete'));
+    await waitFor(() =>
+      expect(mockService.deleteFlow).toHaveBeenCalledWith('item1', {}),
+    );
+  });
+
+  it('Delete on an event selection deletes the flow event', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-event'));
+    fireEvent.click(screen.getByTestId('tb-delete'));
+    await waitFor(() =>
+      expect(mockService.deleteFlowEvent).toHaveBeenCalledWith(TEST_EVENT, {}),
+    );
   });
 });

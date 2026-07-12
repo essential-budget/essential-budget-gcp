@@ -19,7 +19,7 @@ import {
   baseMonthlyScheduleSchema as rawMonthlyScheduleSchema,
   baseOneTimeScheduleSchema as rawOneTimeScheduleSchema,
   baseRecurringScheduleSchema as rawRecurringScheduleSchema,
-  baseItemSchema as rawItemSchema,
+  baseFlowSchema as rawFlowSchema,
   baseAccountSchema as rawAccountSchema,
   baseCategorySchema as rawCategorySchema,
 } from './base';
@@ -179,9 +179,9 @@ export const baseRecurringScheduleSchema = z.preprocess(
 );
 
 /**
- * Item schema with AI quirk handling.
+ * Flow schema with AI quirk handling.
  */
-export const baseItemSchema = z.preprocess(normalizeAIResponse, rawItemSchema);
+export const baseFlowSchema = z.preprocess(normalizeAIResponse, rawFlowSchema);
 
 /**
  * Account schema with AI quirk handling.
@@ -207,6 +207,6 @@ export type BaseWeeklySchedule = z.infer<typeof baseWeeklyScheduleSchema>;
 export type BaseMonthlySchedule = z.infer<typeof baseMonthlyScheduleSchema>;
 export type BaseOneTimeSchedule = z.infer<typeof baseOneTimeScheduleSchema>;
 export type BaseRecurringSchedule = z.infer<typeof baseRecurringScheduleSchema>;
-export type BaseItem = z.infer<typeof baseItemSchema>;
+export type BaseFlow = z.infer<typeof baseFlowSchema>;
 export type BaseAccount = z.infer<typeof baseAccountSchema>;
 export type BaseCategory = z.infer<typeof baseCategorySchema>;

@@ -172,7 +172,7 @@ describe('SSE Realtime (/api/sse/stream)', () => {
         'category:deleted',
         'item:created',
         'item:updated',
-        'item:deleted',
+        'flow:deleted',
         'theme:created',
         'theme:updated',
         'theme:deleted',

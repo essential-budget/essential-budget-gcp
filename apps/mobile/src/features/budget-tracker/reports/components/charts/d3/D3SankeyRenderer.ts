@@ -6,7 +6,7 @@ import {
   SankeyNode,
   SankeyLink,
 } from 'd3-sankey';
-import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
+import { FlowEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
 import {
   NumberUtils,
   type ThemePalette,
@@ -25,7 +25,7 @@ import { calculateDimensions } from './d3ChartUtils';
  * These events create too many nodes and make the chart unreadable,
  * so they should be excluded from individual event display.
  */
-function isQuarterlyOrYearlyEvent(event: ItemEvent): boolean {
+function isQuarterlyOrYearlyEvent(event: FlowEvent): boolean {
   const schedule = event.schedule;
   // Quarterly = monthly (weekly=false) with interval of 3
   // Yearly = monthly (weekly=false) with interval of 12
@@ -72,7 +72,7 @@ interface SankeyDataLink {
   source: string;
   target: string;
   value: number;
-  events: ItemEvent[];
+  events: FlowEvent[];
 }
 
 interface SankeyData {
@@ -86,8 +86,8 @@ interface ChartDataPoint {
   income: number;
   expense: number;
   net: number;
-  incomeEvents: ItemEvent[];
-  expenseEvents: ItemEvent[];
+  incomeEvents: FlowEvent[];
+  expenseEvents: FlowEvent[];
 }
 
 /**
@@ -144,9 +144,9 @@ function buildSankeyData(
   const transferColor = '#6b7280'; // gray-500 (neutral)
 
   // Aggregate all events across all periods
-  const allIncomeEvents: ItemEvent[] = [];
-  const allExpenseEvents: ItemEvent[] = [];
-  const allTransferEvents: ItemEvent[] = [];
+  const allIncomeEvents: FlowEvent[] = [];
+  const allExpenseEvents: FlowEvent[] = [];
+  const allTransferEvents: FlowEvent[] = [];
 
   chartData.forEach((period) => {
     allIncomeEvents.push(...period.incomeEvents);
@@ -157,10 +157,10 @@ function buildSankeyData(
   interface AccountData {
     accountId: string;
     accountName: string;
-    incomeEvents: ItemEvent[];
-    expenseEvents: ItemEvent[];
-    transferOutEvents: ItemEvent[];
-    transferInEvents: ItemEvent[];
+    incomeEvents: FlowEvent[];
+    expenseEvents: FlowEvent[];
+    transferOutEvents: FlowEvent[];
+    transferInEvents: FlowEvent[];
     totalIncome: number;
     totalExpense: number;
     totalTransferOut: number;
@@ -170,7 +170,7 @@ function buildSankeyData(
   const accountDataMap = new Map<string, AccountData>();
 
   // Helper to get or create account data
-  const getAccountData = (event: ItemEvent): AccountData => {
+  const getAccountData = (event: FlowEvent): AccountData => {
     const accountId = event.item?.account?.id || 'unknown';
     const accountName = event.item?.account?.nm || 'Unknown Account';
 
@@ -202,7 +202,7 @@ function buildSankeyData(
   // Categorize all events by account and type.
   //
   // Every value aggregation and link in this renderer reads `event.effAmt`
-  // (the period-spending field per the ItemEvent contract) so that the
+  // (the period-spending field per the FlowEvent contract) so that the
   // Sankey diagram agrees with the legend (D3CashFlowSankeyChart) and with
   // every other period-aggregation surface (cash flow bars, sunburst,
   // exports). Using `event.amt` here was wrong for resolved tracked events:
@@ -289,7 +289,7 @@ function buildSankeyData(
       categoryName: string;
       isSubcategory: boolean;
       parentCategoryId?: string;
-      items: Map<string, { total: number; events: ItemEvent[] }>;
+      items: Map<string, { total: number; events: FlowEvent[] }>;
       total: number;
     }
 

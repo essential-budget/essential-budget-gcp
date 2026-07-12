@@ -1,8 +1,8 @@
 import {
-  ItemEvent,
-  GridItemEvent,
+  FlowEvent,
+  GridFlowEvent,
   Category,
-  ItemEventStatus,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { DateUtils, TimeUnit } from '@my-eb-app/shared';
@@ -61,7 +61,7 @@ import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 export function getDateRangeForPeriod(
   period: PeriodType,
   baseDate: Date = DateUtils.toDateAtNoon(new Date()),
-  itemEvents?: GridItemEvent[],
+  itemEvents?: GridFlowEvent[],
   categories?: Category[],
   offset: number = 0,
   incomeDates?: Date[],
@@ -108,7 +108,7 @@ export function getDateRangeForPeriod(
 
           itemEvents
             .filter(
-              (event): event is ItemEvent =>
+              (event): event is FlowEvent =>
                 !('header' in event) || !event.header,
             )
             .filter((event) => {
@@ -124,7 +124,7 @@ export function getDateRangeForPeriod(
               if (event.schedule?.del?.includes(rawPos)) return false;
 
               // Check event status (for history-merged events)
-              if (event.sts === ItemEventStatus.Deleted) return false;
+              if (event.sts === FlowEventStatus.Deleted) return false;
 
               return true;
             })
@@ -177,14 +177,14 @@ export function getDateRangeForPeriod(
             // Find the earliest event date before the first income
             // This ensures events that occurred before today are included
             const eventsBeforeFirstIncome = (itemEvents ?? [])
-              .filter((e): e is ItemEvent => !('header' in e) || !e.header)
+              .filter((e): e is FlowEvent => !('header' in e) || !e.header)
               .filter((e) => e.payOn < allIncomeDates[0])
               .map((e) => e.payOn);
 
             // Synthetic period starts from the earlier of:
             // 1. Today (for forward-looking periods)
             // 2. Earliest event before first income (from itemEvents, which includes history)
-            // Note: itemEvents already contains history events via ItemEventCalculator,
+            // Note: itemEvents already contains history events via FlowEventCalculator,
             // so no need for arbitrary lookback - just use actual events
             const earliestEventDate =
               eventsBeforeFirstIncome.length > 0
@@ -297,12 +297,12 @@ export function getDateRangeForPeriod(
 
             // Find the earliest SCHEDULED event date before the first income
             const eventsBeforeFirstIncome = (itemEvents ?? [])
-              .filter((e): e is ItemEvent => !('header' in e) || !e.header)
+              .filter((e): e is FlowEvent => !('header' in e) || !e.header)
               .filter((e) => e.payOn < firstIncomeDate)
               .map((e) => e.payOn);
 
             // Period starts from earliest event before first income (from itemEvents,
-            // which already includes history via ItemEventCalculator).
+            // which already includes history via FlowEventCalculator).
             // If no events exist, use today as the start.
             const syntheticStart =
               eventsBeforeFirstIncome.length > 0
@@ -405,12 +405,12 @@ export function getDateRangeForPeriod(
 }
 
 export function filterEventsByPeriod(
-  events: ItemEvent[],
+  events: FlowEvent[],
   period: PeriodType,
   baseDate: Date = DateUtils.toDateAtNoon(new Date()),
   categories?: Category[],
   offset: number = 0,
-): ItemEvent[] {
+): FlowEvent[] {
   const { startDate, endDate } = getDateRangeForPeriod(
     period,
     baseDate,
@@ -516,7 +516,7 @@ export function formatDateRange(startDate: Date, endDate: Date): string {
 }
 
 export function hasDataInPeriod(
-  events: ItemEvent[],
+  events: FlowEvent[],
   period: PeriodType,
   offset: number,
   categories?: Category[],
@@ -541,12 +541,12 @@ export interface NavigationCheckOptions {
 }
 
 export function canNavigateToPreviousPeriod(
-  events: ItemEvent[],
+  events: FlowEvent[],
   period: PeriodType,
   offset: number,
   categories?: Category[],
   _options: NavigationCheckOptions = {},
-  dataEvents?: ItemEvent[],
+  dataEvents?: FlowEvent[],
   incomeDates?: Date[],
   earliestHistoryDate?: Date | null,
 ): boolean {
@@ -593,7 +593,7 @@ export function canNavigateToPreviousPeriod(
     if (earliestHistoryDate === null) {
       // Fall back to checking scheduled events only
       const earliestScheduledDate = events
-        .filter((event) => event.sts !== ItemEventStatus.Deleted)
+        .filter((event) => event.sts !== FlowEventStatus.Deleted)
         .map((event) => DateUtils.toDateAtNoon(event.payOn).getTime())
         .reduce((min, date) => Math.min(min, date), Infinity);
 
@@ -605,7 +605,7 @@ export function canNavigateToPreviousPeriod(
 
     // Use the earliest of: scheduled events or history date
     const earliestScheduledDate = events
-      .filter((event) => event.sts !== ItemEventStatus.Deleted)
+      .filter((event) => event.sts !== FlowEventStatus.Deleted)
       .map((event) => DateUtils.toDateAtNoon(event.payOn).getTime())
       .reduce((min, date) => Math.min(min, date), Infinity);
 
@@ -624,7 +624,7 @@ export function canNavigateToPreviousPeriod(
 
   // Find the earliest date that has any data
   const eventDates = eventsToCheck
-    .filter((event) => event.sts !== ItemEventStatus.Deleted)
+    .filter((event) => event.sts !== FlowEventStatus.Deleted)
     .map((event) => DateUtils.toDateAtNoon(event.payOn).getTime());
 
   // If there's no data at all, can't navigate back
@@ -640,7 +640,7 @@ export function canNavigateToPreviousPeriod(
 }
 
 export function canNavigateToNextPeriod(
-  events: ItemEvent[],
+  events: FlowEvent[],
   period: PeriodType,
   offset: number,
   categories?: Category[],
@@ -663,7 +663,7 @@ export function canNavigateToNextPeriod(
     return events.some((event) => {
       const eventDate = event.payOn;
       if (eventDate < startDate) return false;
-      if (event.sts === ItemEventStatus.Deleted) return false;
+      if (event.sts === FlowEventStatus.Deleted) return false;
 
       // Apply data type filter
       if (dataType === 'expenses' || dataType === 'unresolved-expenses') {
@@ -674,7 +674,7 @@ export function canNavigateToNextPeriod(
 
         if (
           dataType === 'unresolved-expenses' &&
-          event.sts === ItemEventStatus.Paid
+          event.sts === FlowEventStatus.Paid
         ) {
           return false;
         }
@@ -697,7 +697,7 @@ export function canNavigateToNextPeriod(
   return events.some((event) => {
     const eventDate = event.payOn;
     if (!(eventDate >= startDate && eventDate < endDate)) return false;
-    if (event.sts === ItemEventStatus.Deleted) return false;
+    if (event.sts === FlowEventStatus.Deleted) return false;
 
     // Apply data type filter
     if (dataType === 'expenses' || dataType === 'unresolved-expenses') {
@@ -708,7 +708,7 @@ export function canNavigateToNextPeriod(
 
       if (
         dataType === 'unresolved-expenses' &&
-        event.sts === ItemEventStatus.Paid
+        event.sts === FlowEventStatus.Paid
       ) {
         return false;
       }

@@ -253,9 +253,9 @@ const handleDelete = async () => {
 // ✅ Pattern B: Updates — service calls executeMutation() internally (always optimistic)
 const handleUpdate = async () => {
   await request(
-    (opts) => itemApiService.updateItem(id, { nm: 'New Name' }, opts),
+    (opts) => flowApiService.updateFlow(id, { nm: 'New Name' }, opts),
     {
-      context: 'update item',
+      context: 'update flow',
       awaitSSEConfirmation: true,
       onVersionConflict: (currentVersion, currentData) => {
         // Show conflict resolution UI (omit for default toast)
@@ -268,8 +268,8 @@ const handleUpdate = async () => {
 // ✅ requestOrThrow for modals — StandardModalLayout catches the error
 const handleSave = async () => {
   await requestOrThrow(
-    (opts) => budgetTrackerService.saveItem(item, true, opts),
-    { context: 'save item', awaitSSEConfirmation: true, showErrorToast: false },
+    (opts) => budgetTrackerService.saveFlow(flow, true, opts),
+    { context: 'save flow', awaitSSEConfirmation: true, showErrorToast: false },
   );
   onClose(); // Only reached on success
 };
@@ -311,13 +311,13 @@ async (c) => {
   const budgetId = c.get('budgetId')!;
   const pgUserId = c.get('pgUserId')!; // From requireBudgetAccess middleware
   const options = getRepositoryOptions(c); // Contains firebaseUid for SSE
-  const repo = createItemRepository(options);
-  await repo.delete(pgUserId, budgetId, itemId); // pgUserId first param
+  const repo = createFlowRepository(options);
+  await repo.delete(pgUserId, budgetId, flowId); // pgUserId first param
 };
 
 // ❌ WRONG: Using user.uid (Firebase UID) for repository calls
 const user = c.get('user');
-await repo.delete(user.uid, budgetId, itemId); // SECURITY BUG!
+await repo.delete(user.uid, budgetId, flowId); // SECURITY BUG!
 ```
 
 ### Commands

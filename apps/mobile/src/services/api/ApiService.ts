@@ -3,7 +3,7 @@
  *
  * This service acts as a facade, delegating to specialized entity services:
  * - BudgetApiService, AccountApiService, CategoryApiService
- * - ItemApiService, ChangeApiService, HistoryApiService
+ * - FlowApiService, ChangeApiService, HistoryApiService
  *
  * Benefits of this architecture:
  * - Backward compatibility: Existing code continues to work
@@ -18,7 +18,7 @@ import {
   BudgetApiService,
   AccountApiService,
   CategoryApiService,
-  ItemApiService,
+  FlowApiService,
   ChangeApiService,
   HistoryApiService,
   ThemeApiService,
@@ -28,11 +28,11 @@ import type {
   Budget,
   Account,
   Category,
-  Item,
-  ItemEvent,
-  ItemEventChange,
+  Flow,
+  FlowEvent,
+  FlowEventChange,
   HistoryItem,
-  ItemEventStatus,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
@@ -56,7 +56,7 @@ export class ApiService {
   private budgetService = BudgetApiService.getInstance();
   private accountService = AccountApiService.getInstance();
   private categoryService = CategoryApiService.getInstance();
-  private itemService = ItemApiService.getInstance();
+  private flowService = FlowApiService.getInstance();
   private changeService = ChangeApiService.getInstance();
   private historyService = HistoryApiService.getInstance();
 
@@ -68,8 +68,8 @@ export class ApiService {
   public readonly selectedAccount$ = this.stateManager.selectedAccount$;
   public readonly categories$ = this.stateManager.categories$;
   public readonly selectedCategory$ = this.stateManager.selectedCategory$;
-  public readonly items$ = this.stateManager.items$;
-  public readonly selectedItem$ = this.stateManager.selectedItem$;
+  public readonly flows$ = this.stateManager.flows$;
+  public readonly selectedFlow$ = this.stateManager.selectedFlow$;
   public readonly changes$ = this.stateManager.changes$;
   public readonly selectedHistoryItem$ = this.stateManager.selectedHistoryItem$;
   public readonly historyRefreshTrigger$ =
@@ -84,10 +84,10 @@ export class ApiService {
   /** Emits on ANY SSE reconnection - used by ResolvedHistoryCache to clear cache */
   public readonly sseReconnected$ = this.stateManager.sseReconnected$;
   /** Emits item ID when an item is deleted - used to clear history cache for that item */
-  public readonly itemDeleted$ = this.stateManager.itemDeleted$;
+  public readonly flowDeleted$ = this.stateManager.itemDeleted$;
 
   // Synchronous getter for current changes (no Promise overhead)
-  public get currentChanges(): ItemEventChange[] {
+  public get currentChanges(): FlowEventChange[] {
     return this.stateManager.currentChanges;
   }
 
@@ -164,8 +164,8 @@ export class ApiService {
     budget: Budget;
     accounts?: Account[];
     categories?: Category[];
-    items?: Item[];
-    changes?: ItemEventChange[];
+    items?: Flow[];
+    changes?: FlowEventChange[];
   }): void {
     const currentBudgets = this.stateManager.currentBudgets;
     if (
@@ -194,7 +194,7 @@ export class ApiService {
     if (data.items !== undefined) {
       // Refetch sink: reconcile against pending optimistic deletes/resolves so a
       // pre-commit bootstrap snapshot cannot resurrect a just-removed event.
-      this.stateManager.hydrateServerItems(data.items);
+      this.stateManager.hydrateServerFlows(data.items);
     }
     if (data.changes !== undefined) {
       this.stateManager.setChanges(data.changes);
@@ -276,74 +276,74 @@ export class ApiService {
     return this.categoryService.selectCategory(category);
   }
 
-  // ============= ITEM OPERATIONS =============
+  // ============= FLOW (BUDGET PARENT) OPERATIONS =============
 
-  async loadItems(): Promise<void> {
-    return this.itemService.loadItems();
+  async loadFlows(): Promise<void> {
+    return this.flowService.loadFlows();
   }
 
-  async createItem(item: Item, opts?: ApiCallOptions): Promise<Item> {
-    return this.itemService.createItem(item, opts);
+  async createFlow(item: Flow, opts?: ApiCallOptions): Promise<Flow> {
+    return this.flowService.createFlow(item, opts);
   }
 
-  async updateItem(
+  async updateFlow(
     id: string,
-    updates: Partial<Item>,
+    updates: Partial<Flow>,
     opts?: ApiCallOptions,
   ): Promise<void> {
-    return this.itemService.updateItem(id, updates, opts);
+    return this.flowService.updateFlow(id, updates, opts);
   }
 
-  async deleteItem(id: string, opts?: ApiCallOptions): Promise<void> {
-    return this.itemService.deleteItem(id, opts);
+  async deleteFlow(id: string, opts?: ApiCallOptions): Promise<void> {
+    return this.flowService.deleteFlow(id, opts);
   }
 
-  async resolveItemEventAtomic(
-    itemEvent: ItemEvent,
+  async resolveFlowEventAtomic(
+    flowEvent: FlowEvent,
     status: 'R' | 'D' = 'R',
     actualAmount?: number,
     opts?: ApiCallOptions,
   ): Promise<{ success: boolean; historyId: string }> {
-    return this.itemService.resolveItemEventAtomic(
-      itemEvent,
+    return this.flowService.resolveFlowEventAtomic(
+      flowEvent,
       status,
       actualAmount,
       opts,
     );
   }
 
-  async deleteItemEventAtomic(
-    itemEvent: ItemEvent,
+  async deleteFlowEventAtomic(
+    flowEvent: FlowEvent,
     opts?: ApiCallOptions,
   ): Promise<{ success: boolean; historyId: string }> {
-    return this.itemService.deleteItemEventAtomic(itemEvent, opts);
+    return this.flowService.deleteFlowEventAtomic(flowEvent, opts);
   }
 
-  selectItem(item: Item | null): void {
-    return this.itemService.selectItem(item);
+  selectFlow(item: Flow | null): void {
+    return this.flowService.selectFlow(item);
   }
 
-  // ============= ITEM EVENT CHANGE OPERATIONS =============
+  // ============= FLOW EVENT CHANGE OPERATIONS =============
 
   async loadChanges(): Promise<void> {
     return this.changeService.loadChanges();
   }
 
-  async getChangesByItemId(itemId: string): Promise<ItemEventChange[]> {
-    return this.changeService.getChangesByItemId(itemId);
+  async getChangesByFlowId(flowId: string): Promise<FlowEventChange[]> {
+    return this.changeService.getChangesByFlowId(flowId);
   }
 
   async getChangeByPosition(
-    itemId: string,
+    flowId: string,
     position: number,
-  ): Promise<ItemEventChange | null> {
-    return this.changeService.getChangeByPosition(itemId, position);
+  ): Promise<FlowEventChange | null> {
+    return this.changeService.getChangeByPosition(flowId, position);
   }
 
   async upsertChange(
-    change: ItemEventChange,
+    change: FlowEventChange,
     opts?: ApiCallOptions,
-  ): Promise<ItemEventChange> {
+  ): Promise<FlowEventChange> {
     return this.changeService.upsertChange(change, opts);
   }
 
@@ -352,15 +352,15 @@ export class ApiService {
   }
 
   async deleteChangeByPosition(
-    itemId: string,
+    flowId: string,
     position: number,
     opts?: ApiCallOptions,
   ): Promise<void> {
-    return this.changeService.deleteChangeByPosition(itemId, position, opts);
+    return this.changeService.deleteChangeByPosition(flowId, position, opts);
   }
 
   async bulkUpsertChanges(
-    changes: ItemEventChange[],
+    changes: FlowEventChange[],
     opts?: ApiCallOptions,
   ): Promise<void> {
     return this.changeService.bulkUpsertChanges(changes, opts);
@@ -368,12 +368,12 @@ export class ApiService {
 
   // ============= HISTORY OPERATIONS =============
 
-  async getHistoryByItemId(itemId: string): Promise<HistoryItem[]> {
-    return this.historyService.getHistoryByItemId(itemId);
+  async getHistoryByFlowId(flowId: string): Promise<HistoryItem[]> {
+    return this.historyService.getHistoryByFlowId(flowId);
   }
 
   async getHistory(options?: {
-    status?: ItemEventStatus[];
+    status?: FlowEventStatus[];
     searchText?: string;
     limit?: number;
     offset?: number;
@@ -429,7 +429,7 @@ export class ApiService {
     reverseBalance: boolean = true,
   ): Promise<{
     success: boolean;
-    itemId: string;
+    flowId: string;
     position: number;
     changeRestored: boolean;
   }> {
@@ -440,7 +440,7 @@ export class ApiService {
 
     // Reload items and changes to reflect the undo
     await Promise.all([
-      this.itemService.loadItems(),
+      this.flowService.loadFlows(),
       this.changeService.loadChanges(),
     ]);
 

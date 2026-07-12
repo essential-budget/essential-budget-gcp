@@ -48,7 +48,7 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
             <ul style={{ marginBottom: '1rem' }}>
               <li>All accounts and balances</li>
               <li>All categories</li>
-              <li>All budget items and schedules</li>
+              <li>All budget flows and schedules</li>
               <li>All transaction history</li>
               <li>All shared access records</li>
             </ul>

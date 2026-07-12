@@ -133,13 +133,13 @@ test.describe('Planner - Resolve lifecycle', () => {
     expect(resolveBodies).toHaveLength(1);
     const body = resolveBodies[0].json as {
       status: string;
-      itemEvent: Record<string, unknown> & { item: Record<string, unknown> };
+      flowEvent: Record<string, unknown> & { item: Record<string, unknown> };
     };
     expect(body.status).toBe('R');
-    expect(body.itemEvent.schId).toBeTruthy();
-    expect(body.itemEvent.pos).toBeDefined();
-    expect(body.itemEvent.amt).toBe(12345);
-    expect(body.itemEvent.item.id).toBe(fixture.item.id);
+    expect(body.flowEvent.schId).toBeTruthy();
+    expect(body.flowEvent.pos).toBeDefined();
+    expect(body.flowEvent.amt).toBe(12345);
+    expect(body.flowEvent.item.id).toBe(fixture.item.id);
     const raw = resolveBodies[0].raw!;
     expect(raw).not.toContain('"sch":');
     expect(raw).not.toContain('"txs"');
@@ -324,7 +324,7 @@ test.describe('Planner - Resolve lifecycle', () => {
     // Delete the underlying item through the API (faster and just as real)
     const client = await createApiClient();
     const deleteRes = await client.api.delete(
-      `/api/budgets/${TEST_BUDGET_ID}/items/${fixture.item.id}`,
+      `/api/budgets/${TEST_BUDGET_ID}/flows/${fixture.item.id}`,
     );
     expect(deleteRes.ok()).toBe(true);
     await client.dispose();

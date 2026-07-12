@@ -10,7 +10,7 @@ import {
 } from './HistoryService';
 import {
   HistoryItem,
-  ItemEventStatus,
+  FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable, of } from 'rxjs';
 import { ApiService } from '@/services/api/ApiService';
@@ -45,7 +45,7 @@ export class ApiHistoryService implements HistoryService {
     searchText: string | null,
     startAfterDoc: PaginationCursor | null,
     pageLimit: number,
-    statusFilter?: ItemEventStatus[],
+    statusFilter?: FlowEventStatus[],
   ): Promise<HistoryDataSourceResult> {
     try {
       // The cursor is the numeric offset (HistoryPage passes the count of
@@ -76,7 +76,10 @@ export class ApiHistoryService implements HistoryService {
 
   async createHistoryItem(item: HistoryItem): Promise<void> {
     const createHistoryEntry = {
-      itemEvent: {
+      // Wire key: renamed `flowEvent` -> `flowEvent` in slice 5.1. The nested
+      // `item` sub-object is the shared FlowEvent type's `item` field
+      // (recorded wire boundary, not renamed).
+      flowEvent: {
         id: '', // Not used by backend
         schId: item.schId || '', // Schedule ID (required for schedule-level positions)
         pos: item.pos,
@@ -84,7 +87,7 @@ export class ApiHistoryService implements HistoryService {
         amt: item.amt,
         schedule: item.bgtAmt ? { amt: item.bgtAmt } : undefined,
         item: {
-          id: item.itmId || '',
+          id: item.flowId || '',
           nm: item.nm,
           des: item.des,
           act: item.actId,
@@ -110,12 +113,12 @@ export class ApiHistoryService implements HistoryService {
     return items;
   }
 
-  async getByItemId(itemId: string): Promise<HistoryItem[]> {
-    return this.apiService.getHistoryByItemId(itemId);
+  async getByFlowId(flowId: string): Promise<HistoryItem[]> {
+    return this.apiService.getHistoryByFlowId(flowId);
   }
 
-  async getCountByItemId(itemId: string): Promise<number> {
-    const items = await this.getByItemId(itemId);
+  async getCountByFlowId(flowId: string): Promise<number> {
+    const items = await this.getByFlowId(flowId);
     return items.length;
   }
 

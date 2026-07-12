@@ -1,6 +1,7 @@
 /**
- * ProductMappingApiService - product -> Item mapping CRUD + live sync
- * (product-budget-item-mapping plan, Step 2; D15).
+ * ProductMappingApiService - product -> Flow mapping CRUD + live sync
+ * (product-budget-item-mapping plan, Step 2; D15). The wire speaks `flowId`
+ * only (the legacy `itemId` window closed in slice 5.1).
  *
  * The HTTP + SSE layer over `ProductMappingStore`. Every mutation is
  * HTTP-authoritative: it applies the optimistic change through the store
@@ -22,7 +23,7 @@ import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { generateCorrelationId } from '@eb-app/sse-client';
 import { PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
 import type {
-  ProductBudgetMapping,
+  ProductFlowMapping,
   SetProductMapping,
   BulkSetProductMappingsResult,
   ReassignProductMappingsResult,
@@ -65,7 +66,7 @@ export class ProductMappingApiService {
   // ============= reads (hydrate the store, reconciled) =============
 
   /**
-   * AI placement (M4, Step 6, PREMIUM): ask the server which budget Item each
+   * AI placement (M4, Step 6, PREMIUM): ask the server which budget Flow each
    * product best maps to. Suggest-only - the caller confirms via setMapping.
    * The endpoint is premium-gated (403 for free users) and draws the unified AI
    * budget; this is a plain read (no store hydration).
@@ -82,9 +83,9 @@ export class ProductMappingApiService {
     return suggestions;
   }
 
-  async getMappings(budgetId: string): Promise<ProductBudgetMapping[]> {
+  async getMappings(budgetId: string): Promise<ProductFlowMapping[]> {
     const { mappings } = await this.apiClient.request<{
-      mappings: ProductBudgetMapping[];
+      mappings: ProductFlowMapping[];
     }>('GET', `/api/budgets/${budgetId}/product-mappings`);
     this.store.hydrate(budgetId, mappings);
     return mappings;
@@ -101,7 +102,7 @@ export class ProductMappingApiService {
     budgetId: string,
     input: SetProductMapping,
     opts?: ApiCallOptions,
-  ): Promise<ProductBudgetMapping> {
+  ): Promise<ProductFlowMapping> {
     const taxonomyVer = input.taxonomyVer ?? PRODUCT_TAXONOMY_VERSION;
     const existing = this.store.findByCanonical(input.prod, taxonomyVer);
     // A persisted rule clears any "just this time" override for that product.
@@ -109,11 +110,11 @@ export class ProductMappingApiService {
 
     if (existing) {
       const rollback = this.store.optimisticPatch(existing.id, {
-        itemId: input.itemId,
+        flowId: input.flowId,
         src: input.src,
       });
       try {
-        return await this.apiClient.request<ProductBudgetMapping>(
+        return await this.apiClient.request<ProductFlowMapping>(
           'PUT',
           `/api/budgets/${budgetId}/product-mappings`,
           { ...input, taxonomyVer },
@@ -130,7 +131,7 @@ export class ProductMappingApiService {
       this.makeTempMapping(tempId, budgetId, input, taxonomyVer),
     );
     try {
-      const real = await this.apiClient.request<ProductBudgetMapping>(
+      const real = await this.apiClient.request<ProductFlowMapping>(
         'PUT',
         `/api/budgets/${budgetId}/product-mappings`,
         { ...input, taxonomyVer },
@@ -152,7 +153,7 @@ export class ProductMappingApiService {
    * bulk endpoint, and on HTTP FAILURE rolls every row back and re-throws
    * (HTTP-authoritative - it never swallows an error). On success each new row's
    * temp id is swapped for its server row; any canonical the server SKIPPED (its
-   * target Item is not in this budget) has its optimistic op rolled back so the
+   * target Flow is not in this budget) has its optimistic op rolled back so the
    * product returns to Needs-mapping. Inputs are de-duplicated by canonical (last
    * wins) so one product is never double-applied. Returns the bulk result.
    */
@@ -177,7 +178,7 @@ export class ProductMappingApiService {
       const existing = this.store.findByCanonical(input.prod, taxonomyVer);
       if (existing) {
         const rollback = this.store.optimisticPatch(existing.id, {
-          itemId: input.itemId,
+          flowId: input.flowId,
           src: input.src,
         });
         return { input, taxonomyVer, rollback, tempId: undefined };
@@ -208,7 +209,7 @@ export class ProductMappingApiService {
     );
     for (const p of pending) {
       if (skipped.has(p.input.prod)) {
-        // Server rejected this canonical (Item not in budget) -> revert its op.
+        // Server rejected this canonical (Flow not in budget) -> revert its op.
         p.rollback();
         continue;
       }
@@ -243,7 +244,7 @@ export class ProductMappingApiService {
 
   /**
    * Reassign every product mapped to `from` over to `to` (M10, Step 5) - run
-   * before deleting an Item so its products keep a budget home instead of
+   * before deleting a Flow so its products keep a budget home instead of
    * cascade-unmapping. Optimistically repoints the affected rules in the store
    * (so any open shopping view updates) and rolls back on HTTP failure.
    */
@@ -254,10 +255,10 @@ export class ProductMappingApiService {
     opts?: ApiCallOptions,
   ): Promise<ReassignProductMappingsResult> {
     const affected = (this.store.currentMappings ?? []).filter(
-      (m) => m.itemId === from,
+      (m) => m.flowId === from,
     );
     const rollbacks = affected.map((m) =>
-      this.store.optimisticPatch(m.id, { itemId: to }),
+      this.store.optimisticPatch(m.id, { flowId: to }),
     );
     try {
       return await this.apiClient.request<ReassignProductMappingsResult>(
@@ -273,8 +274,8 @@ export class ProductMappingApiService {
   }
 
   /** Record a session "just this time" override (no server call, no rule change). */
-  setJustThisTime(prod: string, taxonomyVer: number, itemId: string): void {
-    this.store.setOverride(prod, taxonomyVer, itemId);
+  setJustThisTime(prod: string, taxonomyVer: number, flowId: string): void {
+    this.store.setOverride(prod, taxonomyVer, flowId);
   }
 
   private makeTempMapping(
@@ -282,13 +283,13 @@ export class ProductMappingApiService {
     budgetId: string,
     input: SetProductMapping,
     taxonomyVer: number,
-  ): ProductBudgetMapping {
+  ): ProductFlowMapping {
     return {
       id,
       bgt: budgetId,
       prod: input.prod,
       taxonomyVer,
-      itemId: input.itemId,
+      flowId: input.flowId,
       src: input.src ?? 'M',
       cre: new Date(),
       upd: new Date(),

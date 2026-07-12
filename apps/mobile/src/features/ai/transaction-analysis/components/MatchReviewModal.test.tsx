@@ -73,7 +73,7 @@ vi.mock('../utils/orphanMatchDiagnostic', () => ({
 }));
 
 import { MatchReviewModal, type TransactionMatch } from './MatchReviewModal';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 const buildMatch = (
   overrides: Partial<TransactionMatch> = {},
@@ -92,7 +92,7 @@ const buildMatch = (
   ...overrides,
 });
 
-const buildEvent = (overrides: Partial<ItemEvent> = {}): ItemEvent =>
+const buildEvent = (overrides: Partial<FlowEvent> = {}): FlowEvent =>
   ({
     item: {
       id: 'item-1',
@@ -106,7 +106,7 @@ const buildEvent = (overrides: Partial<ItemEvent> = {}): ItemEvent =>
     nm: 'Walmart',
     amt: 16572,
     ...overrides,
-  }) as unknown as ItemEvent;
+  }) as unknown as FlowEvent;
 
 describe('MatchReviewModal — projected balance', () => {
   beforeEach(() => {
@@ -142,14 +142,14 @@ describe('MatchReviewModal — projected balance', () => {
       periodStart: '2026-04-19',
       periodEnd: '2026-04-25',
       change: { txs: [] },
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
 
     render(
       <MatchReviewModal
         isOpen
         matches={[trackingMatch]}
         transactions={[]}
-        itemEvents={[trackingEvent]}
+        flowEvents={[trackingEvent]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -193,7 +193,7 @@ describe('MatchReviewModal — projected balance', () => {
       dueOn: '2026-04-22',
       nm: 'Move to Savings',
       amt: 5000,
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
 
     // The destination account also has a regular match so it shows up in
     // the modal's account list (otherwise it wouldn't be rendered at all
@@ -222,14 +222,14 @@ describe('MatchReviewModal — projected balance', () => {
       dueOn: '2026-04-22',
       nm: 'Service Fee',
       amt: 100,
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
 
     render(
       <MatchReviewModal
         isOpen
         matches={[transferMatch, savingsMatch]}
         transactions={[]}
-        itemEvents={[transferEvent, savingsEvent]}
+        flowEvents={[transferEvent, savingsEvent]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -290,7 +290,7 @@ describe('MatchReviewModal — projected balance', () => {
       periodStart: '2026-04-19',
       periodEnd: '2026-04-25',
       change: { txs: [] },
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
 
     const incomeEvent = {
       item: {
@@ -305,14 +305,14 @@ describe('MatchReviewModal — projected balance', () => {
       dueOn: '2026-04-23',
       nm: 'Paycheck',
       amt: 10000,
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
 
     render(
       <MatchReviewModal
         isOpen
         matches={[trackingExpense, incomeMatch]}
         transactions={[]}
-        itemEvents={[trackingExpenseEvent, incomeEvent]}
+        flowEvents={[trackingExpenseEvent, incomeEvent]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -361,7 +361,7 @@ describe('MatchReviewModal — selection counter (P2.6)', () => {
         isOpen
         matches={[match]}
         transactions={[]}
-        itemEvents={[eventNoHashes]}
+        flowEvents={[eventNoHashes]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -379,7 +379,7 @@ describe('MatchReviewModal — selection counter (P2.6)', () => {
         isOpen
         matches={[match]}
         transactions={[]}
-        itemEvents={[eventWithHash]}
+        flowEvents={[eventWithHash]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -395,7 +395,7 @@ describe('MatchReviewModal — selection counter (P2.6)', () => {
         isOpen
         matches={[buildMatch()]}
         transactions={[]}
-        itemEvents={[buildEvent()]}
+        flowEvents={[buildEvent()]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -416,7 +416,7 @@ describe('MatchReviewModal — ALL/NONE visibility (P2.5)', () => {
         isOpen
         matches={[]}
         transactions={[]}
-        itemEvents={[]}
+        flowEvents={[]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -436,7 +436,7 @@ describe('MatchReviewModal — ALL/NONE visibility (P2.5)', () => {
         isOpen
         matches={[match]}
         transactions={[]}
-        itemEvents={[event]}
+        flowEvents={[event]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -456,7 +456,7 @@ describe('MatchReviewModal — ALL/NONE visibility (P2.5)', () => {
         isOpen
         matches={[match]}
         transactions={[]}
-        itemEvents={[event]}
+        flowEvents={[event]}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />,
@@ -478,15 +478,15 @@ describe('MatchReviewModal — ALL/NONE visibility (P2.5)', () => {
   });
 });
 
-describe('MatchReviewModal — invalid-match filter (no itemEvent)', () => {
+describe('MatchReviewModal — invalid-match filter (no flowEvent)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('drops matches whose itemEvent cannot be found and never renders "Item not found"', () => {
+  it('drops matches whose flowEvent cannot be found and never renders "Item not found"', () => {
     // Reproduces the production bug: AI returned a match for an event that
     // got resolved by an earlier batch and was filtered out of the planner
-    // stream. The lookup `itemEvents.find(... === eventPos)` returns
+    // stream. The lookup `flowEvents.find(... === eventPos)` returns
     // undefined; the modal must drop the row, not render it as a clickable
     // "Unknown Account / Item not found" leaf that fails Zod validation
     // when the user clicks Resolve.
@@ -508,7 +508,7 @@ describe('MatchReviewModal — invalid-match filter (no itemEvent)', () => {
         isOpen
         matches={[validMatch, orphanMatch]}
         transactions={[]}
-        itemEvents={[onlyValidEvent]}
+        flowEvents={[onlyValidEvent]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -548,7 +548,7 @@ describe('MatchReviewModal — invalid-match filter (no itemEvent)', () => {
         isOpen
         matches={[validMatch, orphanMatch]}
         transactions={[]}
-        itemEvents={[onlyValidEvent]}
+        flowEvents={[onlyValidEvent]}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />,
@@ -575,14 +575,14 @@ describe('MatchReviewModal — SSE cascade after batch resolve (production scena
     vi.clearAllMocks();
   });
 
-  it('drops remaining matches when their event vanishes from itemEvents (resolved tracking item)', async () => {
+  it('drops remaining matches when their event vanishes from flowEvents (resolved tracking item)', async () => {
     // This is the exact production failure observed on 2026-05-02:
     //   1. AI returns N matches all pointing at the same tracking event
     //      (Walmart). Each match is one bank transaction.
     //   2. User resolves a subset whose total crosses the budget. Backend
     //      marks the event resolved (sts='R').
     //   3. SSE arrives. plannerEvents$ filters out resolved events, so the
-    //      Walmart event is gone from the itemEvents prop.
+    //      Walmart event is gone from the flowEvents prop.
     //   4. The remaining matches still reference Walmart's itemId+pos.
     //      Pre-fix they rendered as "Unknown Account / Item not found" and
     //      crashed Zod with "Invalid UUID" on click. Post-fix they must
@@ -602,7 +602,7 @@ describe('MatchReviewModal — SSE cascade after batch resolve (production scena
       periodStart: '2026-04-19',
       periodEnd: '2026-04-25',
       change: { txs: [] },
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
 
     // 4 transactions all matched to the same Walmart tracking event.
     const buildWalmartMatch = (idx: number, amount: number, hash: string) => ({
@@ -638,7 +638,7 @@ describe('MatchReviewModal — SSE cascade after batch resolve (production scena
         isOpen
         matches={matches}
         transactions={[]}
-        itemEvents={[groceriesEvent]}
+        flowEvents={[groceriesEvent]}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />,
@@ -667,13 +667,13 @@ describe('MatchReviewModal — SSE cascade after batch resolve (production scena
     await screen.findByText(/2 of 4 transactions resolved/);
 
     // Step 3: Simulate SSE — the Walmart event is now resolved and filtered
-    // out of plannerEvents$. Re-render with an empty itemEvents array.
+    // out of plannerEvents$. Re-render with an empty flowEvents array.
     rerender(
       <MatchReviewModal
         isOpen
         matches={matches}
         transactions={[]}
-        itemEvents={[]} // <-- the event is gone
+        flowEvents={[]} // <-- the event is gone
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />,
@@ -715,7 +715,7 @@ describe('MatchReviewModal — orphan diagnostic wiring', () => {
         isOpen
         matches={[validMatch, orphanMatch]}
         transactions={[]}
-        itemEvents={[buildEvent()]}
+        flowEvents={[buildEvent()]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -728,7 +728,7 @@ describe('MatchReviewModal — orphan diagnostic wiring', () => {
     const [match, events, ctx] = mockLogOrphanMatch.mock.calls[0];
     expect(match.itemId).toBe('item-gone');
     expect(match.eventPos).toBe(9);
-    expect(events.length).toBe(1); // current itemEvents snapshot
+    expect(events.length).toBe(1); // current flowEvents snapshot
     expect(ctx.source).toBe('enhance-matches');
     expect(ctx.batchesResolved).toBe(0); // no batches resolved at modal open
   });
@@ -750,7 +750,7 @@ describe('MatchReviewModal — orphan diagnostic wiring', () => {
         isOpen
         matches={[orphanMatch]}
         transactions={[]}
-        itemEvents={[]}
+        flowEvents={[]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -764,7 +764,7 @@ describe('MatchReviewModal — orphan diagnostic wiring', () => {
         isOpen
         matches={[orphanMatch]}
         transactions={[]}
-        itemEvents={[]}
+        flowEvents={[]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -773,13 +773,13 @@ describe('MatchReviewModal — orphan diagnostic wiring', () => {
     expect(mockLogOrphanMatch).toHaveBeenCalledTimes(1); // dedup held
   });
 
-  it('does not log when every match has a valid itemEvent', async () => {
+  it('does not log when every match has a valid flowEvent', async () => {
     render(
       <MatchReviewModal
         isOpen
         matches={[buildMatch()]}
         transactions={[]}
-        itemEvents={[buildEvent()]}
+        flowEvents={[buildEvent()]}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -841,7 +841,7 @@ describe('MatchReviewModal — counts use API result, not selection length', () 
       periodStart: '2026-04-19',
       periodEnd: '2026-04-25',
       change: { txs: [] },
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
     const onConfirm = vi.fn().mockResolvedValue({
       transactionsAdded: 3,
       eventsResolved: 1,
@@ -853,7 +853,7 @@ describe('MatchReviewModal — counts use API result, not selection length', () 
         isOpen
         matches={[m1, m2, m3]}
         transactions={[]}
-        itemEvents={[trackingEvent]}
+        flowEvents={[trackingEvent]}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />,

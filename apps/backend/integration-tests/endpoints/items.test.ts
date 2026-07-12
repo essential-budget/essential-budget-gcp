@@ -1,12 +1,12 @@
 /**
- * Item Endpoint Integration Tests
+ * Flow Endpoint Integration Tests
  *
  * Tests item CRUD operations, schedules, and complex queries
  */
 
 import { createTestUser, cleanupTestUsers, TestUser } from '../utils/test-auth';
 import { apiRequest, assert, TestReporter } from '../utils/test-helpers';
-import type { Item } from '@my-eb-app/shared';
+import type { Flow } from '@my-eb-app/shared';
 
 const reporter = new TestReporter();
 
@@ -39,7 +39,7 @@ export async function testItemEndpoints(): Promise<void> {
     // Test 5: Items with multiple schedules
     await testMultipleSchedules(user, setup);
 
-    // Test 6: Item positions and tracking
+    // Test 6: Flow positions and tracking
     await testItemPositions(user, setup);
 
     // Test 7: Transaction hash deduplication
@@ -54,7 +54,7 @@ export async function testItemEndpoints(): Promise<void> {
     // Test 10: Cross-user isolation
     await testItemIsolation();
   } catch (error) {
-    console.error('Item test suite failed:', error);
+    console.error('Flow test suite failed:', error);
     throw error;
   } finally {
     await cleanupTestUsers([user]);
@@ -74,7 +74,7 @@ async function setupTestEnvironment(user: TestUser): Promise<TestSetup> {
     method: 'POST',
     path: '/api/budgets',
     user,
-    body: { nm: 'Item Test Budget' },
+    body: { nm: 'Flow Test Budget' },
   });
 
   const budget = budgetResponse.data as { id: string; nm: string };
@@ -187,9 +187,9 @@ async function testGetItems(user: TestUser, setup: TestSetup): Promise<void> {
   try {
     // Create multiple items
     const itemsToCreate = [
-      { nm: 'Item 1', cat: setup.categories[0].id },
-      { nm: 'Item 2', cat: setup.categories[1].id },
-      { nm: 'Item 3', cat: setup.categories[2].id },
+      { nm: 'Flow 1', cat: setup.categories[0].id },
+      { nm: 'Flow 2', cat: setup.categories[1].id },
+      { nm: 'Flow 3', cat: setup.categories[2].id },
     ];
 
     for (const item of itemsToCreate) {
@@ -208,14 +208,14 @@ async function testGetItems(user: TestUser, setup: TestSetup): Promise<void> {
     // Get all items
     const response = await apiRequest<Record<string, unknown>>({
       method: 'GET',
-      path: `/api/budgets/${setup.budget.id}/items`,
+      path: `/api/budgets/${setup.budget.id}/flows`,
       user,
     });
 
     assert.status(response.status, 200);
 
-    const itemsData = response.data as { items: Item[] };
-    const items = itemsData.items;
+    const itemsData = response.data as { flows: Flow[] };
+    const items = itemsData.flows;
     if (items.length < itemsToCreate.length) {
       throw new Error(`Expected at least ${itemsToCreate.length} items`);
     }
@@ -240,7 +240,7 @@ async function testUpdateItem(user: TestUser, setup: TestSetup): Promise<void> {
       path: '/api/items',
       user,
       body: {
-        nm: 'Original Item',
+        nm: 'Original Flow',
         des: 'Original description',
         bgt: setup.budget.id,
         cat: setup.categories[0].id,
@@ -256,14 +256,14 @@ async function testUpdateItem(user: TestUser, setup: TestSetup): Promise<void> {
       path: `/api/items/${itemId}`,
       user,
       body: {
-        nm: 'Updated Item',
+        nm: 'Updated Flow',
         des: 'Updated description',
         auto: true,
       },
     });
 
     assert.status(updateResponse.status, 200);
-    assert.contains(updateResponse.data, { nm: 'Updated Item' });
+    assert.contains(updateResponse.data, { nm: 'Updated Flow' });
 
     done();
   } catch (error: unknown) {
@@ -388,7 +388,7 @@ async function testItemPositions(
   user: TestUser,
   setup: TestSetup,
 ): Promise<void> {
-  const done = reporter.startTest('Item positions and tracking');
+  const done = reporter.startTest('Flow positions and tracking');
 
   try {
     // Create item with position tracking
@@ -397,7 +397,7 @@ async function testItemPositions(
       path: '/api/items',
       user,
       body: {
-        nm: 'Tracked Item',
+        nm: 'Tracked Flow',
         bgt: setup.budget.id,
         cat: setup.categories[0].id,
         act: setup.accounts[0].id,
@@ -436,7 +436,7 @@ async function testItemPositions(
     done();
   } catch (error: unknown) {
     reporter.recordFailure(
-      'Item positions',
+      'Flow positions',
       error instanceof Error ? error : new Error(getErrorMessage(error)),
     );
     throw error;
@@ -513,7 +513,7 @@ async function testBulkOperations(
         path: '/api/items',
         user,
         body: {
-          nm: `Bulk Item ${i}`,
+          nm: `Bulk Flow ${i}`,
           bgt: setup.budget.id,
           cat: setup.categories[i % setup.categories.length].id,
           act: setup.accounts[0].id,
@@ -578,7 +578,7 @@ async function testDateRangeQueries(
         path: '/api/items',
         user,
         body: {
-          nm: `Dated Item ${i}`,
+          nm: `Dated Flow ${i}`,
           bgt: setup.budget.id,
           cat: setup.categories[0].id,
           act: setup.accounts[0].id,
@@ -593,7 +593,7 @@ async function testDateRangeQueries(
 
     const response = await apiRequest<Record<string, unknown>>({
       method: 'GET',
-      path: `/api/budgets/${setup.budget.id}/items`,
+      path: `/api/budgets/${setup.budget.id}/flows`,
       user,
       headers: {
         'X-Date-Start': startDate.toISOString(),
@@ -631,7 +631,7 @@ async function testItemIsolation(): Promise<void> {
       path: '/api/items',
       user: user1,
       body: {
-        nm: 'User 1 Private Item',
+        nm: 'User 1 Private Flow',
         bgt: setup1.budget.id,
         cat: setup1.categories[0].id,
         act: setup1.accounts[0].id,
@@ -669,7 +669,7 @@ async function testItemIsolation(): Promise<void> {
     await cleanupTestUsers([user1, user2]);
   } catch (error: unknown) {
     reporter.recordFailure(
-      'Item isolation',
+      'Flow isolation',
       error instanceof Error ? error : new Error(getErrorMessage(error)),
     );
     throw error;

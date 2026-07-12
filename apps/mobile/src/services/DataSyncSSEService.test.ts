@@ -253,14 +253,14 @@ describe('DataSyncSSEService - Characterization Tests', () => {
       const cbs = await connectAndOpen(service);
 
       const event = {
-        eventType: 'item',
+        eventType: 'flow',
         operation: 'created',
         entityId: 'i-1',
         budgetId: 'b-1',
         timestamp: new Date().toISOString(),
         data: { id: 'i-1' },
       };
-      cbs.onmessage({ event: 'item', data: JSON.stringify(event) });
+      cbs.onmessage({ event: 'flow', data: JSON.stringify(event) });
 
       // SSEClient does not fire budget.budgetId.entityType patterns
       expect(handler).not.toHaveBeenCalled();
@@ -269,20 +269,20 @@ describe('DataSyncSSEService - Characterization Tests', () => {
     it('multiple subscribers to same pattern all receive events', async () => {
       const handler1 = vi.fn();
       const handler2 = vi.fn();
-      service.subscribe('item', handler1);
-      service.subscribe('item', handler2);
+      service.subscribe('flow', handler1);
+      service.subscribe('flow', handler2);
 
       const cbs = await connectAndOpen(service);
 
       const event = {
-        eventType: 'item',
+        eventType: 'flow',
         operation: 'updated',
         entityId: 'i-1',
         budgetId: 'b-1',
         timestamp: new Date().toISOString(),
         data: { id: 'i-1' },
       };
-      cbs.onmessage({ event: 'item', data: JSON.stringify(event) });
+      cbs.onmessage({ event: 'flow', data: JSON.stringify(event) });
 
       expect(handler1).toHaveBeenCalledWith(event);
       expect(handler2).toHaveBeenCalledWith(event);
@@ -291,8 +291,8 @@ describe('DataSyncSSEService - Characterization Tests', () => {
     it('unsubscribe removes only that handler', async () => {
       const handler1 = vi.fn();
       const handler2 = vi.fn();
-      service.subscribe('item', handler1);
-      const unsub2 = service.subscribe('item', handler2);
+      service.subscribe('flow', handler1);
+      const unsub2 = service.subscribe('flow', handler2);
 
       // Unsubscribe handler2
       unsub2();
@@ -300,14 +300,14 @@ describe('DataSyncSSEService - Characterization Tests', () => {
       const cbs = await connectAndOpen(service);
 
       const event = {
-        eventType: 'item',
+        eventType: 'flow',
         operation: 'updated',
         entityId: 'i-1',
         budgetId: 'b-1',
         timestamp: new Date().toISOString(),
         data: { id: 'i-1' },
       };
-      cbs.onmessage({ event: 'item', data: JSON.stringify(event) });
+      cbs.onmessage({ event: 'flow', data: JSON.stringify(event) });
 
       expect(handler1).toHaveBeenCalledWith(event);
       expect(handler2).not.toHaveBeenCalled();
@@ -316,7 +316,7 @@ describe('DataSyncSSEService - Characterization Tests', () => {
     it('clearListeners removes all subscriptions', async () => {
       const handler = vi.fn();
       service.subscribe('budget', handler);
-      service.subscribe('item', handler);
+      service.subscribe('flow', handler);
 
       service.clearListeners();
 
@@ -704,20 +704,20 @@ describe('DataSyncSSEService - Characterization Tests', () => {
       });
       const goodHandler = vi.fn();
 
-      service.subscribe('item', badHandler);
-      service.subscribe('item', goodHandler);
+      service.subscribe('flow', badHandler);
+      service.subscribe('flow', goodHandler);
 
       const cbs = await connectAndOpen(service);
 
       const event = {
-        eventType: 'item',
+        eventType: 'flow',
         operation: 'created',
         entityId: 'i-1',
         budgetId: 'b-1',
         timestamp: new Date().toISOString(),
         data: { id: 'i-1' },
       };
-      cbs.onmessage({ event: 'item', data: JSON.stringify(event) });
+      cbs.onmessage({ event: 'flow', data: JSON.stringify(event) });
 
       expect(badHandler).toHaveBeenCalled();
       expect(goodHandler).toHaveBeenCalled();
@@ -732,8 +732,8 @@ describe('DataSyncSSEService - Characterization Tests', () => {
       'budget',
       'account',
       'category',
-      'item',
-      'item-event',
+      'flow',
+      'flow-event',
       'history',
       'bulk',
       'composite',
@@ -769,12 +769,12 @@ describe('DataSyncSSEService - Characterization Tests', () => {
   describe('message routing via handleMessage (no SSE event name)', () => {
     it('routes data change events with eventType in payload', async () => {
       const handler = vi.fn();
-      service.subscribe('item', handler);
+      service.subscribe('flow', handler);
 
       const cbs = await connectAndOpen(service);
 
       const event = {
-        eventType: 'item',
+        eventType: 'flow',
         operation: 'created',
         entityId: 'i-1',
         budgetId: 'b-1',

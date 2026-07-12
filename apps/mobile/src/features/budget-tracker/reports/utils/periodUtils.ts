@@ -1,6 +1,6 @@
 import {
-  ItemEvent,
-  ItemEventStatus,
+  FlowEvent,
+  FlowEventStatus,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from '../components/charts/PeriodSelector';
@@ -13,7 +13,7 @@ export interface PeriodEventData {
   income: number;
   expense: number;
   net: number;
-  events: ItemEvent[];
+  events: FlowEvent[];
 }
 
 export interface AggregatedPeriodData {
@@ -39,7 +39,7 @@ export interface AggregatedPeriodData {
  *                    merged history items that would shift pay period boundaries.
  */
 export function getEventsForPeriod(
-  itemEvents: ItemEvent[],
+  itemEvents: FlowEvent[],
   categories: Category[],
   currency: string,
   period: PeriodType,
@@ -92,7 +92,7 @@ export function getEventsForPeriod(
 
       // Skip deleted events when calculating totals - they shouldn't contribute to values
       // but are kept in events array for potential visualization (e.g., X pattern on bar chart)
-      if (event.sts === ItemEventStatus.Deleted) {
+      if (event.sts === FlowEventStatus.Deleted) {
         return;
       }
 
@@ -105,7 +105,7 @@ export function getEventsForPeriod(
       // Period aggregation: use effAmt — for resolved events this is
       // history.amt (actuals or budget-when-no-txs); for unresolved
       // tracking with txs it's max(budget, txTotal) (= total expected
-      // this period). See ItemEventSchema for the field contract.
+      // this period). See FlowEventSchema for the field contract.
       const amountInMajorUnits = NumberUtils.currencyToMajorUnits(
         Math.abs(event.effAmt),
         currency,
@@ -505,7 +505,7 @@ export function getPeriodDisplayName(
  * Gets upcoming expenses for a period
  */
 export function getUpcomingBills(
-  itemEvents: ItemEvent[],
+  itemEvents: FlowEvent[],
   categories: Category[],
   currency: string,
   period: PeriodType,
@@ -518,7 +518,7 @@ export function getUpcomingBills(
     dueDate: string;
     category: string;
     urgency: string;
-    event: ItemEvent;
+    event: FlowEvent;
   }>;
   summary: {
     totalAmount: number;
@@ -539,9 +539,9 @@ export function getUpcomingBills(
 
   const bills = itemEvents
     .filter((event) => {
-      if (event.sts === ItemEventStatus.Deleted) return false;
+      if (event.sts === FlowEventStatus.Deleted) return false;
       // Filter out resolved events - they're already paid and should not appear in unresolved expenses
-      if (event.sts === ItemEventStatus.Resolved) return false;
+      if (event.sts === FlowEventStatus.Resolved) return false;
       const category =
         event.item?.category ||
         categories.find((c) => c.id === event.item?.cat);
@@ -579,7 +579,7 @@ export function getUpcomingBills(
       return {
         name: event.nm,
         // Upcoming bills surface = period-aggregation amount per the
-        // ItemEventSchema contract.
+        // FlowEventSchema contract.
         amount: NumberUtils.currencyToMajorUnits(
           Math.abs(event.effAmt),
           currency,
@@ -604,8 +604,8 @@ export function getUpcomingBills(
                 ? 'warning'
                 : 'normal',
         isPaid:
-          event.sts === ItemEventStatus.Paid ||
-          event.sts === ItemEventStatus.Resolved,
+          event.sts === FlowEventStatus.Paid ||
+          event.sts === FlowEventStatus.Resolved,
         event,
       };
     })

@@ -283,7 +283,7 @@ describe('receipt mutation RLS (non-member + read-only member denied)', () => {
     await expect(
       repo(ownerId).applySettlement(ownerId, budgetId, id, bank),
     ).rejects.toThrow(
-      /not a recorded transaction|not posted any tracked items/i,
+      /not a recorded transaction|not posted any tracked flows/i,
     );
   });
 

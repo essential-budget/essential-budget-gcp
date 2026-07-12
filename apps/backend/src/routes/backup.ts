@@ -47,7 +47,7 @@ app.get('/budget/:budgetId', requireBudgetAccess(), async (c) => {
     }
 
     // Log the export action
-    const details = `Exported budget: ${backupData.budget.nm} with ${backupData.accounts.length} accounts, ${backupData.categories.length} categories, ${backupData.items.length} items`;
+    const details = `Exported budget: ${backupData.budget.nm} with ${backupData.accounts.length} accounts, ${backupData.categories.length} categories, ${backupData.flows.length} flows`;
     await backupRepo.logAuditEvent(
       pgUserId,
       'budget_export',
@@ -100,7 +100,7 @@ app.post('/budget', async (c) => {
     );
 
     // Log the import action
-    const details = `Imported budget: ${newBudgetName} with ${result.accountCount} accounts, ${result.categoryCount} categories, ${result.itemCount} items`;
+    const details = `Imported budget: ${newBudgetName} with ${result.accountCount} accounts, ${result.categoryCount} categories, ${result.flowCount} flows`;
     await backupRepo.logAuditEvent(
       userId,
       'budget_import',
@@ -112,7 +112,7 @@ app.post('/budget', async (c) => {
     return c.json({
       success: true,
       budgetId: result.budgetId,
-      itemCount: result.itemCount,
+      flowCount: result.flowCount,
       accountCount: result.accountCount,
       categoryCount: result.categoryCount,
     });

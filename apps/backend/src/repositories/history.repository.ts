@@ -1,21 +1,20 @@
-import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import {
   HistoryItem,
-  ItemEventStatus,
+  FlowEventStatus,
   NumberUtils,
   DateUtils,
   EntityHasher,
   ACCESS_TYPE,
 } from '@my-eb-app/shared';
 import { createCompositeEvent } from '../types/events';
-import { createItemRepository } from './item.repository';
+import { createFlowRepository } from './flow.repository';
 import { createAccountRepository } from './account.repository';
 import { createReceiptRepository } from './receipt.repository';
 
 // Backend-specific types
 interface HistoryOptions {
-  status?: ItemEventStatus | ItemEventStatus[];
+  status?: FlowEventStatus | FlowEventStatus[];
   searchText?: string;
   startDate?: Date;
   endDate?: Date;
@@ -58,7 +57,7 @@ interface SearchHistoryRow {
   budgeted_amount: number | null;
   paid_date: Date | string | null;
   budget_id: string;
-  item_id: string;
+  flow_id: string;
   schedule_id: string | null;
   position: number;
   account_id: string | null;
@@ -80,7 +79,7 @@ interface SearchHistoryRow {
   change_id: string | null;
   chg_id: string | null;
   chg_budget_id: string | null;
-  chg_item_id: string | null;
+  chg_flow_id: string | null;
   chg_position: number | null;
   chg_name: string | null;
   chg_description: string | null;
@@ -95,7 +94,7 @@ interface HistoryRow {
   sts: string;
   dt: Date | string;
   bgtId: string;
-  itmId: string;
+  flowId: string;
   schId: string | null;
   pos: number;
   due: Date | string;
@@ -123,7 +122,7 @@ interface HistoryRow {
   txHsh: string | null;
   chg_id: string | null;
   chg_budgetId: string | null;
-  chg_itemId: string | null;
+  chg_flowId: string | null;
   chg_pos: number | null;
   chg_nm: string | null;
   chg_des: string | null;
@@ -135,7 +134,7 @@ interface HistoryRow {
 
 interface HistoryTransactionRow {
   history_id: string;
-  item_id: string;
+  flow_id: string;
   position: number;
   amount: number;
   date: Date | string;
@@ -147,7 +146,7 @@ interface HistoryTransactionRow {
  * cleared); `hash`-carrying rows also re-assert their registry guards via
  * reassertRestoredHashGuards. */
 interface RestoredTxRow {
-  item_id: string;
+  flow_id: string;
   position: number;
   amount: number;
   date: Date | string;
@@ -221,7 +220,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         statusParam = statuses.length === 1 ? statuses[0] : null;
       } else {
         // Default to resolved only
-        statusParam = ItemEventStatus.Resolved;
+        statusParam = FlowEventStatus.Resolved;
       }
 
       const result = await this.sqlClient`
@@ -248,7 +247,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         transactions = await this.sqlClient`
           SELECT
             t.history_id,
-            t.item_id,
+            t.flow_id,
             t.position,
             t.amount,
             t.date,
@@ -293,13 +292,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     // Standard query without search
     // Defense-in-depth: RLS via budget_access OR public_budget_users check
     // Access already verified above, but we still filter to the user's accessible data
-    let query = sql`
+    let query = this.sqlClient`
       SELECT
         h.id,
         h.status as sts,
         h.created_at as dt,
         h.budget_id as "bgtId",
-        h.item_id as "itmId",
+        h.flow_id as "flowId",
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
@@ -326,7 +325,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.change_id,
         c.id as "chg_id",
         c.budget_id as "chg_budgetId",
-        c.item_id as "chg_itemId",
+        c.flow_id as "chg_flowId",
         c.position as "chg_pos",
         c.name as "chg_nm",
         c.description as "chg_des",
@@ -335,7 +334,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         c.paid_date as "chg_pdOn",
         c.sort_order as "chg_sort"
       FROM history h
-      LEFT JOIN item_event_changes c ON h.change_id = c.id AND c.budget_id = ${budgetId}
+      LEFT JOIN flow_event_changes c ON h.change_id = c.id AND c.budget_id = ${budgetId}
       WHERE h.budget_id = ${budgetId}
         AND (
           -- User has access via budget_access (owned or shared)
@@ -362,31 +361,32 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const statuses = Array.isArray(options.status)
         ? options.status
         : [options.status];
-      query = sql`${query} AND h.status = ANY(${statuses})`;
+      query = this.sqlClient`${query} AND h.status = ANY(${statuses})`;
     } else {
       // Default to resolved
-      query = sql`${query} AND h.status = ${ItemEventStatus.Resolved}`;
+      query = this
+        .sqlClient`${query} AND h.status = ${FlowEventStatus.Resolved}`;
     }
 
     // Add date filters
     if (options?.startDate) {
-      query = sql`${query} AND h.created_at >= ${options.startDate}`;
+      query = this.sqlClient`${query} AND h.created_at >= ${options.startDate}`;
     }
     if (options?.endDate) {
-      query = sql`${query} AND h.created_at <= ${options.endDate}`;
+      query = this.sqlClient`${query} AND h.created_at <= ${options.endDate}`;
     }
 
     // Add pagination if lastDoc provided
     if (options?.lastDoc) {
-      query = sql`${query} AND h.id > ${options.lastDoc}`;
+      query = this.sqlClient`${query} AND h.id > ${options.lastDoc}`;
     }
 
     // Add order, limit, offset
-    query = sql`
+    query = this.sqlClient`
       ${query}
       ORDER BY h.created_at DESC, h.id
       LIMIT ${options?.limit || 50}
-      ${options?.offset ? sql`OFFSET ${options.offset}` : sql``}
+      ${options?.offset ? this.sqlClient`OFFSET ${options.offset}` : this.sqlClient``}
     `;
 
     const result = await query;
@@ -399,7 +399,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       transactions = await this.sqlClient`
         SELECT
           t.history_id,
-          t.item_id,
+          t.flow_id,
           t.position,
           t.amount,
           t.date,
@@ -466,7 +466,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const txList = transactionsByHistoryId.get(historyId)!;
       // Include index within this history's transactions to ensure unique keys
       txList.push({
-        id: `${tx.history_id}-${tx.item_id}-${tx.position}-${txList.length}`,
+        id: `${tx.history_id}-${tx.flow_id}-${tx.position}-${txList.length}`,
         amount: Number(tx.amount),
         date: this.normalizeDateToNoonUTC(tx.date)!,
         ...(tx.description && { description: tx.description }),
@@ -481,7 +481,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         chg = {
           id: h.chg_id,
           budgetId: h.chg_budget_id,
-          itemId: h.chg_item_id,
+          itemId: h.chg_flow_id,
           pos: h.chg_position,
           ...(h.chg_name && { nm: h.chg_name }),
           ...(h.chg_description && { des: h.chg_description }),
@@ -505,7 +505,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         chg = {
           id: h.id, // Use history ID as a placeholder
           budgetId: h.budget_id,
-          itemId: h.item_id,
+          itemId: h.flow_id,
           pos: h.position,
           txs: historyTransactions,
         };
@@ -513,10 +513,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       const item: HistoryItem = {
         id: h.id,
-        sts: h.status as ItemEventStatus,
+        sts: h.status as FlowEventStatus,
         dt: DateUtils.toDateAtNoon(h.created_at, timezone), // TIMESTAMPTZ - use timezone
         ...(h.budget_id && { bgtId: h.budget_id }),
-        ...(h.item_id && { itmId: h.item_id }),
+        ...(h.flow_id && { flowId: h.flow_id }),
         ...(h.schedule_id && { schId: h.schedule_id }),
         pos: h.position,
         due: this.normalizeDateToNoonUTC(h.due_date)!, // DATE field - no timezone needed
@@ -590,7 +590,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const txList = transactionsByHistoryId.get(historyId)!;
       // Include index within this history's transactions to ensure unique keys
       txList.push({
-        id: `${tx.history_id}-${tx.item_id}-${tx.position}-${txList.length}`,
+        id: `${tx.history_id}-${tx.flow_id}-${tx.position}-${txList.length}`,
         amount: Number(tx.amount),
         date: this.normalizeDateToNoonUTC(tx.date)!,
         ...(tx.description && { description: tx.description }),
@@ -605,7 +605,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         chg = {
           id: h.chg_id,
           budgetId: h.chg_budgetId,
-          itemId: h.chg_itemId,
+          itemId: h.chg_flowId,
           pos: h.chg_pos,
           ...(h.chg_nm && { nm: h.chg_nm }),
           ...(h.chg_des && { des: h.chg_des }),
@@ -627,7 +627,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         chg = {
           id: h.id, // Use history ID as a placeholder
           budgetId: h.bgtId,
-          itemId: h.itmId,
+          itemId: h.flowId,
           pos: h.pos,
           txs: historyTransactions,
         };
@@ -635,10 +635,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       const item: HistoryItem = {
         id: h.id,
-        sts: h.sts as ItemEventStatus,
+        sts: h.sts as FlowEventStatus,
         dt: DateUtils.toDateAtNoon(h.dt, timezone), // TIMESTAMPTZ - use timezone
         ...(h.bgtId && { bgtId: h.bgtId }),
-        ...(h.itmId && { itmId: h.itmId }),
+        ...(h.flowId && { flowId: h.flowId }),
         ...(h.schId && { schId: h.schId }),
         pos: h.pos,
         due: this.normalizeDateToNoonUTC(h.due)!, // DATE field - no timezone needed
@@ -681,14 +681,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     scheduleId: string,
     budgetId: string,
   ): Promise<string> {
-    // Fetch schedule with its timing data (verify budget ownership via items table)
-    // row-security-ignore: JOINs through items table which has budget_id filter
+    // Fetch schedule with its timing data (verify budget ownership via flows table)
+    // row-security-ignore: JOINs through flows table which has budget_id filter
     const [schedule] = await this.sqlClient`
       SELECT
         s.is_repeating, s.is_weekly, s.interval_every,
         s.one_time_date, s.start_date, s.end_date, s.has_end
       FROM schedules s
-      JOIN items i ON s.item_id = i.id
+      JOIN flows i ON s.flow_id = i.id
       WHERE s.id = ${scheduleId} AND i.budget_id = ${budgetId}
     `;
 
@@ -697,22 +697,22 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       return '';
     }
 
-    // Get monthly dates (join with items to verify budget ownership)
-    // row-security-ignore: JOINs through items table which has budget_id filter
+    // Get monthly dates (join with flows to verify budget ownership)
+    // row-security-ignore: JOINs through flows table which has budget_id filter
     const monthlyDates = await this.sqlClient`
       SELECT smd.day_of_month FROM schedule_monthly_dates smd
       JOIN schedules s ON s.id = smd.schedule_id
-      JOIN items i ON s.item_id = i.id
+      JOIN flows i ON s.flow_id = i.id
       WHERE smd.schedule_id = ${scheduleId} AND i.budget_id = ${budgetId}
       ORDER BY smd.day_of_month
     `;
 
-    // Get weekdays (join with items to verify budget ownership)
-    // row-security-ignore: JOINs through items table which has budget_id filter
+    // Get weekdays (join with flows to verify budget ownership)
+    // row-security-ignore: JOINs through flows table which has budget_id filter
     const weekdays = await this.sqlClient`
       SELECT sw.day_of_week FROM schedule_weekdays sw
       JOIN schedules s ON s.id = sw.schedule_id
-      JOIN items i ON s.item_id = i.id
+      JOIN flows i ON s.flow_id = i.id
       WHERE sw.schedule_id = ${scheduleId} AND i.budget_id = ${budgetId}
       ORDER BY sw.day_of_week
     `;
@@ -777,7 +777,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         pdOn?: Date;
       };
     },
-    status: ItemEventStatus.Resolved | ItemEventStatus.Deleted,
+    status: FlowEventStatus.Resolved | FlowEventStatus.Deleted,
     options?: { skipSSE?: boolean },
   ): Promise<string> {
     const { item, change, schId } = itemEvent;
@@ -816,7 +816,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // must NOT insert a duplicate 'D' history row. Return the existing entry.
       // A delete -> undo -> delete sequence still creates a fresh row, because
       // undo removes the deleted position from schedule_deleted_positions.
-      if (status === ItemEventStatus.Deleted) {
+      if (status === FlowEventStatus.Deleted) {
         // row-security-ignore: caller's edit/owner access verified above; scoped to this budget_id
         const [existingDeleted] = await this.sqlClient<Array<{ id: string }>>`
           SELECT h.id
@@ -824,7 +824,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           WHERE h.budget_id = ${budgetId}
             AND h.schedule_id = ${schId}
             AND h.position = ${itemEvent.pos}
-            AND h.status = ${ItemEventStatus.Deleted}
+            AND h.status = ${FlowEventStatus.Deleted}
             AND EXISTS (
               SELECT 1 FROM schedule_deleted_positions sdp
               WHERE sdp.schedule_id = ${schId}
@@ -932,7 +932,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           console.error(
             '[HISTORY] Transfer category but no xfr field on item or change:',
             {
-              itemId: item.id,
+              flowId: item.id,
               categoryId: category.id,
               hasChange: !!change,
             },
@@ -947,7 +947,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (change?.id) {
         // toctou-ignore: UPDATE with atomic EXISTS check embedded
         const [updatedChange] = await this.sqlClient`
-          UPDATE item_event_changes c
+          UPDATE flow_event_changes c
           SET in_history = true
           WHERE c.id = ${change.id}
             AND c.budget_id = ${budgetId}
@@ -966,7 +966,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Insert history record
       // Required fields: name and amount must not be NULL
-      const name = change?.nm || item.nm || 'Unknown Item';
+      const name = change?.nm || item.nm || 'Unknown Flow';
       // For tracked spending, use actualAmount (sum of transactions) if provided
       // Otherwise fall back to change amount or scheduled amount
       const amount =
@@ -1009,7 +1009,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         DateUtils.formatDateForSearch(itemEvent.dueOn), // Due date
         DateUtils.formatDateForSearch(change?.pdOn), // Paid date (if exists)
         // Status formatted
-        status === ItemEventStatus.Resolved ? 'Resolved' : 'Deleted',
+        status === FlowEventStatus.Resolved ? 'Resolved' : 'Deleted',
       ]
         .filter(Boolean)
         .join(' ');
@@ -1019,7 +1019,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const [history] = await this.sqlClient`
         INSERT INTO history (
           budget_id,
-          item_id,
+          flow_id,
           schedule_id,
           position,
           status,
@@ -1089,14 +1089,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // Update schedule's resolved/deleted positions with RLS check via schedule→item→budget_access
-      if (status === ItemEventStatus.Resolved) {
+      if (status === FlowEventStatus.Resolved) {
         // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
         await this.sqlClient`
           INSERT INTO schedule_resolved_positions (schedule_id, position)
           SELECT ${schId}, ${itemEvent.pos}
           WHERE EXISTS (
             SELECT 1 FROM schedules s
-            INNER JOIN items i ON i.id = s.item_id
+            INNER JOIN flows i ON i.id = s.flow_id
             INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
             WHERE s.id = ${schId}::uuid
               AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -1105,14 +1105,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           )
           ON CONFLICT (schedule_id, position) DO NOTHING
         `;
-      } else if (status === ItemEventStatus.Deleted) {
+      } else if (status === FlowEventStatus.Deleted) {
         // toctou-ignore: INSERT...SELECT is atomic; EXISTS check embedded in same statement
         await this.sqlClient`
           INSERT INTO schedule_deleted_positions (schedule_id, position)
           SELECT ${schId}, ${itemEvent.pos}
           WHERE EXISTS (
             SELECT 1 FROM schedules s
-            INNER JOIN items i ON i.id = s.item_id
+            INNER JOIN flows i ON i.id = s.flow_id
             INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
             WHERE s.id = ${schId}::uuid
               AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -1135,7 +1135,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           correlationId: this.correlationId,
           eventQueue: this.eventQueue,
         });
-        if (status === ItemEventStatus.Resolved) {
+        if (status === FlowEventStatus.Resolved) {
           await receiptRepository.stampHistoryId(
             pgUserId,
             budgetId,
@@ -1143,7 +1143,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             itemEvent.pos,
             history.id,
           );
-        } else if (status === ItemEventStatus.Deleted) {
+        } else if (status === FlowEventStatus.Deleted) {
           await receiptRepository.detachReceiptsAtPosition(
             pgUserId,
             budgetId,
@@ -1155,10 +1155,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Fetch active transactions with RLS check via schedule→item→budget_access
       const transactions = await this.sqlClient`
-        SELECT t.id, t.item_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source, t.hash
+        SELECT t.id, t.flow_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source, t.hash
         FROM transactions t
         INNER JOIN schedules s ON s.id = t.schedule_id
-        INNER JOIN items i ON i.id = s.item_id
+        INNER JOIN flows i ON i.id = s.flow_id
         INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
         WHERE t.schedule_id = ${schId}
           AND t.position = ${itemEvent.pos}
@@ -1180,7 +1180,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // design; sign is derived from category.type (income adds, expense
       // subtracts, transfer source -/dest +).
       if (
-        status === ItemEventStatus.Resolved &&
+        status === FlowEventStatus.Resolved &&
         account &&
         transactions.length === 0
       ) {
@@ -1193,7 +1193,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               ? `Destination account ${transferToAccountId} not found in budget ${budgetId}`
               : `No destination account (xfr) specified on item ${item.id}. Item xfr: ${item.xfr}, Change xfr: ${change?.xfr}`;
             throw new Error(
-              `Transfer items require a valid destination account. ${errorDetails}`,
+              `Transfer flows require a valid destination account. ${errorDetails}`,
             );
           }
 
@@ -1257,13 +1257,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         await this.sqlClient`
           UPDATE transactions t
           SET in_history = true, history_id = ${history.id}
-          WHERE t.item_id = ${item.id}
+          WHERE t.flow_id = ${item.id}
             AND t.position = ${itemEvent.pos}
             AND t.in_history = false
             AND EXISTS (
-              SELECT 1 FROM items i
+              SELECT 1 FROM flows i
               INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-              WHERE i.id = t.item_id
+              WHERE i.id = t.flow_id
                 AND ba.shared_with_user_id = ${pgUserId}::uuid
                 AND ba.accepted_at IS NOT NULL
                 AND ba.permission IN ('edit', 'owner')
@@ -1277,7 +1277,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // previous item-wide delete (no hash filter) wiped guards belonging
         // to the item's OTHER events. Undo restores these from the archived
         // rows' hash column.
-        if (status === ItemEventStatus.Deleted) {
+        if (status === FlowEventStatus.Deleted) {
           const archivedHashes = [
             ...new Set(
               transactions.filter((t) => t.hash).map((t) => t.hash as string),
@@ -1288,10 +1288,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             // Delete transaction hashes with RLS check
             await this.sqlClient`
               DELETE FROM transaction_hashes th
-              USING items i
+              USING flows i
               INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-              WHERE th.item_id = i.id
-                AND th.item_id = ${item.id}
+              WHERE th.flow_id = i.id
+                AND th.flow_id = ${item.id}
                 AND i.budget_id = ${budgetId}
                 AND th.hash = ANY(${archivedHashes})
                 AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -1307,14 +1307,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Fetch COMPLETE item with category/account objects to include in SSE event
       // CRITICAL for scalability: prevents N clients from making M fetches each
       // CRITICAL for correctness: must include full category/account objects
-      const itemRepository = createItemRepository({
+      const flowRepository = createFlowRepository({
         transactionClient: this.transactionClient,
         firebaseUid: this.firebaseUid,
         correlationId: this.correlationId,
         eventQueue: this.eventQueue,
         suppressEvents: true, // Don't publish events for this read operation
       });
-      const updatedItem = await itemRepository.findById(
+      const updatedItem = await flowRepository.findById(
         pgUserId,
         item.id,
         budgetId,
@@ -1326,7 +1326,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.id,
           h.status as sts,
           h.created_at as dt,
-          h.item_id as "itmId",
+          h.flow_id as "flowId",
           h.schedule_id as "schId",
           h.position as pos,
           h.due_date as due,
@@ -1362,7 +1362,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             sts: historyRecord.sts,
             dt: this.normalizeDateToNoonUTC(historyRecord.dt)!,
             cre: this.normalizeDateToNoonUTC(historyRecord.created_at)!, // Resolution timestamp for year cache
-            ...(historyRecord.itmId && { itmId: historyRecord.itmId }),
+            ...(historyRecord.flowId && { flowId: historyRecord.flowId }),
             ...(historyRecord.schId && { schId: historyRecord.schId }),
             pos: historyRecord.pos,
             due: this.normalizeDateToNoonUTC(historyRecord.due)!,
@@ -1400,7 +1400,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       let updatedAccount = null;
       let updatedTransferToAccount = null;
-      if (status === ItemEventStatus.Resolved && account) {
+      if (status === FlowEventStatus.Resolved && account) {
         // Fetch COMPLETE account with all fields to include in SSE event
         // CRITICAL: Must use accountRepository.findById() to get complete object including upd field
         const accountRepository = createAccountRepository({
@@ -1424,10 +1424,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Publish composite event for resolution/deletion
       // Include account(s) in the event if balance was updated
       const entities = [
-        { entityType: 'item', entityId: item.id },
+        { entityType: 'flow', entityId: item.id },
         { entityType: 'history', entityId: history.id },
       ];
-      if (status === ItemEventStatus.Resolved && account) {
+      if (status === FlowEventStatus.Resolved && account) {
         entities.push({ entityType: 'account', entityId: account.id });
 
         // Add destination account for transfers
@@ -1450,15 +1450,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         await this.publishEvent(
           createCompositeEvent(
-            status === ItemEventStatus.Resolved
-              ? 'itemResolved'
-              : 'itemDeleted',
+            status === FlowEventStatus.Resolved
+              ? 'flowResolved'
+              : 'flowDeleted',
             entities,
             budgetId,
             this.firebaseUid,
             this.correlationId,
             {
-              items: updatedItem ? [updatedItem] : [],
+              flows: updatedItem ? [updatedItem] : [],
               history: historyItem ? [historyItem] : [],
               accounts,
             },
@@ -1502,7 +1502,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Restore the archived change with RLS check
       if (history.change_id) {
         await this.sqlClient`
-          UPDATE item_event_changes c
+          UPDATE flow_event_changes c
           SET in_history = false
           WHERE c.id = ${history.change_id}
             AND c.budget_id = ${budgetId}
@@ -1561,7 +1561,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     reverseBalance: boolean = true,
   ): Promise<{
     success: boolean;
-    itemId: string;
+    flowId: string;
     position: number;
     changeRestored: boolean;
   }> {
@@ -1586,17 +1586,17 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // 1. Status must be Resolved or Deleted
       if (
-        history.status !== ItemEventStatus.Resolved &&
-        history.status !== ItemEventStatus.Deleted
+        history.status !== FlowEventStatus.Resolved &&
+        history.status !== FlowEventStatus.Deleted
       ) {
         throw new Error('Only resolved and deleted events can be undone');
       }
 
       // 2. Item must still exist - LOCK with RLS join
       const [itemStillExists] = await this.sqlClient`
-        SELECT i.id FROM items i
+        SELECT i.id FROM flows i
         INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-        WHERE i.id = ${history.item_id}
+        WHERE i.id = ${history.flow_id}
           AND i.budget_id = ${budgetId}
           AND ba.shared_with_user_id = ${pgUserId}::uuid
           AND ba.accepted_at IS NOT NULL
@@ -1610,10 +1610,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
       }
 
-      // 3. Schedule must still exist - LOCK with RLS join through items
+      // 3. Schedule must still exist - LOCK with RLS join through flows
       const [scheduleStillExists] = await this.sqlClient`
         SELECT s.id FROM schedules s
-        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN flows i ON s.flow_id = i.id
         INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
         WHERE s.id = ${history.schedule_id}
           AND i.budget_id = ${budgetId}
@@ -1679,7 +1679,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       );
       if (history.schedule_hash !== currentScheduleHash) {
         throw new Error(
-          `Cannot undo: The schedule's timing has been modified since this event was ${history.status === ItemEventStatus.Resolved ? 'resolved' : 'deleted'}.`,
+          `Cannot undo: The schedule's timing has been modified since this event was ${history.status === FlowEventStatus.Resolved ? 'resolved' : 'deleted'}.`,
         );
       }
 
@@ -1694,7 +1694,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (history.change_id) {
         // Defense-in-depth: RLS check embedded in WHERE clause
         await this.sqlClient`
-          UPDATE item_event_changes iec
+          UPDATE flow_event_changes iec
           SET in_history = false
           WHERE iec.id = ${history.change_id}
             AND iec.budget_id = ${budgetId}
@@ -1709,7 +1709,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // Remove from resolved/deleted positions (schedule-level)
-      if (history.status === ItemEventStatus.Resolved) {
+      if (history.status === FlowEventStatus.Resolved) {
         // Defense-in-depth: RLS check via schedule → item → budget_access
         await this.sqlClient`
           DELETE FROM schedule_resolved_positions srp
@@ -1717,7 +1717,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             AND srp.position = ${history.position}
             AND EXISTS (
               SELECT 1 FROM schedules s
-              INNER JOIN items i ON s.item_id = i.id
+              INNER JOIN flows i ON s.flow_id = i.id
               INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
               WHERE s.id = srp.schedule_id
                 AND i.budget_id = ${budgetId}
@@ -1826,7 +1826,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           // balance impact, which matches the post-undo state of the
           // event being back in the planner with its txs.
         }
-      } else if (history.status === ItemEventStatus.Deleted) {
+      } else if (history.status === FlowEventStatus.Deleted) {
         // Defense-in-depth: RLS check via schedule → item → budget_access
         await this.sqlClient`
           DELETE FROM schedule_deleted_positions sdp
@@ -1834,7 +1834,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             AND sdp.position = ${history.position}
             AND EXISTS (
               SELECT 1 FROM schedules s
-              INNER JOIN items i ON s.item_id = i.id
+              INNER JOIN flows i ON s.flow_id = i.id
               INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
               WHERE s.id = sdp.schedule_id
                 AND i.budget_id = ${budgetId}
@@ -1855,7 +1855,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // undo). The registry entries themselves are re-created after the rows
       // are restored below, derived from the rows' own hash column - the
       // durable copy - for BOTH undo paths, so no hash needs separate storage.
-      if (history.status === ItemEventStatus.Deleted) {
+      if (history.status === FlowEventStatus.Deleted) {
         // Get archived transactions with their stored hashes (bank-reconciled
         // matches AND receipt postings - a receipt hash is (receipt, item)
         // scoped so it can never conflict on a different item, making it safe
@@ -1876,15 +1876,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         if (archivedWithHashes.length > 0) {
           const hashes = archivedWithHashes.map((h) => h.hash);
 
-          // Check if any of these hashes have been re-matched to different items
-          // Defense-in-depth: RLS check via items → budget_access
+          // Check if any of these hashes have been re-matched to different flows
+          // Defense-in-depth: RLS check via flows → budget_access
           const conflicts = await this.sqlClient`
-            SELECT th.item_id, th.hash
+            SELECT th.flow_id, th.hash
             FROM transaction_hashes th
-            INNER JOIN items i ON th.item_id = i.id
+            INNER JOIN flows i ON th.flow_id = i.id
             INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
             WHERE th.hash = ANY(${hashes})
-              AND th.item_id != ${history.item_id}
+              AND th.flow_id != ${history.flow_id}
               AND i.budget_id = ${budgetId}
               AND ba.shared_with_user_id = ${pgUserId}::uuid
               AND ba.accepted_at IS NOT NULL
@@ -1926,7 +1926,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // This restores the event to its original state with all transaction data
       // Defense-in-depth: RLS check via budget_access
       const archivedTransactions = await this.sqlClient<RestoredTxRow[]>`
-        SELECT t.item_id, t.position, t.amount, t.date, t.description, t.source, t.hash
+        SELECT t.flow_id, t.position, t.amount, t.date, t.description, t.source, t.hash
         FROM transactions t
         INNER JOIN budget_access ba ON ba.budget_id = t.budget_id
         WHERE t.budget_id = ${budgetId}
@@ -1969,20 +1969,20 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         );
 
         // Ensure an item_event_change record exists for these transactions
-        // The frontend displays transactions via item_event_changes, so we need a change record
+        // The frontend displays transactions via flow_event_changes, so we need a change record
         // If the event was resolved without a change record (e.g., via AI bulk matching),
         // we need to create one now so transactions are visible in the UI
         // Use atomic INSERT ... WHERE NOT EXISTS to prevent TOCTOU race condition
         // Defense-in-depth: RLS check embedded in WHERE clause
         if (!history.change_id) {
           await this.sqlClient`
-            INSERT INTO item_event_changes (
-              budget_id, item_id, schedule_id, position, in_history
+            INSERT INTO flow_event_changes (
+              budget_id, flow_id, schedule_id, position, in_history
             )
-            SELECT ${budgetId}, ${history.item_id}, ${history.schedule_id}, ${history.position}, false
+            SELECT ${budgetId}, ${history.flow_id}, ${history.schedule_id}, ${history.position}, false
             WHERE NOT EXISTS (
-              SELECT 1 FROM item_event_changes
-              WHERE item_id = ${history.item_id}
+              SELECT 1 FROM flow_event_changes
+              WHERE flow_id = ${history.flow_id}
                 AND schedule_id = ${history.schedule_id}
                 AND position = ${history.position}
                 AND budget_id = ${budgetId}
@@ -2027,7 +2027,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       const result = {
         success: true,
-        itemId: history.item_id,
+        flowId: history.flow_id,
         position: history.position,
         changeRestored: !!history.change_id,
       };
@@ -2035,16 +2035,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       this.emit('history:undone', result);
 
       // Fetch updated Item with full details
-      const itemRepository = createItemRepository({
+      const flowRepository = createFlowRepository({
         transactionClient: this.transactionClient,
         firebaseUid: this.firebaseUid,
         correlationId: this.correlationId,
         eventQueue: this.eventQueue,
         suppressEvents: true,
       });
-      const updatedItem = await itemRepository.findById(
+      const updatedItem = await flowRepository.findById(
         pgUserId,
-        history.item_id,
+        history.flow_id,
         budgetId,
       );
 
@@ -2088,7 +2088,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Include account(s) in the event only if balance was actually reversed
       const undoEntities = [
         { entityType: 'history', entityId: historyId },
-        { entityType: 'item', entityId: history.item_id },
+        { entityType: 'flow', entityId: history.flow_id },
       ];
       if (appliedBalanceReversal && history.account_id) {
         undoEntities.push({
@@ -2112,7 +2112,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           this.firebaseUid,
           this.correlationId,
           {
-            items: updatedItem ? [updatedItem] : [],
+            flows: updatedItem ? [updatedItem] : [],
             accounts,
             history: [], // History item is deleted, so empty array
           },
@@ -2127,7 +2127,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Re-assert restored transactions' hash guards in the registry (the undo
    * paths above restore archived transactions; their hashes must guard
-   * against re-import). Idempotent via the (item_id, hash) unique key; rows
+   * against re-import). Idempotent via the (flow_id, hash) unique key; rows
    * without a hash are skipped.
    *
    * Dates are bound through toDateArrayParam: the postgres client binds a JS
@@ -2146,9 +2146,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const withHashes = rows.filter((t) => t.hash);
     if (withHashes.length === 0) return;
     await this.sqlClient`
-      INSERT INTO transaction_hashes (item_id, hash, processed_date)
+      INSERT INTO transaction_hashes (flow_id, hash, processed_date)
       SELECT
-        unnest(${withHashes.map((t) => t.item_id)}::uuid[]),
+        unnest(${withHashes.map((t) => t.flow_id)}::uuid[]),
         unnest(${withHashes.map((t) => t.hash)}::text[]),
         unnest(${withHashes.map((t) => this.toDateArrayParam(t.date))}::date[])
       WHERE EXISTS (
@@ -2158,17 +2158,17 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           AND ba.accepted_at IS NOT NULL
           AND ba.permission IN ('edit', 'owner')
       )
-      ON CONFLICT (item_id, hash) DO NOTHING
+      ON CONFLICT (flow_id, hash) DO NOTHING
     `;
   }
 
   /**
-   * Get history items for a specific item
+   * Get history entries for a specific flow
    * Defense-in-depth: RLS via budget_access OR public_budget_users
    */
-  async findByItemId(
+  async findByFlowId(
     pgUserId: string,
-    itemId: string,
+    flowId: string,
     budgetId: string,
   ): Promise<HistoryItem[]> {
     // Defense-in-depth: RLS via budget_access OR public_budget_users
@@ -2190,7 +2190,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_name as "catNm",
         h.category_type as "catTyp"
       FROM history h
-      WHERE h.item_id = ${itemId}
+      WHERE h.flow_id = ${flowId}
         AND h.budget_id = ${budgetId}
         AND (
           -- User has access via budget_access (owned or shared)
@@ -2217,7 +2217,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       id: h.id,
       sts: h.sts,
       dt: this.normalizeDateToNoonUTC(h.dt)!, // NOT NULL in schema
-      itmId: itemId,
+      flowId,
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
       ...(h.payOn && { payOn: this.normalizeDateToNoonUTC(h.payOn)! }),
@@ -2249,7 +2249,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       SELECT
         h.id,
         h.created_at as dt,
-        h.item_id as "itmId",
+        h.flow_id as "flowId",
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
@@ -2270,7 +2270,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.schedule_hash as "schHash"
       FROM history h
       WHERE h.budget_id = ${budgetId}
-        AND h.status = ${ItemEventStatus.Resolved}
+        AND h.status = ${FlowEventStatus.Resolved}
         -- Use pay_on_date for filtering so resolved items appear where they were displayed on planner
         AND COALESCE(h.pay_on_date, h.due_date) >= ${startDate}::date
         AND COALESCE(h.pay_on_date, h.due_date) < ${endDate}::date
@@ -2297,9 +2297,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     return result.map((h) => ({
       id: h.id,
-      sts: ItemEventStatus.Resolved,
+      sts: FlowEventStatus.Resolved,
       dt: this.normalizeDateToNoonUTC(h.dt)!, // NOT NULL in schema
-      itmId: h.itmId,
+      flowId: h.flowId,
       schId: h.schId,
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
@@ -2351,7 +2351,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.id,
         h.status as sts,
         h.created_at as cre,
-        h.item_id as "itmId",
+        h.flow_id as "flowId",
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
@@ -2372,7 +2372,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.schedule_hash as "schHash"
       FROM history h
       WHERE h.budget_id = ${budgetId}
-        AND h.status IN (${ItemEventStatus.Resolved}, ${ItemEventStatus.Deleted})
+        AND h.status IN (${FlowEventStatus.Resolved}, ${FlowEventStatus.Deleted})
         -- Filter by payOn (effective date) not created_at (resolution time)
         -- This ensures items appear in the year they were scheduled for
         AND COALESCE(h.pay_on_date, h.due_date) >= ${yearStart}
@@ -2400,10 +2400,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     return result.map((h) => ({
       id: h.id,
-      sts: h.sts as ItemEventStatus,
+      sts: h.sts as FlowEventStatus,
       cre: this.normalizeDateToNoonUTC(h.cre)!, // created_at - resolution/deletion timestamp
       dt: this.normalizeDateToNoonUTC(h.cre)!, // dt alias for backward compat
-      ...(h.itmId && { itmId: h.itmId }),
+      ...(h.flowId && { flowId: h.flowId }),
       ...(h.schId && { schId: h.schId }),
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,
@@ -2442,7 +2442,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.status as sts,
         h.created_at as dt,
         h.budget_id as "bgtId",
-        h.item_id as "itmId",
+        h.flow_id as "flowId",
         h.schedule_id as "schId",
         h.position as pos,
         h.due_date as due,
@@ -2470,7 +2470,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.change_id,
         c.id as "chg_id",
         c.budget_id as "chg_budgetId",
-        c.item_id as "chg_itemId",
+        c.flow_id as "chg_flowId",
         c.position as "chg_pos",
         c.name as "chg_nm",
         c.description as "chg_des",
@@ -2479,7 +2479,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         c.paid_date as "chg_pdOn",
         c.sort_order as "chg_sort"
       FROM history h
-      LEFT JOIN item_event_changes c ON h.change_id = c.id AND c.budget_id = ${budgetId}
+      LEFT JOIN flow_event_changes c ON h.change_id = c.id AND c.budget_id = ${budgetId}
       WHERE h.id = ${historyId}
         AND h.budget_id = ${budgetId}
         AND (
@@ -2512,7 +2512,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const transactions: HistoryTransactionRow[] = await this.sqlClient`
       SELECT
         t.history_id,
-        t.item_id,
+        t.flow_id,
         t.position,
         t.amount,
         t.date,
@@ -2589,7 +2589,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       sts: h.sts,
       dt: this.normalizeDateToNoonUTC(h.dt)!,
       bgtId: h.bgtId,
-      ...(h.itmId && { itmId: h.itmId }),
+      ...(h.flowId && { flowId: h.flowId }),
       ...(h.schId && { schId: h.schId }),
       pos: h.pos,
       due: this.normalizeDateToNoonUTC(h.due)!,

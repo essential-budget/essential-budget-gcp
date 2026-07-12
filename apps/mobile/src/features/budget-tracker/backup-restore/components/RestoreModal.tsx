@@ -200,7 +200,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           }
         },
         successMessage: (result) =>
-          `Successfully restored ${result.itemCount} items`,
+          `Successfully restored ${result.flowCount} flows`,
         onSettled: () => setIsLoading(false),
       },
     );
@@ -389,12 +389,12 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             <IonLabel>File Information</IonLabel>
           </IonItemDivider>
           <IonItem>
-            <IonLabel>Items</IonLabel>
+            <IonLabel>Flows</IonLabel>
             <IonLabel
               slot="end"
               style={{ textAlign: 'right', fontSize: '16px' }}
             >
-              {fileInfo.validation.itemCount}
+              {fileInfo.validation.flowCount}
             </IonLabel>
           </IonItem>
           <IonItem>
@@ -452,7 +452,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         </IonItem>
         <IonItem lines="none">
           <IonNote style={{ marginTop: '5px' }}>
-            All recurring items will be rescheduled starting from this date
+            All recurring flows will be rescheduled starting from this date
           </IonNote>
         </IonItem>
       </IonList>
@@ -489,8 +489,8 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             </IonLabel>
           </IonItem>
           <IonItem>
-            <IonLabel>Items to Restore</IonLabel>
-            <IonLabel slot="end">{fileInfo.validation.itemCount}</IonLabel>
+            <IonLabel>Flows to Restore</IonLabel>
+            <IonLabel slot="end">{fileInfo.validation.flowCount}</IonLabel>
           </IonItem>
           <IonItem>
             <IonLabel>Accounts</IonLabel>
@@ -511,7 +511,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             <IonLabel class="ion-text-wrap">
               <p>
                 This will create a new budget with all the accounts, categories,
-                and items from the backup. All recurring schedules will be
+                and flows from the backup. All recurring schedules will be
                 adjusted to start from the selected date.
               </p>
             </IonLabel>

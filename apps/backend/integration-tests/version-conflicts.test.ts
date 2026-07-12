@@ -175,7 +175,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item with valid account and category
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'Test Item', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -186,7 +186,7 @@ describe('Version Conflict Integration Tests', () => {
       // First update succeeds (version 1 -> 2)
       const firstUpdate = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         body: { nm: 'Updated Name', ver: 1 },
         token: testUser1.token,
         expectedStatus: 200,
@@ -196,7 +196,7 @@ describe('Version Conflict Integration Tests', () => {
       // Second update with stale version should fail
       const staleUpdate = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         body: { nm: 'Another Update', ver: 1 }, // Stale version
         token: testUser1.token,
       });
@@ -225,7 +225,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item with valid account and category
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'Test Item', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -235,7 +235,7 @@ describe('Version Conflict Integration Tests', () => {
       // First update
       const firstUpdate = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         body: { nm: 'First Update', ver: 1 },
         token: testUser1.token,
         expectedStatus: 200,
@@ -245,7 +245,7 @@ describe('Version Conflict Integration Tests', () => {
       // Second update with correct version
       const secondUpdate = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         body: { nm: 'Second Update', ver: 2 },
         token: testUser1.token,
         expectedStatus: 200,
@@ -271,7 +271,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item with valid account and category
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'Test Item', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -283,7 +283,7 @@ describe('Version Conflict Integration Tests', () => {
       for (let i = 1; i <= 5; i++) {
         const update = await apiCall({
           method: 'PUT',
-          path: `/api/budgets/${budgetId}/items/${itemId}`,
+          path: `/api/budgets/${budgetId}/flows/${itemId}`,
           body: { nm: `Update ${i}`, ver: i },
           token: testUser1.token,
           expectedStatus: 200,
@@ -460,7 +460,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item with valid account and category
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'Concurrent Item', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -471,14 +471,14 @@ describe('Version Conflict Integration Tests', () => {
       const [result1, result2] = await Promise.all([
         apiCall({
           method: 'PUT',
-          path: `/api/budgets/${budgetId}/items/${itemId}`,
+          path: `/api/budgets/${budgetId}/flows/${itemId}`,
           body: { nm: 'Update A', ver: 1 },
           token: testUser1.token,
           correlationId: generateTestCorrelationId('update-a'),
         }),
         apiCall({
           method: 'PUT',
-          path: `/api/budgets/${budgetId}/items/${itemId}`,
+          path: `/api/budgets/${budgetId}/flows/${itemId}`,
           body: { nm: 'Update B', ver: 1 },
           token: testUser1.token,
           correlationId: generateTestCorrelationId('update-b'),
@@ -545,7 +545,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item as user 1 with valid account and category
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'Shared Item', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -555,7 +555,7 @@ describe('Version Conflict Integration Tests', () => {
       // User 1 updates item
       const userAUpdate = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         body: { nm: 'User 1 Edit', ver: 1 },
         token: testUser1.token,
         expectedStatus: 200,
@@ -565,7 +565,7 @@ describe('Version Conflict Integration Tests', () => {
       // User 2 tries to update with stale version
       const userBUpdate = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         body: { nm: 'User 2 Edit', ver: 1 }, // Stale!
         token: testUser2.token,
       });
@@ -592,7 +592,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'Test Item', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -602,7 +602,7 @@ describe('Version Conflict Integration Tests', () => {
       // Update WITHOUT ver field - should succeed (backward compatibility)
       const updateRes = await apiCall({
         method: 'PUT',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         body: { nm: 'Updated Without Version' },
         token: testUser1.token,
         expectedStatus: 200,
@@ -677,7 +677,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item with valid account and category
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'To Delete', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -687,7 +687,7 @@ describe('Version Conflict Integration Tests', () => {
       // Delete should work without version
       const deleteRes = await apiCall({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         token: testUser1.token,
         expectedStatus: 200,
       });
@@ -711,7 +711,7 @@ describe('Version Conflict Integration Tests', () => {
       // Create item with valid account and category
       const itemRes = await apiCall({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         body: { nm: 'Double Delete', act: accountId, cat: categoryId },
         token: testUser1.token,
         expectedStatus: 201,
@@ -721,7 +721,7 @@ describe('Version Conflict Integration Tests', () => {
       // First delete succeeds
       await apiCall({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         token: testUser1.token,
         expectedStatus: 200,
       });
@@ -729,7 +729,7 @@ describe('Version Conflict Integration Tests', () => {
       // Second delete should 404
       const secondDelete = await apiCall({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
         token: testUser1.token,
       });
       expect(secondDelete.status).toBe(404);

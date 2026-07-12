@@ -26,7 +26,7 @@ describe('BudgetEntryBootstrapService', () => {
       permission: 'owner',
       accounts: [],
       categories: [],
-      items: [],
+      flows: [],
       changes: [],
     });
 
@@ -37,7 +37,7 @@ describe('BudgetEntryBootstrapService', () => {
 
     expect(mockRequest).toHaveBeenCalledWith(
       'GET',
-      '/api/budgets/budget-1/bootstrap?include=permission&include=accounts&include=categories&include=items&include=changes',
+      '/api/budgets/budget-1/bootstrap?include=permission&include=accounts&include=categories&include=flows&include=changes',
     );
     expect(result.permission).toBe('owner');
   });
@@ -47,7 +47,7 @@ describe('BudgetEntryBootstrapService', () => {
       budget: { id: 'budget-1', nm: 'Budget' },
       accounts: [],
       categories: [],
-      items: [],
+      flows: [],
       changes: [],
     });
 
@@ -87,7 +87,7 @@ describe('BudgetEntryBootstrapService', () => {
       permission: 'owner',
       accounts: [],
       categories: [],
-      items: [],
+      flows: [],
       changes: [],
     });
 
@@ -128,7 +128,7 @@ describe('BudgetEntryBootstrapService', () => {
     expect(mockRequest).toHaveBeenCalledTimes(2);
     const paths = mockRequest.mock.calls.map((call) => call[1]);
     expect(paths).toContain(
-      '/api/budgets/budget-1/bootstrap?include=permission&include=accounts&include=categories&include=items&include=changes',
+      '/api/budgets/budget-1/bootstrap?include=permission&include=accounts&include=categories&include=flows&include=changes',
     );
     expect(paths).toContain(
       '/api/budgets/budget-1/bootstrap?include=permission',

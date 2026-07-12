@@ -2,7 +2,7 @@
  * Pure total-allocation core for receipt -> event association (slice 1, D2 + Q-a).
  *
  * When a receipt's product lines are grouped into buckets (one bucket per mapped
- * budget Item + chosen event), each resulting event transaction must carry its
+ * budget Flow + chosen event), each resulting event transaction must carry its
  * products PLUS its fair share of every non-product charge, and the per-event
  * transactions must sum EXACTLY to the receipt total so the split reconciles to
  * the bank.
@@ -38,7 +38,7 @@ export interface AllocationProductLine {
   totalCents: number;
 }
 
-/** A pre-grouped bucket = one mapped Item + its chosen event target. */
+/** A pre-grouped bucket = one mapped Flow + its chosen event target. */
 export interface AllocationBucket {
   /** Stable bucket key (e.g. the mapped item id) for caller round-tripping. */
   key: string;

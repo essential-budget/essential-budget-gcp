@@ -8,8 +8,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { toResolveEventPayload } from './ItemApiService';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import { toResolveEventPayload } from './FlowApiService';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 const fatEvent = {
   schId: 'b3b1f6a0-0000-4000-8000-000000000001',
@@ -43,7 +43,7 @@ const fatEvent = {
     txs: [{ id: 't1', amount: 4500, date: new Date() }],
     ver: 7,
   },
-} as unknown as ItemEvent;
+} as unknown as FlowEvent;
 
 describe('toResolveEventPayload (C-M4)', () => {
   it('ships only the backend contract fields', () => {
@@ -82,7 +82,7 @@ describe('toResolveEventPayload (C-M4)', () => {
       ...fatEvent,
       schedule: undefined,
       change: undefined,
-    } as unknown as ItemEvent;
+    } as unknown as FlowEvent;
     const payload = toResolveEventPayload(minimal);
     expect(payload.schedule).toBeUndefined();
     expect(payload.change).toBeUndefined();

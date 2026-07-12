@@ -153,7 +153,7 @@ test.describe('SQL Injection Prevention', () => {
 
     // Click add item
     await authedPage
-      .getByRole('button', { name: 'Add Item', exact: true })
+      .getByRole('button', { name: 'Add Flow', exact: true })
       .click();
 
     // Wait for modal
@@ -162,7 +162,7 @@ test.describe('SQL Injection Prevention', () => {
 
     // Try SQL injection in item name (target native input)
     await modal
-      .locator('ion-input[placeholder="Enter item name"] input')
+      .locator('ion-input[placeholder="Enter flow name"] input')
       .fill("'; UPDATE users SET email='hacked' WHERE '1'='1");
 
     // Close modal

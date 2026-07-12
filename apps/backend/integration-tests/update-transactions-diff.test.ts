@@ -3,7 +3,7 @@
  * insert-time balance + account-SSE pipeline that backs the planner's
  * "save event change" flow.
  *
- * Behaviors covered (per ItemEventEditModal save path → POST /changes →
+ * Behaviors covered (per FlowEventEditModal save path → POST /changes →
  * itemEventChangeRepository.updateTransactions):
  *   - No-op save: transactions array identical to DB → no SQL writes,
  *     UUIDs preserved, balance untouched.
@@ -30,7 +30,7 @@ import {
 } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
-import { createItemEventChangeRepository } from '../src/repositories/item-event-change.repository';
+import { createFlowEventChangeRepository } from '../src/repositories/flow-event-change.repository';
 import { redisService } from '../src/services/redis';
 import { DateUtils } from '@my-eb-app/shared';
 
@@ -105,13 +105,13 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     incomeItemId = randomUUID();
     transferItemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
       VALUES
         (${expenseItemId}, ${budgetId}, ${checkingAccountId}, ${expenseCategoryId}, 'Groceries', true,  false, 0),
         (${incomeItemId},  ${budgetId}, ${checkingAccountId}, ${incomeCategoryId},  'Salary',    true,  false, 1)
     `;
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, transfer_to_account_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, transfer_to_account_id, name, track_actuals, auto_pay, sort_order)
       VALUES (${transferItemId}, ${budgetId}, ${checkingAccountId}, ${transferCategoryId}, ${savingsAccountId}, 'Move to Savings', false, false, 2)
     `;
 
@@ -119,7 +119,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     incomeScheduleId = randomUUID();
     transferScheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES
         (${expenseScheduleId},  ${expenseItemId},  5000,   true, true,  1),
         (${incomeScheduleId},   ${incomeItemId},   100000, true, false, 1),
@@ -129,10 +129,10 @@ describe('item-event-change repository: diff-based transaction updates', () => {
 
   afterAll(async () => {
     await sql`DELETE FROM transactions      WHERE budget_id = ${budgetId}`;
-    await sql`DELETE FROM transaction_hashes WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${budgetId})`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${budgetId}`;
-    await sql`DELETE FROM schedules         WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${budgetId})`;
-    await sql`DELETE FROM items             WHERE budget_id = ${budgetId}`;
+    await sql`DELETE FROM transaction_hashes WHERE flow_id IN (SELECT id FROM flows WHERE budget_id = ${budgetId})`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${budgetId}`;
+    await sql`DELETE FROM schedules         WHERE flow_id IN (SELECT id FROM flows WHERE budget_id = ${budgetId})`;
+    await sql`DELETE FROM flows             WHERE budget_id = ${budgetId}`;
     await sql`DELETE FROM categories        WHERE budget_id = ${budgetId}`;
     await sql`DELETE FROM accounts          WHERE budget_id = ${budgetId}`;
     await sql`DELETE FROM budget_access     WHERE budget_id = ${budgetId}`;
@@ -147,8 +147,8 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     await sql`UPDATE accounts SET balance = ${CHECKING_SEED} WHERE id = ${checkingAccountId}`;
     await sql`UPDATE accounts SET balance = ${SAVINGS_SEED}  WHERE id = ${savingsAccountId}`;
     await sql`DELETE FROM transactions      WHERE budget_id = ${budgetId}`;
-    await sql`DELETE FROM transaction_hashes WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${budgetId})`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${budgetId}`;
+    await sql`DELETE FROM transaction_hashes WHERE flow_id IN (SELECT id FROM flows WHERE budget_id = ${budgetId})`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${budgetId}`;
   });
 
   // ---- helpers ----------------------------------------------------------
@@ -166,7 +166,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const changeId = randomUUID();
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${changeId}, ${budgetId}, ${expenseItemId}, ${expenseScheduleId}, 1, 5000, 'Groceries', ${tomorrow})
     `;
 
@@ -174,7 +174,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     for (const amount of initialTxAmounts) {
       const txId = randomUUID();
       await sql`
-        INSERT INTO transactions (id, budget_id, item_id, schedule_id, position, amount, date, description, source)
+        INSERT INTO transactions (id, budget_id, flow_id, schedule_id, position, amount, date, description, source)
         VALUES (${txId}, ${budgetId}, ${expenseItemId}, ${expenseScheduleId}, 1, ${amount}, '2026-04-20', 'Test', 'manual')
       `;
       // Mirror insert-time balance impact (expense → debit checking).
@@ -186,14 +186,14 @@ describe('item-event-change repository: diff-based transaction updates', () => {
   }
 
   function repo() {
-    return createItemEventChangeRepository({ firebaseUid });
+    return createFlowEventChangeRepository({ firebaseUid });
   }
 
   async function getTransactionsForChange(changeId: string) {
     const [change] = await sql<
       Array<{ schedule_id: string; position: number }>
     >`
-      SELECT schedule_id, position FROM item_event_changes WHERE id = ${changeId}
+      SELECT schedule_id, position FROM flow_event_changes WHERE id = ${changeId}
     `;
     if (!change) return [];
     const rows = await sql<
@@ -431,7 +431,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const changeId = randomUUID();
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${changeId}, ${budgetId}, ${expenseItemId}, ${expenseScheduleId}, 1, 5000, 'Groceries', ${tomorrow})
     `;
     expect(await getCheckingBalance()).toBe(CHECKING_SEED);
@@ -478,7 +478,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const incomeChangeId = randomUUID();
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${incomeChangeId}, ${budgetId}, ${incomeItemId}, ${incomeScheduleId}, 1, 100000, 'Salary', ${tomorrow})
     `;
 
@@ -538,7 +538,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const transferChangeId = randomUUID();
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${transferChangeId}, ${budgetId}, ${transferItemId}, ${transferScheduleId}, 1, 20000, 'Move to Savings', ${tomorrow})
     `;
     expect(await getCheckingBalance()).toBe(CHECKING_SEED);
@@ -619,7 +619,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const changeId = randomUUID();
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${changeId}, ${budgetId}, ${expenseItemId}, ${expenseScheduleId}, 1, 5000, 'Groceries', ${tomorrow})
     `;
     expect(await getCheckingBalance()).toBe(CHECKING_SEED);
@@ -640,7 +640,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const changeId = randomUUID();
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${changeId}, ${budgetId}, ${expenseItemId}, ${expenseScheduleId}, 1, 5000, 'Groceries', ${tomorrow})
     `;
 
@@ -667,7 +667,7 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     const changeId = randomUUID();
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${changeId}, ${budgetId}, ${transferItemId}, ${transferScheduleId}, 1, 20000, 'Move to Savings', ${tomorrow})
     `;
 

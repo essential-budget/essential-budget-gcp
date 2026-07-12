@@ -2,14 +2,14 @@
  * State Modules - Barrel Export
  *
  * These state managers handle specific concerns extracted from BudgetTrackerService:
- * - ItemEventState: Item event calculation and selection
+ * - FlowEventState: Flow event calculation and selection
  * - BudgetPermissionState: Budget permission loading and checking
  * - HeaderTypeState: Planner header type persistence
  * - ForecastMonthsState: Planner forecast months persistence
  */
 
-export { ItemEventState } from './ItemEventState';
-export type { ItemEventStateDependencies } from './ItemEventState';
+export { FlowEventState } from './FlowEventState';
+export type { FlowEventStateDependencies } from './FlowEventState';
 
 export { BudgetPermissionState } from './BudgetPermissionState';
 export type {

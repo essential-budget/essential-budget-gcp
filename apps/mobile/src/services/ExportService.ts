@@ -3,9 +3,9 @@ import { format } from 'date-fns';
 import { DateUtils, DateFormatType, TimeUnit } from '@my-eb-app/shared';
 import type { Cell, Row, Column } from 'exceljs';
 import {
-  GridItemEvent,
-  ItemEvent,
-  ItemEventHeader,
+  GridFlowEvent,
+  FlowEvent,
+  FlowEventHeader,
   Account,
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -13,7 +13,7 @@ import { DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 
 // Type guard to check if an item is a header
-const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
+const isItemEventHeader = (event: GridFlowEvent): event is FlowEventHeader => {
   return 'header' in event && event.header === true;
 };
 
@@ -62,7 +62,7 @@ export class ExportService {
   }
 
   async exportPlannerToExcel(
-    itemEvents: GridItemEvent[],
+    flowEvents: GridFlowEvent[],
     accounts: Account[], // Kept for API compatibility
     budgetName: string,
     activeColumns: DataGridColumn[],
@@ -126,9 +126,9 @@ export class ExportService {
     const rowMetadata: Map<number, { isHeader: boolean }> = new Map();
 
     // Process events and add rows
-    itemEvents.forEach((event) => {
+    flowEvents.forEach((event) => {
       if (isItemEventHeader(event)) {
-        const headerEvent = event as ItemEventHeader;
+        const headerEvent = event as FlowEventHeader;
 
         // Add header row with title
         // Use the first column's key to ensure the text appears
@@ -235,9 +235,9 @@ export class ExportService {
         });
       } else {
         // Add data row
-        const itemEvent = event as ItemEvent;
+        const flowEvent = event as FlowEvent;
         const rowData = this.buildRowDataFromEvent(
-          itemEvent,
+          flowEvent,
           activeColumns,
           currency,
           dateFormat,
@@ -351,7 +351,7 @@ export class ExportService {
   }
 
   async exportPlannerToCSV(
-    itemEvents: GridItemEvent[],
+    flowEvents: GridFlowEvent[],
     accounts: Account[], // Kept for API compatibility
     budgetName: string,
     activeColumns: DataGridColumn[],
@@ -360,7 +360,7 @@ export class ExportService {
   ): Promise<void> {
     void accounts; // Accounts data is now extracted from activeColumns
     const csv = this.generateCSVFromEvents(
-      itemEvents,
+      flowEvents,
       activeColumns,
       currency,
       dateFormat,
@@ -663,7 +663,7 @@ export class ExportService {
   }
 
   private buildRowDataFromEvent(
-    itemEvent: ItemEvent,
+    flowEvent: FlowEvent,
     activeColumns: DataGridColumn[],
     currency: string,
     dateFormat: DateFormatType,
@@ -678,13 +678,13 @@ export class ExportService {
           const parts = col.field.split('.');
           if (parts.length > 1) {
             const index = parseInt(parts[1]);
-            if (index < itemEvent.totals.length) {
-              const totalEntry = itemEvent.totals[index];
+            if (index < flowEvent.totals.length) {
+              const totalEntry = flowEvent.totals[index];
               const isSourceAccount =
-                totalEntry.nm === itemEvent.item?.account?.nm;
+                totalEntry.nm === flowEvent.item?.account?.nm;
               const isTransferDestination =
-                itemEvent.item?.category?.typ === 'T' &&
-                itemEvent.item?.xfr === totalEntry.id;
+                flowEvent.item?.category?.typ === 'T' &&
+                flowEvent.item?.xfr === totalEntry.id;
 
               // Show running total if this is the source account OR the transfer destination
               if (isSourceAccount || isTransferDestination) {
@@ -702,43 +702,43 @@ export class ExportService {
 
       switch (col.key) {
         case 'nm':
-          data[col.key] = itemEvent.displayName;
+          data[col.key] = flowEvent.displayName;
           break;
         case 'catNm':
-          data[col.key] = itemEvent.item.category.nm;
+          data[col.key] = flowEvent.item.category.nm;
           break;
         case 'actNm':
-          data[col.key] = itemEvent.item.account?.nm || 'No Account';
+          data[col.key] = flowEvent.item.account?.nm || 'No Account';
           break;
         case 'typ':
           data[col.key] =
-            itemEvent.item.category.typ === 'I'
+            flowEvent.item.category.typ === 'I'
               ? 'Income'
-              : itemEvent.item.category.typ === 'T'
+              : flowEvent.item.category.typ === 'T'
                 ? 'Transfer'
                 : 'Expense';
           break;
         case 'sts':
-          data[col.key] = itemEvent.stsFormatted || '';
+          data[col.key] = flowEvent.stsFormatted || '';
           break;
         case 'due': {
           const hasMoved =
-            itemEvent?.adj !== 0 &&
-            itemEvent?.adj !== undefined &&
-            itemEvent?.adj !== null;
+            flowEvent?.adj !== 0 &&
+            flowEvent?.adj !== undefined &&
+            flowEvent?.adj !== null;
 
           if (
-            itemEvent.item.trk &&
-            itemEvent.periodStart &&
-            itemEvent.periodEnd
+            flowEvent.item.trk &&
+            flowEvent.periodStart &&
+            flowEvent.periodEnd
           ) {
-            if (hasMoved && itemEvent.payOn) {
+            if (hasMoved && flowEvent.payOn) {
               // Logic for moved tracking items (recalculate period)
               const originalPeriodStart = DateUtils.toDateAtNoon(
-                itemEvent.periodStart,
+                flowEvent.periodStart,
               );
               const originalPeriodEnd = DateUtils.toDateAtNoon(
-                itemEvent.periodEnd,
+                flowEvent.periodEnd,
               );
 
               const periodLengthMs =
@@ -749,7 +749,7 @@ export class ExportService {
 
               // Use payOn as the new start
               const normalizedPayOnDate = DateUtils.toDateAtNoon(
-                itemEvent.payOn,
+                flowEvent.payOn,
               );
               const newPeriodStart = normalizedPayOnDate;
               const newPeriodEnd = DateUtils.addTime(
@@ -764,8 +764,8 @@ export class ExportService {
                 dateFormat,
               );
             } else {
-              const start = DateUtils.toDateAtNoon(itemEvent.periodStart);
-              const end = DateUtils.toDateAtNoon(itemEvent.periodEnd);
+              const start = DateUtils.toDateAtNoon(flowEvent.periodStart);
+              const end = DateUtils.toDateAtNoon(flowEvent.periodEnd);
               data[col.key] = DateUtils.formatCompactDateRange(
                 start,
                 end,
@@ -774,26 +774,26 @@ export class ExportService {
             }
           } else if (hasMoved) {
             // If moved and not a tracked period, use payOn
-            data[col.key] = itemEvent.payOn
-              ? DateUtils.formatDate(itemEvent.payOn, dateFormat)
+            data[col.key] = flowEvent.payOn
+              ? DateUtils.formatDate(flowEvent.payOn, dateFormat)
               : '';
           } else {
             // Otherwise use dueOn
-            data[col.key] = itemEvent.dueOn
-              ? DateUtils.formatDate(itemEvent.dueOn, dateFormat)
+            data[col.key] = flowEvent.dueOn
+              ? DateUtils.formatDate(flowEvent.dueOn, dateFormat)
               : '';
           }
           break;
         }
         case 'pay':
-          data[col.key] = DateUtils.formatDate(itemEvent.payOn, dateFormat);
+          data[col.key] = DateUtils.formatDate(flowEvent.payOn, dateFormat);
           break;
         case 'auto':
-          data[col.key] = itemEvent.item.auto ? 'Yes' : 'No';
+          data[col.key] = flowEvent.item.auto ? 'Yes' : 'No';
           break;
         case 'amt':
           data[col.key] = NumberUtils.currencyToMajorUnits(
-            itemEvent.effAmt,
+            flowEvent.effAmt,
             currency,
           );
           break;
@@ -804,7 +804,7 @@ export class ExportService {
   }
 
   private generateCSVFromEvents(
-    itemEvents: GridItemEvent[],
+    flowEvents: GridFlowEvent[],
     activeColumns: DataGridColumn[],
     currency: string,
     dateFormat: DateFormatType,
@@ -818,11 +818,11 @@ export class ExportService {
     rows.push(headers.join(','));
 
     // Add data rows
-    itemEvents.forEach((event) => {
+    flowEvents.forEach((event) => {
       if (!isItemEventHeader(event)) {
-        const itemEvent = event as ItemEvent;
+        const flowEvent = event as FlowEvent;
         const rowData = this.buildRowDataFromEvent(
-          itemEvent,
+          flowEvent,
           activeColumns,
           currency,
           dateFormat,

@@ -8,11 +8,11 @@ export * from './types/permissions';
 
 // Export specific schemas needed by backend and mobile
 export {
-  CreateItemSchema,
-  UpdateItemSchema,
+  CreateFlowSchema,
+  UpdateFlowSchema,
   MarkPositionSchema,
-  type UpdateItem,
-} from './schemas/budget-tracker/item.schema';
+  type UpdateFlow,
+} from './schemas/budget-tracker/flow.schema';
 
 // Budget data schemas (unified)
 export {
@@ -27,7 +27,7 @@ export {
   baseBudgetSchema,
   baseAccountSchema,
   baseCategorySchema,
-  baseItemSchema,
+  baseFlowSchema,
   baseRecurringScheduleSchema,
   baseFullScheduleSchema,
   // Refinement functions
@@ -64,7 +64,7 @@ export {
   aiTransactionMatchingRawSchema,
   type AITransactionMatchingResponse,
   type AITransactionMatch,
-  type AIItemEventMatch,
+  type AIFlowEventMatch,
   type AIAccountEvents,
 } from './schemas/ai-transaction-matching.schema';
 
@@ -83,7 +83,7 @@ export {
   BudgetAnalysisResponseSchema,
   BudgetAnalysisAIResponseSchema,
   type BudgetAnalysisResponse,
-  type AnalysisNewItem,
+  type AnalysisNewFlow,
   type AnalysisUpdate,
   type AnalysisRemoval,
   type AnalysisFrequency,
@@ -135,7 +135,7 @@ export * from './utils/DateUtils';
 export * from './utils/NumberUtils';
 export * from './utils/basket';
 export * from './utils/ScheduleFormatUtils';
-export * from './utils/ItemEventCalculator';
+export * from './utils/FlowEventCalculator';
 export * from './utils/JsonUtils';
 export * from './utils/theme-css.utils';
 export * from './utils/svg-sanitizer';
@@ -145,6 +145,7 @@ export * from './utils/ColorValidationUtils';
 export * from './utils/palette-color.utils';
 export * from './utils/ScheduleChangeAnalyzer';
 export * from './utils/ValidationUtils';
+export * from './utils/compareBudgetSummary';
 
 // Theme backup (re-export from theme.schema.ts)
 export {

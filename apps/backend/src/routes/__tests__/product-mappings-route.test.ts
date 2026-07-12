@@ -2,11 +2,14 @@
  * In-process HTTP tests for the product-mapping routes (no running server, no
  * DB): the Hono handlers run with auth/access-control and the repository stubbed
  * via bun:test mock.module. Covers the wiring the DB-direct integration test does
- * not: the Zod 400 on a malformed upsert, the 404 when the target Item is not in
- * the budget (repo returns null), and the idempotent delete success shape.
+ * not: the Zod 400 on a malformed upsert (flowId-only wire since slice 5.1
+ * closed the slice 3.2 dual-key window, so a legacy itemId body 400s), the
+ * 404 when the
+ * target Flow is not in the budget (repo returns null), and the idempotent
+ * delete success shape.
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
 
@@ -23,7 +26,7 @@ const repo = {
   upsertMapping: mock(async () => null as unknown),
   upsertMany: mock(async () => ({ mappings: [], skipped: [] }) as unknown),
   deleteMapping: mock(async () => true),
-  reassignAllForItem: mock(async () => null as unknown),
+  reassignAllForFlow: mock(async () => null as unknown),
 };
 // Controllable gates for the premium AI suggest route (Step 6).
 const isPremium = { value: true };
@@ -72,11 +75,46 @@ mock.module('../../utils/rate-limiter', () => ({
     { get: () => ({ maxRequests: 100, windowSeconds: 86400 }) },
   ),
 }));
+// Capture-then-delegate (see changes-route.test.ts): bun's mock.module is
+// process-global, so a bare permanent mock would shadow the real module for
+// the whole aggregate run and starve later test files (the slice 2.1
+// flow-repository-shopping-consumers tests) of the real implementation.
+const realSuggestModule = await import(
+  '../../services/shopping/product-mapping-suggest.service'
+);
+const realSuggestProductMappings = realSuggestModule.suggestProductMappings;
+const realSuggestEndpoint = realSuggestModule.PRODUCT_MAPPING_SUGGEST_ENDPOINT;
+let suggestRouteMockActive = true;
+afterAll(() => {
+  suggestRouteMockActive = false;
+});
 mock.module('../../services/shopping/product-mapping-suggest.service', () => ({
-  suggestProductMappings: suggestMock,
+  PRODUCT_MAPPING_SUGGEST_ENDPOINT: realSuggestEndpoint,
+  suggestProductMappings: (
+    ...args: Parameters<typeof realSuggestProductMappings>
+  ) =>
+    suggestRouteMockActive
+      ? (suggestMock as unknown as typeof realSuggestProductMappings)(...args)
+      : realSuggestProductMappings(...args),
 }));
+// Capture-then-delegate, spreading the FULL real barrel: mocking the barrel
+// with a bare 1-key object write-through-corrupts the SOURCE module's
+// factory binding for every later direct importer in the aggregate run
+// (bun aliases a re-export to the source module's binding slot).
+const realReposBarrel = await import('../../repositories');
+const realReposBarrelValues = { ...realReposBarrel };
 mock.module('../../repositories', () => ({
-  createProductMappingRepository: () => repo,
+  ...realReposBarrelValues,
+  createProductMappingRepository: (
+    ...args: Parameters<
+      typeof realReposBarrelValues.createProductMappingRepository
+    >
+  ) =>
+    suggestRouteMockActive
+      ? (repo as unknown as ReturnType<
+          typeof realReposBarrelValues.createProductMappingRepository
+        >)
+      : realReposBarrelValues.createProductMappingRepository(...args),
 }));
 
 const { default: productMappingsApp } = await import('../product-mappings');
@@ -102,7 +140,7 @@ beforeEach(() => {
   repo.upsertMapping.mockResolvedValue(null);
   repo.upsertMany.mockResolvedValue({ mappings: [], skipped: [] });
   repo.deleteMapping.mockResolvedValue(true);
-  repo.reassignAllForItem.mockResolvedValue(null);
+  repo.reassignAllForFlow.mockResolvedValue(null);
   suggestMock.mockClear();
   suggestMock.mockResolvedValue([]);
   isPremium.value = true;
@@ -112,13 +150,13 @@ beforeEach(() => {
 describe('product-mappings route wiring', () => {
   it('GET returns the budget mappings', async () => {
     repo.getMappings.mockResolvedValueOnce([
-      { id: 'm1', bgt: 'b1', prod: 'milk', taxonomyVer: 1, itemId: 'i1' },
+      { id: 'm1', bgt: 'b1', prod: 'milk', taxonomyVer: 1, flowId: 'i1' },
     ]);
     const res = await app.request(B);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       mappings: [
-        { id: 'm1', bgt: 'b1', prod: 'milk', taxonomyVer: 1, itemId: 'i1' },
+        { id: 'm1', bgt: 'b1', prod: 'milk', taxonomyVer: 1, flowId: 'i1' },
       ],
     });
   });
@@ -128,40 +166,51 @@ describe('product-mappings route wiring', () => {
       id: 'm1',
       bgt: 'b1',
       prod: 'milk',
-      itemId: 'i1',
+      flowId: 'i1',
       src: 'M',
       ver: 1,
     });
-    const res = await app.request(B, putJson({ prod: 'milk', itemId: 'i1' }));
+    const res = await app.request(B, putJson({ prod: 'milk', flowId: 'i1' }));
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { itemId: string }).itemId).toBe('i1');
+    expect(((await res.json()) as { flowId: string }).flowId).toBe('i1');
     expect(repo.upsertMapping).toHaveBeenCalledTimes(1);
+    const args = repo.upsertMapping.mock.calls[0] as unknown[];
+    expect(args[2]).toMatchObject({ prod: 'milk', flowId: 'i1' });
   });
 
-  it('PUT upsert returns 404 when the target Item is not in the budget', async () => {
+  it('PUT upsert returns 404 when the target Flow is not in the budget', async () => {
     repo.upsertMapping.mockResolvedValueOnce(null);
     const res = await app.request(
       B,
-      putJson({ prod: 'milk', itemId: 'other' }),
+      putJson({ prod: 'milk', flowId: 'other' }),
     );
     expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'Flow not found in budget',
+    );
   });
 
-  it('PUT upsert rejects a malformed body with 400 (missing itemId)', async () => {
+  it('PUT upsert rejects a malformed body with 400 (no flowId)', async () => {
     const res = await app.request(B, putJson({ prod: 'milk' }));
     expect(res.status).toBe(400);
     expect(repo.upsertMapping).not.toHaveBeenCalled();
   });
 
+  it('PUT upsert rejects the retired legacy itemId key with 400 (slice 5.1)', async () => {
+    const res = await app.request(B, putJson({ prod: 'milk', itemId: 'i1' }));
+    expect(res.status).toBe(400);
+    expect(repo.upsertMapping).not.toHaveBeenCalled();
+  });
+
   it('PUT upsert rejects an empty product with 400', async () => {
-    const res = await app.request(B, putJson({ prod: '', itemId: 'i1' }));
+    const res = await app.request(B, putJson({ prod: '', flowId: 'i1' }));
     expect(res.status).toBe(400);
   });
 
   it('PUT bulk maps many and returns saved + skipped', async () => {
     repo.upsertMany.mockResolvedValueOnce({
       mappings: [
-        { id: 'm1', bgt: 'b1', prod: 'milk', itemId: 'i1', src: 'M', ver: 1 },
+        { id: 'm1', bgt: 'b1', prod: 'milk', flowId: 'i1', src: 'M', ver: 1 },
       ],
       skipped: ['caviar'],
     });
@@ -169,15 +218,15 @@ describe('product-mappings route wiring', () => {
       `${B}/bulk`,
       putJson({
         mappings: [
-          { prod: 'milk', itemId: 'i1' },
-          { prod: 'caviar', itemId: 'other' },
+          { prod: 'milk', flowId: 'i1' },
+          { prod: 'caviar', flowId: 'other' },
         ],
       }),
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       mappings: [
-        { id: 'm1', bgt: 'b1', prod: 'milk', itemId: 'i1', src: 'M', ver: 1 },
+        { id: 'm1', bgt: 'b1', prod: 'milk', flowId: 'i1', src: 'M', ver: 1 },
       ],
       skipped: ['caviar'],
     });
@@ -191,7 +240,7 @@ describe('product-mappings route wiring', () => {
     expect(repo.upsertMany).not.toHaveBeenCalled();
   });
 
-  it('PUT bulk rejects a malformed row with 400 (missing itemId)', async () => {
+  it('PUT bulk rejects a malformed row with 400 (no flowId)', async () => {
     const res = await app.request(
       `${B}/bulk`,
       putJson({ mappings: [{ prod: 'milk' }] }),
@@ -203,7 +252,7 @@ describe('product-mappings route wiring', () => {
   it('PUT bulk rejects more than 50 rows with 400', async () => {
     const tooMany = Array.from({ length: 51 }, (_, i) => ({
       prod: `p${i}`,
-      itemId: 'i1',
+      flowId: 'i1',
     }));
     const res = await app.request(`${B}/bulk`, putJson({ mappings: tooMany }));
     expect(res.status).toBe(400);
@@ -214,7 +263,7 @@ describe('product-mappings route wiring', () => {
     repo.upsertMany.mockRejectedValueOnce(new Error('db down'));
     const res = await app.request(
       `${B}/bulk`,
-      putJson({ mappings: [{ prod: 'milk', itemId: 'i1' }] }),
+      putJson({ mappings: [{ prod: 'milk', flowId: 'i1' }] }),
     );
     expect(res.status).toBe(500);
     expect(((await res.json()) as { error: string }).error).toBe(
@@ -230,33 +279,36 @@ describe('product-mappings route wiring', () => {
   });
 
   it('PUT reassign routes to the reassign handler and returns the count', async () => {
-    repo.reassignAllForItem.mockResolvedValueOnce({ reassigned: 3 });
+    repo.reassignAllForFlow.mockResolvedValueOnce({ reassigned: 3 });
     const res = await app.request(
       `${B}/reassign`,
       putJson({ from: 'i1', to: 'i2' }),
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ reassigned: 3 });
-    expect(repo.reassignAllForItem).toHaveBeenCalledTimes(1);
+    expect(repo.reassignAllForFlow).toHaveBeenCalledTimes(1);
     expect(repo.upsertMapping).not.toHaveBeenCalled(); // not captured by PUT upsert
   });
 
-  it('PUT reassign returns 404 when access fails or an Item is absent', async () => {
-    repo.reassignAllForItem.mockResolvedValueOnce(null);
+  it('PUT reassign returns 404 when access fails or a Flow is absent', async () => {
+    repo.reassignAllForFlow.mockResolvedValueOnce(null);
     const res = await app.request(
       `${B}/reassign`,
       putJson({ from: 'i1', to: 'i2' }),
     );
     expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'Flow not found in budget',
+    );
   });
 
-  it('PUT reassign rejects reassigning an Item to itself with 400', async () => {
+  it('PUT reassign rejects reassigning a Flow to itself with 400', async () => {
     const res = await app.request(
       `${B}/reassign`,
       putJson({ from: 'i1', to: 'i1' }),
     );
     expect(res.status).toBe(400);
-    expect(repo.reassignAllForItem).not.toHaveBeenCalled();
+    expect(repo.reassignAllForFlow).not.toHaveBeenCalled();
   });
 
   it('PUT reassign rejects a missing field with 400', async () => {
@@ -266,7 +318,7 @@ describe('product-mappings route wiring', () => {
 
   it('POST suggest returns the AI suggestions for a premium user', async () => {
     suggestMock.mockResolvedValueOnce([
-      { prod: 'milk', itemId: 'it1', confidence: 0.9 },
+      { prod: 'milk', flowId: 'it1', confidence: 0.9 },
     ]);
     const res = await app.request(
       `${B}/suggest`,
@@ -274,7 +326,7 @@ describe('product-mappings route wiring', () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      suggestions: [{ prod: 'milk', itemId: 'it1', confidence: 0.9 }],
+      suggestions: [{ prod: 'milk', flowId: 'it1', confidence: 0.9 }],
     });
     expect(suggestMock).toHaveBeenCalledTimes(1);
   });
@@ -306,5 +358,47 @@ describe('product-mappings route wiring', () => {
     const res = await app.request(`${B}/suggest`, postJson({ products: [] }));
     expect(res.status).toBe(400);
     expect(suggestMock).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Slice 2.1 (Item -> Flow rename): the REAL suggestProductMappings (the
+ * value captured above, immune to mock.module ordering) loads the candidate
+ * budget parents through createFlowRepository().findByBudgetId. A prototype
+ * spy intercepts the read; with no flows the model is never called (no AI
+ * spend).
+ */
+describe('suggestProductMappings loads candidates through the Flow repository', () => {
+  it('returns null suggestions without AI spend when the budget has no flows', async () => {
+    const { FlowRepository } = await import(
+      '../../repositories/flow.repository'
+    );
+    const { spyOn } = await import('bun:test');
+
+    const flowCalls: unknown[][] = [];
+    const flowSpy = spyOn(
+      FlowRepository.prototype,
+      'findByBudgetId',
+    ).mockImplementation(async (...args: unknown[]) => {
+      flowCalls.push(args);
+      return [] as never;
+    });
+
+    // Let the delegating factories hand out REAL repositories for this test
+    // (the prototype spy intercepts the read).
+    suggestRouteMockActive = false;
+    try {
+      const result = await realSuggestProductMappings({
+        pgUserId: PG_USER_ID,
+        budgetId: 'b1',
+        firebaseUid: 'fb-uid',
+        products: [{ prod: 'milk' }] as never,
+      });
+      expect(flowCalls).toEqual([[PG_USER_ID, 'b1']]);
+      expect(result).toEqual([{ prod: 'milk', flowId: null, confidence: 0 }]);
+    } finally {
+      suggestRouteMockActive = true;
+      flowSpy.mockRestore();
+    }
   });
 });

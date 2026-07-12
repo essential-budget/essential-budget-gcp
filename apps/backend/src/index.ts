@@ -33,7 +33,7 @@ import subscriptionApp from './routes/subscription';
 import budgetsApp from './routes/budgets';
 import accountsApp from './routes/accounts';
 import categoriesApp from './routes/categories';
-import itemsApp from './routes/items';
+import flowsApp from './routes/flows';
 import historyApp from './routes/history';
 import changesApp from './routes/changes';
 import receiptsApp from './routes/receipts';
@@ -171,7 +171,7 @@ app.route('/api/ai-usage', aiUsageApp);
 // Mount core budget tracker APIs
 app.route('/api', accountsApp); // Routes are /api/budgets/:budgetId/accounts
 app.route('/api', categoriesApp); // Routes are /api/budgets/:budgetId/categories
-app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
+app.route('/api', flowsApp); // Routes are /api/budgets/:budgetId/flows
 app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 app.route('/api', receiptsApp); // Routes are /api/budgets/:budgetId/receipts

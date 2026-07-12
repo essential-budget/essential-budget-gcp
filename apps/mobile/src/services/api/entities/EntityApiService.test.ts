@@ -11,26 +11,32 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // Mock dependencies with vi.hoisted
-const { mockApiClient, mockStateManager, mockEnhancedMutation } = vi.hoisted(
-  () => ({
+const { mockApiClient, mockStateManager, mockEnhancedMutation, validation } =
+  vi.hoisted(() => ({
     mockApiClient: {
       request: vi.fn(),
       getInstance: vi.fn(),
     },
     mockStateManager: {
       budgetId: 'budget-1',
-      currentItems: [] as any[],
+      currentFlows: [] as any[],
       currentAccounts: [] as any[],
       currentCategories: [] as any[],
-      currentSelectedItem: null as any,
+      currentSelectedFlow: null as any,
       currentSelectedAccount: null as any,
       currentSelectedCategory: null as any,
-      setItems: vi.fn(),
+      setFlows: vi.fn(),
       setAccounts: vi.fn(),
       setCategories: vi.fn(),
-      setSelectedItem: vi.fn(),
+      setChanges: vi.fn(),
+      setSelectedFlow: vi.fn(),
       setSelectedAccount: vi.fn(),
       setSelectedCategory: vi.fn(),
+      setSelectedBudget: vi.fn(),
+      setSelectedHistoryItem: vi.fn(),
+      hydrateServerFlows: vi.fn(),
+      registerOptimisticPositionOp: vi.fn(),
+      clearOptimisticPositionOp: vi.fn(),
       trackOptimistic: vi.fn(),
       hasPendingOptimistic: vi.fn().mockReturnValue(false),
       confirmOptimistic: vi.fn(),
@@ -40,8 +46,12 @@ const { mockApiClient, mockStateManager, mockEnhancedMutation } = vi.hoisted(
     mockEnhancedMutation: {
       executeMutation: vi.fn(),
     },
-  }),
-);
+    // Controllable schema verdict so tests can drive validation failures.
+    validation: {
+      ok: true as boolean,
+      issues: [] as Array<{ path: string[]; message: string }>,
+    },
+  }));
 
 vi.mock('firebase/app', () => ({
   initializeApp: vi.fn(() => ({})),
@@ -77,24 +87,33 @@ vi.mock('@eb-app/sse-client', () => ({
   },
 }));
 
-// Mock Zod schemas to always pass validation
-vi.mock('@my-eb-app/shared/schemas', () => ({
-  ItemSchema: {
-    omit: () => ({
-      extend: () => ({
-        partial: () => ({
-          safeParse: () => ({ success: true }),
+// Mock Zod schemas; the verdict is controllable via the hoisted `validation`
+// flag (default: pass).
+vi.mock('@my-eb-app/shared/schemas', () => {
+  const schemaVerdict = () =>
+    validation.ok
+      ? { success: true }
+      : { success: false, error: { issues: validation.issues } };
+  return {
+    FlowSchema: {
+      omit: () => ({
+        extend: () => ({
+          partial: () => ({
+            safeParse: schemaVerdict,
+          }),
         }),
       }),
-    }),
-  },
-  UpdateItemSchema: { safeParse: () => ({ success: true }) },
-  AccountSchema: { safeParse: () => ({ success: true }) },
-  UpdateAccountSchema: { safeParse: () => ({ success: true }) },
-  CategorySchema: { safeParse: () => ({ success: true }) },
-  UpdateCategorySchema: { safeParse: () => ({ success: true }) },
-  ScheduleBaseSchema: {},
-}));
+    },
+    UpdateFlowSchema: { safeParse: schemaVerdict },
+    CreateBudgetSchema: { safeParse: () => ({ success: true }) },
+    UpdateBudgetSchema: { safeParse: () => ({ success: true }) },
+    AccountSchema: { safeParse: () => ({ success: true }) },
+    UpdateAccountSchema: { safeParse: () => ({ success: true }) },
+    CategorySchema: { safeParse: () => ({ success: true }) },
+    UpdateCategorySchema: { safeParse: () => ({ success: true }) },
+    ScheduleBaseSchema: {},
+  };
+});
 
 vi.mock('@my-eb-app/shared', () => ({
   DateUtils: {
@@ -102,20 +121,25 @@ vi.mock('@my-eb-app/shared', () => ({
   },
 }));
 
-import { ItemApiService } from './ItemApiService';
+// DELIBERATELY imported from the LEGACY module path/name: proves the
+
+import { FlowApiService } from './FlowApiService';
 import { AccountApiService } from './AccountApiService';
 import { CategoryApiService } from './CategoryApiService';
+import { BudgetApiService } from './BudgetApiService';
 
-describe('ItemApiService - Optimistic Updates', () => {
-  let itemService: ItemApiService;
+describe('FlowApiService - Optimistic Updates', () => {
+  let flowService: FlowApiService;
 
   beforeEach(() => {
-    (ItemApiService as any).instance = undefined;
-    itemService = ItemApiService.getInstance();
+    validation.ok = true;
+    validation.issues = [];
+    (FlowApiService as any).instance = undefined;
+    flowService = FlowApiService.getInstance();
     vi.clearAllMocks();
 
     mockStateManager.budgetId = 'budget-1';
-    mockStateManager.currentItems = [
+    mockStateManager.currentFlows = [
       {
         id: 'item-1',
         nm: 'Test Item',
@@ -128,7 +152,7 @@ describe('ItemApiService - Optimistic Updates', () => {
         sch: [],
       },
     ];
-    mockStateManager.currentSelectedItem = null;
+    mockStateManager.currentSelectedFlow = null;
   });
 
   describe('createItem with optimistic updates', () => {
@@ -147,14 +171,14 @@ describe('ItemApiService - Optimistic Updates', () => {
 
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
-      await itemService.createItem(newItem as any, {
+      await flowService.createFlow(newItem as any, {
         optimistic: true,
         correlationId: 'corr-123',
       });
 
       // Should have added temp item to state
-      expect(mockStateManager.setItems).toHaveBeenCalled();
-      const firstCall = mockStateManager.setItems.mock.calls[0][0];
+      expect(mockStateManager.setFlows).toHaveBeenCalled();
+      const firstCall = mockStateManager.setFlows.mock.calls[0][0];
       const tempItem = firstCall.find((i: any) => i.id.startsWith('temp-'));
       expect(tempItem).toBeDefined();
       expect(tempItem.nm).toBe('New Item');
@@ -174,7 +198,7 @@ describe('ItemApiService - Optimistic Updates', () => {
       };
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
-      await itemService.createItem(newItem as any, {
+      await flowService.createFlow(newItem as any, {
         optimistic: true,
         correlationId: 'corr-123',
       });
@@ -182,7 +206,7 @@ describe('ItemApiService - Optimistic Updates', () => {
       expect(mockStateManager.trackOptimistic).toHaveBeenCalledWith(
         'corr-123',
         expect.objectContaining({
-          entityType: 'item',
+          entityType: 'flow',
           operation: 'create',
           tempId: 'temp-corr-123',
         }),
@@ -203,14 +227,14 @@ describe('ItemApiService - Optimistic Updates', () => {
       };
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
-      await itemService.createItem(newItem as any, {
+      await flowService.createFlow(newItem as any, {
         optimistic: true,
         correlationId: 'corr-123',
       });
 
       expect(mockApiClient.request).toHaveBeenCalledWith(
         'POST',
-        '/api/budgets/budget-1/items',
+        '/api/budgets/budget-1/flows',
         expect.anything(),
         { correlationId: 'corr-123' },
       );
@@ -230,7 +254,7 @@ describe('ItemApiService - Optimistic Updates', () => {
       };
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
 
-      await itemService.createItem(newItem as any, {
+      await flowService.createFlow(newItem as any, {
         optimistic: true,
         correlationId: 'corr-456',
       });
@@ -238,14 +262,14 @@ describe('ItemApiService - Optimistic Updates', () => {
       // Execute the rollback function that was registered
       const rollbackFn =
         mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
-      mockStateManager.currentItems = [
-        ...mockStateManager.currentItems,
+      mockStateManager.currentFlows = [
+        ...mockStateManager.currentFlows,
         { id: 'temp-corr-456', nm: 'New Item' },
       ];
       rollbackFn();
 
       // Rollback should remove the temp item
-      const lastCallItems = mockStateManager.setItems.mock.lastCall![0];
+      const lastCallItems = mockStateManager.setFlows.mock.lastCall![0];
       expect(
         lastCallItems.find((i: any) => i.id === 'temp-corr-456'),
       ).toBeUndefined();
@@ -267,7 +291,7 @@ describe('ItemApiService - Optimistic Updates', () => {
       mockApiClient.request.mockResolvedValue(created);
       mockStateManager.hasPendingOptimistic.mockReturnValue(true);
 
-      await itemService.createItem(newItem as any, {
+      await flowService.createFlow(newItem as any, {
         optimistic: true,
         correlationId: 'corr-123',
       });
@@ -296,7 +320,7 @@ describe('ItemApiService - Optimistic Updates', () => {
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
       mockStateManager.hasPendingOptimistic.mockReturnValue(false);
 
-      await itemService.createItem(newItem as any, {
+      await flowService.createFlow(newItem as any, {
         optimistic: true,
         correlationId: 'corr-123',
       });
@@ -319,7 +343,7 @@ describe('ItemApiService - Optimistic Updates', () => {
       mockApiClient.request.mockResolvedValue({ ...newItem, id: 'real-1' });
       mockStateManager.hasPendingOptimistic.mockReturnValue(true);
 
-      await itemService.createItem(newItem as any);
+      await flowService.createFlow(newItem as any);
 
       expect(mockStateManager.confirmOptimistic).not.toHaveBeenCalled();
     });
@@ -329,13 +353,13 @@ describe('ItemApiService - Optimistic Updates', () => {
     it('calls executeMutation with correct entity key', async () => {
       mockEnhancedMutation.executeMutation.mockResolvedValue(undefined);
 
-      await itemService.updateItem('item-1', { nm: 'Updated' });
+      await flowService.updateFlow('item-1', { nm: 'Updated' });
 
       expect(mockEnhancedMutation.executeMutation).toHaveBeenCalledWith(
-        'item',
-        'budget:budget-1:item:item-1',
+        'flow',
+        'budget:budget-1:flow:item-1',
         expect.objectContaining({
-          operation: 'update-item:item-1',
+          operation: 'update-flow:item-1',
         }),
       );
     });
@@ -347,15 +371,15 @@ describe('ItemApiService - Optimistic Updates', () => {
         },
       );
 
-      await itemService.updateItem('item-1', { nm: 'Updated Name' });
+      await flowService.updateFlow('item-1', { nm: 'Updated Name' });
 
-      expect(mockStateManager.setItems).toHaveBeenCalled();
-      const updatedItems = mockStateManager.setItems.mock.calls[0][0];
+      expect(mockStateManager.setFlows).toHaveBeenCalled();
+      const updatedItems = mockStateManager.setFlows.mock.calls[0][0];
       expect(updatedItems[0].nm).toBe('Updated Name');
     });
 
     it('rollback callback restores previous state', async () => {
-      const originalItems = [...mockStateManager.currentItems];
+      const originalItems = [...mockStateManager.currentFlows];
 
       mockEnhancedMutation.executeMutation.mockImplementation(
         async (_type: string, _key: string, options: any) => {
@@ -364,11 +388,32 @@ describe('ItemApiService - Optimistic Updates', () => {
         },
       );
 
-      await itemService.updateItem('item-1', { nm: 'Updated Name' });
+      await flowService.updateFlow('item-1', { nm: 'Updated Name' });
 
       // Rollback should restore original state
-      const lastCall = mockStateManager.setItems.mock.lastCall![0];
+      const lastCall = mockStateManager.setFlows.mock.lastCall![0];
       expect(lastCall).toEqual(originalItems);
+    });
+
+    it('re-selects the updated flow optimistically and restores it on rollback when it is selected', async () => {
+      mockStateManager.currentSelectedFlow = mockStateManager.currentFlows[0];
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          options.rollback();
+        },
+      );
+
+      await flowService.updateFlow('item-1', { nm: 'Updated Name' });
+
+      // Optimistic pass selects the updated copy...
+      expect(mockStateManager.setSelectedFlow.mock.calls[0][0].nm).toBe(
+        'Updated Name',
+      );
+      // ...and rollback restores the pre-update selection.
+      expect(mockStateManager.setSelectedFlow.mock.lastCall![0]).toBe(
+        mockStateManager.currentSelectedFlow,
+      );
     });
   });
 
@@ -380,13 +425,13 @@ describe('ItemApiService - Optimistic Updates', () => {
         },
       );
 
-      await itemService.deleteItem('item-1');
+      await flowService.deleteFlow('item-1');
 
-      expect(mockStateManager.setItems).toHaveBeenCalledWith([]);
+      expect(mockStateManager.setFlows).toHaveBeenCalledWith([]);
     });
 
     it('clears selected item if it was the deleted one', async () => {
-      mockStateManager.currentSelectedItem = { id: 'item-1', nm: 'Test' };
+      mockStateManager.currentSelectedFlow = { id: 'item-1', nm: 'Test' };
 
       mockEnhancedMutation.executeMutation.mockImplementation(
         async (_type: string, _key: string, options: any) => {
@@ -394,13 +439,13 @@ describe('ItemApiService - Optimistic Updates', () => {
         },
       );
 
-      await itemService.deleteItem('item-1');
+      await flowService.deleteFlow('item-1');
 
-      expect(mockStateManager.setSelectedItem).toHaveBeenCalledWith(null);
+      expect(mockStateManager.setSelectedFlow).toHaveBeenCalledWith(null);
     });
 
     it('rollback restores deleted item', async () => {
-      const originalItems = [...mockStateManager.currentItems];
+      const originalItems = [...mockStateManager.currentFlows];
 
       mockEnhancedMutation.executeMutation.mockImplementation(
         async (_type: string, _key: string, options: any) => {
@@ -409,18 +454,282 @@ describe('ItemApiService - Optimistic Updates', () => {
         },
       );
 
-      await itemService.deleteItem('item-1');
+      await flowService.deleteFlow('item-1');
 
-      const lastCall = mockStateManager.setItems.mock.lastCall![0];
+      const lastCall = mockStateManager.setFlows.mock.lastCall![0];
       expect(lastCall).toEqual(originalItems);
     });
 
+    it('rollback re-selects the deleted flow when it was selected', async () => {
+      mockStateManager.currentSelectedFlow = mockStateManager.currentFlows[0];
+
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          options.rollback();
+        },
+      );
+
+      await flowService.deleteFlow('item-1');
+
+      // Optimistic pass cleared the selection; rollback restores it.
+      expect(mockStateManager.setSelectedFlow).toHaveBeenCalledWith(null);
+      expect(mockStateManager.setSelectedFlow.mock.lastCall![0]).toBe(
+        mockStateManager.currentSelectedFlow,
+      );
+    });
+
     it('throws synchronously without contacting the API when id is empty', async () => {
-      await expect(itemService.deleteItem('')).rejects.toThrow(
-        'deleteItem requires an item id',
+      await expect(flowService.deleteFlow('')).rejects.toThrow(
+        'deleteFlow requires a flow id',
       );
       expect(mockEnhancedMutation.executeMutation).not.toHaveBeenCalled();
       expect(mockApiClient.request).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('loadFlows', () => {
+    it('clears the flows and logs when the fetch fails for the current budget', async () => {
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      mockApiClient.request.mockRejectedValue(new Error('network down'));
+
+      await flowService.loadFlows();
+
+      expect(mockStateManager.setFlows).toHaveBeenCalledWith([]);
+      expect(consoleError).toHaveBeenCalledWith(
+        'Failed to load flows:',
+        expect.any(Error),
+      );
+      consoleError.mockRestore();
+    });
+
+    it('hydrates the store from the flows response key', async () => {
+      const serverFlows = [{ id: 'item-9', nm: 'Server Flow' }];
+      mockApiClient.request.mockResolvedValue({ flows: serverFlows });
+
+      await flowService.loadFlows();
+
+      expect(mockApiClient.request).toHaveBeenCalledWith(
+        'GET',
+        '/api/budgets/budget-1/flows',
+      );
+      expect(mockStateManager.hydrateServerFlows).toHaveBeenCalledWith(
+        serverFlows,
+      );
+    });
+
+    it('clears the store when no budget is selected', async () => {
+      mockStateManager.budgetId = '';
+      await flowService.loadFlows();
+      expect(mockApiClient.request).not.toHaveBeenCalled();
+      expect(mockStateManager.setFlows).toHaveBeenCalledWith([]);
+    });
+  });
+
+  describe('validation failure paths', () => {
+    it('createFlow rejects invalid data with the flow-worded error before any API call', async () => {
+      validation.ok = false;
+      await expect(
+        flowService.createFlow({ id: '', nm: '' } as never),
+      ).rejects.toThrow('Invalid flow data');
+      expect(mockApiClient.request).not.toHaveBeenCalled();
+    });
+
+    it("updateFlow's validate closure surfaces the first zod issue", async () => {
+      validation.ok = false;
+      validation.issues = [{ path: ['nm'], message: 'too short' }];
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.validate();
+        },
+      );
+      await expect(
+        flowService.updateFlow('item-1', { nm: '' }),
+      ).rejects.toThrow('Invalid nm: too short');
+    });
+
+    it('updateFlow throws Flow not found for an unknown id', async () => {
+      await expect(
+        flowService.updateFlow('missing-id', { nm: 'X' }),
+      ).rejects.toThrow('Flow not found');
+      expect(mockEnhancedMutation.executeMutation).not.toHaveBeenCalled();
+    });
+
+    it("updateFlow's apiCall swaps in the server response (real schedule ids)", async () => {
+      const serverFlow = { id: 'item-1', nm: 'Server Truth', sch: [] };
+      mockApiClient.request.mockResolvedValue(serverFlow);
+      mockStateManager.currentSelectedFlow = { id: 'item-1' };
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.validate();
+          await options.apiCall();
+        },
+      );
+
+      await flowService.updateFlow('item-1', { nm: 'Server Truth' });
+
+      expect(mockApiClient.request).toHaveBeenCalledWith(
+        'PUT',
+        '/api/budgets/budget-1/flows/item-1',
+        { nm: 'Server Truth' },
+        { correlationId: undefined },
+      );
+      const finalItems = mockStateManager.setFlows.mock.lastCall![0];
+      expect(finalItems[0]).toBe(serverFlow);
+      expect(mockStateManager.setSelectedFlow).toHaveBeenCalledWith(serverFlow);
+    });
+  });
+
+  describe('selectFlow', () => {
+    it('sets the selected flow on the store (and clears it with null)', () => {
+      const flow = { id: 'item-1' } as never;
+      flowService.selectFlow(flow);
+      expect(mockStateManager.setSelectedFlow).toHaveBeenCalledWith(flow);
+      flowService.selectFlow(null);
+      expect(mockStateManager.setSelectedFlow).toHaveBeenLastCalledWith(null);
+    });
+  });
+
+  describe('resolveFlowEventAtomic / deleteFlowEventAtomic optimistic branches', () => {
+    const flowEvent = (overrides: Record<string, unknown> = {}) =>
+      ({
+        schId: 'sch-1',
+        pos: 3,
+        dueOn: '2026-07-01',
+        amt: 2500,
+        item: {
+          id: 'item-1',
+          nm: 'Test Item',
+          act: 'acc-1',
+          cat: 'cat-1',
+          trk: false,
+        },
+        ...overrides,
+      }) as never;
+
+    beforeEach(() => {
+      mockStateManager.currentFlows = [
+        {
+          id: 'item-1',
+          nm: 'Test Item',
+          act: 'acc-1',
+          cat: 'cat-1',
+          sch: [{ id: 'sch-1', res: [], del: [] }],
+        },
+      ];
+      mockStateManager.currentAccounts = [{ id: 'acc-1', bal: 10000 }];
+      mockStateManager.currentCategories = [{ id: 'cat-1', typ: 'E' }];
+      mockStateManager.currentSelectedFlow = { id: 'item-1' };
+      mockStateManager.currentSelectedAccount = { id: 'acc-1', bal: 10000 };
+    });
+
+    it('resolve applies the no-transaction balance impact and re-selects the flow', async () => {
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          return { success: true, historyId: 'h1' };
+        },
+      );
+
+      const result = await flowService.resolveFlowEventAtomic(flowEvent());
+
+      expect(result).toEqual({ success: true, historyId: 'h1' });
+      // Position registered against stale-refetch resurrection.
+      expect(
+        mockStateManager.registerOptimisticPositionOp,
+      ).toHaveBeenCalledWith('item-1', 'sch-1', 3, 'res');
+      // Selected flow re-pointed at the updated snapshot (392).
+      expect(mockStateManager.setSelectedFlow).toHaveBeenCalled();
+      // Expense with no transactions: balance decreases by |amt| (403+).
+      const accounts = mockStateManager.setAccounts.mock.lastCall![0];
+      expect(accounts[0].bal).toBe(7500);
+      expect(mockStateManager.setSelectedAccount).toHaveBeenCalled();
+    });
+
+    it("resolve reads the category type from the change's category when present (360)", async () => {
+      mockStateManager.currentCategories = [
+        { id: 'cat-1', typ: 'E' },
+        { id: 'cat-income', typ: 'I' },
+      ];
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          return { success: true, historyId: 'h1' };
+        },
+      );
+
+      await flowService.resolveFlowEventAtomic(
+        flowEvent({ change: { cat: 'cat-income', amt: 1000 } }),
+      );
+
+      // Income: balance increases.
+      const accounts = mockStateManager.setAccounts.mock.lastCall![0];
+      expect(accounts[0].bal).toBe(11000);
+    });
+
+    it('resolve rollback restores items, selection, and balances (470)', async () => {
+      const originalItems = [...mockStateManager.currentFlows];
+      const originalAccounts = [...mockStateManager.currentAccounts];
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          options.rollback();
+          return { success: true, historyId: 'h1' };
+        },
+      );
+
+      await flowService.resolveFlowEventAtomic(flowEvent());
+
+      expect(mockStateManager.clearOptimisticPositionOp).toHaveBeenCalledWith(
+        'item-1',
+        'sch-1',
+        3,
+      );
+      expect(mockStateManager.setFlows).toHaveBeenLastCalledWith(originalItems);
+      expect(mockStateManager.setAccounts).toHaveBeenLastCalledWith(
+        originalAccounts,
+      );
+    });
+
+    it('delete re-selects the updated flow snapshot when it was selected (522)', async () => {
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          return { success: true, historyId: 'h2' };
+        },
+      );
+
+      const result = await flowService.deleteFlowEventAtomic(flowEvent());
+
+      expect(result).toEqual({ success: true, historyId: 'h2' });
+      expect(
+        mockStateManager.registerOptimisticPositionOp,
+      ).toHaveBeenCalledWith('item-1', 'sch-1', 3, 'del');
+      expect(mockStateManager.setSelectedFlow).toHaveBeenCalled();
+    });
+
+    it('delete rollback restores the flows snapshot and the selected flow (552)', async () => {
+      const originalFlows = mockStateManager.currentFlows;
+      const selected = mockStateManager.currentSelectedFlow;
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          options.rollback();
+          return { success: true, historyId: 'h3' };
+        },
+      );
+
+      await flowService.deleteFlowEventAtomic(flowEvent());
+
+      expect(mockStateManager.clearOptimisticPositionOp).toHaveBeenCalledWith(
+        'item-1',
+        'sch-1',
+        3,
+      );
+      expect(mockStateManager.setFlows.mock.lastCall![0]).toBe(originalFlows);
+      expect(mockStateManager.setSelectedFlow.mock.lastCall![0]).toBe(selected);
     });
   });
 });
@@ -726,5 +1035,104 @@ describe('CategoryApiService - Optimistic Create HTTP Fallback', () => {
       'corr-cat-err',
     );
     expect(mockStateManager.confirmOptimistic).not.toHaveBeenCalled();
+  });
+});
+
+describe('CategoryApiService - delete re-points flows', () => {
+  let categoryService: CategoryApiService;
+
+  beforeEach(() => {
+    (CategoryApiService as any).instance = undefined;
+    categoryService = CategoryApiService.getInstance();
+    vi.clearAllMocks();
+
+    mockStateManager.budgetId = 'budget-1';
+    mockStateManager.currentCategories = [
+      { id: 'cat-1', nm: 'Food', typ: 'E', sort: 1 },
+      { id: 'cat-2', nm: 'Other', typ: 'E', sort: 2 },
+    ] as never[];
+    mockStateManager.currentSelectedCategory = { id: 'cat-1' };
+    mockStateManager.currentFlows = [
+      { id: 'item-1', nm: 'Groceries', cat: 'cat-1' },
+      { id: 'item-2', nm: 'Rent', cat: 'cat-2' },
+    ] as never[];
+    mockApiClient.request.mockResolvedValue(undefined);
+  });
+
+  it('optimistic delete re-points affected flows to the replacement, removes the category, and clears the selection', async () => {
+    await categoryService.deleteCategory('cat-1', 'cat-2', {
+      optimistic: true,
+      correlationId: 'corr-cat-del',
+    });
+
+    // Flows re-pointed FIRST (prevents calculator crashes on a dangling cat).
+    const repointed = mockStateManager.setFlows.mock.calls[0][0];
+    expect(repointed.find((i: any) => i.id === 'item-1').cat).toBe('cat-2');
+    expect(repointed.find((i: any) => i.id === 'item-2').cat).toBe('cat-2');
+    // Category removed and the deleted selection cleared.
+    const categories = mockStateManager.setCategories.mock.calls[0][0];
+    expect(categories.find((c: any) => c.id === 'cat-1')).toBeUndefined();
+    expect(mockStateManager.setSelectedCategory).toHaveBeenCalledWith(null);
+    // The DELETE carries the replacement in the query string.
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'DELETE',
+      '/api/budgets/budget-1/categories/cat-1?replacementCategoryId=cat-2',
+      undefined,
+      { correlationId: 'corr-cat-del' },
+    );
+  });
+
+  it('optimistic rollback restores categories, flows, and the selected category', async () => {
+    await categoryService.deleteCategory('cat-1', 'cat-2', {
+      optimistic: true,
+      correlationId: 'corr-cat-del',
+    });
+
+    const rollback = mockStateManager.trackOptimistic.mock.calls[0][1].rollback;
+    rollback();
+
+    expect(mockStateManager.setCategories.mock.lastCall![0]).toBe(
+      mockStateManager.currentCategories,
+    );
+    expect(mockStateManager.setFlows.mock.lastCall![0]).toBe(
+      mockStateManager.currentFlows,
+    );
+    expect(mockStateManager.setSelectedCategory.mock.lastCall![0]).toBe(
+      mockStateManager.currentSelectedCategory,
+    );
+  });
+
+  it('non-optimistic delete re-points flows only after the API succeeds', async () => {
+    await categoryService.deleteCategory('cat-1', 'cat-2');
+
+    expect(mockApiClient.request).toHaveBeenCalled();
+    const repointed = mockStateManager.setFlows.mock.lastCall![0];
+    expect(repointed.find((i: any) => i.id === 'item-1').cat).toBe('cat-2');
+  });
+});
+
+describe('BudgetApiService.selectBudget', () => {
+  let budgetService: BudgetApiService;
+
+  beforeEach(() => {
+    (BudgetApiService as any).instance = undefined;
+    budgetService = BudgetApiService.getInstance();
+    vi.clearAllMocks();
+    mockStateManager.budgetId = 'budget-1';
+  });
+
+  it('clears every child collection (including flows) when switching budgets', () => {
+    budgetService.selectBudget({ id: 'budget-2', nm: 'Other' } as never);
+
+    expect(mockStateManager.setFlows).toHaveBeenCalledWith(null);
+    expect(mockStateManager.setSelectedFlow).toHaveBeenCalledWith(null);
+    expect(mockStateManager.setAccounts).toHaveBeenCalledWith(null);
+    expect(mockStateManager.setCategories).toHaveBeenCalledWith(null);
+    expect(mockStateManager.budgetId).toBe('budget-2');
+  });
+
+  it('does nothing when re-selecting the current budget', () => {
+    budgetService.selectBudget({ id: 'budget-1', nm: 'Same' } as never);
+    expect(mockStateManager.setFlows).not.toHaveBeenCalled();
   });
 });

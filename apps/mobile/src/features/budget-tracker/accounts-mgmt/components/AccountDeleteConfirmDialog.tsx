@@ -14,7 +14,7 @@ interface AccountDeleteConfirmDialogProps {
 }
 
 interface DeleteAnalysisResult {
-  affectedItemsCount: number;
+  affectedFlowsCount: number;
   isAnalyzing: boolean;
 }
 
@@ -26,7 +26,7 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult>({
-    affectedItemsCount: 0,
+    affectedFlowsCount: 0,
     isAnalyzing: true,
   });
   const [isDeleting, setIsDeleting] = useState(false);
@@ -40,23 +40,23 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
 
       try {
         // Get current values from observables with a 2-second timeout
-        const items = await firstValueFrom(
-          budgetTrackerService.items$.pipe(timeout(2000)),
+        const flows = await firstValueFrom(
+          budgetTrackerService.flows$.pipe(timeout(2000)),
         ).catch(() => []);
 
-        // Calculate affected items
-        const affectedItems = (items || []).filter(
-          (item) => item.act === account.id,
+        // Calculate affected flows
+        const affectedFlows = (flows || []).filter(
+          (flow) => flow.act === account.id,
         );
 
         setAnalysis({
-          affectedItemsCount: affectedItems.length,
+          affectedFlowsCount: affectedFlows.length,
           isAnalyzing: false,
         });
       } catch (error) {
         console.error('Error analyzing account deletion impact:', error);
         setAnalysis({
-          affectedItemsCount: 0,
+          affectedFlowsCount: 0,
           isAnalyzing: false,
         });
       }
@@ -121,11 +121,11 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
             </p>
             <ul style={{ marginBottom: '1rem' }}>
               <li>
-                {analysis.affectedItemsCount} budget item
-                {analysis.affectedItemsCount !== 1 ? 's' : ''} and schedules
+                {analysis.affectedFlowsCount} budget flow
+                {analysis.affectedFlowsCount !== 1 ? 's' : ''} and schedules
               </li>
-              <li>Scheduled events for those items</li>
-              <li>Transaction history for those items</li>
+              <li>Scheduled events for those flows</li>
+              <li>Transaction history for those flows</li>
             </ul>
             <p>
               <strong>This action cannot be undone.</strong>

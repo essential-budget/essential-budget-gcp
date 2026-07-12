@@ -13,7 +13,7 @@ interface ForecastPeriodButtonProps {
  * ForecastPeriodButton - Self-contained button for selecting forecast period
  *
  * Subscribes to centralized forecastYears state from BudgetTrackerService.
- * When changed, triggers ItemEventCalculator to regenerate events.
+ * When changed, triggers FlowEventCalculator to regenerate events.
  */
 export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
   testId,

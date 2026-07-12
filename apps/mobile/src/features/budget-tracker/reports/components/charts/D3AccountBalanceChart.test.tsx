@@ -5,7 +5,7 @@ import { BehaviorSubject } from 'rxjs';
 import type {
   Account,
   Category,
-  ItemEvent,
+  FlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 
@@ -13,24 +13,24 @@ import type { IBudgetTrackerService } from '@/features/budget-tracker/services/I
  * Render-based tests for D3AccountBalanceChart's item-event/item edit wiring
  * (slice 1.2 of the chart-edit-modal-consolidation plan).
  *
- * Before this slice, Account Balances rendered ItemEventEditModal directly with
- * no ItemEditModal and no "Go to parent item" bridge, so the link was a silent
- * no-op. The slice rewires it through the shared useItemEventEditing +
- * ItemEventEditModals unit and adds an items$ -> fullItems subscription so the
+ * Before this slice, Account Balances rendered FlowEventEditModal directly with
+ * no FlowEditModal and no "Go to parent flow" bridge, so the link was a silent
+ * no-op. The slice rewires it through the shared useFlowEventEditing +
+ * FlowEventEditModals unit and adds an items$ -> fullFlows subscription so the
  * parent item hydrates with its schedule.
  *
  * These mount the real chart with the REAL editing hook and REAL
- * ItemEventEditModals (only the two leaf modals are stubbed), then assert:
+ * FlowEventEditModals (only the two leaf modals are stubbed), then assert:
  *  - a legend double-click on an event row opens the shared event modal and
  *    selects the event in the service;
- *  - "Go to parent item" closes the event modal and opens the parent ItemEditModal
+ *  - "Go to parent flow" closes the event modal and opens the parent FlowEditModal
  *    populated with the FULL item from this chart's own items$ subscription
  *    (the thin event.item is hydrated to the scheduled item - the bug fix);
  *  - the inline schId guard is preserved (a malformed event is a no-op here);
  *  - the unchanged account branch still opens AccountEditModal.
  */
 
-const selectItemEvent = vi.fn();
+const selectFlowEvent = vi.fn();
 
 const { EVENT_ITEM, ACCOUNT_ITEM, EVENT_ITEM_NO_SCHID } = vi.hoisted(() => {
   const event = {
@@ -124,7 +124,7 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
     p.isOpen ? <div>{p.children}</div> : null,
 }));
 
-// ---- edit modals: stub only the two LEAF modals; ItemEventEditModals + the
+// ---- edit modals: stub only the two LEAF modals; FlowEventEditModals + the
 // editing hook run for real so the bridge + hydration are genuinely exercised.
 vi.mock(
   '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal',
@@ -136,28 +136,28 @@ vi.mock(
   }),
 );
 vi.mock(
-  '@/features/budget-tracker/items-mgmt/components/ItemEditModal',
+  '@/features/budget-tracker/items-mgmt/components/FlowEditModal',
   () => ({
-    default: (p: { isOpen: boolean; item?: { nm?: string } }) =>
+    default: (p: { isOpen: boolean; flow?: { nm?: string } }) =>
       p.isOpen ? (
-        <div data-testid="item-modal">{p.item?.nm ?? 'none'}</div>
+        <div data-testid="item-modal">{p.flow?.nm ?? 'none'}</div>
       ) : null,
   }),
 );
 vi.mock(
-  '@/features/budget-tracker/planner/components/ItemEventEditModal',
+  '@/features/budget-tracker/planner/components/FlowEventEditModal',
   () => ({
     default: (p: {
       isOpen: boolean;
-      itemEvent?: { id: string; item?: unknown };
-      onEditItem?: (item: unknown) => void;
+      flowEvent?: { id: string; item?: unknown };
+      onEditFlow?: (item: unknown) => void;
     }) =>
       p.isOpen ? (
         <div data-testid="event-modal">
-          <span data-testid="event-id">{p.itemEvent?.id ?? 'none'}</span>
+          <span data-testid="event-id">{p.flowEvent?.id ?? 'none'}</span>
           <button
             data-testid="go-to-parent"
-            onClick={() => p.onEditItem?.(p.itemEvent?.item)}
+            onClick={() => p.onEditFlow?.(p.flowEvent?.item)}
           >
             parent
           </button>
@@ -170,13 +170,13 @@ import D3AccountBalanceChart from './D3AccountBalanceChart';
 
 function makeService() {
   return {
-    // items$ carries the FULL scheduled item; the thin event.item must hydrate
-    // to this on the "Go to parent item" path.
-    items$: new BehaviorSubject<unknown>([
+    // flows$ carries the FULL scheduled flow; the thin event.item must hydrate
+    // to this on the "Go to parent flow" path.
+    flows$: new BehaviorSubject<unknown>([
       { id: 'item1', nm: 'Rent FULL', schId: 'sch1' },
     ]),
     forecastYears$: new BehaviorSubject<number>(1),
-    selectItemEvent,
+    selectFlowEvent,
     saveAccount: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -186,7 +186,7 @@ let service = makeService();
 function renderChart() {
   return render(
     <D3AccountBalanceChart
-      itemEvents={[] as unknown as ItemEvent[]}
+      itemEvents={[] as unknown as FlowEvent[]}
       accounts={
         [{ id: 'acct1', nm: 'Checking', bal: 0 }] as unknown as Account[]
       }
@@ -215,12 +215,12 @@ describe('D3AccountBalanceChart edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('event-id')).toHaveTextContent('e9'),
     );
-    expect(selectItemEvent).toHaveBeenCalledWith(
+    expect(selectFlowEvent).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'e9' }),
     );
   });
 
-  it('"Go to parent item" opens the parent editor hydrated from items$', async () => {
+  it('"Go to parent flow" opens the parent editor hydrated from items$', async () => {
     renderChart();
     await waitFor(() =>
       expect(screen.getByTestId('legend')).toBeInTheDocument(),
@@ -233,7 +233,7 @@ describe('D3AccountBalanceChart edit wiring', () => {
 
     fireEvent.click(screen.getByTestId('go-to-parent'));
 
-    // The bridge closes the event modal and opens the item editor; editItem
+    // The bridge closes the event modal and opens the item editor; editFlow
     // hydrates the thin 'Rent THIN' to the FULL item from this chart's items$.
     await waitFor(() =>
       expect(screen.getByTestId('item-modal')).toHaveTextContent('Rent FULL'),
@@ -250,7 +250,7 @@ describe('D3AccountBalanceChart edit wiring', () => {
     fireEvent.click(screen.getByTestId('dbl-event-noschid'));
 
     // No schId -> guard blocks the open; no modal, no service selection.
-    await waitFor(() => expect(selectItemEvent).not.toHaveBeenCalled());
+    await waitFor(() => expect(selectFlowEvent).not.toHaveBeenCalled());
     expect(screen.queryByTestId('event-modal')).not.toBeInTheDocument();
   });
 

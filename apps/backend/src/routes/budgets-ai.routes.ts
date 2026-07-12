@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import {
@@ -21,8 +22,8 @@ import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import { sql } from '../db/config';
 import {
   rejectPlaidBudgetIfNotAuthorized,
-  buildPlaidStreamItems,
-  mergePlaidItemsIntoAIResponse,
+  buildPlaidStreamFlows,
+  mergePlaidFlowsIntoAIResponse,
   markBudgetPlaidPresent,
   linkPlaidAccountsAndSeedBalances,
 } from '../services/plaid-budget.helpers';
@@ -152,7 +153,12 @@ budgetAIRoutes.route('/', budgetAnalyzeRoutes);
 // Premium-gated: AI budget creation consumes general-AI tokens, which the free
 // tier does not get (free users' only AI path is receipt scanning, separately
 // quota-metered). requirePremium runs first, returning 403 before any AI call.
-budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
+// The gate is late-bound (a lambda over the live import binding) so in-process
+// route tests can substitute it via mock.module regardless of which test file
+// loaded this module first; runtime behavior is identical.
+const requirePremiumGate: MiddlewareHandler = (c, next) =>
+  requirePremium(c as never, next);
+budgetAIRoutes.post('/create-with-ai', requirePremiumGate, async (c) => {
   const correlationId = getCorrelationId(c);
 
   try {
@@ -259,15 +265,15 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     }
 
     // Build deterministic items from Plaid recurring streams (if present)
-    const { preCreatedItems, preCreatedCategories } =
-      buildPlaidStreamItems(fileSectionsTyped);
+    const { preCreatedFlows, preCreatedCategories } =
+      buildPlaidStreamFlows(fileSectionsTyped);
 
     const prompt = PromptGenerationService.generateBudgetPrompt(
       transactionText,
       budgetName,
       currency,
       fileSectionsTyped,
-      preCreatedItems.length > 0 ? preCreatedItems.slice(0, 50) : undefined,
+      preCreatedFlows.length > 0 ? preCreatedFlows.slice(0, 50) : undefined,
     );
 
     // Log input sizes for monitoring and debugging
@@ -425,21 +431,21 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     );
 
     // Merge pre-created Plaid items into AI response (if any)
-    const mergedData = mergePlaidItemsIntoAIResponse(
+    const mergedData = mergePlaidFlowsIntoAIResponse(
       validationResult.data,
-      preCreatedItems,
+      preCreatedFlows,
       preCreatedCategories,
     );
-    if (preCreatedItems.length > 0) {
+    if (preCreatedFlows.length > 0) {
       console.log(
-        `[AI Create Budget] [${correlationId}] Merged ${preCreatedItems.length} Plaid stream items + ${validationResult.data.items.length} AI items`,
+        `[AI Create Budget] [${correlationId}] Merged ${preCreatedFlows.length} Plaid stream items + ${validationResult.data.flows.length} AI flows`,
       );
     }
 
     // Post-process: enforce auto-pay rules that AI may ignore
-    // Tracking items (variable spending) must never be auto-pay
-    if (mergedData.items) {
-      for (const item of mergedData.items) {
+    // Tracking flows (variable spending) must never be auto-pay
+    if (mergedData.flows) {
+      for (const item of mergedData.flows) {
         if (item.trk) {
           item.auto = false;
         }
@@ -500,7 +506,7 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     return c.json({
       success: true,
       budgetId: importResult.budgetId,
-      itemCount: importResult.itemCount,
+      flowCount: importResult.flowCount,
       accountCount: importResult.accountCount,
       categoryCount: importResult.categoryCount,
       tokens: aiResponse.tokens,
@@ -615,7 +621,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     // Atomic RLS: embed access check to avoid TOCTOU with the access check above
     const existingHashesResult = await sql`
       SELECT th.hash FROM transaction_hashes th
-      JOIN items i ON th.item_id = i.id
+      JOIN flows i ON th.flow_id = i.id
       WHERE i.budget_id = ${budgetId}::uuid
         AND EXISTS (
           SELECT 1 FROM budget_access ba

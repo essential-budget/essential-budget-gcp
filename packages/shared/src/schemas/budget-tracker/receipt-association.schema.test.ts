@@ -29,8 +29,8 @@ const event = {
 };
 
 const bucket = {
-  itemId: 'i1',
-  itemNm: 'Groceries',
+  flowId: 'i1',
+  flowNm: 'Groceries',
   trk: false,
   event,
   events: [event],
@@ -105,7 +105,7 @@ describe('receipt-association schemas', () => {
   it('requires the re-target candidate events array', () => {
     const { events: _events, ...noEvents } = bucket;
     expect(ProposedBucketSchema.safeParse(noEvents).success).toBe(false);
-    // An empty candidate list is valid (an Item with no open events).
+    // An empty candidate list is valid (a Flow with no open events).
     expect(
       ProposedBucketSchema.safeParse({ ...bucket, events: [] }).success,
     ).toBe(true);
@@ -122,7 +122,7 @@ describe('receipt-association schemas', () => {
 describe('confirm-association schemas', () => {
   it('parses a confirm request with per-bucket event overrides', () => {
     const parsed = ConfirmAssociationRequestSchema.parse({
-      events: [{ itemId: 'i1', schId: 's2', pos: 3 }],
+      events: [{ flowId: 'i1', schId: 's2', pos: 3 }],
     });
     expect(parsed.events?.[0].pos).toBe(3);
   });
@@ -139,7 +139,7 @@ describe('confirm-association schemas', () => {
 
   it('rejects an event choice missing its position', () => {
     expect(
-      AssociationEventChoiceSchema.safeParse({ itemId: 'i1', schId: 's1' })
+      AssociationEventChoiceSchema.safeParse({ flowId: 'i1', schId: 's1' })
         .success,
     ).toBe(false);
   });
@@ -148,14 +148,14 @@ describe('confirm-association schemas', () => {
     const parsed = ConfirmAssociationResponseSchema.parse({
       posted: 2,
       resolved: 1,
-      itemsTracked: ['i1', 'i2'],
+      flowsTracked: ['i1', 'i2'],
     });
     expect(parsed.posted).toBe(2);
     expect(
       ConfirmAssociationResponseSchema.safeParse({
         posted: 1.5,
         resolved: 0,
-        itemsTracked: [],
+        flowsTracked: [],
       }).success,
     ).toBe(false);
   });
@@ -166,5 +166,66 @@ describe('confirm-association schemas', () => {
       true,
     );
     expect(ConfirmRejectReasonSchema.safeParse('empty').success).toBe(false);
+  });
+});
+
+describe('Flow wire keys only (flow rename slice 5.1, L5)', () => {
+  it('rejects a bucket carrying only the retired legacy keys', () => {
+    const { flowId: _f, flowNm: _n, ...legacyBucket } = bucket;
+    expect(
+      ProposedBucketSchema.safeParse({
+        ...legacyBucket,
+        itemId: 'i1',
+        itemNm: 'Groceries',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('defaults resolvedFlowIds to [] when absent (canonical key)', () => {
+    const parsed = ProposedAssociationSchema.parse(proposal);
+    expect(parsed.resolvedFlowIds).toEqual([]);
+    const withResolved = ProposedAssociationSchema.parse({
+      ...proposal,
+      resolvedFlowIds: ['i1'],
+    });
+    expect(withResolved.resolvedFlowIds).toEqual(['i1']);
+  });
+
+  it('accepts an event choice keyed by flowId', () => {
+    const parsed = AssociationEventChoiceSchema.parse({
+      flowId: 'i1',
+      schId: 's1',
+      pos: 0,
+    });
+    expect(parsed.flowId).toBe('i1');
+  });
+
+  it('rejects an event choice keyed only by the retired legacy itemId', () => {
+    expect(
+      AssociationEventChoiceSchema.safeParse({
+        itemId: 'i1',
+        schId: 's1',
+        pos: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      AssociationEventChoiceSchema.safeParse({ schId: 's1', pos: 0 }).success,
+    ).toBe(false);
+  });
+
+  it('requires flowsTracked on a confirm response (itemsTracked is gone)', () => {
+    const parsed = ConfirmAssociationResponseSchema.parse({
+      posted: 1,
+      resolved: 0,
+      flowsTracked: ['i1'],
+    });
+    expect(parsed.flowsTracked).toEqual(['i1']);
+    expect(
+      ConfirmAssociationResponseSchema.safeParse({
+        posted: 1,
+        resolved: 0,
+        itemsTracked: ['i1'],
+      }).success,
+    ).toBe(false);
   });
 });

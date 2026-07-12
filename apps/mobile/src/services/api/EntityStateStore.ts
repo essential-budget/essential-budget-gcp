@@ -13,27 +13,28 @@ import type {
   Budget,
   Account,
   Category,
-  Item,
-  ItemEventChange,
+  Flow,
+  FlowEventChange,
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { IconGenerationProgressEvent } from '../DataSyncSSEService';
 import {
-  normalizeItemDates,
+  normalizeFlowDates,
   normalizeChangeDates,
   normalizeHistoryDates,
 } from './dateNormalizers';
 import { reconcileById } from './entityReconcile';
 
 /**
- * Supported entity types for optimistic updates
+ * Supported entity types for optimistic updates.
+ * 'flow' / 'flow-event' match the SSE wire strings (renamed in slice 5.2).
  */
 export type OptimisticEntityType =
   | 'budget'
   | 'account'
   | 'category'
-  | 'item'
-  | 'item-event';
+  | 'flow'
+  | 'flow-event';
 
 /**
  * Pending optimistic update metadata
@@ -56,7 +57,7 @@ export interface EntityLoader {
   loadBudgets(): Promise<void>;
   loadAccounts(): Promise<void>;
   loadCategories(): Promise<void>;
-  loadItems(): Promise<void>;
+  loadFlows(): Promise<void>;
   loadChanges(): Promise<void>;
 }
 
@@ -72,10 +73,10 @@ export class EntityStateStore {
   private static instance: EntityStateStore;
 
   // Short-TTL registry of optimistic resolve/delete position changes, so a
-  // refetch (bootstrap / reconnect / loadItems) that lands with a pre-commit
+  // refetch (bootstrap / reconnect / loadFlows) that lands with a pre-commit
   // server snapshot cannot resurrect a just-deleted or -resolved event - the
   // "delete an event and it comes back" bug (2026-06-20). See
-  // hydrateServerItems(). Entries clear when the server reflects them, on
+  // hydrateServerFlows(). Entries clear when the server reflects them, on
   // rollback, on undo, or after the TTL (server is then the source of truth).
   private static readonly OPTIMISTIC_POSITION_TTL_MS = 15_000;
   private optimisticPositionOps = new Map<string, OptimisticPositionOp>();
@@ -95,9 +96,9 @@ export class EntityStateStore {
   private selectedAccountSubject = new BehaviorSubject<Account | null>(null);
   private categoriesSubject = new BehaviorSubject<Category[] | null>(null);
   private selectedCategorySubject = new BehaviorSubject<Category | null>(null);
-  private itemsSubject = new BehaviorSubject<Item[] | null>(null);
-  private selectedItemSubject = new BehaviorSubject<Item | null>(null);
-  private changesSubject = new BehaviorSubject<ItemEventChange[] | null>(null);
+  private flowsSubject = new BehaviorSubject<Flow[] | null>(null);
+  private selectedFlowSubject = new BehaviorSubject<Flow | null>(null);
+  private changesSubject = new BehaviorSubject<FlowEventChange[] | null>(null);
   private selectedHistoryItemSubject = new BehaviorSubject<HistoryItem | null>(
     null,
   );
@@ -123,8 +124,8 @@ export class EntityStateStore {
   public readonly categories$ = this.categoriesSubject.asObservable();
   public readonly selectedCategory$ =
     this.selectedCategorySubject.asObservable();
-  public readonly items$ = this.itemsSubject.asObservable();
-  public readonly selectedItem$ = this.selectedItemSubject.asObservable();
+  public readonly flows$ = this.flowsSubject.asObservable();
+  public readonly selectedFlow$ = this.selectedFlowSubject.asObservable();
   public readonly changes$ = this.changesSubject.asObservable();
   public readonly selectedHistoryItem$ =
     this.selectedHistoryItemSubject.asObservable();
@@ -211,12 +212,12 @@ export class EntityStateStore {
 
   // ============= SYNCHRONOUS GETTERS =============
 
-  public get currentChanges(): ItemEventChange[] {
+  public get currentChanges(): FlowEventChange[] {
     return this.changesSubject.value || [];
   }
 
   /** Raw nullable value — SSE handlers use this to skip when changes not loaded. */
-  public get rawChanges(): ItemEventChange[] | null {
+  public get rawChanges(): FlowEventChange[] | null {
     return this.changesSubject.value;
   }
 
@@ -244,12 +245,12 @@ export class EntityStateStore {
     return this.selectedCategorySubject.value;
   }
 
-  public get currentItems(): Item[] | null {
-    return this.itemsSubject.value;
+  public get currentFlows(): Flow[] | null {
+    return this.flowsSubject.value;
   }
 
-  public get currentSelectedItem(): Item | null {
-    return this.selectedItemSubject.value;
+  public get currentSelectedFlow(): Flow | null {
+    return this.selectedFlowSubject.value;
   }
 
   public get currentSelectedHistoryItem(): HistoryItem | null {
@@ -301,15 +302,15 @@ export class EntityStateStore {
     this.selectedCategorySubject.next(category);
   }
 
-  setItems(items: Item[] | null): void {
-    const normalized = items ? items.map(normalizeItemDates) : null;
+  setFlows(flows: Flow[] | null): void {
+    const normalized = flows ? flows.map(normalizeFlowDates) : null;
     // Reconcile the NORMALIZED value against the stored (also normalized) one,
     // so an identical refetch is a no-op and a partial change keeps unchanged
-    // items' references. hydrateServerItems funnels through here, so this
+    // flows' references. hydrateServerFlows funnels through here, so this
     // covers the reconnect/bootstrap refetch path too (S1/S2).
-    const reconciled = reconcileById(this.itemsSubject.value, normalized);
-    if (reconciled === this.itemsSubject.value) return;
-    this.itemsSubject.next(reconciled);
+    const reconciled = reconcileById(this.flowsSubject.value, normalized);
+    if (reconciled === this.flowsSubject.value) return;
+    this.flowsSubject.next(reconciled);
   }
 
   private optimisticPositionKey(
@@ -353,20 +354,20 @@ export class EntityStateStore {
   }
 
   /**
-   * Apply a server snapshot of items from a refetch (bootstrap / reconnect /
-   * loadItems) while preserving optimistic resolve/delete position changes the
+   * Apply a server snapshot of flows from a refetch (bootstrap / reconnect /
+   * loadFlows) while preserving optimistic resolve/delete position changes the
    * server has not caught up to yet.
    *
    * Why: a refetch can resolve with a snapshot taken BEFORE a just-committed
    * optimistic delete (e.g. an in-flight login bootstrap, or the SSE-reconnect
-   * refresh). Raw setItems(serverItems) would then resurrect the event in the
+   * refresh). Raw setFlows(serverFlows) would then resurrect the event in the
    * planner. Here we re-apply any still-pending op the snapshot is missing,
    * confirm-and-clear ops the server already reflects, and drop ops past the
    * TTL so the server is authoritative in steady state.
    */
-  hydrateServerItems(items: Item[] | null): void {
-    if (!items || this.optimisticPositionOps.size === 0) {
-      this.setItems(items);
+  hydrateServerFlows(flows: Flow[] | null): void {
+    if (!flows || this.optimisticPositionOps.size === 0) {
+      this.setFlows(flows);
       return;
     }
 
@@ -384,7 +385,7 @@ export class EntityStateStore {
       opsByItem.set(op.itemId, list);
     }
 
-    const reconciled = items.map((item) => {
+    const reconciled = flows.map((item) => {
       const ops = opsByItem.get(item.id);
       if (!ops || ops.length === 0) return item;
 
@@ -416,15 +417,15 @@ export class EntityStateStore {
       this.optimisticPositionOps.delete(key);
     }
 
-    this.setItems(reconciled);
+    this.setFlows(reconciled);
   }
 
-  setSelectedItem(item: Item | null): void {
-    const normalized = item ? normalizeItemDates(item) : null;
-    this.selectedItemSubject.next(normalized);
+  setSelectedFlow(item: Flow | null): void {
+    const normalized = item ? normalizeFlowDates(item) : null;
+    this.selectedFlowSubject.next(normalized);
   }
 
-  setChanges(changes: ItemEventChange[] | null): void {
+  setChanges(changes: FlowEventChange[] | null): void {
     const normalized = changes ? changes.map(normalizeChangeDates) : null;
     const reconciled = reconcileById(this.changesSubject.value, normalized);
     if (reconciled === this.changesSubject.value) return;
@@ -477,7 +478,7 @@ export class EntityStateStore {
     this.sseReconnectedSubject.next();
   }
 
-  emitItemDeleted(itemId: string): void {
+  emitFlowDeleted(itemId: string): void {
     this.itemDeletedSubject.next(itemId);
   }
 
@@ -572,15 +573,15 @@ export class EntityStateStore {
     realData: unknown,
   ): void {
     switch (entityType) {
-      case 'item': {
-        const items = this.currentItems;
-        if (items) {
-          const realItem = normalizeItemDates(realData as Item);
-          const updated = items.map((i) => (i.id === tempId ? realItem : i));
-          this.itemsSubject.next(updated);
+      case 'flow': {
+        const flows = this.currentFlows;
+        if (flows) {
+          const realItem = normalizeFlowDates(realData as Flow);
+          const updated = flows.map((i) => (i.id === tempId ? realItem : i));
+          this.flowsSubject.next(updated);
 
-          if (this.selectedItemSubject.value?.id === tempId) {
-            this.selectedItemSubject.next(realItem);
+          if (this.selectedFlowSubject.value?.id === tempId) {
+            this.selectedFlowSubject.next(realItem);
           }
         }
         break;
@@ -633,10 +634,10 @@ export class EntityStateStore {
         }
         break;
       }
-      case 'item-event': {
+      case 'flow-event': {
         const changes = this.changesSubject.value;
         if (changes) {
-          const realChange = normalizeChangeDates(realData as ItemEventChange);
+          const realChange = normalizeChangeDates(realData as FlowEventChange);
           const [tempSchId, tempPos] = tempId.split('|');
           const updated = changes.map((c) =>
             c.schId === tempSchId && c.pos === Number(tempPos) ? realChange : c,
@@ -692,8 +693,8 @@ export class EntityStateStore {
     this.selectedAccountSubject.next(null);
     this.categoriesSubject.next(null);
     this.selectedCategorySubject.next(null);
-    this.itemsSubject.next(null);
-    this.selectedItemSubject.next(null);
+    this.flowsSubject.next(null);
+    this.selectedFlowSubject.next(null);
     this.changesSubject.next(null);
     this.selectedHistoryItemSubject.next(null);
     this._budgetId = null;
@@ -709,8 +710,8 @@ export class EntityStateStore {
     this.selectedAccountSubject.complete();
     this.categoriesSubject.complete();
     this.selectedCategorySubject.complete();
-    this.itemsSubject.complete();
-    this.selectedItemSubject.complete();
+    this.flowsSubject.complete();
+    this.selectedFlowSubject.complete();
     this.changesSubject.complete();
     this.selectedHistoryItemSubject.complete();
     this.historyRefreshTriggerSubject.complete();

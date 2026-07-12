@@ -9,12 +9,13 @@ import { z } from 'zod';
  * The app looks up transaction details by hash from the original parsed data,
  * so we don't need the AI to return date/description/amount.
  *
- * Structure:
+ * Structure (the `flowId` key is the wire contract for the parent Flow's id;
+ * renamed from the legacy `itmId` in slice 5.1):
  * [
  *   {
  *     actId: "account-uuid",
  *     events: [
- *       { itmId: "item-uuid", pos: 0, trk: false, matches: [{ hash: "..." }] }
+ *       { flowId: "flow-uuid", pos: 0, trk: false, matches: [{ hash: "..." }] }
  *     ]
  *   }
  * ]
@@ -37,18 +38,18 @@ const rawTransactionMatchSchema = z.object({
 });
 
 /**
- * Raw item event match - clean types for JSON Schema
+ * Raw flow event match - clean types for JSON Schema
  * NOTE: pos has explicit max to avoid Gemini "too many states" error from MAX_SAFE_INTEGER
  */
-const rawItemEventMatchSchema = z.object({
-  itmId: z.string().min(1).describe('UUID of the scheduled item'),
+const rawFlowEventMatchSchema = z.object({
+  flowId: z.string().min(1).describe('UUID of the scheduled flow'),
   pos: z
     .number()
     .int()
     .min(0)
     .max(10000)
     .describe('Event position (0-based index)'),
-  trk: z.boolean().describe('Whether this is a tracking item'),
+  trk: z.boolean().describe('Whether this is a tracking flow'),
   matches: z
     .array(rawTransactionMatchSchema)
     .min(1)
@@ -61,7 +62,7 @@ const rawItemEventMatchSchema = z.object({
 const rawAccountEventsSchema = z.object({
   actId: z.string().min(1).describe('UUID of the account'),
   events: z
-    .array(rawItemEventMatchSchema)
+    .array(rawFlowEventMatchSchema)
     .describe('Matched events for this account'),
 });
 
@@ -114,24 +115,24 @@ const aiTransactionMatchSchema = z
   .passthrough(); // Ignore extra fields AI might include (date, description, amount)
 
 /**
- * Matched item event - accepts any matches array for initial parsing
+ * Matched flow event - accepts any matches array for initial parsing
  * Empty matches are filtered out at the account level via transform
  */
-const aiItemEventMatchLooseSchema = z
+const aiFlowEventMatchLooseSchema = z
   .object({
-    itmId: requiredString, // UUID from scheduled event (abbreviated)
+    flowId: requiredString, // UUID from scheduled event (abbreviated)
     pos: coercedInt, // Event position (abbreviated from eventPos)
-    trk: nullableBoolean, // Is tracking item (abbreviated from isTracking)
+    trk: nullableBoolean, // Is tracking flow (abbreviated from isTracking)
     matches: z.array(aiTransactionMatchSchema), // No min - filtering happens at account level
   })
   .passthrough(); // Ignore extra fields AI might include (itemName, period)
 
 /**
- * Matched item event with one or more transaction matches (output type after filtering)
+ * Matched flow event with one or more transaction matches (output type after filtering)
  */
-const aiItemEventMatchSchema = z
+const aiFlowEventMatchSchema = z
   .object({
-    itmId: requiredString,
+    flowId: requiredString,
     pos: coercedInt,
     trk: nullableBoolean,
     matches: z.array(aiTransactionMatchSchema).min(1),
@@ -145,7 +146,7 @@ const aiItemEventMatchSchema = z
 const aiAccountEventsSchema = z
   .object({
     actId: requiredString, // Account UUID (abbreviated)
-    events: z.array(aiItemEventMatchLooseSchema),
+    events: z.array(aiFlowEventMatchLooseSchema),
   })
   .passthrough()
   .transform((account) => ({
@@ -165,7 +166,7 @@ export const aiTransactionMatchingResponseSchema = z.array(
  * Type exports
  */
 export type AITransactionMatch = z.infer<typeof aiTransactionMatchSchema>;
-export type AIItemEventMatch = z.infer<typeof aiItemEventMatchSchema>;
+export type AIFlowEventMatch = z.infer<typeof aiFlowEventMatchSchema>;
 export type AIAccountEvents = z.infer<typeof aiAccountEventsSchema>;
 export type AITransactionMatchingResponse = z.infer<
   typeof aiTransactionMatchingResponseSchema

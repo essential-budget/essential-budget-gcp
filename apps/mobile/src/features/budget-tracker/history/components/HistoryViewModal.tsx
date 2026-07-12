@@ -14,7 +14,7 @@ import { arrowUndoOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import {
   HistoryItem,
-  Item,
+  Flow,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -42,7 +42,7 @@ interface HistoryViewModalProps {
   onClose: () => void;
   historyItemId?: string; // ID of history item to fetch and display (only used if historyItem not provided)
   historyItem?: HistoryItem; // Pre-fetched history item from cache (skip API call if provided)
-  parentItem?: Item; // Parent item for the second tab
+  parentItem?: Flow; // Parent item for the second tab
   accounts: Account[]; // Current accounts for icon/color lookup
   categories: Category[]; // Current categories for icon/color lookup
   onUndoSuccess?: () => void; // Callback for when undo operation succeeds
@@ -271,7 +271,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 <IonLabel>Event</IonLabel>
               </IonSegmentButton>
               <IonSegmentButton value="item">
-                <IonLabel>Item</IonLabel>
+                <IonLabel>Flow</IonLabel>
               </IonSegmentButton>
             </IonSegment>
 
@@ -773,15 +773,15 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               </>
             )}
 
-            {/* Parent Item Tab */}
+            {/* Parent Flow Tab */}
             {activeTab === 'item' && parentItem && (
               <>
-                {/* Main item information */}
+                {/* Main flow information */}
                 <IonList inset={true}>
-                  {/* Item Name */}
+                  {/* Flow Name */}
                   <IonItem className="item-name" lines="full">
                     <div style={{ width: '100%' }}>
-                      <FieldLabel label="Item Name" required={false} />
+                      <FieldLabel label="Flow Name" required={false} />
                       <div
                         style={{
                           marginTop: '8px',
@@ -902,22 +902,22 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 <IonList inset={true}>
                   {/* TODO: Create a separate component in core/components for information notes like this. */}
                   <p className="info-note-bottom">
-                    This shows current item information. The details may differ
+                    This shows current flow information. The details may differ
                     if the event had changes when it was{' '}
                     {historyItem.sts === 'R' ? 'resolved' : 'deleted'}, or if
-                    the item has been updated since then.
+                    the flow has been updated since then.
                   </p>
                 </IonList>
               </>
             )}
 
-            {/* No parent item found */}
+            {/* No parent flow found */}
             {activeTab === 'item' && !parentItem && (
               <IonList inset={true}>
                 <IonItem>
                   <IonLabel>
                     <h2 style={{ textAlign: 'center' }}>
-                      The parent item no longer exists.
+                      The parent flow no longer exists.
                     </h2>
                   </IonLabel>
                 </IonItem>

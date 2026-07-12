@@ -4,16 +4,16 @@
  *
  * Tests for the full lifecycle of item event changes:
  * - GET /api/budgets/:budgetId/changes - List all changes
- * - GET /api/budgets/:budgetId/items/:itemId/changes - Get changes for item
- * - GET /api/budgets/:budgetId/items/:itemId/changes/:position - Get change at position
+ * - GET /api/budgets/:budgetId/flows/:itemId/changes - Get changes for item
+ * - GET /api/budgets/:budgetId/flows/:itemId/changes/:position - Get change at position
  * - POST /api/budgets/:budgetId/changes - Create/upsert change
  * - PUT /api/budgets/:budgetId/changes/:id - Update change
  * - POST /api/budgets/:budgetId/changes/:id/transaction - Add transaction
  * - POST /api/budgets/:budgetId/changes/:id/mark-history - Mark as history
  * - POST /api/budgets/:budgetId/changes/:id/restore - Restore from history
  * - DELETE /api/budgets/:budgetId/changes/:id - Delete change
- * - DELETE /api/budgets/:budgetId/items/:itemId/changes/:position - Delete by position
- * - POST /api/budgets/:budgetId/items/events/changes/bulk - Bulk upsert
+ * - DELETE /api/budgets/:budgetId/flows/:itemId/changes/:position - Delete by position
+ * - POST /api/budgets/:budgetId/flows/events/changes/bulk - Bulk upsert
  */
 
 import {
@@ -108,7 +108,7 @@ describe('Item Event Changes Lifecycle', () => {
     // Create item with schedule (generates positions)
     const itemRes = await apiRequest<ItemResponse>({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/items`,
+      path: `/api/budgets/${budgetId}/flows`,
       user: testUser,
       body: {
         nm: 'Test Item',
@@ -210,7 +210,7 @@ describe('Item Event Changes Lifecycle', () => {
     });
   });
 
-  describe('GET /api/budgets/:budgetId/items/:itemId/changes', () => {
+  describe('GET /api/budgets/:budgetId/flows/:itemId/changes', () => {
     it('should return changes for specific item', async () => {
       // Create changes for this item
       await apiRequest({
@@ -229,7 +229,7 @@ describe('Item Event Changes Lifecycle', () => {
 
       const response = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes`,
         user: testUser,
       });
 
@@ -242,7 +242,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Create a new item without changes
       const newItemRes = await apiRequest<{ id: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: testUser,
         body: {
           nm: 'No Changes Item',
@@ -255,7 +255,7 @@ describe('Item Event Changes Lifecycle', () => {
 
       const response = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${newItemRes.data.id}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${newItemRes.data.id}/changes`,
         user: testUser,
       });
 
@@ -265,7 +265,7 @@ describe('Item Event Changes Lifecycle', () => {
     });
   });
 
-  describe('GET /api/budgets/:budgetId/items/:itemId/changes/:position', () => {
+  describe('GET /api/budgets/:budgetId/flows/:itemId/changes/:position', () => {
     it('should return change at specific position', async () => {
       const position = 20250201;
       await apiRequest({
@@ -277,7 +277,7 @@ describe('Item Event Changes Lifecycle', () => {
 
       const response = await apiRequest<ItemEventChange>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes/${position}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes/${position}`,
         user: testUser,
       });
 
@@ -288,7 +288,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should return 404 for non-existent position', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes/99999999`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes/99999999`,
         user: testUser,
       });
 
@@ -298,7 +298,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should validate position is a number', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes/not-a-number`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes/not-a-number`,
         user: testUser,
       });
 
@@ -672,7 +672,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Verify it's gone
       const getResponse = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes`,
         user: testUser,
       });
 
@@ -698,7 +698,7 @@ describe('Item Event Changes Lifecycle', () => {
     });
   });
 
-  describe('DELETE /api/budgets/:budgetId/items/:itemId/changes/:position', () => {
+  describe('DELETE /api/budgets/:budgetId/flows/:itemId/changes/:position', () => {
     const position = 20251001;
 
     beforeEach(async () => {
@@ -713,7 +713,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should delete change by item ID and position', async () => {
       const response = await apiRequest<{ success: boolean }>({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes/${position}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes/${position}`,
         user: testUser,
       });
 
@@ -724,7 +724,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should validate position is a number', async () => {
       const response = await apiRequest({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes/not-a-number`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes/not-a-number`,
         user: testUser,
       });
 
@@ -741,7 +741,7 @@ describe('Item Event Changes Lifecycle', () => {
 
       const response = await apiRequest({
         method: 'DELETE',
-        path: `/api/budgets/${budgetId}/items/${itemId}/changes/${position}`,
+        path: `/api/budgets/${budgetId}/flows/${itemId}/changes/${position}`,
         user: testUser2,
       });
 
@@ -749,11 +749,11 @@ describe('Item Event Changes Lifecycle', () => {
     });
   });
 
-  describe('POST /api/budgets/:budgetId/items/events/changes/bulk', () => {
+  describe('POST /api/budgets/:budgetId/flows/events/changes/bulk', () => {
     it('should bulk upsert multiple changes', async () => {
       const response = await apiRequest<{ count?: number }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         user: testUser,
         body: {
           changes: [
@@ -770,7 +770,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should validate each change in array', async () => {
       const response = await apiRequest<{ error: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         user: testUser,
         body: {
           changes: [
@@ -786,7 +786,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should reject if changes is not an array', async () => {
       const response = await apiRequest<{ error: string }>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         user: testUser,
         body: {
           changes: 'not-an-array',
@@ -807,7 +807,7 @@ describe('Item Event Changes Lifecycle', () => {
 
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items/events/changes/bulk`,
+        path: `/api/budgets/${budgetId}/flows/events/changes/bulk`,
         user: testUser2,
         body: {
           changes: [{ itemId, schId: scheduleId, pos: 20251201, amt: 5000 }],
@@ -827,7 +827,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Create an item with TWO schedules to test schedule-independent positions
       const itemRes = await apiRequest<ItemResponse>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: testUser,
         body: {
           nm: 'Multi-Schedule Item',
@@ -898,7 +898,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should return changes with correct schId in response', async () => {
       const response = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${multiScheduleItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${multiScheduleItemId}/changes`,
         user: testUser,
       });
 
@@ -922,7 +922,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Update schedule 1's change
       const getRes = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${multiScheduleItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${multiScheduleItemId}/changes`,
         user: testUser,
       });
 
@@ -950,7 +950,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Verify schedule 2 change is unchanged
       const verifyRes = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${multiScheduleItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${multiScheduleItemId}/changes`,
         user: testUser,
       });
 
@@ -1032,7 +1032,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Create an item with TWO schedules for deletion testing
       const itemRes = await apiRequest<ItemResponse>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: testUser,
         body: {
           nm: 'Schedule Deletion Test Item',
@@ -1129,7 +1129,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Get all changes for the item
       const response = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${deleteTestItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${deleteTestItemId}/changes`,
         user: testUser,
       });
 
@@ -1160,7 +1160,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Get initial state
       const beforeRes = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${deleteTestItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${deleteTestItemId}/changes`,
         user: testUser,
       });
 
@@ -1188,7 +1188,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Verify schedule 1 changes are gone
       const afterRes = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${deleteTestItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${deleteTestItemId}/changes`,
         user: testUser,
       });
 
@@ -1268,7 +1268,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Create an item with one schedule for timing change testing
       const itemRes = await apiRequest<ItemResponse>({
         method: 'POST',
-        path: `/api/budgets/${budgetId}/items`,
+        path: `/api/budgets/${budgetId}/flows`,
         user: testUser,
         body: {
           nm: 'Schedule Change Test Item',
@@ -1314,7 +1314,7 @@ describe('Item Event Changes Lifecycle', () => {
     it('should retrieve changes count for schedule before timing change', async () => {
       const response = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${changeTestItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${changeTestItemId}/changes`,
         user: testUser,
       });
 
@@ -1333,7 +1333,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Step 1: Get changes for this schedule
       const getRes = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${changeTestItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${changeTestItemId}/changes`,
         user: testUser,
       });
 
@@ -1360,7 +1360,7 @@ describe('Item Event Changes Lifecycle', () => {
       // Step 3: Verify all cleared
       const afterRes = await apiRequest<ItemEventChange[]>({
         method: 'GET',
-        path: `/api/budgets/${budgetId}/items/${changeTestItemId}/changes`,
+        path: `/api/budgets/${budgetId}/flows/${changeTestItemId}/changes`,
         user: testUser,
       });
 

@@ -28,9 +28,9 @@ import { apiRequest } from '../utils/test-helpers';
 // Direct repository imports for Layer 2 testing
 import { AccountRepository } from '../../src/repositories/account.repository';
 import { CategoryRepository } from '../../src/repositories/category.repository';
-import { ItemRepository } from '../../src/repositories/item.repository';
+import { FlowRepository } from '../../src/repositories/flow.repository';
 import { HistoryRepository } from '../../src/repositories/history.repository';
-import { ItemEventChangeRepository } from '../../src/repositories/item-event-change.repository';
+import { FlowEventChangeRepository } from '../../src/repositories/flow-event-change.repository';
 
 /**
  * Helper type for creating items in tests.
@@ -65,9 +65,9 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
   // Repositories for direct testing
   let accountRepo: AccountRepository;
   let categoryRepo: CategoryRepository;
-  let itemRepo: ItemRepository;
+  let itemRepo: FlowRepository;
   let historyRepo: HistoryRepository;
-  let itemEventChangeRepo: ItemEventChangeRepository;
+  let itemEventChangeRepo: FlowEventChangeRepository;
 
   beforeAll(async () => {
     // Create two separate fixtures (each with their own budget and users)
@@ -77,9 +77,9 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
     // Initialize repositories
     accountRepo = new AccountRepository({});
     categoryRepo = new CategoryRepository({});
-    itemRepo = new ItemRepository({});
+    itemRepo = new FlowRepository({});
     historyRepo = new HistoryRepository({});
-    itemEventChangeRepo = new ItemEventChangeRepository({});
+    itemEventChangeRepo = new FlowEventChangeRepository({});
   });
 
   afterAll(async () => {
@@ -535,7 +535,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
       // User A tries to query User B's items with RLS-style JOIN
       const result = await sql`
         SELECT i.id, i.name
-        FROM items i
+        FROM flows i
         INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
         WHERE i.budget_id = ${fixtureB.budget.id}::uuid
           AND ba.shared_with_user_id = ${fixtureA.owner.pgUserId}::uuid
@@ -549,7 +549,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
       const sql = getTestDatabaseConnection();
 
       const result = await sql`
-        UPDATE items
+        UPDATE flows
         SET name = 'SQL Injection Attempt'
         WHERE id = ${fixtureB.items[0].id}::uuid
           AND budget_id = ${fixtureB.budget.id}::uuid
@@ -567,7 +567,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
       // Verify item unchanged
       const [item] = await sql`
-        SELECT name FROM items WHERE id = ${fixtureB.items[0].id}::uuid
+        SELECT name FROM flows WHERE id = ${fixtureB.items[0].id}::uuid
       `;
       expect(item.name).not.toBe('SQL Injection Attempt');
     });
@@ -576,7 +576,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
       const sql = getTestDatabaseConnection();
 
       const result = await sql`
-        DELETE FROM items
+        DELETE FROM flows
         WHERE id = ${fixtureB.items[0].id}::uuid
           AND budget_id = ${fixtureB.budget.id}::uuid
           AND EXISTS (
@@ -613,7 +613,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
     it('HTTP: User A blocked from reading User B items', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: `/api/budgets/${fixtureB.budget.id}/items`,
+        path: `/api/budgets/${fixtureB.budget.id}/flows`,
         user: fixtureA.owner,
         testName: 'cross-budget-http-items',
       });
@@ -624,7 +624,7 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
     it('HTTP: User A blocked from creating item in User B budget', async () => {
       const response = await apiRequest({
         method: 'POST',
-        path: `/api/budgets/${fixtureB.budget.id}/items`,
+        path: `/api/budgets/${fixtureB.budget.id}/flows`,
         user: fixtureA.owner,
         body: {
           nm: 'HTTP Injection',

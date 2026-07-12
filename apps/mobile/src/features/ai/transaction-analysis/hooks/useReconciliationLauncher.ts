@@ -1,17 +1,17 @@
 import { useCallback, useRef, useState } from 'react';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { useTransactionResolver } from '@/features/budget-tracker/planner/hooks/useTransactionResolver';
 import type { ReconciliationMode } from './useReconciliation';
 
 interface UseReconciliationLauncherOptions {
   /**
-   * Non-header, non-resolved planner events. Used by auto-resolve to apply the
-   * AI's suggested matches via `resolveItems`. Pages should pass an already-filtered
-   * list (no headers, no resolved events). The hook tracks the latest reference via
-   * a ref so confirmation always uses up-to-date events without re-creating the
-   * callback on every render.
+   * Non-header, non-resolved planner flow events. Used by auto-resolve to apply
+   * the AI's suggested matches via `resolveFlowEvents`. Pages should pass an
+   * already-filtered list (no headers, no resolved events). The hook tracks the
+   * latest reference via a ref so confirmation always uses up-to-date events
+   * without re-creating the callback on every render.
    */
-  plannerItems: ItemEvent[];
+  plannerFlowEvents: FlowEvent[];
 
   /** Default mode to pre-select on first open if `open()` is called without a mode. Defaults to 'auto-resolve'. */
   initialDefaultMode?: ReconciliationMode;
@@ -38,7 +38,7 @@ export interface UseReconciliationLauncherReturn {
     stage?: string,
     message?: string,
   ) => void;
-  /** Pass-through for `ReconciliationDialog`'s `onConfirm` prop. Calls `resolveItems` with the latest planner events. */
+  /** Pass-through for `ReconciliationDialog`'s `onConfirm` prop. Calls `resolveFlowEvents` with the latest planner events. */
   onConfirm: (resolutions: any[]) => Promise<{
     successCount: number;
     errorCount: number;
@@ -50,7 +50,7 @@ export interface UseReconciliationLauncherReturn {
 /**
  * Centralizes ReconciliationDialog launch state and callbacks so any page can
  * mount the dialog with identical behavior. Owns: open/close, default-mode
- * selection, AI loading state propagation, and confirmation-via-`resolveItems`.
+ * selection, AI loading state propagation, and confirmation-via-`resolveFlowEvents`.
  *
  * Used by PlannerPage and ChartsPage.
  */
@@ -66,11 +66,11 @@ export function useReconciliationLauncher(
   const [aiLoadingStage, setAiLoadingStage] = useState('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
 
-  const { resolveItems } = useTransactionResolver();
+  const { resolveFlowEvents } = useTransactionResolver();
 
   // Track latest events via ref so onConfirm doesn't change identity on every events update.
-  const plannerItemsRef = useRef(options.plannerItems);
-  plannerItemsRef.current = options.plannerItems;
+  const plannerFlowEventsRef = useRef(options.plannerFlowEvents);
+  plannerFlowEventsRef.current = options.plannerFlowEvents;
 
   const open = useCallback((mode?: ReconciliationMode) => {
     if (mode) setDefaultMode(mode);
@@ -92,9 +92,9 @@ export function useReconciliationLauncher(
 
   const onConfirm = useCallback(
     async (resolutions: any[]) => {
-      return await resolveItems(resolutions, plannerItemsRef.current);
+      return await resolveFlowEvents(resolutions, plannerFlowEventsRef.current);
     },
-    [resolveItems],
+    [resolveFlowEvents],
   );
 
   return {

@@ -11,8 +11,8 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { PromptGenerationService } from '@my-eb-app/shared';
 import type {
-  ItemEvent,
-  Item,
+  FlowEvent,
+  Flow,
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -67,11 +67,11 @@ interface ReconciliationDialogProps {
   defaultMode?: ReconciliationMode;
   budgetId: string;
   budgetAccounts?: Account[];
-  plannerItems?: ItemEvent[];
+  plannerFlowEvents?: FlowEvent[];
   budgetHasPlaidData?: boolean;
   accounts: Account[];
   categories: Category[];
-  items: Item[];
+  flows: Flow[];
   currency: string;
   onConfirm?: (
     resolutions: any[],
@@ -100,11 +100,11 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   defaultMode,
   budgetId,
   budgetAccounts,
-  plannerItems,
+  plannerFlowEvents,
   budgetHasPlaidData = false,
   accounts,
   categories,
-  items,
+  flows,
   currency,
   onConfirm,
   onLoadingChange,
@@ -179,7 +179,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
     transactionText: fileHandling.transactionText,
     parsedTransactionsByFile: fileHandling.parsedTransactionsByFile,
     budgetAccounts: budgetAccounts || [],
-    plannerItems: plannerItems || [],
+    plannerItems: plannerFlowEvents || [],
     isPremium: effectiveUseIntegratedAI,
     budgetId,
     budgetCurrency: currency,
@@ -203,9 +203,9 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const handlers = useReconciliationHandlers({
     mode: reconciliation.mode,
     transactionSource: reconciliation.transactionSource,
-    items,
+    flows,
     budgetAccounts: budgetAccounts || [],
-    plannerItems: plannerItems || [],
+    plannerFlowEvents: plannerFlowEvents || [],
     linkedPlaidAccountIds: linkedPlaidAccounts.map((a) => a.id),
     onLoadingChange,
     file: {
@@ -364,8 +364,8 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
     const resolutions = selectedMatches.map((m) => ({
       itemId: m.itemId,
       // scheduleId was attached by MatchReviewModal at confirm time from the
-      // matched itemEvent. Forward it so useTransactionResolver doesn't have
-      // to re-resolve via itemEvents.find — that lookup fails for events the
+      // matched flowEvent. Forward it so useTransactionResolver doesn't have
+      // to re-resolve via flowEvents.find — that lookup fails for events the
       // SSE has already filtered out (resolved tracking items), and is the
       // path that produced the "Invalid UUID" toast in production.
       scheduleId: (m as TransactionMatch & { scheduleId?: string }).scheduleId,
@@ -595,7 +595,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
                 onClose={onClose}
                 accounts={accounts}
                 categories={categories}
-                items={items}
+                flows={flows}
                 budgetId={budgetId}
                 currency={currency}
                 inputPanelProps={inputPanelProps}
@@ -636,7 +636,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
               isOpen={matching.showMatchReview}
               matches={matching.aiMatches}
               transactions={matching.transactions}
-              itemEvents={plannerItems || []}
+              flowEvents={plannerFlowEvents || []}
               onConfirm={handleConfirmMatches}
               onCancel={() => {
                 matching.closeMatchReview();

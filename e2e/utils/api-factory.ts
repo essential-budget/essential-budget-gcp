@@ -158,7 +158,7 @@ export async function createItem(
     des?: string;
   },
 ): Promise<CreatedEntity> {
-  const res = await client.api.post(`/api/budgets/${budgetId}/items`, {
+  const res = await client.api.post(`/api/budgets/${budgetId}/flows`, {
     data: item,
   });
   return jsonOrThrow(res, `createItem(${item.nm})`);
@@ -270,10 +270,10 @@ export async function resolveEventViaApi(
   const sch = (item.sch as Array<{ id: string; amt: number; on: string }>)[0];
   const endpoint = status === 'R' ? 'resolve-event' : 'delete-event';
   const res = await client.api.post(
-    `/api/budgets/${budgetId}/items/${item.id}/${endpoint}`,
+    `/api/budgets/${budgetId}/flows/${item.id}/${endpoint}`,
     {
       data: {
-        itemEvent: {
+        flowEvent: {
           schId: sch.id,
           pos: 1,
           dueOn: sch.on,

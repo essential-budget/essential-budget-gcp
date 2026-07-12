@@ -21,7 +21,7 @@ import {
   chevronForwardOutline,
   calendarOutline,
 } from 'ionicons/icons';
-import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -38,7 +38,7 @@ export interface TransactionMatch {
   eventPos: number;
   transactionIndex: number;
   confidence: number;
-  scheduleId?: string; // Added when passing to resolver, extracted from itemEvent.schId
+  scheduleId?: string; // Added when passing to resolver, extracted from flowEvent.schId
   matchReason:
     | 'exact_name'
     | 'bank_name'
@@ -58,7 +58,7 @@ export interface TransactionMatch {
     amount: number;
     hash?: string; // Transaction hash for duplicate detection
   };
-  itemEvent?: ItemEvent;
+  flowEvent?: FlowEvent;
 }
 
 // Returned by onConfirm so the modal can show truthful, API-driven counts
@@ -74,7 +74,7 @@ interface MatchReviewModalProps {
   isOpen: boolean;
   matches: TransactionMatch[];
   transactions?: any[]; // Array of transactions from the API
-  itemEvents: ItemEvent[];
+  flowEvents: FlowEvent[];
   onConfirm: (
     selectedMatches: TransactionMatch[],
   ) => void | MatchConfirmResult | Promise<void | MatchConfirmResult>;
@@ -85,7 +85,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   isOpen,
   matches,
   transactions = [],
-  itemEvents,
+  flowEvents,
   onConfirm,
   onCancel,
 }) => {
@@ -124,7 +124,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   // underlying bank rows do. Without this, every render handed
   // ReceiptSettlementCards a fresh array, re-POSTing reconcile-check on each
   // render and discarding the user's optimistic card removals.
-  const settlementBudgetId = matches[0]?.itemEvent?.item?.bgt;
+  const settlementBudgetId = matches[0]?.flowEvent?.item?.bgt;
   const settlementSignature = matches
     .map(
       (m) =>
@@ -147,18 +147,18 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
 
   // Function to get period from tracking item event
   const getPeriodForTrackingItem = (
-    itemEvent: ItemEvent | undefined,
+    flowEvent: FlowEvent | undefined,
   ): { start: string; end: string } | null => {
     if (
-      !itemEvent?.item?.trk ||
-      !itemEvent?.periodStart ||
-      !itemEvent?.periodEnd
+      !flowEvent?.item?.trk ||
+      !flowEvent?.periodStart ||
+      !flowEvent?.periodEnd
     )
       return null;
 
     return {
-      start: itemEvent.periodStart,
-      end: itemEvent.periodEnd,
+      start: flowEvent.periodStart,
+      end: flowEvent.periodEnd,
     };
   };
 
@@ -198,13 +198,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     wasOpenRef.current = isOpen;
   }, [isOpen, matches]);
 
-  // When itemEvents updates (SSE arrived), clear the resolving state if we were waiting
+  // When flowEvents updates (SSE arrived), clear the resolving state if we were waiting
   React.useEffect(() => {
     if (awaitingSSERef.current) {
       awaitingSSERef.current = false;
       setIsResolving(false);
     }
-  }, [itemEvents]);
+  }, [flowEvents]);
 
   // Tracks orphan-match keys we've already logged this modal session, so
   // a re-render doesn't fire the same diagnostic twice. Reset on open in
@@ -217,7 +217,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       // First, collect all existing transaction hashes from all items
       // This filters out transactions that have already been resolved/added
       const existingHashes = new Set<string>();
-      for (const event of itemEvents) {
+      for (const event of flowEvents) {
         if (event.item?.txHsh && Array.isArray(event.item.txHsh)) {
           for (const hashEntry of event.item.txHsh) {
             existingHashes.add(hashEntry.h);
@@ -226,7 +226,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       }
 
       const enriched = remainingMatches.map((match, index) => {
-        const itemEvent = itemEvents.find(
+        const flowEvent = flowEvents.find(
           (event) =>
             event.item?.id === match.itemId && event.pos === match.eventPos,
         );
@@ -238,16 +238,16 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         return {
           ...match,
           transaction, // Add the transaction object
-          itemEvent,
+          flowEvent,
           id: `${index}`,
-          isTracking: itemEvent?.item?.trk === true, // Add tracking indicator
+          isTracking: flowEvent?.item?.trk === true, // Add tracking indicator
         };
       });
 
       const orphans: typeof enriched = [];
       const enhanced = enriched.filter((match) => {
         // A match is by definition (transaction, event). If we can't find
-        // the event in the current itemEvents list, the match isn't
+        // the event in the current flowEvents list, the match isn't
         // actionable: the event was resolved (and filtered out of the
         // planner stream), the item was deleted, or the AI returned an id
         // that never existed. In every case, leaving the row visible just
@@ -255,7 +255,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         // useTransactionResolver would reject it with "Invalid UUID" once
         // it tries to send an empty scheduleId. Drop them silently and
         // emit a diagnostic so we can confirm the cause in production.
-        if (!match.itemEvent) {
+        if (!match.flowEvent) {
           orphans.push(match);
           return false;
         }
@@ -270,7 +270,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         // Filter out matches outside the period for tracking items
         if (!match.isTracking) return true; // Keep non-tracking items
 
-        const period = getPeriodForTrackingItem(match.itemEvent);
+        const period = getPeriodForTrackingItem(match.flowEvent);
         if (!period) return true; // Keep if we can't determine the period
 
         const transactionDate = match.transaction?.date;
@@ -296,7 +296,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       }));
       return { enhanced: fallback, orphans: [] as typeof fallback };
     }
-  }, [remainingMatches, itemEvents, transactions]);
+  }, [remainingMatches, flowEvents, transactions]);
 
   const enhancedMatches = enhancedResult.enhanced;
   const droppedOrphans = enhancedResult.orphans;
@@ -312,12 +312,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       const key = `${orphan.itemId}|${orphan.eventPos}|${hashPrefix}`;
       if (loggedOrphanKeysRef.current.has(key)) continue;
       loggedOrphanKeysRef.current.add(key);
-      logOrphanMatch(orphan, itemEvents, {
+      logOrphanMatch(orphan, flowEvents, {
         source: 'enhance-matches',
         batchesResolved,
       });
     }
-  }, [droppedOrphans, itemEvents, batchesResolved]);
+  }, [droppedOrphans, flowEvents, batchesResolved]);
 
   // Capture the AI's original match count once when the modal opens. We use
   // the raw matches prop (not enhancedMatches) so the denominator reflects
@@ -371,10 +371,10 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     >();
 
     enhancedMatches.forEach((match) => {
-      const accountId = match.itemEvent?.item?.account?.id || 'unknown';
+      const accountId = match.flowEvent?.item?.account?.id || 'unknown';
       const accountName =
-        match.itemEvent?.item?.account?.nm || 'Unknown Account';
-      const accountBalance = match.itemEvent?.item?.account?.bal || 0;
+        match.flowEvent?.item?.account?.nm || 'Unknown Account';
+      const accountBalance = match.flowEvent?.item?.account?.bal || 0;
 
       if (!accountGroups.has(accountId)) {
         accountGroups.set(accountId, {
@@ -414,7 +414,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       if (!selectedMatchIds.has(match.id)) continue;
       const amt = match.transaction?.amount;
       if (typeof amt !== 'number') continue;
-      const item = match.itemEvent?.item;
+      const item = match.flowEvent?.item;
       if (!item?.account?.id) continue;
 
       const absAmt = Math.abs(amt);
@@ -552,16 +552,16 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     setIsResolving(true);
     processingRef.current = true; // Mark as processing to prevent resets
     try {
-      // Get selected matches with itemEvent for tracking info
+      // Get selected matches with flowEvent for tracking info
       const selectedWithEvents = enhancedMatches.filter((match) =>
         selectedMatchIds.has(match.id),
       );
 
-      // Extract scheduleId from itemEvent and add to match before stripping itemEvent
+      // Extract scheduleId from flowEvent and add to match before stripping flowEvent
       const selectedMatches = selectedWithEvents.map(
-        ({ id: _id, itemEvent, ...match }) => ({
+        ({ id: _id, flowEvent, ...match }) => ({
           ...match,
-          scheduleId: itemEvent?.schId, // Add scheduleId from itemEvent
+          scheduleId: flowEvent?.schId, // Add scheduleId from flowEvent
         }),
       );
 
@@ -600,8 +600,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       // Clear selection for next batch
       setSelectedMatchIds(new Set());
 
-      // Keep spinner visible until SSE arrives with updated itemEvents
-      // The effect watching itemEvents will clear isResolving when SSE arrives
+      // Keep spinner visible until SSE arrives with updated flowEvents
+      // The effect watching flowEvents will clear isResolving when SSE arrives
       awaitingSSERef.current = true;
 
       // Fallback timeout in case SSE doesn't arrive within 3 seconds
@@ -767,11 +767,11 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                             (m) => selectedMatchIds.has(m.id),
                           );
                           const existingTransactions =
-                            firstMatch.itemEvent?.change?.txs || [];
+                            firstMatch.flowEvent?.change?.txs || [];
                           const totals = calculateTrackingGroupTotals(
                             selectedGroupMatches,
                             existingTransactions,
-                            firstMatch.itemEvent?.amt || 0,
+                            firstMatch.flowEvent?.amt || 0,
                           );
 
                           return (
@@ -823,8 +823,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                         }}
                                       >
                                         <span>
-                                          {firstMatch.itemEvent?.nm ||
-                                            firstMatch.itemEvent?.displayName}
+                                          {firstMatch.flowEvent?.nm ||
+                                            firstMatch.flowEvent?.displayName}
                                         </span>
                                         <span
                                           className="eb-mr-tracking-icon"
@@ -834,7 +834,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                       </h3>
                                       {(() => {
                                         const period = getPeriodForTrackingItem(
-                                          firstMatch.itemEvent,
+                                          firstMatch.flowEvent,
                                         );
                                         if (period) {
                                           // For tracking items, show period instead of single due date
@@ -877,9 +877,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                               }}
                                             >
                                               Due:{' '}
-                                              {firstMatch.itemEvent?.dueOn
+                                              {firstMatch.flowEvent?.dueOn
                                                 ? DateUtils.formatDate(
-                                                    firstMatch.itemEvent.dueOn,
+                                                    firstMatch.flowEvent.dueOn,
                                                   )
                                                 : 'N/A'}
                                             </p>
@@ -1066,9 +1066,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                   color: 'var(--ion-color-primary)',
                                 }}
                               >
-                                {match.itemEvent?.nm ||
-                                  match.itemEvent?.displayName ||
-                                  'Item not found'}
+                                {match.flowEvent?.nm ||
+                                  match.flowEvent?.displayName ||
+                                  'Flow not found'}
                               </h3>
                               <p
                                 style={{
@@ -1077,8 +1077,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                 }}
                               >
                                 Due:{' '}
-                                {match.itemEvent?.dueOn
-                                  ? DateUtils.formatDate(match.itemEvent.dueOn)
+                                {match.flowEvent?.dueOn
+                                  ? DateUtils.formatDate(match.flowEvent.dueOn)
                                   : 'N/A'}
                               </p>
                               <p style={{ fontSize: '0.9em' }}>
@@ -1115,7 +1115,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
 
   // Footer/body decisions are driven by what the user can actually see and
   // act on (enhancedMatches), not what's left in remainingMatches. The two
-  // diverge whenever a remaining match can't render (no itemEvent, hash
+  // diverge whenever a remaining match can't render (no flowEvent, hash
   // already in txHsh, outside tracking period). Without this, orphan matches
   // would keep the resolve footer up forever with nothing to click.
   const visibleMatchCount = enhancedMatches.length;

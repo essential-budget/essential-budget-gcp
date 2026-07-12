@@ -15,8 +15,8 @@ import { render, screen } from '@testing-library/react';
 import { of } from 'rxjs';
 import type {
   Category,
-  Item,
-  ItemEvent,
+  Flow,
+  FlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
@@ -30,9 +30,9 @@ vi.mock('firebase/auth', () => ({
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
 
 const mockBudgetTrackerService = {
-  getChangesCountForItem: vi.fn().mockReturnValue(0),
-  itemChanges$: of([]),
-  items$: of<Item[]>([]),
+  getChangesCountForFlow: vi.fn().mockReturnValue(0),
+  flowEventChanges$: of([]),
+  items$: of<Flow[]>([]),
   categories$: of<Category[]>([]),
 };
 
@@ -100,11 +100,11 @@ vi.mock('@ionic/react', () => ({
 
 vi.mock('ionicons/icons', () => ({ walletOutline: 'wallet-outline' }));
 
-import ItemDeleteConfirmDialog from './items-mgmt/components/ItemDeleteConfirmDialog';
+import FlowDeleteConfirmDialog from './items-mgmt/components/FlowDeleteConfirmDialog';
 import CategoryDeleteConfirmDialog from './categories-mgmt/components/CategoryDeleteConfirmDialog';
-import ItemEventDeleteConfirmDialog from './planner/components/ItemEventDeleteConfirmDialog';
+import FlowEventDeleteConfirmDialog from './planner/components/FlowEventDeleteConfirmDialog';
 
-const sampleItem: Item = {
+const sampleFlow: Flow = {
   id: 'item-1',
   bgt: 'budget-1',
   nm: 'Banner Life Insurance',
@@ -125,7 +125,7 @@ const sampleItem: Item = {
       del: [3],
     },
   ],
-} as Item;
+} as Flow;
 
 const sampleCategory: Category = {
   id: 'cat-1',
@@ -172,16 +172,16 @@ const sampleEvent = {
     pos: 1,
     txs: [{ id: 't1', amount: 4000, date: new Date('2026-05-01T12:00:00Z') }],
   },
-} as unknown as ItemEvent;
+} as unknown as FlowEvent;
 
 describe('delete dialogs render identical DOM before and after the ConfirmDeleteDialog extraction', () => {
-  it('ItemDeleteConfirmDialog (with payment history)', async () => {
+  it('FlowDeleteConfirmDialog (with payment history)', async () => {
     const { container } = render(
-      <ItemDeleteConfirmDialog
+      <FlowDeleteConfirmDialog
         isOpen
         onClose={vi.fn()}
         onConfirm={vi.fn()}
-        item={sampleItem}
+        flow={sampleFlow}
       />,
     );
     // analysis resolves synchronously via of([]); wait for the button to be sure
@@ -202,13 +202,13 @@ describe('delete dialogs render identical DOM before and after the ConfirmDelete
     expect(container.innerHTML).toMatchSnapshot();
   });
 
-  it('ItemEventDeleteConfirmDialog (tracked event with transactions warning)', () => {
+  it('FlowEventDeleteConfirmDialog (tracked event with transactions warning)', () => {
     const { container } = render(
-      <ItemEventDeleteConfirmDialog
+      <FlowEventDeleteConfirmDialog
         isOpen
         onClose={vi.fn()}
         onConfirm={vi.fn()}
-        itemEvent={sampleEvent}
+        flowEvent={sampleEvent}
       />,
     );
     expect(container.innerHTML).toMatchSnapshot();
@@ -216,11 +216,11 @@ describe('delete dialogs render identical DOM before and after the ConfirmDelete
 
   it('all three render nothing when closed', () => {
     const a = render(
-      <ItemDeleteConfirmDialog
+      <FlowDeleteConfirmDialog
         isOpen={false}
         onClose={vi.fn()}
         onConfirm={vi.fn()}
-        item={sampleItem}
+        flow={sampleFlow}
       />,
     );
     const b = render(
@@ -232,11 +232,11 @@ describe('delete dialogs render identical DOM before and after the ConfirmDelete
       />,
     );
     const c = render(
-      <ItemEventDeleteConfirmDialog
+      <FlowEventDeleteConfirmDialog
         isOpen={false}
         onClose={vi.fn()}
         onConfirm={vi.fn()}
-        itemEvent={sampleEvent}
+        flowEvent={sampleEvent}
       />,
     );
     expect(a.container.innerHTML).toBe('');

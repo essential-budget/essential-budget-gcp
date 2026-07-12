@@ -27,12 +27,12 @@ import {
   getPeriodDisplayName,
 } from '../../utils/periodUtils';
 import {
-  ItemEvent,
-  ItemEventStatus,
+  FlowEvent,
+  FlowEventStatus,
   Category,
-  GridItemEvent,
+  GridFlowEvent,
   Account,
-  Item,
+  Flow,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -49,9 +49,9 @@ import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
-import ItemEventEditModals from '../ItemEventEditModals';
-import { useItemEventEditing } from '../../hooks/useItemEventEditing';
-import { useFullItems } from '../../hooks/useFullItems';
+import FlowEventEditModals from '../FlowEventEditModals';
+import { useFlowEventEditing } from '../../hooks/useFlowEventEditing';
+import { useFullFlows } from '../../hooks/useFullFlows';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import './D3CashFlowChart.scss';
 
@@ -63,11 +63,11 @@ export interface SankeySelection {
   id: string;
   nodeId: string;
   legendId?: string; // ID that matches TreeLegend item format
-  entity: Account | Category | Item | ItemEvent;
+  entity: Account | Category | Flow | FlowEvent;
 }
 
 interface CashFlowChartProps {
-  itemEvents: GridItemEvent[];
+  itemEvents: GridFlowEvent[];
   categories: Category[];
   accounts: Account[];
   currency: string;
@@ -101,8 +101,8 @@ interface ChartDataPoint {
   income: number;
   expense: number;
   net: number;
-  incomeEvents: ItemEvent[];
-  expenseEvents: ItemEvent[];
+  incomeEvents: FlowEvent[];
+  expenseEvents: FlowEvent[];
 }
 
 const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
@@ -127,7 +127,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
   ) => {
     // Filter out header events for this chart
     const itemEvents = useMemo(
-      () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
+      () => gridItemEvents.filter((e): e is FlowEvent => !e.header),
       [gridItemEvents],
     );
 
@@ -233,7 +233,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       string | null
     >(null);
     // Full items list with schedules (for editing)
-    const fullItems = useFullItems(budgetTrackerService);
+    const fullFlows = useFullFlows(budgetTrackerService);
 
     // Selection state for Sankey chart
     const [selectedNode, setSelectedNode] = useState<SankeySelection | null>(
@@ -343,10 +343,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     ]);
 
     // The single item-event / item edit controller, rendered through
-    // <ItemEventEditModals> (which bakes in the "Go to parent item" bridge so it
-    // can never be dropped). editItemEvent / editItem are useCallback-stable.
-    const editing = useItemEventEditing({ budgetTrackerService, fullItems });
-    const { editItemEvent, editItem } = editing;
+    // <FlowEventEditModals> (which bakes in the "Go to parent item" bridge so it
+    // can never be dropped). editFlowEvent / editFlow are useCallback-stable.
+    const editing = useFlowEventEditing({ budgetTrackerService, fullFlows });
+    const { editFlowEvent, editFlow } = editing;
 
     useEffect(() => {
       if (scrollContainerNode) {
@@ -456,7 +456,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
     // Filter out header events for utility functions
     const nonHeaderMergedEvents = useMemo(
-      () => mergedEvents.filter((e): e is ItemEvent => !e.header),
+      () => mergedEvents.filter((e): e is FlowEvent => !e.header),
       [mergedEvents],
     );
 
@@ -534,7 +534,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         // Build a map of period label -> events by using dailyData and aggregatedData
         const eventsByPeriod = new Map<
           string,
-          { income: ItemEvent[]; expense: ItemEvent[] }
+          { income: FlowEvent[]; expense: FlowEvent[] }
         >();
 
         // Initialize all periods in the map
@@ -563,7 +563,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               // Categorize each event from this day
               // Skip deleted events (status 'D') - they should not appear in the chart
               dayData.events.forEach((event) => {
-                if (event.sts === ItemEventStatus.Deleted) {
+                if (event.sts === FlowEventStatus.Deleted) {
                   return; // Skip deleted events
                 }
 
@@ -615,8 +615,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         const netFlow = totalIncome - totalExpense;
 
         // Collect all events for the current period from the already-grouped data
-        const allIncome: ItemEvent[] = [];
-        const allExpense: ItemEvent[] = [];
+        const allIncome: FlowEvent[] = [];
+        const allExpense: FlowEvent[] = [];
 
         eventsByPeriod.forEach((periodData) => {
           allIncome.push(...periodData.income);
@@ -696,7 +696,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const allEvents = [...allIncomeEvents, ...allExpenseEvents];
           const event = allEvents.find((e) => e.id === eventId);
           if (event) {
-            // History-derived events should open HistoryViewModal instead of ItemEventEditModal
+            // History-derived events should open HistoryViewModal instead of FlowEventEditModal
             if (event.fromHistory) {
               // Use historyId (database UUID) from cache lookup
               if (event.historyId) {
@@ -720,14 +720,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               }
               // The hook selects the event in the service (resolve / pay act on
               // the selected event) and opens the raw event modal.
-              editItemEvent(event);
+              editFlowEvent(event);
             }
           }
         } else if (
           nodeId.startsWith('income-item__') ||
           nodeId.startsWith('item__')
         ) {
-          // Item node: income-item__{accountId}__{categoryId}__{itemName} or item__{accountId}__{categoryId}__{itemName}
+          // Flow node: income-item__{accountId}__{categoryId}__{itemName} or item__{accountId}__{categoryId}__{itemName}
           const isIncomeItem = nodeId.startsWith('income-item__');
           const prefix = isIncomeItem ? 'income-item__' : 'item__';
           const parts = nodeId.replace(prefix, '').split('__');
@@ -736,9 +736,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const events = isIncomeItem ? allIncomeEvents : allExpenseEvents;
           const event = events.find((e) => e.item?.nm === itemName);
           if (event?.item?.id) {
-            // editItem hydrates from fullItems (schedule-bearing) - the
+            // editFlow hydrates from fullFlows (schedule-bearing) - the
             // "Go to parent item" fix - and falls back to the raw item.
-            editItem(event.item as Item);
+            editFlow(event.item as Flow);
           }
         } else if (nodeId.startsWith('transfer__')) {
           // Transfer node: transfer__{sourceAccountId}__{destAccountId}
@@ -756,9 +756,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   e.item.xfr === sourceAccountId)),
           );
           if (transferEvent?.item?.id) {
-            // editItem hydrates from fullItems (schedule-bearing); falls back to
+            // editFlow hydrates from fullFlows (schedule-bearing); falls back to
             // the raw transfer item.
-            editItem(transferEvent.item as Item);
+            editFlow(transferEvent.item as Flow);
           }
         }
       },
@@ -767,14 +767,14 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         categories,
         allIncomeEvents,
         allExpenseEvents,
-        editItemEvent,
-        editItem,
+        editFlowEvent,
+        editFlow,
         presentInfo,
       ],
     );
 
     // Double-click handler for legend items
-    // When showing individual events, open ItemEvent Edit; otherwise open Item Edit
+    // When showing individual events, open FlowEvent Edit; otherwise open Flow Edit
     const handleLegendDoubleClick = useCallback(
       (legendItem: TreeLegendItem) => {
         // Handle account items - open AccountEditModal
@@ -829,7 +829,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             : legendItem.id;
           const event = allEvents.find((e) => e.id === eventId);
           if (event) {
-            // History-derived events should open HistoryViewModal instead of ItemEventEditModal
+            // History-derived events should open HistoryViewModal instead of FlowEventEditModal
             if (event.fromHistory) {
               // Use historyId (database UUID) from cache lookup
               if (event.historyId) {
@@ -853,7 +853,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               }
               // The hook selects the event in the service and opens the raw
               // event modal.
-              editItemEvent(event);
+              editFlowEvent(event);
             }
           }
           return;
@@ -869,9 +869,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const event = allEvents.find((e) => e.id === firstEventId);
 
           if (event?.item?.id) {
-            // editItem hydrates from fullItems (schedule-bearing) - the
+            // editFlow hydrates from fullFlows (schedule-bearing) - the
             // "Go to parent item" fix.
-            editItem(event.item as Item);
+            editFlow(event.item as Flow);
           }
         }
       },
@@ -880,8 +880,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         allExpenseEvents,
         accounts,
         categories,
-        editItemEvent,
-        editItem,
+        editFlowEvent,
+        editFlow,
         presentInfo,
       ],
     );
@@ -959,7 +959,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
               id: firstEvent.item.id || nodeId,
               nodeId,
               legendId,
-              entity: firstEvent.item as Item,
+              entity: firstEvent.item as Flow,
             };
           }
         }
@@ -1102,7 +1102,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         };
 
         // Helper to select and scroll to an item node
-        const selectItem = (event: ItemEvent, isIncome: boolean) => {
+        const selectItem = (event: FlowEvent, isIncome: boolean) => {
           if (!event.item) return;
           const itemsVisible = isIncome
             ? displayLevels.incomeItems
@@ -1124,7 +1124,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             id: event.item.id || nodeId,
             nodeId,
             legendId: legendItem.id,
-            entity: event.item as Item,
+            entity: event.item as Flow,
           };
           setSelectedNode(selection);
           onSelectionChange?.(selection);
@@ -1323,11 +1323,11 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         return displayLevels.expenseItems; // Expense or Transfer
       };
 
-      // Nested structure: Account → Category → Subcategory → Item → Events
+      // Nested structure: Account → Category → Subcategory → Flow → Events
       type ItemData = {
         total: number;
         ids: string[];
-        events: ItemEvent[];
+        events: FlowEvent[];
         isIncome: boolean;
       };
       type SubcategoryData = {
@@ -1514,8 +1514,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
                   .map((event) => {
                     const isPaid =
-                      event.sts === ItemEventStatus.Paid ||
-                      event.sts === ItemEventStatus.Resolved;
+                      event.sts === FlowEventStatus.Paid ||
+                      event.sts === FlowEventStatus.Resolved;
                     return {
                       id: `${itemId}__event__${event.id}`,
                       name: itemsVisible
@@ -1726,7 +1726,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
         // Chart node ID formats:
         //   Account: account-{accountId}
         //   Category: [income-]category__{accountId}__{categoryId}
-        //   Item: [income-]item__{accountId}__{categoryId}__{itemName}
+        //   Flow: [income-]item__{accountId}__{categoryId}__{itemName}
         //   Event: [income-]event-{eventId}
         hoveredEventId: (() => {
           if (hoveredNodeId) return hoveredNodeId;
@@ -1747,7 +1747,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             const eventPrefix = isIncome ? 'income-' : 'expense-';
             return eventId ? `${eventPrefix}event-${eventId}` : null;
           }
-          // Item level (format: accountId__categoryId__item__eventIds)
+          // Flow level (format: accountId__categoryId__item__eventIds)
           // Chart node ID: [income-]item__{accountId}__{categoryId}__{itemName}
           if (id.includes('__item__')) {
             const beforeItem = id.split('__item__')[0]; // accountId__categoryId
@@ -2160,7 +2160,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           category={editingCategory || undefined}
           isSaving={false}
         />
-        <ItemEventEditModals
+        <FlowEventEditModals
           controller={editing}
           accounts={accounts}
           categories={categories}
@@ -2178,9 +2178,9 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
             // Look for the item in the current events
             const allEvents = [...allIncomeEvents, ...allExpenseEvents];
             const event = allEvents.find(
-              (e) => e.item?.id === historyItem.itmId,
+              (e) => e.item?.id === historyItem.flowId,
             );
-            return event?.item as Item | undefined;
+            return event?.item as Flow | undefined;
           })()}
           accounts={accounts}
           categories={categories}

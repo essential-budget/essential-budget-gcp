@@ -6,7 +6,7 @@
  * hash. If Plaid surfaces the same logical transaction with new metadata
  * (different transaction_id → different hash), the hash check passes but the
  * transactions_active unique key on
- * (budget_id, item_id, position, date, amount, in_history, description)
+ * (budget_id, flow_id, position, date, amount, in_history, description)
  * would have crashed the entire bulk-resolve transaction.
  *
  * After P1.1, the INSERT carries ON CONFLICT DO NOTHING + RETURNING, so the
@@ -59,30 +59,30 @@ describe('P1.1 — bulk-resolve idempotency on the unique constraint', () => {
 
     testItemId = randomUUID();
     await sql`
-      INSERT INTO items (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
       VALUES (${testItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Walmart', true, false, 0)
     `;
 
     testScheduleId = randomUUID();
     await sql`
-      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every)
+      INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every)
       VALUES (${testScheduleId}, ${testItemId}, 10000, true, true, 1)
     `;
 
     const tomorrow = DateUtils.toDateAtNoon(new Date(Date.now() + 86400000));
     await sql`
-      INSERT INTO item_event_changes (id, budget_id, item_id, schedule_id, position, amount, name, pay_on_date)
+      INSERT INTO flow_event_changes (id, budget_id, flow_id, schedule_id, position, amount, name, pay_on_date)
       VALUES (${randomUUID()}, ${testBudgetId}, ${testItemId}, ${testScheduleId}, 1, 10000, 'Walmart', ${tomorrow})
     `;
   });
 
   afterAll(async () => {
-    await sql`DELETE FROM transactions WHERE item_id = ${testItemId}`;
-    await sql`DELETE FROM transaction_hashes WHERE item_id = ${testItemId}`;
+    await sql`DELETE FROM transactions WHERE flow_id = ${testItemId}`;
+    await sql`DELETE FROM transaction_hashes WHERE flow_id = ${testItemId}`;
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM item_event_changes WHERE budget_id = ${testBudgetId}`;
-    await sql`DELETE FROM schedules WHERE item_id = ${testItemId}`;
-    await sql`DELETE FROM items WHERE id = ${testItemId}`;
+    await sql`DELETE FROM flow_event_changes WHERE budget_id = ${testBudgetId}`;
+    await sql`DELETE FROM schedules WHERE flow_id = ${testItemId}`;
+    await sql`DELETE FROM flows WHERE id = ${testItemId}`;
     await sql`DELETE FROM categories WHERE id = ${testCategoryId}`;
     await sql`DELETE FROM accounts WHERE id = ${testAccountId}`;
     await sql`DELETE FROM budget_access WHERE budget_id = ${testBudgetId}`;
@@ -158,7 +158,7 @@ describe('P1.1 — bulk-resolve idempotency on the unique constraint', () => {
       SELECT COUNT(*)::INTEGER as count
       FROM transactions
       WHERE budget_id = ${testBudgetId}
-        AND item_id = ${testItemId}
+        AND flow_id = ${testItemId}
         AND position = 1
         AND date = '2026-04-20'
         AND amount = -10000

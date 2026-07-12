@@ -479,10 +479,10 @@ export class CategoryRepository extends BaseRepository<Category> {
 
       const budgetId = categoryRow.budget_id;
 
-      // Import ItemRepository dynamically to avoid circular dependency
-      const { ItemRepository } = await import('./item.repository');
+      // Import FlowRepository dynamically to avoid circular dependency
+      const { FlowRepository } = await import('./flow.repository');
 
-      const itemRepository = new ItemRepository({
+      const flowRepository = new FlowRepository({
         transactionClient: this.transactionClient,
         firebaseUid: this.firebaseUid,
         correlationId: this.correlationId,
@@ -490,24 +490,24 @@ export class CategoryRepository extends BaseRepository<Category> {
         suppressEvents: false,
       });
 
-      // Track updated items for composite event (when replacement category provided)
-      let updatedItems:
-        | import('@my-eb-app/shared/types/budget-tracker').Item[]
+      // Track updated flows for composite event (when replacement category provided)
+      let updatedFlows:
+        | import('@my-eb-app/shared/types/budget-tracker').Flow[]
         | undefined;
 
       if (replacementCategoryId) {
         // Replacement category provided - bulk update all items to use the new category
         // We'll send a composite event with both items and category delete
-        const result = await itemRepository.updateCategoryReferences(
+        const result = await flowRepository.updateCategoryReferences(
           pgUserId,
           budgetId,
           categoryId,
           replacementCategoryId,
         );
-        updatedItems = result.items;
+        updatedFlows = result.flows;
       } else {
-        // No replacement category - bulk delete all items associated with this category
-        await itemRepository.bulkDeleteByCategoryId(
+        // No replacement category - bulk delete all flows associated with this category
+        await flowRepository.bulkDeleteByCategoryId(
           pgUserId,
           budgetId,
           categoryId,
@@ -555,9 +555,9 @@ export class CategoryRepository extends BaseRepository<Category> {
         );
       }
 
-      // Use composite event when items were updated - ensures atomic frontend processing
-      // This prevents race conditions where category delete arrives before item updates
-      if (updatedItems && updatedItems.length > 0) {
+      // Use composite event when flows were updated - ensures atomic frontend processing
+      // This prevents race conditions where category delete arrives before flow updates
+      if (updatedFlows && updatedFlows.length > 0) {
         const affectedEntities: Array<{
           entityType: string;
           entityId: string;
@@ -565,11 +565,11 @@ export class CategoryRepository extends BaseRepository<Category> {
         }> = [
           // Category being deleted
           { entityType: 'category', entityId: categoryId },
-          // Items that were updated with new category
-          ...updatedItems.map((item) => ({
-            entityType: 'item',
-            entityId: item.id,
-            data: item,
+          // Flows that were updated with new category
+          ...updatedFlows.map((flow) => ({
+            entityType: 'flow',
+            entityId: flow.id,
+            data: flow,
           })),
         ];
 
@@ -581,7 +581,7 @@ export class CategoryRepository extends BaseRepository<Category> {
             this.firebaseUid,
             this.correlationId,
             {
-              items: updatedItems,
+              flows: updatedFlows,
             },
             sharedUsers,
           ),
