@@ -248,37 +248,35 @@ const BudgetGuard: React.FC<{
         }
       }, 10000);
 
-      budgetTrackerService
-        .selectBudget(budgetId, { entryPath: routeProps.location.pathname })
-        .catch((error) => {
-          if (!isMountedRef.current) return;
+      budgetTrackerService.selectBudget(budgetId).catch((error) => {
+        if (!isMountedRef.current) return;
 
-          console.error('[BudgetGuard] Failed to load budget from URL:', error);
-          setIsLoadingFromUrl(false);
+        console.error('[BudgetGuard] Failed to load budget from URL:', error);
+        setIsLoadingFromUrl(false);
 
-          // Reset loading started flag on error
-          loadingStartedRef.current = false;
+        // Reset loading started flag on error
+        loadingStartedRef.current = false;
 
-          // Clear all pending operations on error
-          if (timeoutRef.current) {
-            clearTimeout(timeoutRef.current);
-            timeoutRef.current = null;
-          }
-          if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-          }
+        // Clear all pending operations on error
+        if (timeoutRef.current) {
+          clearTimeout(timeoutRef.current);
+          timeoutRef.current = null;
+        }
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
 
-          // Show error message to user
-          let message: string;
-          if (error instanceof SanitizedApiError) {
-            message = error.message;
-          } else {
-            const sanitized = errorHandlerRef.current.sanitize(error);
-            message = sanitized.message;
-          }
-          setErrorMessage(message);
-        });
+        // Show error message to user
+        let message: string;
+        if (error instanceof SanitizedApiError) {
+          message = error.message;
+        } else {
+          const sanitized = errorHandlerRef.current.sanitize(error);
+          message = sanitized.message;
+        }
+        setErrorMessage(message);
+      });
     }
   }, [budgetId, budgetTrackerService]);
 
@@ -292,24 +290,22 @@ const BudgetGuard: React.FC<{
     setIsLoadingFromUrl(true);
     loadingStartedRef.current = false;
 
-    budgetTrackerService
-      .selectBudget(budgetId, { entryPath: routeProps.location.pathname })
-      .catch((error) => {
-        if (!isMountedRef.current) return;
+    budgetTrackerService.selectBudget(budgetId).catch((error) => {
+      if (!isMountedRef.current) return;
 
-        console.error('[BudgetGuard] Retry failed:', error);
-        setIsLoadingFromUrl(false);
+      console.error('[BudgetGuard] Retry failed:', error);
+      setIsLoadingFromUrl(false);
 
-        // Show error message again
-        let message: string;
-        if (error instanceof SanitizedApiError) {
-          message = error.message;
-        } else {
-          const sanitized = errorHandlerRef.current.sanitize(error);
-          message = sanitized.message;
-        }
-        setErrorMessage(message);
-      });
+      // Show error message again
+      let message: string;
+      if (error instanceof SanitizedApiError) {
+        message = error.message;
+      } else {
+        const sanitized = errorHandlerRef.current.sanitize(error);
+        message = sanitized.message;
+      }
+      setErrorMessage(message);
+    });
   };
 
   /**

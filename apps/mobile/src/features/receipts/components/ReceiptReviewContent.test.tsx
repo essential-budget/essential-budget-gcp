@@ -20,6 +20,7 @@ import {
 
 const {
   mockGetDetail,
+  mockGetCachedReceipt,
   mockGetImageUrl,
   mockUpdateFields,
   mockReplaceLines,
@@ -31,6 +32,7 @@ const {
   allocationRef,
 } = vi.hoisted(() => ({
   mockGetDetail: vi.fn(),
+  mockGetCachedReceipt: vi.fn(),
   mockGetImageUrl: vi.fn(),
   mockUpdateFields: vi.fn(),
   mockReplaceLines: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock('@/core/hooks/useApiRequest', () => ({
 vi.mock('../services/ReceiptApiService', () => ({
   receiptApiService: {
     getDetail: mockGetDetail,
+    getCachedReceipt: mockGetCachedReceipt,
     getImageUrl: mockGetImageUrl,
     updateFields: mockUpdateFields,
     replaceLines: mockReplaceLines,
@@ -153,6 +156,7 @@ const cleanReceipt = {
 const updatedReceipt = { ...cleanReceipt, ver: 3, mer: 'Store Renamed' };
 
 beforeEach(() => {
+  mockGetCachedReceipt.mockReset().mockReturnValue(null);
   mockGetDetail
     .mockReset()
     .mockResolvedValue({ receipt: cleanReceipt, lines: [] });
@@ -205,6 +209,25 @@ it('renders nothing and reports not-loaded until the detail resolves', async () 
   // nothing until the detail resolves (no second spinner stacked under it).
   expect(container.firstChild).toBeNull();
   await waitFor(() => expect(onLoadedChange).toHaveBeenCalledWith(false));
+});
+
+it('renders the cached list row immediately while full detail refreshes', async () => {
+  mockGetCachedReceipt.mockReturnValue(cleanReceipt);
+  mockGetDetail.mockReturnValue(new Promise(() => {}));
+  const onLoadedChange = vi.fn();
+
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={onLoadedChange}
+    />,
+  );
+
+  expect(screen.getByTestId('merchant-value').textContent).toBe('Store');
+  await waitFor(() => expect(onLoadedChange).toHaveBeenCalledWith(true));
+  expect(mockGetDetail).toHaveBeenCalledWith('b1', 'r1');
 });
 
 it('renders read-only labels by default; the host editing prop switches to inputs', async () => {

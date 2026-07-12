@@ -149,15 +149,18 @@ function makeHarness() {
       // what the real EntityStateStore-backed repositories do.
       hydrateBudgetBootstrap: vi.fn(
         (payload: {
-          accounts: Account[];
-          categories: Category[];
-          items: Flow[];
-          changes: FlowEventChange[];
+          budget: Budget;
+          accounts?: Account[];
+          categories?: Category[];
+          items?: Flow[];
+          changes?: FlowEventChange[];
         }) => {
-          accounts$.next(payload.accounts);
-          categories$.next(payload.categories);
-          flows$.next(payload.items);
-          changes$.next(payload.changes);
+          selectedBudget$.next(payload.budget);
+          if (payload.accounts !== undefined) accounts$.next(payload.accounts);
+          if (payload.categories !== undefined)
+            categories$.next(payload.categories);
+          if (payload.items !== undefined) flows$.next(payload.items);
+          if (payload.changes !== undefined) changes$.next(payload.changes);
         },
       ),
       dispose: vi.fn(),
@@ -224,6 +227,95 @@ describe('BudgetTrackerService flow-event delegation', () => {
     expect(service.getCurrentPlannerEvents().length).toBeGreaterThan(
       events.length - 1,
     );
+    service.dispose();
+  });
+
+  it('selects receipt access context without entering planner calculation', async () => {
+    const { service } = makeHarness();
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget,
+      permission: 'owner',
+    });
+    await service.ensureUserReady({ uid: 'user-1' } as never);
+
+    await service.selectBudgetContext('budget-1');
+
+    expect(service.hasBudgetContext('budget-1')).toBe(true);
+    expect(service.hasCoreBudgetData('budget-1')).toBe(false);
+    expect(service.getCurrentFlowEvents()).toEqual([]);
+    expect(mockBootstrapLoad).toHaveBeenCalledWith({
+      budgetId: 'budget-1',
+      include: ['permission'],
+    });
+    service.dispose();
+  });
+
+  it('fully selects and recalculates after receipt-only context', async () => {
+    const { service } = makeHarness();
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget,
+      permission: 'owner',
+    });
+    await service.ensureUserReady({ uid: 'user-1' } as never);
+    await service.selectBudgetContext('budget-1');
+
+    await service.selectBudget('budget-1');
+
+    expect(service.hasCoreBudgetData('budget-1')).toBe(true);
+    expect(service.getCurrentFlowEvents().length).toBeGreaterThan(0);
+    expect(mockBootstrapLoad).toHaveBeenLastCalledWith({
+      budgetId: 'budget-1',
+    });
+    service.dispose();
+  });
+
+  it('keeps calculated events when the same budget enters receipt context', async () => {
+    const { service } = await makeSelectedService();
+    const eventsBefore = service.getCurrentFlowEvents();
+    mockBootstrapLoad.mockClear();
+
+    await service.selectBudgetContext('budget-1');
+
+    expect(mockBootstrapLoad).not.toHaveBeenCalled();
+    expect(service.getCurrentFlowEvents()).toEqual(eventsBefore);
+    expect(service.hasCoreBudgetData('budget-1')).toBe(true);
+    service.dispose();
+  });
+
+  it('clears calculated events when receipt context switches budgets', async () => {
+    const { service } = await makeSelectedService();
+    const otherBudget = { id: 'budget-2', nm: 'Other' } as Budget;
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget: otherBudget,
+      permission: 'view',
+    });
+
+    await service.selectBudgetContext('budget-2');
+
+    expect(service.getCurrentFlowEvents()).toEqual([]);
+    expect(service.hasBudgetContext('budget-2')).toBe(true);
+    expect(service.hasCoreBudgetData('budget-2')).toBe(false);
+    service.dispose();
+  });
+
+  it('rejects an incomplete full bootstrap instead of skipping recalculation', async () => {
+    const { service } = makeHarness();
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget,
+      permission: 'owner',
+    });
+    await service.ensureUserReady({ uid: 'user-1' } as never);
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    await expect(service.selectBudget('budget-1')).rejects.toThrow(
+      'Full budget bootstrap omitted required planner data.',
+    );
+
+    expect(service.hasCoreBudgetData('budget-1')).toBe(false);
+    expect(service.getCurrentFlowEvents()).toEqual([]);
+    consoleError.mockRestore();
     service.dispose();
   });
 

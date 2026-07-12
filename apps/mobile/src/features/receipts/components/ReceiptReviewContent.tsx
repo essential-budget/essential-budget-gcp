@@ -185,7 +185,9 @@ const ReceiptReviewContent = forwardRef<
     ref,
   ) => {
     const { request, requestOrThrow } = useApiRequest();
-    const [receipt, setReceipt] = useState<Receipt | null>(null);
+    const [receipt, setReceipt] = useState<Receipt | null>(() =>
+      receiptApiService.getCachedReceipt(budgetId, receiptId),
+    );
     const [lines, setLines] = useState<ReceiptLineItem[]>([]);
     // Un-saved line edits from the inline line-items editor (null = none).
     // They ride the toolbar Save with everything else and are dropped by
@@ -224,19 +226,28 @@ const ReceiptReviewContent = forwardRef<
       // Object URLs created this run, revoked on cleanup (receiptId change /
       // unmount) so a long receipt's several blobs never leak.
       let createdUrls: string[] = [];
-      // Reset all per-receipt state BEFORE fetching, so when the receiptId advances
-      // on a single instance the form never shows (or saves) the previous receipt's
-      // fields and version during the load window.
-      setReceipt(null);
+      // Render the budget-scoped list cache immediately while the full detail
+      // refreshes. A deep link or cache miss still starts empty. The keyed host
+      // remount plus budget/id lookup prevents showing another receipt's data.
+      const cachedReceipt = receiptApiService.getCachedReceipt(
+        budgetId,
+        receiptId,
+      );
+      setReceipt(cachedReceipt);
       setLines([]);
       setDraftLines(null);
       setImageUrls([]);
-      setMerchant('');
-      setDate('');
-      setSubtotal('');
-      setTax('');
-      setTip('');
-      setTotal('');
+      if (cachedReceipt) {
+        seedFields(cachedReceipt);
+        onParseFailedChange?.(cachedReceipt.pst === 'F');
+      } else {
+        setMerchant('');
+        setDate('');
+        setSubtotal('');
+        setTax('');
+        setTip('');
+        setTotal('');
+      }
       void (async () => {
         const detail = await receiptApiService.getDetail(budgetId, receiptId);
         if (cancelled) return;

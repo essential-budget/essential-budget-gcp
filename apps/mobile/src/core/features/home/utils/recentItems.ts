@@ -1,7 +1,7 @@
 /**
  * Home-page "recent across all budgets" id helpers. Receipts, shopping lists,
  * and recipes are budget-scoped, but the home grids show the most-recent items
- * aggregated across every budget (done server-side, one request per card). Each
+ * aggregated across every budget (done server-side in the dashboard request). Each
  * HomeCardItem id encodes `${budgetId}|${itemId}` so the click handler can
  * navigate to the item's budget-scoped detail route.
  */

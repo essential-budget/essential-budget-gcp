@@ -226,6 +226,11 @@ export class ReceiptApiService {
   // state with an older response: only the latest dispatched request applies.
   private loadListToken = 0;
 
+  // The paged receipts screen normally owns queryList race reconciliation.
+  // It also seeds the shared first-page cache for instant detail navigation,
+  // so independently guard that cache write when page-0 requests overlap.
+  private queryListCacheToken = 0;
+
   // Ids of receipts whose cached row is the optimistic SSE-created PLACEHOLDER
   // (synthetic: hardcoded cur 'USD', no real lines). A real fetched/detail row
   // for the same id must win at EQUAL version (mergeFull is `ver >=`), so we
@@ -281,6 +286,12 @@ export class ReceiptApiService {
 
   get currentList(): ReceiptListState | null {
     return this.listSubject.value;
+  }
+
+  getCachedReceipt(budgetId: string, receiptId: string): Receipt | null {
+    const current = this.listSubject.value;
+    if (!current || current.budgetId !== budgetId) return null;
+    return current.receipts.find((receipt) => receipt.id === receiptId) ?? null;
   }
 
   /** @internal exposed for SSE handler tests */
@@ -427,16 +438,15 @@ export class ReceiptApiService {
 
   /**
    * Server-side sort + filter + paging query (Plan 1 7.4; infinite scroll).
-   * Unlike loadList, this does NOT write the shared SSE cache: the list is
-   * served page-by-page from here (useReceipts accumulates the pages), so the
-   * cache stays a separate concern owned by RefundLinkSection and the bulk
-   * backfill flow. Paging is keyset-based: omit `cursor` for the first page,
-   * then echo the `next` token from the previous response verbatim (opaque to
-   * the client; stable under concurrent inserts, unlike the old offset). A
-   * full page (returned count === limit) means "there may be more"; a short
-   * page is the end. `reviewCount` is the budget-wide needs-review count
-   * (unaffected by the filter), so the review chip can read it from any page
-   * response.
+   * The default first page also seeds the shared SSE cache so tapping one of
+   * those visible rows can paint its summary immediately while detail loads.
+   * Filtered and continuation pages do not replace that canonical cache.
+   * Paging is keyset-based: omit `cursor` for the first page, then echo the
+   * `next` token from the previous response verbatim (opaque to the client;
+   * stable under concurrent inserts, unlike the old offset). A full page
+   * (returned count === limit) means "there may be more"; a short page is the
+   * end. `reviewCount` is the budget-wide needs-review count (unaffected by the
+   * filter), so the review chip can read it from any page response.
    */
   async queryList(
     budgetId: string,
@@ -448,6 +458,8 @@ export class ReceiptApiService {
     reviewCount: number;
     next: string | null;
   }> {
+    const seedsCache = !cursor && !isActiveReceiptQuery(query);
+    const cacheToken = seedsCache ? ++this.queryListCacheToken : null;
     const params = new URLSearchParams();
     if (query.sort) params.set('sort', query.sort);
     if (query.dir) params.set('dir', query.dir);
@@ -467,11 +479,19 @@ export class ReceiptApiService {
       undefined,
       RECEIPT_LIST_REQUEST_OPTIONS,
     );
-    return {
+    const result = {
       receipts: response.receipts,
       reviewCount: response.reviewCount ?? 0,
       next: response.next ?? null,
     };
+    if (cacheToken !== null && cacheToken === this.queryListCacheToken) {
+      this.listSubject.next({
+        budgetId,
+        receipts: result.receipts,
+        reviewCount: result.reviewCount,
+      });
+    }
+    return result;
   }
 
   async loadList(

@@ -40,10 +40,18 @@ const CORE_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
   'changes',
 ];
 
+const LIGHTWEIGHT_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
+  'permission',
+];
+
 const ROUTE_INCLUDE_PROFILES: Array<{
   matches: (entryPath: string) => boolean;
   include: readonly BudgetBootstrapInclude[];
 }> = [
+  {
+    matches: (entryPath) => entryPath.includes('/receipts'),
+    include: LIGHTWEIGHT_BUDGET_ENTRY_INCLUDES,
+  },
   {
     matches: (entryPath) => entryPath.includes('/planner'),
     include: CORE_BUDGET_ENTRY_INCLUDES,
@@ -88,10 +96,10 @@ export class BudgetEntryBootstrapService {
   >();
   private static resolvedCache = new Map<string, ResolvedEntry>();
 
-  static resolveIncludesForPath(_entryPath?: string): BudgetBootstrapInclude[] {
-    if (_entryPath) {
+  static resolveIncludesForPath(entryPath?: string): BudgetBootstrapInclude[] {
+    if (entryPath) {
       const matched = ROUTE_INCLUDE_PROFILES.find((profile) =>
-        profile.matches(_entryPath),
+        profile.matches(entryPath),
       );
       if (matched) {
         return [...matched.include];

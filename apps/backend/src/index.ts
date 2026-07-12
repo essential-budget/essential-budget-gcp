@@ -165,7 +165,7 @@ app.route('/api/admin/users', adminUsersApp); // Routes are /api/admin/users/*
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);
-app.route('/api/home', homeApp); // Routes are /api/home/recent-{receipts,shopping-lists,recipes} (cross-budget aggregate cards)
+app.route('/api/home', homeApp); // Dashboard aggregate plus legacy per-card recent routes
 app.route('/api/ai-usage', aiUsageApp);
 
 // Mount core budget tracker APIs

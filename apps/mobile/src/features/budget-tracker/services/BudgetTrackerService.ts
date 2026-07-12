@@ -65,14 +65,16 @@ import {
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
-import type { BudgetSelectionOptions } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { EntityHasher } from '@my-eb-app/shared';
 import { FlowEventState } from './state/FlowEventState';
 import { BudgetPermissionState } from './state/BudgetPermissionState';
 import { HeaderTypeState } from './state/HeaderTypeState';
 import { ForecastMonthsState } from './state/ForecastMonthsState';
-import { BudgetEntryBootstrapService } from './BudgetEntryBootstrapService';
+import {
+  BudgetEntryBootstrapService,
+  type BudgetEntryBootstrapData,
+} from './BudgetEntryBootstrapService';
 import {
   ResolvedHistoryCache,
   FetchResult,
@@ -107,7 +109,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   // Track budget loading state to prevent premature recalculations
   private isLoadingBudget = false;
-  private lastBudgetSelectionOptions?: BudgetSelectionOptions;
+  private budgetContextReadyId: string | null = null;
+  private coreDataBudgetId: string | null = null;
 
   // Optimistic resolution tracking - stores full event data for events being resolved
   // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
@@ -543,6 +546,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public clearUser(): void {
     this.userId = null;
     this.budgetId = null;
+    this.budgetContextReadyId = null;
+    this.coreDataBudgetId = null;
     // Clear all cached data from ApiService
     this.budgetRepository.clearAllData();
     // Clear resolved history cache and budget context
@@ -558,6 +563,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   public getCurrentBudgetId = (): string | null => {
     return this.budgetId;
+  };
+
+  public hasBudgetContext = (budgetId: string): boolean => {
+    return this.budgetContextReadyId === budgetId;
+  };
+
+  public hasCoreBudgetData = (budgetId: string): boolean => {
+    return this.coreDataBudgetId === budgetId;
   };
 
   async ensureUserReady(fbUser: FirebaseUser): Promise<void> {
@@ -687,7 +700,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private async loadBudgetData(
     budgetId: string,
     preserveExistingEvents = false,
-    options?: BudgetSelectionOptions,
   ): Promise<void> {
     // Set loading flag to prevent reactive subscriptions from triggering
     // premature recalculations with partial/mismatched data
@@ -711,15 +723,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     const bootstrap = await BudgetEntryBootstrapService.load({
       budgetId,
-      entryPath: options?.entryPath,
-      include: options?.include,
     });
-
-    if (bootstrap.permission) {
-      this.budgetPermissionState.hydratePermission(
-        budgetId,
-        bootstrap.permission,
-      );
+    if (
+      bootstrap.accounts === undefined ||
+      bootstrap.categories === undefined ||
+      bootstrap.flows === undefined ||
+      bootstrap.changes === undefined
+    ) {
+      throw new Error('Full budget bootstrap omitted required planner data.');
     }
 
     // Capture the entity-emission count before hydration. The store setters
@@ -728,19 +739,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // categories, items, changes) changed (S3).
     const emissionsBefore = this.flowEventState.getEntityEmissionCount();
 
-    this.apiService.hydrateBudgetBootstrap({
-      budget: bootstrap.budget,
-      accounts: bootstrap.accounts,
-      categories: bootstrap.categories,
-      items: bootstrap.flows,
-      changes: bootstrap.changes,
-    });
-
-    this.budgetId = budgetId;
-
-    // Set budget context for resolved history cache
-    // This clears the cache if budget changed, preventing cross-budget data contamination
-    this.resolvedHistoryCache.setBudgetContext(budgetId);
+    this.hydrateSelectedBudgetContext(budgetId, bootstrap);
 
     // Clear loading flag before recalculation
     this.isLoadingBudget = false;
@@ -760,7 +759,31 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       );
     }
 
-    // move into promise.all above when implemented and returns a promise
+    // Core readiness includes the calculation, not just entity hydration. A
+    // Planner route may render only after this marker is set.
+    this.coreDataBudgetId = budgetId;
+    this.budgetContextReadyId = budgetId;
+  }
+
+  private hydrateSelectedBudgetContext(
+    budgetId: string,
+    bootstrap: BudgetEntryBootstrapData,
+  ): void {
+    if (bootstrap.permission) {
+      this.budgetPermissionState.hydratePermission(
+        budgetId,
+        bootstrap.permission,
+      );
+    }
+    this.apiService.hydrateBudgetBootstrap({
+      budget: bootstrap.budget,
+      accounts: bootstrap.accounts,
+      categories: bootstrap.categories,
+      items: bootstrap.flows,
+      changes: bootstrap.changes,
+    });
+    this.budgetId = budgetId;
+    this.resolvedHistoryCache.setBudgetContext(budgetId);
     this.historyRepository.setBudgetId(this.userId!, budgetId);
   }
 
@@ -783,11 +806,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     try {
       // Pass preserveExistingEvents=true to keep existing data visible while loading
-      await this.loadBudgetData(
-        this.budgetId,
-        true,
-        this.lastBudgetSelectionOptions,
-      );
+      await this.loadBudgetData(this.budgetId, true);
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;
@@ -800,25 +819,54 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async selectBudget(
-    budgetId: string,
-    options?: BudgetSelectionOptions,
-  ): Promise<void> {
+  async selectBudget(budgetId: string): Promise<void> {
     try {
       if (!this.userId) {
         throw new Error('User ID not set.');
       }
 
+      if (this.budgetId !== budgetId) {
+        this.budgetContextReadyId = null;
+        this.coreDataBudgetId = null;
+      }
       this.budgetId = budgetId;
-      this.lastBudgetSelectionOptions = options;
 
-      await this.loadBudgetData(budgetId, false, options);
+      await this.loadBudgetData(budgetId, false);
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;
 
       await this.handleError(error as Error, {
         operation: 'selectBudget',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+    }
+  }
+
+  async selectBudgetContext(budgetId: string): Promise<void> {
+    try {
+      if (!this.userId) {
+        throw new Error('User ID not set.');
+      }
+      if (this.budgetContextReadyId === budgetId) return;
+
+      if (this.budgetId !== budgetId) {
+        this.budgetContextReadyId = null;
+        this.coreDataBudgetId = null;
+        this.flowEventState.cancelCurrentCalculation();
+        this.flowEventState.clearFlowEvents();
+      }
+
+      const bootstrap = await BudgetEntryBootstrapService.load({
+        budgetId,
+        include: ['permission'],
+      });
+      this.hydrateSelectedBudgetContext(budgetId, bootstrap);
+      this.budgetContextReadyId = budgetId;
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'selectBudgetContext',
         entity: 'Budget',
         data: { budgetId },
       });

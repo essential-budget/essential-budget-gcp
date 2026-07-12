@@ -156,6 +156,11 @@ export class ThemeApiService {
     return this.themesSubject.value;
   }
 
+  /** Seed the shared list cache from the consolidated Home dashboard read. */
+  hydrateThemes(themes: ThemeListItem[]): void {
+    this.themesSubject.next(themes);
+  }
+
   /**
    * List user's themes (uses cache if available)
    */

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { IonPage, IonContent } from '@ionic/react';
 import {
   calculatorOutline,
@@ -15,140 +15,29 @@ import {
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { useHistory } from 'react-router-dom';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type {
-  ThemeListItem,
-  IconSetListItem,
-} from '@my-eb-app/shared/schemas/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNotifications } from '@/core/features/notifications/contexts/NotificationContext';
 import { getNotificationTitle } from '@/core/features/notifications/components/NotificationItem';
-import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import HomeCard, { HomeCardItem } from '../components/HomeCard';
 import RecentHomeCard from '../components/RecentHomeCard';
 import BudgetClickSettingsModal from '../components/BudgetClickSettingsModal';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import { useHomeDashboard } from '../hooks/useHomeDashboard';
 import './HomePage.scss';
 
 const HomePage: React.FC = () => {
   const history = useHistory();
-  const { budgets, budgetListState, retryBudgetList } = useApp();
+  const { budgets, budgetListState, retryBudgetList, isPostgresUserReady } =
+    useApp();
   const isOnline = useOnlineStatus();
   const { notifications, notificationError, refreshNotifications } =
     useNotifications();
-  const [themes, setThemes] = useState<ThemeListItem[] | null>(null);
-  const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
   const [budgetClickDestination, setBudgetClickDestination] =
     useState('planner');
-  const themeLoadStartedRef = useRef(false);
-  const iconSetLoadStartedRef = useRef(false);
-
-  // Subscribe to themes observable and fetch when cache is empty.
-  // Defer the initial fetch so HomePage does not add more pressure to the
-  // first-load burst that already includes auth- and route-entry requests.
-  useEffect(() => {
-    const themeApi = ThemeApiService.getInstance();
-    let cancelled = false;
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    let idleId: number | null = null;
-
-    const subscription = themeApi.themes$.subscribe((cachedThemes) => {
-      if (cachedThemes === null) {
-        if (themeLoadStartedRef.current) return;
-        themeLoadStartedRef.current = true;
-
-        const loadThemes = () => {
-          if (cancelled) return;
-          themeApi
-            .list()
-            .then((response) => {
-              if (cancelled) return;
-              // Filter out published themes (they appear in Community tab)
-              setThemes(response.themes.filter((theme) => !theme.pub));
-            })
-            .catch((err) => {
-              if (cancelled) return;
-              console.error('Error fetching themes:', err);
-              setThemes([]);
-            });
-        };
-
-        if ('requestIdleCallback' in window) {
-          idleId = window.requestIdleCallback(loadThemes, { timeout: 2500 });
-          return;
-        }
-
-        timeoutId = setTimeout(loadThemes, 1500);
-      } else {
-        // Use cached data (filtered for non-published)
-        setThemes(cachedThemes.filter((theme) => !theme.pub));
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      subscription.unsubscribe();
-      if (idleId !== null && 'cancelIdleCallback' in window) {
-        window.cancelIdleCallback(idleId);
-      }
-      if (timeoutId) clearTimeout(timeoutId);
-    };
-  }, []);
-
-  // Subscribe to icon sets observable and fetch when cache is empty.
-  // This is also deferred to avoid adding another non-critical request to
-  // the first-load burst.
-  useEffect(() => {
-    const iconSetApi = IconSetApiService.getInstance();
-    let cancelled = false;
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    let idleId: number | null = null;
-
-    const subscription = iconSetApi.iconSets$.subscribe((cachedIconSets) => {
-      if (cachedIconSets === null) {
-        if (iconSetLoadStartedRef.current) return;
-        iconSetLoadStartedRef.current = true;
-
-        const loadIconSets = () => {
-          if (cancelled) return;
-          iconSetApi
-            .list()
-            .then((response) => {
-              if (cancelled) return;
-              // Filter out published icon sets (they appear in Community tab)
-              setIconSets(response.iconSets.filter((iconSet) => !iconSet.pub));
-            })
-            .catch((err) => {
-              if (cancelled) return;
-              console.error('Error fetching icon sets:', err);
-              setIconSets([]);
-            });
-        };
-
-        if ('requestIdleCallback' in window) {
-          idleId = window.requestIdleCallback(loadIconSets, { timeout: 2500 });
-          return;
-        }
-
-        timeoutId = setTimeout(loadIconSets, 1500);
-      } else {
-        // Use cached data (filtered for non-published)
-        setIconSets(cachedIconSets.filter((iconSet) => !iconSet.pub));
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      subscription.unsubscribe();
-      if (idleId !== null && 'cancelIdleCallback' in window) {
-        window.cancelIdleCallback(idleId);
-      }
-      if (timeoutId) clearTimeout(timeoutId);
-    };
-  }, []);
+  const dashboard = useHomeDashboard(isPostgresUserReady);
 
   // Load budget click destination preference
   useEffect(() => {
@@ -177,14 +66,18 @@ const HomePage: React.FC = () => {
   }, [budgets]);
 
   const themeItems: HomeCardItem[] | null = useMemo(() => {
-    if (!themes) return null;
-    return themes.map((t) => ({ id: t.id, label: t.nm }));
-  }, [themes]);
+    if (!dashboard) return null;
+    return dashboard.themes
+      .filter((theme) => !theme.pub)
+      .map((theme) => ({ id: theme.id, label: theme.nm }));
+  }, [dashboard]);
 
   const iconSetItems: HomeCardItem[] | null = useMemo(() => {
-    if (!iconSets) return null;
-    return iconSets.map((i) => ({ id: i.id, label: i.nm }));
-  }, [iconSets]);
+    if (!dashboard) return null;
+    return dashboard.iconSets
+      .filter((iconSet) => !iconSet.pub)
+      .map((iconSet) => ({ id: iconSet.id, label: iconSet.nm }));
+  }, [dashboard]);
 
   const notificationItems: HomeCardItem[] | null = useMemo(() => {
     // Show loading state while initially loading (notifications is null)
@@ -305,7 +198,7 @@ const HomePage: React.FC = () => {
             />
 
             <RecentHomeCard
-              kind="receipts"
+              recent={dashboard?.recentReceipts ?? null}
               title="Recent Receipts"
               icon={receiptOutline}
               ariaLabel="Open Receipts in a budget"
@@ -322,7 +215,7 @@ const HomePage: React.FC = () => {
             />
 
             <RecentHomeCard
-              kind="shopping-lists"
+              recent={dashboard?.recentShoppingLists ?? null}
               title="Recent Shopping Lists"
               icon={cartOutline}
               ariaLabel="Open Shopping Lists in a budget"
@@ -339,7 +232,7 @@ const HomePage: React.FC = () => {
             />
 
             <RecentHomeCard
-              kind="recipes"
+              recent={dashboard?.recentRecipes ?? null}
               title="Recent Recipes"
               icon={restaurantOutline}
               ariaLabel="Open Recipes in a budget"
@@ -358,7 +251,7 @@ const HomePage: React.FC = () => {
             <HomeCard
               title="Themes"
               icon={colorPaletteOutline}
-              count={themes?.length ?? 0}
+              count={themeItems?.length ?? 0}
               items={themeItems}
               emptyTitle="No themes yet"
               emptyMessage="Customize your budget's look and feel."
@@ -372,7 +265,7 @@ const HomePage: React.FC = () => {
             <HomeCard
               title="Icon Sets"
               icon={brushOutline}
-              count={iconSets?.length ?? 0}
+              count={iconSetItems?.length ?? 0}
               items={iconSetItems}
               emptyTitle="No icon sets yet"
               emptyMessage="Create custom icons for your categories."

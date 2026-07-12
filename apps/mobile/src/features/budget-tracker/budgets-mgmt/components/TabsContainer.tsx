@@ -67,6 +67,7 @@ const RecipeDetailPage = lazy(
 );
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { selectedTabForPath } from './selectedTab';
+import { BudgetEntryBootstrapService } from '@/features/budget-tracker/services/BudgetEntryBootstrapService';
 
 interface RouteParams {
   budgetId: string;
@@ -93,6 +94,7 @@ const TabsContainer: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const errorHandlerRef = useRef(new ApiErrorHandler());
   const loadingBudgetIdRef = useRef<string | null>(null);
+  const loadingProfileRef = useRef<string | null>(null);
 
   // Note: useBudgetTheme() is called at BudgetTrackerLayout level to handle
   // theme changes on both BudgetsPage (budget selection) and here (TabsContainer)
@@ -107,35 +109,73 @@ const TabsContainer: React.FC = () => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreTabRef = useRef<HTMLElement | null>(null);
 
-  // Load budget data ONCE when this layout mounts or budgetId changes
+  const includeProfile = BudgetEntryBootstrapService.resolveIncludesForPath(
+    location.pathname,
+  );
+  const profileKey = includeProfile.join(',');
+  const routeNeedsCoreData = includeProfile.some(
+    (include) => include !== 'permission',
+  );
+  const hasBudgetContext = budgetTrackerService.hasBudgetContext(budgetId);
+  const hasCoreBudgetData = budgetTrackerService.hasCoreBudgetData(budgetId);
+  const isRouteDataReady =
+    hasBudgetContext && (!routeNeedsCoreData || hasCoreBudgetData);
+
+  // Load the profile required by the current route. Receipt routes select only
+  // access context; every route that can consume planner entities goes through
+  // full selectBudget(), whose promise resolves after event recalculation.
   useEffect(() => {
     // Prevent duplicate loads for the same budget
-    if (loadingBudgetIdRef.current === budgetId) {
+    if (
+      loadingBudgetIdRef.current === budgetId &&
+      loadingProfileRef.current === profileKey
+    ) {
       return;
     }
 
     loadingBudgetIdRef.current = budgetId;
+    loadingProfileRef.current = profileKey;
     setLoadingState('loading');
     setErrorMessage(null);
 
-    budgetTrackerService
-      .selectBudget(budgetId, { entryPath: location.pathname })
+    if (isRouteDataReady) {
+      setLoadingState('ready');
+      return;
+    }
+
+    const selection = routeNeedsCoreData
+      ? budgetTrackerService.selectBudget(budgetId)
+      : budgetTrackerService.selectBudgetContext(budgetId);
+    selection
       .then(() => {
         // Verify we're still loading this budget (not stale)
-        if (loadingBudgetIdRef.current === budgetId) {
+        if (
+          loadingBudgetIdRef.current === budgetId &&
+          loadingProfileRef.current === profileKey
+        ) {
           setLoadingState('ready');
         }
       })
       .catch((error) => {
         // Verify we're still loading this budget (not stale)
-        if (loadingBudgetIdRef.current === budgetId) {
+        if (
+          loadingBudgetIdRef.current === budgetId &&
+          loadingProfileRef.current === profileKey
+        ) {
           console.error('[TabsContainer] Failed to load budget:', error);
           const sanitized = errorHandlerRef.current.sanitize(error);
           setErrorMessage(sanitized.message);
           setLoadingState('error');
         }
       });
-  }, [budgetId, budgetTrackerService, location.pathname]);
+  }, [
+    budgetId,
+    budgetTrackerService,
+    isRouteDataReady,
+    location.pathname,
+    profileKey,
+    routeNeedsCoreData,
+  ]);
 
   useEffect(() => {
     // Use combineLatest to ensure all observables emit together
@@ -178,11 +218,14 @@ const TabsContainer: React.FC = () => {
   // Handle retry
   const handleRetry = () => {
     loadingBudgetIdRef.current = null; // Reset to allow reload
+    loadingProfileRef.current = null;
     setLoadingState('loading');
     setErrorMessage(null);
 
-    budgetTrackerService
-      .selectBudget(budgetId, { entryPath: location.pathname })
+    const selection = routeNeedsCoreData
+      ? budgetTrackerService.selectBudget(budgetId)
+      : budgetTrackerService.selectBudgetContext(budgetId);
+    selection
       .then(() => {
         setLoadingState('ready');
       })
@@ -199,8 +242,12 @@ const TabsContainer: React.FC = () => {
     history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
   };
 
-  // Show loading state
-  if (loadingState === 'loading') {
+  // A core route reached from a lightweight receipt route must not render for
+  // one frame with null/stale planner inputs before the effect above runs.
+  if (
+    loadingState === 'loading' ||
+    (loadingState === 'ready' && !isRouteDataReady)
+  ) {
     return <DelayedSpinner delay={0} />;
   }
 
@@ -226,9 +273,13 @@ const TabsContainer: React.FC = () => {
 
   // Tab enablement based on data dependencies
   const isSetupTabEnabled = true; // Setup tab is always enabled
-  const isPlannerTabEnabled = isDataTabsEnabled;
+  // From a lightweight route, keep these navigation controls available so a
+  // click can start the full load. The destination remains synchronously gated
+  // above until selectBudget() has completed event recalculation.
+  const canNavigateToCoreData = !routeNeedsCoreData && isRouteDataReady;
+  const isPlannerTabEnabled = isDataTabsEnabled || canNavigateToCoreData;
   const isHistoryTabEnabled = true; // History tab is always enabled
-  const isChartsTabEnabled = isDataTabsEnabled; // Charts need data to display
+  const isChartsTabEnabled = isDataTabsEnabled || canNavigateToCoreData;
   const isMoreTabEnabled = true; // More hosts Shopping Lists (works with zero data)
 
   const handleTabClick = (url: string) => {

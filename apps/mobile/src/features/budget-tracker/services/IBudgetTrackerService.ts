@@ -33,12 +33,6 @@ import type {
   PublicBudgetDetails,
 } from '@my-eb-app/shared/schemas';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
-import type { BudgetBootstrapInclude } from './BudgetEntryBootstrapService';
-
-export interface BudgetSelectionOptions {
-  entryPath?: string;
-  include?: BudgetBootstrapInclude[];
-}
 
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
@@ -101,10 +95,15 @@ export interface IBudgetTrackerService {
   updateUserProfile(user: User): Promise<void>;
 
   // Budget Operations
-  selectBudget(
-    budgetId: string,
-    options?: BudgetSelectionOptions,
-  ): Promise<void>;
+  selectBudget(budgetId: string): Promise<void>;
+  /**
+   * Select a budget and hydrate only the access context needed by routes that
+   * do not consume planner entities. This never replaces full selectBudget().
+   */
+  selectBudgetContext(budgetId: string): Promise<void>;
+  getCurrentBudgetId(): string | null;
+  hasBudgetContext(budgetId: string): boolean;
+  hasCoreBudgetData(budgetId: string): boolean;
   /**
    * Preview a budget without loading child data (accounts, categories, items, changes).
    * Sets the selectedBudget observable which triggers theme loading.

@@ -7,12 +7,24 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
 
-const { mockService } = vi.hoisted(() => ({
+const { mockService, routeState, mockHistoryPush } = vi.hoisted(() => ({
+  routeState: { pathname: '/tracker/budget/budget-1/planner' },
+  mockHistoryPush: vi.fn(),
   mockService: {
     selectBudget: vi.fn(async () => undefined),
+    selectBudgetContext: vi.fn(async () => undefined),
+    getCurrentBudgetId: vi.fn(() => null as string | null),
+    hasBudgetContext: vi.fn(() => false),
+    hasCoreBudgetData: vi.fn(() => false),
     accounts$: null as any,
     categories$: null as any,
     flows$: null as any,
@@ -22,8 +34,8 @@ const { mockService } = vi.hoisted(() => ({
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ budgetId: 'budget-1' }),
-  useHistory: () => ({ push: vi.fn() }),
-  useLocation: () => ({ pathname: '/tracker/budget/budget-1/planner' }),
+  useHistory: () => ({ push: mockHistoryPush }),
+  useLocation: () => routeState,
   Switch: ({ children }: any) => <div>{children}</div>,
   Redirect: () => null,
   // Render every route's component/render so the route wiring executes.
@@ -41,6 +53,7 @@ vi.mock('@eb-app/sse-client', () => ({
       return { message: String(e) };
     }
   },
+  MutationConfirmationTracker: class {},
 }));
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ budgetTrackerService: mockService }),
@@ -56,6 +69,20 @@ vi.mock('@/core/components/DelayedSpinner', () => ({
   default: () => <div data-testid="spinner" />,
 }));
 vi.mock('@/core/components/OfflineMessage', () => ({ default: () => null }));
+vi.mock('@/services/DataSyncSSEService', () => ({
+  dataSyncSSE: { subscribe: () => () => {} },
+}));
+vi.mock(
+  '@/features/budget-tracker/services/BudgetEntryBootstrapService',
+  () => ({
+    BudgetEntryBootstrapService: {
+      resolveIncludesForPath: (path: string) =>
+        path.includes('/receipts')
+          ? ['permission']
+          : ['permission', 'accounts', 'categories', 'flows', 'changes'],
+    },
+  }),
+);
 
 // Page stubs: the routes' targets are their own tested units.
 vi.mock('@/features/budget-tracker/setup/pages/AccountsPage', () => ({
@@ -83,7 +110,7 @@ vi.mock('@/features/receipts/pages/ReceiptDetailPage', () => ({
   default: () => null,
 }));
 vi.mock('@/features/budget-tracker/planner/pages/PlannerPage', () => ({
-  default: () => null,
+  default: () => <div data-testid="planner-page" />,
 }));
 vi.mock('@/features/shopping/pages/ShoppingListsPage', () => ({
   default: () => null,
@@ -98,8 +125,8 @@ vi.mock('@ionic/react', () => {
     IonTabs: Pass,
     IonRouterOutlet: Pass,
     IonTabBar: Pass,
-    IonTabButton: ({ children, tab, disabled }: any) => (
-      <button data-testid={`tab-${tab}`} disabled={disabled}>
+    IonTabButton: ({ children, tab, disabled, onClick }: any) => (
+      <button data-testid={`tab-${tab}`} disabled={disabled} onClick={onClick}>
         {children}
       </button>
     ),
@@ -115,6 +142,17 @@ import { ROUTES } from '@/core/features/app/Routes';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  routeState.pathname = '/tracker/budget/budget-1/planner';
+  mockService.getCurrentBudgetId.mockReturnValue(null);
+  mockService.hasBudgetContext.mockReturnValue(false);
+  mockService.hasCoreBudgetData.mockReturnValue(false);
+  mockService.selectBudget.mockImplementation(async () => {
+    mockService.hasBudgetContext.mockReturnValue(true);
+    mockService.hasCoreBudgetData.mockReturnValue(true);
+  });
+  mockService.selectBudgetContext.mockImplementation(async () => {
+    mockService.hasBudgetContext.mockReturnValue(true);
+  });
   mockService.accounts$ = new BehaviorSubject<unknown>(null);
   mockService.categories$ = new BehaviorSubject<unknown>(null);
   mockService.flows$ = new BehaviorSubject<unknown>(null);
@@ -138,17 +176,76 @@ describe('TabsContainer', () => {
     expect(plannerTab).toBeDisabled();
 
     // Accounts + categories alone are not enough.
-    mockService.accounts$.next([{ id: 'a1' }]);
-    mockService.categories$.next([{ id: 'c1' }]);
-    mockService.flows$.next([]);
+    act(() => {
+      mockService.accounts$.next([{ id: 'a1' }]);
+      mockService.categories$.next([{ id: 'c1' }]);
+      mockService.flows$.next([]);
+    });
     await waitFor(() =>
       expect(screen.getByTestId('tab-planner')).toBeDisabled(),
     );
 
     // Flows arriving flips the tabs on.
-    mockService.flows$.next([{ id: 'f1' }]);
+    act(() => mockService.flows$.next([{ id: 'f1' }]));
     await waitFor(() =>
       expect(screen.getByTestId('tab-planner')).not.toBeDisabled(),
     );
+  });
+
+  it('renders a receipt route immediately when that budget is already selected', async () => {
+    routeState.pathname = '/tracker/budget/budget-1/receipts';
+    mockService.getCurrentBudgetId.mockReturnValue('budget-1');
+    mockService.hasBudgetContext.mockReturnValue(true);
+
+    render(<TabsContainer />);
+
+    await screen.findByTestId(`route-${ROUTES.BUDGET_TRACKER_RECEIPTS}`);
+    expect(mockService.selectBudget).not.toHaveBeenCalled();
+    expect(mockService.selectBudgetContext).not.toHaveBeenCalled();
+  });
+
+  it('keeps Planner reachable from a receipt-only context', async () => {
+    routeState.pathname = '/tracker/budget/budget-1/receipts';
+    mockService.hasBudgetContext.mockReturnValue(true);
+
+    render(<TabsContainer />);
+
+    const plannerTab = await screen.findByTestId('tab-planner');
+    expect(plannerTab).not.toBeDisabled();
+    expect(screen.getByTestId('tab-reports')).not.toBeDisabled();
+    fireEvent.click(plannerTab);
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      '/tracker/budget/budget-1/planner',
+    );
+  });
+
+  it('blocks Planner rendering until full selection recalculates core data', async () => {
+    routeState.pathname = '/tracker/budget/budget-1/receipts';
+    mockService.hasBudgetContext.mockReturnValue(true);
+    const view = render(<TabsContainer />);
+    await screen.findByTestId(`route-${ROUTES.BUDGET_TRACKER_RECEIPTS}`);
+
+    let finishCoreLoad: (() => void) | undefined;
+    mockService.selectBudget.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finishCoreLoad = () => {
+            mockService.hasCoreBudgetData.mockReturnValue(true);
+            resolve(undefined);
+          };
+        }),
+    );
+    routeState.pathname = '/tracker/budget/budget-1/planner';
+    view.rerender(<TabsContainer />);
+
+    await waitFor(() => expect(mockService.selectBudget).toHaveBeenCalled());
+    expect(mockService.selectBudget).toHaveBeenLastCalledWith('budget-1');
+    expect(screen.getByTestId('spinner')).toBeInTheDocument();
+    expect(screen.queryByTestId('planner-page')).not.toBeInTheDocument();
+
+    await act(async () => finishCoreLoad?.());
+    expect(
+      (await screen.findAllByTestId('planner-page')).length,
+    ).toBeGreaterThan(0);
   });
 });

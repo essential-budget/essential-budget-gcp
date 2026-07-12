@@ -187,6 +187,11 @@ export class IconSetApiService {
     return this.iconSetsSubject.value;
   }
 
+  /** Seed the shared list cache from the consolidated Home dashboard read. */
+  hydrateIconSets(iconSets: IconSetListItem[]): void {
+    this.iconSetsSubject.next(iconSets);
+  }
+
   /**
    * List user's icon sets (uses cache if available)
    */

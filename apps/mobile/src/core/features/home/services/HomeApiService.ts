@@ -1,14 +1,9 @@
 import { ApiClient } from '@/services/api/ApiClient';
-import type { RecentHomeItem } from '@my-eb-app/shared/schemas/budget-tracker';
-
-/** Which home "Recent" card to fetch. Maps 1:1 to the /api/home/recent-* paths. */
-export type RecentKind = 'receipts' | 'shopping-lists' | 'recipes';
+import type { HomeDashboardResponse } from '@my-eb-app/shared/schemas/budget-tracker';
 
 /**
- * Home dashboard reads. Each "Recent" card fetches ONE request that the backend
- * has already aggregated across every budget the user can access, instead of the
- * client fanning out one request per budget. Read-only; goes through ApiClient so
- * it gets the standard auth + timeout + retry (unlike a raw fetch).
+ * Home dashboard reads. The backend aggregates the five dashboard-specific
+ * data sets into one response, including cross-budget RLS for recent entities.
  */
 export class HomeApiService {
   private static instance: HomeApiService;
@@ -21,11 +16,11 @@ export class HomeApiService {
     return HomeApiService.instance;
   }
 
-  async getRecent(kind: RecentKind, limit = 10): Promise<RecentHomeItem[]> {
-    const { items } = await this.apiClient.request<{
-      items: RecentHomeItem[];
-    }>('GET', `/api/home/recent-${kind}?limit=${limit}`);
-    return items;
+  async getDashboard(limit = 10): Promise<HomeDashboardResponse> {
+    return this.apiClient.request<HomeDashboardResponse>(
+      'GET',
+      `/api/home/dashboard?limit=${limit}`,
+    );
   }
 }
 

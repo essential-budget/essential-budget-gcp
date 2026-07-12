@@ -42,6 +42,23 @@ describe('BudgetEntryBootstrapService', () => {
     expect(result.permission).toBe('owner');
   });
 
+  it('loads a receipt entry with only the permission needed by that route', async () => {
+    mockRequest.mockResolvedValue({
+      budget: { id: 'budget-1', nm: 'Receipt Budget' },
+      permission: 'owner',
+    });
+
+    await BudgetEntryBootstrapService.load({
+      budgetId: 'budget-1',
+      entryPath: '/tracker/budget/budget-1/receipts',
+    });
+
+    expect(mockRequest).toHaveBeenCalledWith(
+      'GET',
+      '/api/budgets/budget-1/bootstrap?include=permission',
+    );
+  });
+
   it('dedupes concurrent requests for the same budget and include set', async () => {
     mockRequest.mockResolvedValue({
       budget: { id: 'budget-1', nm: 'Budget' },
@@ -78,10 +95,8 @@ describe('BudgetEntryBootstrapService', () => {
   });
 
   it('dedupes across different entry paths that resolve to the same include set', async () => {
-    // Regression guard: BudgetRequiredRoute and TabsContainer both call
-    // selectBudget() with different entryPaths (or none), but both currently
-    // resolve to the full CORE set. The dedupe key must collapse them to a
-    // single request so we do not re-introduce double-fetching on entry.
+    // The dedupe key is the resolved include set, not the caller's route label.
+    // Two full-core callers must collapse to one request.
     mockRequest.mockResolvedValue({
       budget: { id: 'budget-1', nm: 'Planner Budget' },
       permission: 'owner',

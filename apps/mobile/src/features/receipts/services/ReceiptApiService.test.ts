@@ -675,6 +675,33 @@ describe('community read endpoints (URL construction)', () => {
     );
   });
 
+  it('caches an unfiltered first page for immediate budget-scoped detail rendering', async () => {
+    const cached = makeReceipt({ id: 'r-cached', bgt: 'b1' });
+    mockApiClient.request.mockResolvedValueOnce({
+      receipts: [cached],
+      reviewCount: 1,
+    });
+
+    await service.queryList('b1', {});
+
+    expect(service.getCachedReceipt('b1', 'r-cached')).toBe(cached);
+    expect(service.getCachedReceipt('other-budget', 'r-cached')).toBeNull();
+  });
+
+  it('does not replace the default cache with a filtered query', async () => {
+    const cached = makeReceipt({ id: 'r-default', bgt: 'b1' });
+    mockApiClient.request.mockResolvedValueOnce({ receipts: [cached] });
+    await service.queryList('b1', {});
+
+    mockApiClient.request.mockResolvedValueOnce({
+      receipts: [makeReceipt({ id: 'r-filtered', bgt: 'b1' })],
+    });
+    await service.queryList('b1', { merchant: 'shop' });
+
+    expect(service.getCachedReceipt('b1', 'r-default')).toBe(cached);
+    expect(service.getCachedReceipt('b1', 'r-filtered')).toBeNull();
+  });
+
   it('queryList returns { receipts, reviewCount, next }, defaulting the extras', async () => {
     // The paging hook reads reviewCount for the review chip and `next` as the
     // keyset boundary off every page, so the shape is a contract: passthrough
@@ -752,6 +779,36 @@ describe('loadList out-of-order sequencing', () => {
     });
     await first;
     expect(service.currentList?.receipts.map((r) => r.id)).toEqual(['r-new']);
+  });
+});
+
+describe('queryList cache out-of-order sequencing', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+    mockApiClient.request.mockReset();
+  });
+
+  it('keeps the newest default first page when requests resolve out of order', async () => {
+    let resolveFirst: (value: unknown) => void = () => {};
+    let resolveSecond: (value: unknown) => void = () => {};
+    mockApiClient.request
+      .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+      .mockImplementationOnce(() => new Promise((r) => (resolveSecond = r)));
+
+    const first = service.queryList('b-1', {});
+    const second = service.queryList('b-1', {});
+
+    resolveSecond({ receipts: [makeReceipt({ id: 'r-new' })] });
+    await second;
+    resolveFirst({ receipts: [makeReceipt({ id: 'r-old' })] });
+    await first;
+
+    expect(service.currentList?.receipts.map((receipt) => receipt.id)).toEqual([
+      'r-new',
+    ]);
   });
 });
 

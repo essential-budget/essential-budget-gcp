@@ -3,12 +3,10 @@ import { useHistory } from 'react-router-dom';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { SelectionModal } from '@/core/components/SelectionModal';
 import HomeCard, { HomeCardItem } from './HomeCard';
-import { useRecentHomeItems } from '../hooks/useRecentHomeItems';
 import { makeRecentId, splitRecentId } from '../utils/recentItems';
-import type { RecentKind } from '../services/HomeApiService';
+import type { RecentHomeItem } from '@my-eb-app/shared/schemas/budget-tracker';
 
 interface RecentHomeCardProps {
-  kind: RecentKind;
   title: string;
   icon: string;
   ariaLabel: string;
@@ -20,19 +18,15 @@ interface RecentHomeCardProps {
   headerLabel: string;
   /** Builds an item's budget-scoped detail route from its budget + item id. */
   buildDetailRoute: (budgetId: string, itemId: string) => string;
+  recent: RecentHomeItem[] | null;
 }
 
 /**
- * One home "Recent" card (receipts / shopping lists / recipes), fully
- * self-contained: it fetches its own aggregated items in a SINGLE request via
- * useRecentHomeItems, and owns its "open in a budget" header menu. Cards do not
- * depend on each other, so a future dropdown can toggle any subset. The header
- * menu's budget list comes from the shared, app-cached useApp().budgets - never a
- * per-card fetch. Each row shows the item's budget name, since items span every
- * budget.
+ * One home "Recent" card (receipts / shopping lists / recipes). HomePage owns
+ * the single dashboard request and passes each card its slice. The header menu's
+ * budget list comes from the shared, app-cached useApp().budgets.
  */
 const RecentHomeCard: React.FC<RecentHomeCardProps> = ({
-  kind,
   title,
   icon,
   ariaLabel,
@@ -41,10 +35,10 @@ const RecentHomeCard: React.FC<RecentHomeCardProps> = ({
   headerRoute,
   headerLabel,
   buildDetailRoute,
+  recent,
 }) => {
   const history = useHistory();
   const { budgets } = useApp();
-  const recent = useRecentHomeItems(kind);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const items: HomeCardItem[] | null =

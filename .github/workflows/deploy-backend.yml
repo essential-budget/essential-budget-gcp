@@ -40,7 +40,9 @@ env:
   REGION: us-central1
   DEFAULT_BACKEND_SERVICE: backend-service
   SSE_BACKEND_SERVICE: backend-service-sse
-  HTTPS_PROXY: backend-https-proxy
+  # HTTPS_PROXY is a standard process variable used by git/curl. Using that
+  # name for this resource broke actions/checkout before deployment began.
+  TARGET_HTTPS_PROXY: backend-https-proxy
 
 jobs:
   # Check if backend-related files changed
@@ -176,7 +178,7 @@ jobs:
               --format='value(protocol)'
           done
 
-          gcloud_with_retry gcloud compute target-https-proxies describe "${{ env.HTTPS_PROXY }}" \
+          gcloud_with_retry gcloud compute target-https-proxies describe "${{ env.TARGET_HTTPS_PROXY }}" \
             --global \
             --project "${{ env.PROJECT_ID }}" \
             --format='value(quicOverride)'
@@ -370,7 +372,7 @@ jobs:
 
           rollback_http3_advertisement() {
             echo "::warning title=HTTP/3 rollback::QUIC enablement failed. Restoring the known-safe HTTP/2-only setting."
-            gcloud compute target-https-proxies update "${{ env.HTTPS_PROXY }}" \
+            gcloud compute target-https-proxies update "${{ env.TARGET_HTTPS_PROXY }}" \
               --global \
               --project "${{ env.PROJECT_ID }}" \
               --quic-override=DISABLE \
@@ -379,13 +381,13 @@ jobs:
 
           trap rollback_http3_advertisement ERR
 
-          gcloud compute target-https-proxies update "${{ env.HTTPS_PROXY }}" \
+          gcloud compute target-https-proxies update "${{ env.TARGET_HTTPS_PROXY }}" \
             --global \
             --project "${{ env.PROJECT_ID }}" \
             --quic-override=ENABLE \
             --quiet
 
-          QUIC_OVERRIDE="$(gcloud compute target-https-proxies describe "${{ env.HTTPS_PROXY }}" \
+          QUIC_OVERRIDE="$(gcloud compute target-https-proxies describe "${{ env.TARGET_HTTPS_PROXY }}" \
             --global \
             --project "${{ env.PROJECT_ID }}" \
             --format='value(quicOverride)')"
@@ -413,7 +415,7 @@ jobs:
             fi
             ROLLBACK_DONE=1
             echo "::warning title=Protocol rollout rollback::Verification failed. Reverting Cloud Run and load balancer protocol settings."
-            gcloud compute target-https-proxies update "${{ env.HTTPS_PROXY }}" \
+            gcloud compute target-https-proxies update "${{ env.TARGET_HTTPS_PROXY }}" \
               --global \
               --project "${{ env.PROJECT_ID }}" \
               --quic-override=DISABLE \
@@ -458,7 +460,7 @@ jobs:
             --global \
             --project "${{ env.PROJECT_ID }}" \
             --format='value(protocol)')"
-          QUIC_OVERRIDE="$(gcloud compute target-https-proxies describe "${{ env.HTTPS_PROXY }}" \
+          QUIC_OVERRIDE="$(gcloud compute target-https-proxies describe "${{ env.TARGET_HTTPS_PROXY }}" \
             --global \
             --project "${{ env.PROJECT_ID }}" \
             --format='value(quicOverride)')"
@@ -467,13 +469,13 @@ jobs:
           echo "USE_HTTP2: ${USE_HTTP2_VALUE}"
           echo "${{ env.DEFAULT_BACKEND_SERVICE }} protocol: ${DEFAULT_PROTOCOL}"
           echo "${{ env.SSE_BACKEND_SERVICE }} protocol: ${SSE_PROTOCOL}"
-          echo "${{ env.HTTPS_PROXY }} QUIC override: ${QUIC_OVERRIDE}"
+          echo "${{ env.TARGET_HTTPS_PROXY }} QUIC override: ${QUIC_OVERRIDE}"
 
           [ "$PORT_NAME" = "h2c" ] || fail_and_rollback "Cloud Run port is ${PORT_NAME}, expected h2c."
           [ "$USE_HTTP2_VALUE" = "1" ] || fail_and_rollback "USE_HTTP2 is ${USE_HTTP2_VALUE}, expected 1."
           [ "$DEFAULT_PROTOCOL" = "HTTP2" ] || fail_and_rollback "${{ env.DEFAULT_BACKEND_SERVICE }} is ${DEFAULT_PROTOCOL}, expected HTTP2."
           [ "$SSE_PROTOCOL" = "HTTP2" ] || fail_and_rollback "${{ env.SSE_BACKEND_SERVICE }} is ${SSE_PROTOCOL}, expected HTTP2."
-          [ "$QUIC_OVERRIDE" = "ENABLE" ] || fail_and_rollback "${{ env.HTTPS_PROXY }} QUIC override is ${QUIC_OVERRIDE}, expected ENABLE."
+          [ "$QUIC_OVERRIDE" = "ENABLE" ] || fail_and_rollback "${{ env.TARGET_HTTPS_PROXY }} QUIC override is ${QUIC_OVERRIDE}, expected ENABLE."
 
           for attempt in {1..12}; do
             if RESPONSE_HEADERS="$(curl -fsS -D - -o /dev/null --max-time 10 https://api.eb.app/api/health)"; then
