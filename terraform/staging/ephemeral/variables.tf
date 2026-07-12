@@ -8,7 +8,7 @@ variable "image_tag" {
 }
 
 variable "use_http2" {
-  description = "Set true to deploy backend Cloud Run with --use-http2 and configure LB backend service for HTTP/2. Default false matches prod."
+  description = "Set true to deploy backend Cloud Run with --use-http2 and configure the LB backend service for HTTP/2. Production uses true; staging keeps false as an explicit compatibility default."
   type        = bool
   default     = false
 }

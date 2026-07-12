@@ -67,6 +67,7 @@ resource "google_compute_target_https_proxy" "staging" {
   name             = "staging-https-proxy"
   url_map          = google_compute_url_map.staging.id
   ssl_certificates = [google_compute_managed_ssl_certificate.staging.id]
+  quic_override    = "ENABLE"
 }
 
 resource "google_compute_global_forwarding_rule" "staging" {

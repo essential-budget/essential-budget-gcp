@@ -31,6 +31,8 @@ vi.mock('@/services/api/fetchWithAuth', () => ({
 }));
 
 import {
+  RECEIPT_LIST_MAX_ATTEMPTS,
+  RECEIPT_LIST_TIMEOUT_MS,
   ReceiptApiService,
   applyReceiptSummary,
   isActiveReceiptQuery,
@@ -373,6 +375,11 @@ describe('receipt-batch (excessive tier) handler', () => {
     expect(mockApiClient.request).toHaveBeenCalledWith(
       'GET',
       '/api/budgets/b-1/receipts',
+      undefined,
+      {
+        timeoutMs: RECEIPT_LIST_TIMEOUT_MS,
+        maxRetries: RECEIPT_LIST_MAX_ATTEMPTS,
+      },
     );
   });
 
@@ -650,6 +657,22 @@ describe('community read endpoints (URL construction)', () => {
     expect(url).not.toContain('cursor=');
     expect(url).not.toContain('offset=');
     expect(url).toContain('limit=50');
+  });
+
+  it('queryList fails fast and retries once on a stalled connection', async () => {
+    mockApiClient.request.mockResolvedValueOnce({ receipts: [] });
+
+    await service.queryList('b1', {});
+
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts?limit=50',
+      undefined,
+      {
+        timeoutMs: RECEIPT_LIST_TIMEOUT_MS,
+        maxRetries: RECEIPT_LIST_MAX_ATTEMPTS,
+      },
+    );
   });
 
   it('queryList returns { receipts, reviewCount, next }, defaulting the extras', async () => {

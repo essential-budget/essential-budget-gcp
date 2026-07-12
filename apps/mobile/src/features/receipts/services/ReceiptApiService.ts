@@ -91,6 +91,21 @@ export interface ReceiptListState {
   reviewCount: number;
 }
 
+/**
+ * Interactive list reads fail fast enough to escape a stale client connection.
+ * The shared ApiClient default is intentionally longer for endpoints that can
+ * do substantial work, but the indexed receipt list normally returns in well
+ * under a second. Two total attempts cap a transport stall at about 11 seconds
+ * including the retry delay, instead of allowing one attempt to hang for 30.
+ */
+export const RECEIPT_LIST_TIMEOUT_MS = 5_000;
+export const RECEIPT_LIST_MAX_ATTEMPTS = 2;
+
+const RECEIPT_LIST_REQUEST_OPTIONS = {
+  timeoutMs: RECEIPT_LIST_TIMEOUT_MS,
+  maxRetries: RECEIPT_LIST_MAX_ATTEMPTS,
+} as const;
+
 interface UploadResponse {
   receipt: Receipt;
   duplicateWarning: boolean;
@@ -446,7 +461,12 @@ export class ReceiptApiService {
       receipts: Receipt[];
       reviewCount?: number;
       next?: string | null;
-    }>('GET', `/api/budgets/${budgetId}/receipts?${params.toString()}`);
+    }>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts?${params.toString()}`,
+      undefined,
+      RECEIPT_LIST_REQUEST_OPTIONS,
+    );
     return {
       receipts: response.receipts,
       reviewCount: response.reviewCount ?? 0,
@@ -464,7 +484,12 @@ export class ReceiptApiService {
     const response = await this.apiClient.request<{
       receipts: Receipt[];
       reviewCount: number;
-    }>('GET', `/api/budgets/${budgetId}/receipts${query}`);
+    }>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts${query}`,
+      undefined,
+      RECEIPT_LIST_REQUEST_OPTIONS,
+    );
     const state: ReceiptListState = {
       budgetId,
       receipts: response.receipts,

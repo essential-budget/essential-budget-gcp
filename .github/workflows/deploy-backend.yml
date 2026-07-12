@@ -40,6 +40,7 @@ env:
   REGION: us-central1
   DEFAULT_BACKEND_SERVICE: backend-service
   SSE_BACKEND_SERVICE: backend-service-sse
+  HTTPS_PROXY: backend-https-proxy
 
 jobs:
   # Check if backend-related files changed
@@ -136,7 +137,7 @@ jobs:
       - name: Setup Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Verify HTTP/2 Load Balancer IAM
+      - name: Verify Load Balancer IAM
         run: |
           set -euo pipefail
 
@@ -163,8 +164,10 @@ jobs:
 
           # Requires projects/${{ env.PROJECT_ID }}/roles/backendHttp2CutoverAdmin:
           # compute.backendServices.get, compute.backendServices.update,
-          # and compute.globalOperations.get. The describe calls are
-          # non-mutating, but catch missing backend service access before
+          # compute.targetHttpsProxies.get,
+          # compute.targetHttpsProxies.setQuicOverride, and
+          # compute.globalOperations.get. The describe calls are non-mutating,
+          # but catch missing load balancer access before
           # image push, migrations, Cloud Run deploy, or protocol updates.
           for backend_service in "${{ env.DEFAULT_BACKEND_SERVICE }}" "${{ env.SSE_BACKEND_SERVICE }}"; do
             gcloud_with_retry gcloud compute backend-services describe "$backend_service" \
@@ -172,6 +175,11 @@ jobs:
               --project "${{ env.PROJECT_ID }}" \
               --format='value(protocol)'
           done
+
+          gcloud_with_retry gcloud compute target-https-proxies describe "${{ env.HTTPS_PROXY }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --format='value(quicOverride)'
 
       - name: Configure Docker for Artifact Registry
         run: |
@@ -356,6 +364,35 @@ jobs:
 
           trap - ERR
 
+      - name: Advertise HTTP/3 on Load Balancer Frontend
+        run: |
+          set -euo pipefail
+
+          rollback_http3_advertisement() {
+            echo "::warning title=HTTP/3 rollback::QUIC enablement failed. Restoring the known-safe HTTP/2-only setting."
+            gcloud compute target-https-proxies update "${{ env.HTTPS_PROXY }}" \
+              --global \
+              --project "${{ env.PROJECT_ID }}" \
+              --quic-override=DISABLE \
+              --quiet || true
+          }
+
+          trap rollback_http3_advertisement ERR
+
+          gcloud compute target-https-proxies update "${{ env.HTTPS_PROXY }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --quic-override=ENABLE \
+            --quiet
+
+          QUIC_OVERRIDE="$(gcloud compute target-https-proxies describe "${{ env.HTTPS_PROXY }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --format='value(quicOverride)')"
+          [ "$QUIC_OVERRIDE" = "ENABLE" ]
+
+          trap - ERR
+
       - name: Get Service URL
         run: |
           SERVICE_URL=$(gcloud run services describe ${{ env.SERVICE }} \
@@ -365,7 +402,7 @@ jobs:
           echo "Backend deployed to: $SERVICE_URL"
           echo "SERVICE_URL=$SERVICE_URL" >> $GITHUB_ENV
 
-      - name: Verify HTTP/2 Production Configuration
+      - name: Verify HTTP/2 and HTTP/3 Production Configuration
         run: |
           set -euo pipefail
 
@@ -375,7 +412,12 @@ jobs:
               return
             fi
             ROLLBACK_DONE=1
-            echo "::warning title=HTTP/2 cutover rollback::Verification failed. Reverting Cloud Run and LB protocol settings."
+            echo "::warning title=Protocol rollout rollback::Verification failed. Reverting Cloud Run and load balancer protocol settings."
+            gcloud compute target-https-proxies update "${{ env.HTTPS_PROXY }}" \
+              --global \
+              --project "${{ env.PROJECT_ID }}" \
+              --quic-override=DISABLE \
+              --quiet || true
             gcloud compute backend-services update "${{ env.DEFAULT_BACKEND_SERVICE }}" \
               --global \
               --project "${{ env.PROJECT_ID }}" \
@@ -416,29 +458,41 @@ jobs:
             --global \
             --project "${{ env.PROJECT_ID }}" \
             --format='value(protocol)')"
+          QUIC_OVERRIDE="$(gcloud compute target-https-proxies describe "${{ env.HTTPS_PROXY }}" \
+            --global \
+            --project "${{ env.PROJECT_ID }}" \
+            --format='value(quicOverride)')"
 
           echo "Cloud Run port: ${PORT_NAME}"
           echo "USE_HTTP2: ${USE_HTTP2_VALUE}"
           echo "${{ env.DEFAULT_BACKEND_SERVICE }} protocol: ${DEFAULT_PROTOCOL}"
           echo "${{ env.SSE_BACKEND_SERVICE }} protocol: ${SSE_PROTOCOL}"
+          echo "${{ env.HTTPS_PROXY }} QUIC override: ${QUIC_OVERRIDE}"
 
           [ "$PORT_NAME" = "h2c" ] || fail_and_rollback "Cloud Run port is ${PORT_NAME}, expected h2c."
           [ "$USE_HTTP2_VALUE" = "1" ] || fail_and_rollback "USE_HTTP2 is ${USE_HTTP2_VALUE}, expected 1."
           [ "$DEFAULT_PROTOCOL" = "HTTP2" ] || fail_and_rollback "${{ env.DEFAULT_BACKEND_SERVICE }} is ${DEFAULT_PROTOCOL}, expected HTTP2."
           [ "$SSE_PROTOCOL" = "HTTP2" ] || fail_and_rollback "${{ env.SSE_BACKEND_SERVICE }} is ${SSE_PROTOCOL}, expected HTTP2."
+          [ "$QUIC_OVERRIDE" = "ENABLE" ] || fail_and_rollback "${{ env.HTTPS_PROXY }} QUIC override is ${QUIC_OVERRIDE}, expected ENABLE."
 
           for attempt in {1..12}; do
-            if curl -fsS --max-time 10 https://api.eb.app/api/health; then
-              echo ""
-              echo "Health check passed."
-              trap - ERR
-              exit 0
+            if RESPONSE_HEADERS="$(curl -fsS -D - -o /dev/null --max-time 10 https://api.eb.app/api/health)"; then
+              if grep -Eiq '^alt-svc:.*h3=' <<< "$RESPONSE_HEADERS"; then
+                echo "Health check passed and HTTP/3 is advertised."
+                trap - ERR
+                exit 0
+              fi
+              echo "::warning title=HTTP/3 propagation pending::Health passed, but Alt-Svc does not advertise h3 yet."
+            else
+              echo "Health check attempt ${attempt}/12 failed."
             fi
-            echo "Health check attempt ${attempt}/12 failed; retrying in 5 seconds."
-            sleep 5
+            if [ "$attempt" -lt 12 ]; then
+              echo "Protocol verification attempt ${attempt}/12 incomplete; retrying in 5 seconds."
+              sleep 5
+            fi
           done
 
-          fail_and_rollback "https://api.eb.app/api/health did not pass after HTTP/2 cutover."
+          fail_and_rollback "https://api.eb.app did not become healthy with HTTP/3 advertised."
 
       - name: Deployment Summary
         run: |
@@ -446,6 +500,7 @@ jobs:
           echo "Service URL: ${{ env.SERVICE_URL }}"
           echo "Cloud Run HTTP/2: enabled"
           echo "Load balancer backend protocols: HTTP2"
+          echo "Load balancer frontend HTTP/3: advertised"
           echo ""
           echo "To view logs:"
           echo "gcloud run logs read --service=${{ env.SERVICE }} --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }}"
