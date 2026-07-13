@@ -40,6 +40,10 @@ if [ -n "$(changed_src packages/shared)" ]; then
   run_cov packages/shared --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reportsDirectory=coverage
   ENTRIES+=("packages/shared=packages/shared/coverage/lcov.info")
 fi
+if [ -n "$(changed_src packages/doc-screenshots)" ]; then
+  run_cov packages/doc-screenshots --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reportsDirectory=coverage
+  ENTRIES+=("packages/doc-screenshots=packages/doc-screenshots/coverage/lcov.info")
+fi
 
 if [ ${#ENTRIES[@]} -eq 0 ]; then
   echo "✅ diff coverage: no changed source in covered workspaces (nothing to check)"

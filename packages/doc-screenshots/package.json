@@ -1,0 +1,19 @@
+{
+  "name": "@my-eb-app/doc-screenshots",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "echo 'no lint configured'"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@vitest/coverage-v8": "^4.0.18",
+    "sharp": "^0.34.3",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}

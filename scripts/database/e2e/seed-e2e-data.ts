@@ -10,6 +10,9 @@
  */
 
 import postgres from 'postgres';
+import { closeConnection } from '../../../apps/backend/src/db/config';
+import { seedDocScreenshotData } from './seed-doc-screenshot-data';
+import { seedMarketingScreenshotData } from './seed-marketing-screenshot-data';
 
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_e2e';
@@ -99,6 +102,7 @@ const PDF_IMPORT_BUDGET_ID = '00000000-0000-4000-8000-000000000013';
 
 async function seedE2EData() {
   const sql = postgres(DATABASE_URL);
+  let usedBackendConnection = false;
 
   console.log('');
   console.log('🌱 Seeding E2E test data...');
@@ -1350,6 +1354,19 @@ async function seedE2EData() {
       );
     }
 
+    if (process.env.DOCS_SCREENSHOTS === '1') {
+      await seedDocScreenshotData(sql, testUser.id, TEST_BUDGET_ID);
+    }
+
+    if (process.env.MARKETING_SCREENSHOTS === '1') {
+      usedBackendConnection = true;
+      await seedMarketingScreenshotData(
+        sql,
+        testUser.id,
+        TEST_USER.FIREBASE_UID,
+      );
+    }
+
     // === DONE ===
     console.log('');
     console.log('✅ E2E seed data complete!');
@@ -1367,10 +1384,13 @@ async function seedE2EData() {
     throw error;
   } finally {
     await sql.end();
+    if (usedBackendConnection) await closeConnection();
   }
 }
 
-seedE2EData().catch((error) => {
-  console.error('Fatal error:', error);
-  process.exit(1);
-});
+seedE2EData()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    console.error('Fatal error:', error);
+    process.exit(1);
+  });

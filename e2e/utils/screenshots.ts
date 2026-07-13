@@ -19,7 +19,7 @@
 
 import { mkdirSync } from 'fs';
 import { basename, dirname, join, resolve } from 'path';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 
 const ROOT = process.env.SCREENSHOT_DIR
   ? resolve(process.env.SCREENSHOT_DIR)
@@ -113,3 +113,84 @@ export async function captureIfEnabled(
 export const screenshotsEnabled = !!process.env.CAPTURE_SCREENSHOTS;
 
 export const screenshotRoot = ROOT;
+
+async function waitForOverlayOpaque(target: Locator): Promise<void> {
+  const overlay = target.locator(
+    'xpath=ancestor-or-self::*[self::ion-modal or self::ion-alert or self::ion-action-sheet or self::ion-popover][1]',
+  );
+  if ((await overlay.count()) === 0) return;
+  await overlay.evaluate(
+    (element) =>
+      new Promise<void>((resolve, reject) => {
+        let frames = 0;
+        const check = () => {
+          if (getComputedStyle(element).opacity === '1') {
+            requestAnimationFrame(() => resolve());
+          } else if (frames++ >= 120) {
+            reject(new Error('Overlay did not finish fading in'));
+          } else {
+            requestAnimationFrame(check);
+          }
+        };
+        check();
+      }),
+  );
+}
+
+/**
+ * Capture one deterministic help-documentation frame. The target is used as
+ * the settled-state contract before the full viewport is captured.
+ */
+export async function captureDocShot(
+  page: Page,
+  target: Locator,
+  id: string,
+  options: { preserveState?: boolean } = {},
+): Promise<void> {
+  if (page.isClosed()) throw new Error(`Cannot capture ${id}: page is closed`);
+  await target.waitFor({ state: 'visible' });
+  await waitForOverlayOpaque(target);
+  await target.scrollIntoViewIfNeeded();
+  await target.evaluate(
+    (element) =>
+      new Promise<void>((done) => {
+        let prior = element.getBoundingClientRect().toJSON();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const current = element.getBoundingClientRect().toJSON();
+            if (JSON.stringify(prior) !== JSON.stringify(current)) {
+              prior = current;
+            }
+            done();
+          });
+        });
+      }),
+  );
+  const dir = join(ROOT, 'docs');
+  mkdirSync(dir, { recursive: true });
+  const needsFreezeStyle =
+    options.preserveState ||
+    (await target.evaluate(
+      (element) =>
+        element.closest(
+          'ion-modal, ion-alert, ion-action-sheet, ion-popover',
+        ) !== null,
+    ));
+  await page.screenshot({
+    path: join(dir, `${id}.png`),
+    // Playwright's animation fast-forward removes the rendered contents of a
+    // settled Ionic overlay for the duration of the screenshot. Freeze those
+    // frames with CSS instead so the interactive overlay remains visible.
+    animations: needsFreezeStyle ? 'allow' : 'disabled',
+    ...(needsFreezeStyle && {
+      style: `
+        *, *::before, *::after {
+          animation-delay: 0s !important;
+          animation-duration: 0s !important;
+          caret-color: transparent !important;
+          transition: none !important;
+        }
+      `,
+    }),
+  });
+}

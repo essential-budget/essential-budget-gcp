@@ -38,7 +38,6 @@ import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { WelcomeModal } from '@/core/features/onboarding';
 import { ErrorBoundary } from '@/core/components/ErrorBoundary';
 import { useAppToast } from '@/core/hooks/useAppToast';
-import './BudgetsPage.scss';
 
 const BudgetsPage: React.FC = () => {
   const {

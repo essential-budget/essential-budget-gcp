@@ -60,6 +60,10 @@ const BACKEND_ENV = {
   // this). The receipt scan cap (receipt-scan-cap.spec) is a SEPARATE limit and
   // is intentionally left on.
   E2E_RELAX_RESOURCE_LIMITS: '1',
+  PADDLE_CREDITS_100_PRICE_ID: 'e2e-price-100',
+  PADDLE_CREDITS_250_PRICE_ID: 'e2e-price-250',
+  PADDLE_CREDITS_500_PRICE_ID: 'e2e-price-500',
+  PADDLE_CREDITS_1000_PRICE_ID: 'e2e-price-1000',
   FRONTEND_URL: 'http://localhost:5173',
   ALLOWED_ORIGINS:
     'http://localhost:4000,https://localhost:4000,http://localhost:5173,https://localhost:5173',
@@ -73,7 +77,7 @@ export default defineConfig({
   // multi specs need the two-backend topology (playwright.multi.config.ts).
   // Both fail under the default dev-server config for reasons unrelated to
   // the code under test.
-  testIgnore: [/perf-prod\//, /\/multi\//],
+  testIgnore: [/perf-prod\//, /\/multi\//, /docs-screenshots\//],
 
   // Test timeout - increased for slower browsers
   timeout: 60000,
@@ -226,6 +230,55 @@ export default defineConfig({
         ...devices['iPhone 12'],
       },
       retries: 1,
+      dependencies: ['setup'],
+    },
+
+    // Manually run help-documentation capture suite. This project is absent
+    // from every CI and matrix script and only admits docs screenshot specs.
+    {
+      name: 'docs-mobile',
+      testMatch: /docs-screenshots\/.*\.spec\.ts$/,
+      testIgnore: /marketing\.spec\.ts$/,
+      use: {
+        ...devices['Pixel 5'],
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'marketing-desktop',
+      testMatch: /docs-screenshots\/marketing\.spec\.ts$/,
+      testIgnore: [],
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 1000 },
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'marketing-tablet',
+      testMatch: /docs-screenshots\/marketing\.spec\.ts$/,
+      testIgnore: [],
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 900, height: 1100 },
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'marketing-mobile',
+      testMatch: /docs-screenshots\/marketing\.spec\.ts$/,
+      testIgnore: [],
+      use: {
+        ...devices['Pixel 5'],
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      },
       dependencies: ['setup'],
     },
   ],

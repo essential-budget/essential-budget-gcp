@@ -13,8 +13,8 @@ cd "$(dirname "$0")/../.."
 DOCS_DIR="docs/user-documentation"
 
 # Files exempt from the check.
-#   - CLAUDE.md, index.md, screenshots/README.md: not user docs (excluded from the eb.app build
-#     or developer-facing).
+#   - CLAUDE.md, index.md, screenshots/README.md, screenshots/CAPTURE-AUDIT.md: not user docs
+#     (excluded from the eb.app build or developer-facing).
 #   - glossary.md, concepts.md, accessibility.md, subscription.md: short conceptual or reference
 #     pages where prose alone is the unit of completion. Add to this list deliberately, not by
 #     reflex; if a page would benefit from screenshots, add comments instead of allowlisting.
@@ -22,6 +22,7 @@ ALLOWLIST=(
   "CLAUDE.md"
   "index.md"
   "screenshots/README.md"
+  "screenshots/CAPTURE-AUDIT.md"
   "glossary.md"
   "concepts.md"
   "accessibility.md"
