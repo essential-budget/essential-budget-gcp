@@ -80,6 +80,10 @@ if (command === 'check') {
 
   for (const shot of docShots) {
     if (shot.status !== 'capturable' || !captured.has(shot.id)) continue;
+    const darkId = `${shot.id}-dark`;
+    if (!captured.has(darkId)) {
+      throw new Error(`Missing dark screenshot capture for ${shot.id}`);
+    }
     const current = plannedDocs.get(shot.doc) ?? docs[shot.doc];
     const imageMarkdown = expectedImageMarkdown(shot);
     assertNoEmDash(imageMarkdown, `Image markdown for ${shot.id}`);
@@ -90,6 +94,10 @@ if (command === 'check') {
     plannedCopies.push({
       source: resolve(captureRoot, `${shot.id}.png`),
       destination: resolve(destinationRoot, `${shot.id}.png`),
+    });
+    plannedCopies.push({
+      source: resolve(captureRoot, `${darkId}.png`),
+      destination: resolve(destinationRoot, `${darkId}.png`),
     });
   }
 

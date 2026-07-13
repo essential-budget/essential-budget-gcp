@@ -239,9 +239,22 @@ export default defineConfig({
       name: 'docs-mobile',
       testMatch: /docs-screenshots\/.*\.spec\.ts$/,
       testIgnore: /marketing\.spec\.ts$/,
+      metadata: { docsVariant: 'light' },
       use: {
         ...devices['Pixel 5'],
         colorScheme: 'light',
+        reducedMotion: 'reduce',
+      },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'docs-mobile-dark',
+      testMatch: /docs-screenshots\/.*\.spec\.ts$/,
+      testIgnore: /marketing\.spec\.ts$/,
+      metadata: { docsVariant: 'dark' },
+      use: {
+        ...devices['Pixel 5'],
+        colorScheme: 'dark',
         reducedMotion: 'reduce',
       },
       dependencies: ['setup'],

@@ -18,8 +18,11 @@ test.describe('Account and settings documentation screenshots', () => {
     const page = authedPage as Page;
     await openSettings(page);
     const card = page.locator('#theme');
-    await card.locator('ion-toggle').click();
-    await expect(page.locator('html')).toHaveClass(/ion-palette-dark/);
+    const root = page.locator('html');
+    if (!(await root.getAttribute('class'))?.includes('ion-palette-dark')) {
+      await card.locator('ion-toggle').click();
+    }
+    await expect(root).toHaveClass(/ion-palette-dark/);
     await captureDocShot(page, card, 'accessibility-dark-mode');
   });
 

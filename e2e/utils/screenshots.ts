@@ -168,6 +168,15 @@ export async function captureDocShot(
   );
   const dir = join(ROOT, 'docs');
   mkdirSync(dir, { recursive: true });
+  const docsVariant = await page.evaluate(
+    () =>
+      (
+        window as typeof window & {
+          __DOC_SCREENSHOT_VARIANT__?: 'light' | 'dark';
+        }
+      ).__DOC_SCREENSHOT_VARIANT__,
+  );
+  const filename = docsVariant === 'dark' ? `${id}-dark.png` : `${id}.png`;
   const needsFreezeStyle =
     options.preserveState ||
     (await target.evaluate(
@@ -177,7 +186,7 @@ export async function captureDocShot(
         ) !== null,
     ));
   await page.screenshot({
-    path: join(dir, `${id}.png`),
+    path: join(dir, filename),
     // Playwright's animation fast-forward removes the rendered contents of a
     // settled Ionic overlay for the duration of the screenshot. Freeze those
     // frames with CSS instead so the interactive overlay remains visible.

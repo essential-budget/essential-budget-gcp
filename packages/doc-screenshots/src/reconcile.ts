@@ -28,7 +28,9 @@ export function expectedImageMarkdown(
 
 export function reconcileDocShots(input: ReconcileInput): ReconcileEntry[] {
   const captured = new Set(input.capturedIds);
-  const manifestIds = new Set(input.shots.map((shot) => shot.id));
+  const manifestIds = new Set(
+    input.shots.flatMap((shot) => [shot.id, `${shot.id}-dark`]),
+  );
   const report: ReconcileEntry[] = [];
 
   for (const shot of input.shots) {
@@ -44,7 +46,10 @@ export function reconcileDocShots(input: ReconcileInput): ReconcileEntry[] {
         doc: shot.doc,
         status: 'missing-placeholder',
       });
-    } else if (shot.status === 'capturable' && !captured.has(shot.id)) {
+    } else if (
+      shot.status === 'capturable' &&
+      (!captured.has(shot.id) || !captured.has(`${shot.id}-dark`))
+    ) {
       report.push({ id: shot.id, doc: shot.doc, status: 'missing-capture' });
     } else {
       report.push({ id: shot.id, doc: shot.doc, status: 'ok' });

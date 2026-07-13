@@ -11,6 +11,8 @@ import {
   waitForModalInteractive,
 } from '../../utils/test-helpers';
 
+const SHARED_BUDGET_CAPTURE_HEIGHT = 875;
+
 async function openDocsBudgetEdit(
   page: Page,
   budgetName: string,
@@ -60,6 +62,12 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures shared budget collaborators', async ({ authedPage }) => {
     const page = authedPage as Page;
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error('Documentation capture needs a viewport');
+    await page.setViewportSize({
+      width: viewport.width,
+      height: SHARED_BUDGET_CAPTURE_HEIGHT,
+    });
     const modal = await openDocsBudgetEdit(page, 'Family Budget');
     await expect(modal.getByText('stranger@e2etest.com')).toBeVisible();
     await expect(modal.getByText('ban-target@e2etest.com')).toBeVisible();

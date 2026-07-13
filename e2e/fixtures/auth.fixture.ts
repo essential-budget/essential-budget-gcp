@@ -177,6 +177,24 @@ async function setupAuthentication(
   if (themeFile) {
     await addThemeInitScript(context, themeFile);
   }
+
+  const docsVariant = base.info().project.metadata?.docsVariant as
+    | 'light'
+    | 'dark'
+    | undefined;
+  if (docsVariant) {
+    await context.addInitScript((variant) => {
+      localStorage.setItem(
+        'CapacitorStorage.budgetAppTheme',
+        JSON.stringify(variant === 'dark'),
+      );
+      (
+        window as typeof window & {
+          __DOC_SCREENSHOT_VARIANT__?: 'light' | 'dark';
+        }
+      ).__DOC_SCREENSHOT_VARIANT__ = variant;
+    }, docsVariant);
+  }
 }
 
 // Auto-capture: when CAPTURE_SCREENSHOTS is set, every test saves a final-state

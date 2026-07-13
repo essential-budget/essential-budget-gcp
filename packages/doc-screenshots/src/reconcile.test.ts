@@ -32,13 +32,13 @@ describe('reconcileDocShots', () => {
     }[] = [
       {
         name: 'ok placeholder',
-        capturedIds: ['recipes-list'],
+        capturedIds: ['recipes-list', 'recipes-list-dark'],
         markdown: '<!-- SCREENSHOT: Recipes screen open -->',
         expected: ['ok'],
       },
       {
         name: 'ok applied image',
-        capturedIds: ['recipes-list'],
+        capturedIds: ['recipes-list', 'recipes-list-dark'],
         markdown: expectedImageMarkdown(shot),
         expected: ['ok'],
       },
@@ -50,13 +50,13 @@ describe('reconcileDocShots', () => {
       },
       {
         name: 'missing placeholder',
-        capturedIds: ['recipes-list'],
+        capturedIds: ['recipes-list', 'recipes-list-dark'],
         markdown: 'Recipes prose only',
         expected: ['missing-placeholder'],
       },
       {
         name: 'ambiguous',
-        capturedIds: ['recipes-list'],
+        capturedIds: ['recipes-list', 'recipes-list-dark'],
         markdown: [
           '<!-- SCREENSHOT: Recipes screen open -->',
           '<!-- SCREENSHOT: Recipes screen empty -->',
@@ -65,7 +65,7 @@ describe('reconcileDocShots', () => {
       },
       {
         name: 'orphan',
-        capturedIds: ['recipes-list', 'orphan-capture'],
+        capturedIds: ['recipes-list', 'recipes-list-dark', 'orphan-capture'],
         markdown: '<!-- SCREENSHOT: Recipes screen open -->',
         expected: ['ok', 'orphan'],
       },
@@ -98,7 +98,7 @@ describe('reconcileDocShots', () => {
   it('treats a missing document as a missing placeholder', () => {
     const report = reconcileDocShots({
       shots: [shot],
-      capturedIds: ['recipes-list'],
+      capturedIds: ['recipes-list', 'recipes-list-dark'],
       docs: {},
     });
     expect(report[0].status).toBe('missing-placeholder');
