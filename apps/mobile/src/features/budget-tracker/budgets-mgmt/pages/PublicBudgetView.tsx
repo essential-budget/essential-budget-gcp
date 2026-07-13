@@ -33,8 +33,8 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import type { FlagReason } from '@my-eb-app/shared/schemas';
 import { FlagReasonLabels } from '@my-eb-app/shared/schemas';
-import { UGCConsentInline } from '@/core/components/UGCConsentInline';
-import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
+import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
+import { useUGCConsent } from '@/core/hooks/useUGCConsent';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
   BudgetIdParamSchema,
@@ -65,6 +65,7 @@ const PublicBudgetView: React.FC = () => {
   const { budgetId } = useParams<PublicBudgetViewParams>();
   const { budgetTrackerService } = useApp();
   const { user } = useAuth();
+  const { status: ugcConsentStatus, retry: retryUGCConsent } = useUGCConsent();
   const history = useHistory();
   const [presentAlert] = useIonAlert();
   const { presentError } = useAppToast();
@@ -78,8 +79,6 @@ const PublicBudgetView: React.FC = () => {
   const [showReportForm, setShowReportForm] = useState(false);
   const [selectedReason, setSelectedReason] = useState<FlagReason | null>(null);
   const [submittingReport, setSubmittingReport] = useState(false);
-  // UGC consent state: null = checking, true = consented, false = not consented
-  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
   useEffect(() => {
     // Validate budget ID before making API call
@@ -92,6 +91,22 @@ const PublicBudgetView: React.FC = () => {
 
     loadPublicBudget();
   }, [budgetId]);
+
+  useEffect(() => {
+    if (!user || !budget) return;
+    let cancelled = false;
+    void budgetTrackerService
+      .hasAddedPublicBudget(budget.id)
+      .then((hasAdded) => {
+        if (!cancelled) setHasAlreadyAdded(hasAdded);
+      })
+      .catch(() => {
+        if (!cancelled) setHasAlreadyAdded(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [budget, budgetTrackerService, user]);
 
   const loadPublicBudget = async () => {
     try {
@@ -116,28 +131,12 @@ const PublicBudgetView: React.FC = () => {
       }
 
       setBudget(budgetData);
-
-      // Check UGC consent (required for viewing public budgets)
-      const hasConsent = await ugcConsentApi.checkConsent();
-      setHasUGCConsent(hasConsent);
-
-      // If user is authenticated, check if they've already added this budget
-      if (user) {
-        const hasAdded = await budgetTrackerService.hasAddedPublicBudget(
-          validation.data.budgetId,
-        );
-        setHasAlreadyAdded(hasAdded);
-      }
     } catch (err) {
       console.error('Error loading public budget:', err);
       setError('Failed to load budget. It may not exist or is not public.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleUGCConsentAccepted = () => {
-    setHasUGCConsent(true);
   };
 
   const handleAddBudget = async () => {
@@ -253,27 +252,41 @@ const PublicBudgetView: React.FC = () => {
     );
   }
 
-  // Show UGC consent inline if not yet accepted
-  if (hasUGCConsent === null) {
+  if (!user) {
     return (
       <IonPage>
         <AppHeader />
         <IonContent className="public-budget-view">
-          <div className="public-budget-loading">
-            <IonSpinner />
-            <p>Loading...</p>
+          <div className="public-budget-error">
+            <Icon ionIcon={lockClosedOutline} />
+            <h2>Sign In Required</h2>
+            <p>
+              Sign in to review community content and view this public budget.
+            </p>
+            <IonButton
+              onClick={() =>
+                history.push(
+                  `${ROUTES.LOGIN}?returnUrl=${encodeURIComponent(window.location.pathname)}`,
+                )
+              }
+            >
+              Sign In
+            </IonButton>
           </div>
         </IonContent>
       </IonPage>
     );
   }
 
-  if (hasUGCConsent === false) {
+  if (ugcConsentStatus !== 'accepted') {
     return (
       <IonPage>
         <AppHeader />
         <IonContent className="public-budget-view">
-          <UGCConsentInline onAccept={handleUGCConsentAccepted} />
+          <UGCConsentBoundary
+            status={ugcConsentStatus}
+            onRetry={retryUGCConsent}
+          />
         </IonContent>
       </IonPage>
     );

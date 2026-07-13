@@ -15,6 +15,7 @@ import { EntityStateStore } from '@/services/api/EntityStateStore';
 import type { SubscriptionInfo } from '@/core/features/subscription/subscriptionState';
 import { useSubscriptionInfo } from '@/core/features/subscription/hooks/useSubscriptionInfo';
 import { UserBootstrapService } from '@/core/features/user-account/services/UserBootstrapService';
+import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 
 // Timeout before triggering IndexedDB recovery (Safari auth iframe caching issue)
 // 5 seconds is enough for slow connections; stuck state hangs indefinitely
@@ -193,6 +194,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Set up auth state listener
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      ugcConsentApi.setUser(user?.uid ?? null);
       // Record consent if user just signed in and consent was stored (from popup auth)
       if (user) {
         const storedConsentAccepted =

@@ -5,7 +5,7 @@ import {
   createGoogleFontsRepository,
   createAIUsageRepository,
 } from '../repositories';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, requireUGCConsent } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateThemeSchema,
@@ -139,7 +139,7 @@ themeRoutes.get('/version', async (c) => {
 });
 
 // GET /api/themes/public - Search public themes
-themeRoutes.get('/public', async (c) => {
+themeRoutes.get('/public', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -180,7 +180,7 @@ themeRoutes.get('/public', async (c) => {
 
 // GET /api/themes/discover - Get top-liked themes for Discover page
 // Query params: period (day|week|month|year), limit
-themeRoutes.get('/discover', async (c) => {
+themeRoutes.get('/discover', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 

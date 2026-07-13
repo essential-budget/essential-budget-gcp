@@ -13,6 +13,7 @@ import {
 } from '@/services/api/fetchWithAuth';
 import { AuthService } from '../services/AuthService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 
 const STARTUP_LOGIN_TIMEOUT_MS = 30000;
 
@@ -140,6 +141,7 @@ export class ApiUserRepository implements UserRepository {
       );
       this.currentUserId = user.id;
       this.userSubject.next(user);
+      ugcConsentApi.hydrate(_fbUser.uid, user.ugc);
     } catch (error) {
       console.error('Failed to set user:', error);
       throw error;

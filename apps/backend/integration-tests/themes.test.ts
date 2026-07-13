@@ -14,7 +14,12 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
+import {
+  acceptUGCConsentForTestUser,
+  apiRequest,
+  setUsernameForTestUser,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 
@@ -136,6 +141,8 @@ describe('Theme Management (/api/themes)', () => {
 
     await setUsernameForTestUser(owner);
     await setUsernameForTestUser(otherUser);
+    await acceptUGCConsentForTestUser(owner);
+    await acceptUGCConsentForTestUser(otherUser);
   });
 
   afterAll(async () => {

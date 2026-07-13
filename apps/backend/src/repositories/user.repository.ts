@@ -33,6 +33,13 @@ interface BudgetAffectedByUserDeletion {
   members: Array<{ pgUserId: string; firebaseUid: string }>;
 }
 
+function mapUserViewResult(result: UserViewResult): User {
+  return {
+    ...(result as unknown as User),
+    ugc: result.ugc_consent_accepted_at !== null,
+  };
+}
+
 /**
  * UserRepository - Stateless backend repository for user operations
  *
@@ -53,7 +60,7 @@ export class UserRepository extends BaseRepository<User> {
       return null;
     }
 
-    const user = results[0] as unknown as User;
+    const user = mapUserViewResult(results[0]);
 
     // Load settings
     await this.loadSettings(user.id);
@@ -74,7 +81,7 @@ export class UserRepository extends BaseRepository<User> {
       return null;
     }
 
-    const user = results[0] as unknown as User;
+    const user = mapUserViewResult(results[0]);
     return user;
   }
 
@@ -735,21 +742,6 @@ export class UserRepository extends BaseRepository<User> {
       visBudgets: result.budgets_visible,
       isOwnProfile,
     };
-  }
-
-  /**
-   * Check if user has accepted UGC (User Generated Content) consent
-   * Required before viewing public budgets, shared budgets, themes, or icons
-   */
-  async hasAcceptedUGCConsent(userId: string): Promise<boolean> {
-    // row-security-ignore: User lookup by authenticated user_id
-    const [result] = await this.sqlClient<[{ accepted: boolean } | undefined]>`
-      SELECT ugc_consent_accepted_at IS NOT NULL AS accepted
-      FROM users
-      WHERE id = ${userId}::uuid
-    `;
-
-    return result?.accepted ?? false;
   }
 
   /**

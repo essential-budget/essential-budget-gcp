@@ -41,10 +41,9 @@ import UsageWarningModal, {
 import { RevokeConfirmationModal } from '../components/RevokeConfirmationModal';
 import { PublishConfirmationModal } from '../components/PublishConfirmationModal';
 import { IconSetDownloadService } from '@/services/IconSetDownloadService';
-import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { UGCConsentInline } from '@/core/components/UGCConsentInline';
-import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
+import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
+import { useUGCConsent } from '@/core/hooks/useUGCConsent';
 import { ROUTES } from '@/core/features/app/Routes';
 import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import './IconSetsPage.scss';
@@ -64,14 +63,13 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   const [presentAlert] = useIonAlert();
   const { presentSuccess, presentApiError } = useAppToast();
   const { request } = useApiRequest();
-  const { user } = useAuth();
-  const userRepository = React.useMemo(() => new ApiUserRepository(), []);
+  const { username } = useAuth();
+  const { status: ugcConsentStatus, retry: retryUGCConsent } = useUGCConsent();
 
   // Derive segment from URL for proper history support (Ionic caches pages)
   const segment: IconSetSegment = location.pathname.includes('/community')
     ? 'community'
     : 'my';
-  const [username, setUsername] = useState<string | null>(null);
   const [iconSets, setIconSets] = useState<IconSetListItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -99,10 +97,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
 
   // Publish modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
-
-  // UGC consent state (for community content)
-  // null = checking, true = consented, false = not consented
-  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
   // Grid settings state
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
@@ -162,32 +156,15 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     [segment, sortBy, iconSetApi],
   );
 
-  // Check UGC consent when on community segment (must happen before loading content)
-  useEffect(() => {
-    if (segment === 'community' && hasUGCConsent === null && user) {
-      const checkConsent = async () => {
-        try {
-          const hasConsent = await ugcConsentApi.checkConsent();
-          setHasUGCConsent(hasConsent);
-        } catch (err) {
-          console.error('Error checking UGC consent:', err);
-          // Default to showing consent on error
-          setHasUGCConsent(false);
-        }
-      };
-      checkConsent();
-    }
-  }, [segment, hasUGCConsent, user]);
-
   // Load icon sets on mount and segment change
   // For community segment, only load after consent is confirmed
   useEffect(() => {
     // Skip loading community icon sets until consent is confirmed
-    if (segment === 'community' && hasUGCConsent !== true) {
+    if (segment === 'community' && ugcConsentStatus !== 'accepted') {
       return;
     }
     fetchIconSets(segment === 'community' ? communitySearchQuery : undefined);
-  }, [fetchIconSets, segment, communitySearchQuery, hasUGCConsent]);
+  }, [fetchIconSets, segment, communitySearchQuery, ugcConsentStatus]);
 
   // Auto-open create modal when "my" segment is empty
   // Only check once to prevent re-triggering after user closes modal
@@ -217,22 +194,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       }
     }
   }, [iconSets, location.search, location.pathname, selectedIconSet, replace]);
-
-  // Fetch username for publish modal
-  useEffect(() => {
-    const fetchUsername = async () => {
-      if (user) {
-        try {
-          await userRepository.setUser(user);
-          const un = await userRepository.getUsername();
-          setUsername(un);
-        } catch (err) {
-          console.error('Error fetching username:', err);
-        }
-      }
-    };
-    fetchUsername();
-  }, [user, userRepository]);
 
   // Subscribe to SSE icon-set events for real-time sync
   // Use refs to access current state in SSE handler without causing re-subscriptions
@@ -773,11 +734,6 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     [iconSetApi, presentApiError],
   );
 
-  // UGC consent handler
-  const handleUGCConsentAccepted = useCallback(() => {
-    setHasUGCConsent(true);
-  }, []);
-
   // Bookmark toggle handler - called from grid with the specific icon set
   const handleToggleBookmark = useCallback(
     async (iconSet: IconSetListItem) => {
@@ -813,7 +769,8 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
   );
 
   // Loading state - but not for community segment when waiting for consent
-  const isWaitingForConsent = segment === 'community' && hasUGCConsent !== true;
+  const isWaitingForConsent =
+    segment === 'community' && ugcConsentStatus !== 'accepted';
   if (loading && !iconSets && !isWaitingForConsent) {
     return <DelayedSpinner delay={500} />;
   }
@@ -896,20 +853,11 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         />
 
         {/* Grid or Empty State */}
-        {isWaitingForConsent ? (
-          /* UGC Consent required for community content */
-          hasUGCConsent === null ? (
-            /* Still checking consent status */
-            <div
-              className="ion-padding ion-text-center"
-              style={{ marginTop: '40px' }}
-            >
-              <DelayedSpinner delay={300} />
-            </div>
-          ) : (
-            /* Show consent inline */
-            <UGCConsentInline onAccept={handleUGCConsentAccepted} />
-          )
+        {segment === 'community' && ugcConsentStatus !== 'accepted' ? (
+          <UGCConsentBoundary
+            status={ugcConsentStatus}
+            onRetry={retryUGCConsent}
+          />
         ) : loading ? (
           /* Loading state */
           <div

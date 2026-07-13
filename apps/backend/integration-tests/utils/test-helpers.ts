@@ -57,6 +57,18 @@ export async function setUsernameForTestUser(
   return response.status === 200;
 }
 
+export async function acceptUGCConsentForTestUser(
+  user: TestUser,
+): Promise<boolean> {
+  const response = await apiRequest<{ success?: boolean }>({
+    method: 'POST',
+    path: '/api/users/ugc-consent',
+    user,
+    testName: 'accept-ugc-consent',
+  });
+  return response.status === 200 && response.data.success === true;
+}
+
 /**
  * Accept a pending budget invite for a test user
  *
@@ -1730,6 +1742,7 @@ export default {
   TestReporter,
   TEST_BASE_URL,
   setUsernameForTestUser,
+  acceptUGCConsentForTestUser,
   acceptBudgetInvite,
   rejectBudgetInvite,
   createSSEListener,

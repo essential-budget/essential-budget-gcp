@@ -15,12 +15,14 @@ import { useCurrentUserProfile } from '../hooks/useCurrentUserProfile';
 import { ProfileEditModal } from '../components/ProfileEditModal';
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import { useAuth } from '../contexts/AuthContext';
 
 const UserProfilePage: React.FC = () => {
   const history = useHistory();
   const setConfig = useSetAppHeaderConfig();
+  const { username } = useAuth();
   const { profile, loading, hasUsername, refresh, updateProfile } =
-    useCurrentUserProfile();
+    useCurrentUserProfile(username === null);
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [hasRedirected, setHasRedirected] = useState(false);
@@ -42,12 +44,15 @@ const UserProfilePage: React.FC = () => {
 
   // Handle profile gating and redirection
   useEffect(() => {
-    if (loading || hasRedirected) return;
+    if (hasRedirected) return;
 
-    if (hasUsername && profile?.username) {
+    const destinationUsername = username ?? profile?.username;
+    if (destinationUsername) {
       // User has a username - redirect to their public profile
       setHasRedirected(true);
-      history.replace(ROUTES.PROFILE.replace(':username', profile.username));
+      history.replace(ROUTES.PROFILE.replace(':username', destinationUsername));
+    } else if (loading) {
+      return;
     } else if (
       !hasUsername &&
       !isEditModalOpen &&
@@ -58,6 +63,7 @@ const UserProfilePage: React.FC = () => {
     }
   }, [
     loading,
+    username,
     hasUsername,
     profile?.username,
     history,

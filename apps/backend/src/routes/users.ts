@@ -981,20 +981,10 @@ usersApp.get('/ugc-consent', async (c) => {
   const fbUser = c.get('user');
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
 
-  const pgUserId = c.get('pgUserId');
-  if (!pgUserId) return c.json({ error: 'User not found' }, 404);
+  const pgUser = c.get('pgUser');
+  if (!pgUser) return c.json({ error: 'User not found' }, 404);
 
-  const options = getRepositoryOptions(c);
-
-  try {
-    const userRepository = createUserRepository(options);
-    const hasAccepted = await userRepository.hasAcceptedUGCConsent(pgUserId);
-
-    return c.json({ hasAccepted });
-  } catch (error) {
-    console.error('Error checking UGC consent:', error);
-    return c.json({ error: 'Failed to check UGC consent' }, 500);
-  }
+  return c.json({ hasAccepted: pgUser.ugc === true });
 });
 
 // POST /api/users/ugc-consent - Accept UGC consent

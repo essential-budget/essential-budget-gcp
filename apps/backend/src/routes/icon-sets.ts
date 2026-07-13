@@ -4,7 +4,7 @@ import {
   createUserRepository,
   createAIUsageRepository,
 } from '../repositories';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, requireUGCConsent } from '../middleware/auth';
 import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateIconSetSchema,
@@ -107,7 +107,7 @@ iconSetRoutes.get('/for-selection', async (c) => {
 });
 
 // GET /api/icon-sets/public - Search public icon sets
-iconSetRoutes.get('/public', async (c) => {
+iconSetRoutes.get('/public', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -148,7 +148,7 @@ iconSetRoutes.get('/public', async (c) => {
 
 // GET /api/icon-sets/discover/icons - Get top-liked icons for a time period
 // Query params: period (day|week|month|year), limit
-iconSetRoutes.get('/discover/icons', async (c) => {
+iconSetRoutes.get('/discover/icons', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -174,7 +174,7 @@ iconSetRoutes.get('/discover/icons', async (c) => {
 
 // GET /api/icon-sets/discover/sets - Get top-liked icon sets for a time period
 // Query params: period (day|week|month|year), limit
-iconSetRoutes.get('/discover/sets', async (c) => {
+iconSetRoutes.get('/discover/sets', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 

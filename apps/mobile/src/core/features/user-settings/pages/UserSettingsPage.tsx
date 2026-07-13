@@ -58,7 +58,7 @@ const MOBILE_PHONE_MAX_WIDTH = 480;
 export const UserSettingsPage: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const { user } = useAuth();
-  const { refreshSettings } = useApp();
+  const { settings, refreshSettings } = useApp();
   const { canUsePlaid: hasPlaidAccess } = usePlaidAccess({
     requireBudgetPlaid: false,
   });
@@ -115,6 +115,7 @@ export const UserSettingsPage: React.FC = () => {
   );
 
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
+  const timezoneInitializedRef = useRef(false);
 
   // Sync local font size with global font size
   React.useEffect(() => {
@@ -130,42 +131,25 @@ export const UserSettingsPage: React.FC = () => {
     };
   }, []);
 
-  // Load settings on mount
+  // Hydrate from the startup bootstrap instead of repeating login + settings.
   React.useEffect(() => {
-    const loadUserData = async () => {
-      if (user) {
-        try {
-          await userRepository.setUser(user);
+    if (settings === null || timezoneInitializedRef.current) return;
+    timezoneInitializedRef.current = true;
+    if (settings.tz) {
+      setTimezone(settings.tz);
+      return;
+    }
 
-          // Load settings for timezone and email preferences
-          const settings = await userRepository.loadSettings(user.uid);
-
-          // Load timezone from settings
-          if (settings?.tz) {
-            setTimezone(settings.tz);
-          } else {
-            // Detect user's timezone if not set and auto-save it
-            const detectedTimezone =
-              Intl.DateTimeFormat().resolvedOptions().timeZone;
-            const timezoneToUse = detectedTimezone || 'UTC';
-            setTimezone(timezoneToUse);
-
-            // Auto-save detected timezone to settings
-            try {
-              await userRepository.updateSettings({
-                tz: timezoneToUse,
-              });
-            } catch (error) {
-              console.error('Failed to auto-save timezone:', error);
-            }
-          }
-        } catch (error) {
-          console.error('Failed to load user data:', error);
-        }
-      }
-    };
-    loadUserData();
-  }, [user, userRepository]);
+    const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const timezoneToUse = detectedTimezone || 'UTC';
+    setTimezone(timezoneToUse);
+    void userRepository
+      .updateSettings({ tz: timezoneToUse })
+      .then(refreshSettings)
+      .catch((error) => {
+        console.error('Failed to auto-save timezone:', error);
+      });
+  }, [refreshSettings, settings, userRepository]);
 
   // Load blocked users on mount
   React.useEffect(() => {
@@ -190,14 +174,9 @@ export const UserSettingsPage: React.FC = () => {
       setSavingTimezone(true);
       setTimezone(newTimezone);
 
-      if (user) {
-        await userRepository.setUser(user);
-        await userRepository.updateSettings({
-          tz: newTimezone,
-        });
-        // Refresh global settings so other pages use the updated timezone
-        await refreshSettings();
-      }
+      await userRepository.updateSettings({ tz: newTimezone });
+      // Refresh global settings so other pages use the updated timezone
+      await refreshSettings();
     } catch (error) {
       console.error('Failed to save timezone:', error);
       setShowErrorToast(true);

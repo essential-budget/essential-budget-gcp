@@ -15,7 +15,7 @@ import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
 import './UGCConsentContent.scss';
 
 interface UGCConsentContentProps {
-  onAccept: () => void;
+  onAccept?: () => void;
   /** CSS class prefix for styling (e.g., 'ugc-modal' or 'ugc-inline') */
   classPrefix?: string;
 }
@@ -25,16 +25,17 @@ export const UGCConsentContent: React.FC<UGCConsentContentProps> = ({
   classPrefix = 'ugc-consent',
 }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const handleAccept = useCallback(async () => {
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       await ugcConsentApi.acceptConsent();
-      onAccept();
+      onAccept?.();
     } catch (error) {
       console.error('[UGCConsentContent] Failed to record consent:', error);
-      // Still allow access on error - don't block the user
-      onAccept();
+      setSubmitError('We could not record your acceptance. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -103,6 +104,7 @@ export const UGCConsentContent: React.FC<UGCConsentContentProps> = ({
           'I Understand'
         )}
       </IonButton>
+      {submitError && <p role="alert">{submitError}</p>}
     </div>
   );
 };

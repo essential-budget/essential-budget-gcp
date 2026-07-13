@@ -422,6 +422,26 @@ export const requirePremium = createMiddleware<{
 // Export alias for compatibility with existing routes
 export const authMiddleware = requireAuth;
 
+export const requireUGCConsent = createMiddleware<{
+  Variables: { pgUser: User };
+}>(async (c, next) => {
+  if (c.req.method === 'OPTIONS') return next();
+  const pgUser = c.get('pgUser');
+  if (!pgUser) {
+    return c.json({ error: 'Authentication required' }, 401);
+  }
+  if (pgUser.ugc !== true) {
+    return c.json(
+      {
+        error: 'Community-content consent required',
+        code: 'UGC_CONSENT_REQUIRED',
+      },
+      403,
+    );
+  }
+  return next();
+});
+
 /**
  * Middleware factory that requires a specific beta feature flag.
  * Must be used AFTER requirePremium or requireAuth (needs pgUserId in context).

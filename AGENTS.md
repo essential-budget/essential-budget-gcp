@@ -148,7 +148,32 @@ useEffect(() => {
 - Track one-time operations with `useRef`, not `useState`
 - Never call setState directly during render—use effects
 
-### 9. NO EM DASHES IN USER DOCUMENTATION
+### 9. PREVENT PAGE-LOAD WATERFALLS
+
+**A page is not a bootstrap coordinator.** Authentication, PostgreSQL user creation, username, settings, premium status, consent, feature flags, and other session-wide prerequisites must have one owner in the app bootstrap layer (for example `AuthContext`, `AppContext`, or a centralized user-scoped service). Pages consume that state; they must not initialize it again.
+
+**Before adding a page-loading effect, draw the request dependency graph.** An `await` is allowed only when the next request needs its result.
+
+- Start independent frontend and backend reads concurrently with `Promise.all()` or independent effects. Any intentional serial chain must have a real data dependency, not merely convenient code order.
+- Put small session-wide fields in the existing startup/login contract and hydrate shared state once. Do not add `login`, `setUser`, `getUsername`, `getSettings`, consent, entitlement, or similar mount requests to every page.
+- Reuse data already loaded by middleware or bootstrap. Backend handlers must use values such as `c.get('pgUser')` instead of querying the same user again.
+- Gate only the request or content that actually requires the prerequisite. Do not block unrelated page data, public metadata, layout, or owner-only content behind a community/authenticated check.
+- A public or signed-out route must never wait on an authenticated endpoint. Render an explicit signed-out state when authentication is required.
+- Shared prerequisite services must be user-scoped, deduplicate in-flight requests, reset on sign-out/account switch, and ignore stale responses from an earlier user generation.
+- Model prerequisite state explicitly (`unknown`, `checking`, `ready`/`required`, `error`). A network failure is not equivalent to either permission granted or permission denied.
+- Bound fallback checks with a timeout and limited retries, then render a recoverable error with retry. Never leave a page on an indefinite spinner.
+
+**Required review and tests for cross-page prerequisites:**
+
+1. Search all pages and consumers before changing the prerequisite. Migrate every duplicate implementation in the same change.
+2. Test that bootstrap-hydrated state makes no fallback request.
+3. Test concurrent callers make one request.
+4. Test sign-out/account switching cannot publish a stale result.
+5. Test errors remain distinct from allowed/required states.
+6. Test signed-in/signed-out and owner/non-owner paths when those distinctions exist.
+7. For a loading-performance regression, inspect a HAR or equivalent request trace and verify that no independent request is serialized behind the slow request.
+
+### 10. NO EM DASHES IN USER DOCUMENTATION
 
 Never use em dashes (`—`, U+2014) in any file under `docs/user-documentation/`. Use a comma, colon, semicolon, period, parentheses, or a hyphen `-` instead — pick whatever fits the sentence.
 
@@ -465,6 +490,13 @@ function createTestItem(
 
 - Module-level mocks need `vi.hoisted()` to be available at mock time
 - See Testing Patterns section for correct pattern
+
+21. Page-local bootstrap or serial independent requests → **Slow loading across many pages**
+
+- Session-wide state belongs to bootstrap/context, not page mount effects
+- Run independent reads concurrently and gate only the restricted content
+- Deduplicate fallbacks and protect shared state from account-switch races
+- See **Prevent Page-Load Waterfalls** above
 
 ---
 

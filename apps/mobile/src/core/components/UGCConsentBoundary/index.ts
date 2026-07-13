@@ -1,0 +1,1 @@
+export { UGCConsentBoundary } from './UGCConsentBoundary';

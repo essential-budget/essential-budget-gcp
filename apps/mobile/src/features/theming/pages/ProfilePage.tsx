@@ -63,8 +63,8 @@ import { IconSetEditModal } from '../components/IconSetEditModal';
 import CommunitySortSelect, {
   CommunitySortOption,
 } from '../components/CommunitySortSelect';
-import { UGCConsentInline } from '@/core/components/UGCConsentInline';
-import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
+import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
+import { useUGCConsent } from '@/core/hooks/useUGCConsent';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import type {
   IconSetListItem,
@@ -98,6 +98,7 @@ const ProfilePage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const { presentSuccess, presentApiError } = useAppToast();
   const { applyCustomTheme, clearCustomTheme } = useTheme();
+  const { username: currentUsername } = useAuth();
 
   const profileApi = ProfileApiService.getInstance();
 
@@ -139,18 +140,16 @@ const ProfilePage: React.FC = () => {
   // Icon set view modal state
   const [viewingIconSetId, setViewingIconSetId] = useState<string | null>(null);
 
-  // UGC consent state (for viewing other users' profiles)
-  // null = not checked yet, true = has consent, false = needs consent
-  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
-  const { user } = useAuth();
+  const { status: ugcConsentStatus, retry: retryUGCConsent } = useUGCConsent();
 
   // Grid settings state (single state since only one grid is visible at a time)
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
     null,
   );
 
-  // Check if this is the user's own profile (from API response)
-  const isOwnProfile = profileInfo?.isOwnProfile ?? false;
+  const isKnownOwnProfile = currentUsername === username;
+  // Prefer the API result once loaded, but do not make an owner wait on consent.
+  const isOwnProfile = profileInfo?.isOwnProfile ?? isKnownOwnProfile;
 
   // Configure header
   useEffect(() => {
@@ -224,34 +223,13 @@ const ProfilePage: React.FC = () => {
   }, [username, profileApi]);
 
   useEffect(() => {
+    if (!isKnownOwnProfile && ugcConsentStatus !== 'accepted') return;
     loadProfile();
-  }, [loadProfile]);
-
-  // Check UGC consent when viewing another user's profile (not own profile)
-  useEffect(() => {
-    if (!isOwnProfile && profileInfo && hasUGCConsent === null && user) {
-      const checkConsent = async () => {
-        try {
-          const hasConsent = await ugcConsentApi.checkConsent();
-          setHasUGCConsent(hasConsent);
-        } catch (err) {
-          console.error('Error checking UGC consent:', err);
-          // Default to showing consent on error
-          setHasUGCConsent(false);
-        }
-      };
-      checkConsent();
-    }
-  }, [isOwnProfile, profileInfo, hasUGCConsent, user]);
+  }, [isKnownOwnProfile, loadProfile, ugcConsentStatus]);
 
   // Handle profile edit close - just close the modal, don't reload
   const handleEditModalClose = useCallback(() => {
     setIsEditModalOpen(false);
-  }, []);
-
-  // UGC consent handler
-  const handleUGCConsentAccepted = useCallback(() => {
-    setHasUGCConsent(true);
   }, []);
 
   // Handle profile save - refresh data after successful save
@@ -842,20 +820,17 @@ const ProfilePage: React.FC = () => {
 
   // Render content
   const renderContent = () => {
-    if (loading) {
-      return <DelayedSpinner delay={200} />;
+    if (!isKnownOwnProfile && ugcConsentStatus !== 'accepted') {
+      return (
+        <UGCConsentBoundary
+          status={ugcConsentStatus}
+          onRetry={retryUGCConsent}
+        />
+      );
     }
 
-    // For other users' profiles, check UGC consent status
-    if (!isOwnProfile && profileInfo) {
-      // Still checking consent - show spinner
-      if (hasUGCConsent === null) {
-        return <DelayedSpinner delay={200} />;
-      }
-      // Needs consent - show inline consent in place of content
-      if (hasUGCConsent === false) {
-        return <UGCConsentInline onAccept={handleUGCConsentAccepted} />;
-      }
+    if (loading) {
+      return <DelayedSpinner delay={200} />;
     }
 
     // Handle error for other users' profiles (e.g., 404 from hidden profile)

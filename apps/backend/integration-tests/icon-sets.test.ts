@@ -12,7 +12,12 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
+import {
+  acceptUGCConsentForTestUser,
+  apiRequest,
+  setUsernameForTestUser,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Icon Sets (/api/icon-sets)', () => {
@@ -28,6 +33,8 @@ describe('Icon Sets (/api/icon-sets)', () => {
 
     await setUsernameForTestUser(owner);
     await setUsernameForTestUser(otherUser);
+    await acceptUGCConsentForTestUser(owner);
+    await acceptUGCConsentForTestUser(otherUser);
 
     // Grant premium to owner (required to publish icon sets)
     await db.grantPremiumByFirebaseUid(owner.uid);

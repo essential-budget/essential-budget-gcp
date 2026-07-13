@@ -10,7 +10,7 @@ import { UGCConsentContent } from '../UGCConsentContent';
 import './UGCConsentInline.scss';
 
 interface UGCConsentInlineProps {
-  onAccept: () => void;
+  onAccept?: () => void;
 }
 
 export const UGCConsentInline: React.FC<UGCConsentInlineProps> = ({

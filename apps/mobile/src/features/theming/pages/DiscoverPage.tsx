@@ -31,12 +31,10 @@ import type { SegmentChangeEventDetail } from '@ionic/core';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
-import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { UGCConsentInline } from '@/core/components/UGCConsentInline';
-import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
+import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
+import { useUGCConsent } from '@/core/hooks/useUGCConsent';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
   getFontFamily,
@@ -194,11 +192,9 @@ function Group<T>({
 const DiscoverPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
   const { navigate } = useNavigation();
-  const { user } = useAuth();
+  const { status: ugcConsentStatus, retry: retryUGCConsent } = useUGCConsent();
   const iconSetApi = useMemo(() => IconSetApiService.getInstance(), []);
   const themeApi = useMemo(() => ThemeApiService.getInstance(), []);
-
-  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
 
   const [icons, setIcons] = useState<PeriodMap<FeaturedIcon>>({});
   const [iconSets, setIconSets] = useState<PeriodMap<FeaturedIconSet>>({});
@@ -224,19 +220,6 @@ const DiscoverPage: React.FC = () => {
     setConfig({ featureName: 'Discover' });
     return () => setConfig({});
   }, [setConfig]);
-
-  // Check UGC consent
-  useEffect(() => {
-    if (hasUGCConsent === null && user) {
-      ugcConsentApi
-        .checkConsent()
-        .then((hasConsent) => setHasUGCConsent(hasConsent))
-        .catch((err) => {
-          console.error('Error checking UGC consent:', err);
-          setHasUGCConsent(false);
-        });
-    }
-  }, [hasUGCConsent, user]);
 
   const fetchIcons = useCallback(
     (period: TimePeriod) => {
@@ -321,11 +304,11 @@ const DiscoverPage: React.FC = () => {
 
   // Initial fetch (default period for all three groups, in parallel)
   useEffect(() => {
-    if (hasUGCConsent !== true) return;
+    if (ugcConsentStatus !== 'accepted') return;
     fetchIcons(DEFAULT_PERIOD);
     fetchIconSets(DEFAULT_PERIOD);
     fetchThemes(DEFAULT_PERIOD);
-  }, [hasUGCConsent, fetchIcons, fetchIconSets, fetchThemes]);
+  }, [ugcConsentStatus, fetchIcons, fetchIconSets, fetchThemes]);
 
   const handleIconsPeriodChange = useCallback(
     (period: TimePeriod) => {
@@ -532,15 +515,13 @@ const DiscoverPage: React.FC = () => {
     [handleThemeClick],
   );
 
-  // Show consent screen if not yet consented
-  if (hasUGCConsent === null) {
-    return <DelayedSpinner delay={300} />;
-  }
-
-  if (hasUGCConsent === false) {
+  if (ugcConsentStatus !== 'accepted') {
     return (
       <IonContent>
-        <UGCConsentInline onAccept={() => setHasUGCConsent(true)} />
+        <UGCConsentBoundary
+          status={ugcConsentStatus}
+          onRetry={retryUGCConsent}
+        />
       </IonContent>
     );
   }

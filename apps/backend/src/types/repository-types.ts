@@ -18,6 +18,7 @@ export interface UserViewResult {
   up: Date;
   x: boolean;
   ddt: Date | null;
+  ugc_consent_accepted_at: Date | null;
   // Account disable flag (migration 070); read by the auth middleware,
   // never exposed to clients.
   disabled_at: Date | null;

@@ -71,6 +71,7 @@ export const UserBaseSchema = z.object({
   signup_country: z.string().length(2).optional(), // ISO 3166-1 alpha-2 country code where user signed up
   signup_ip_address: z.string().optional(), // IP address at signup time
   attested_us_resident: z.boolean().optional(), // Whether user explicitly attested to being a US resident
+  ugc: z.boolean().optional(), // Whether the user accepted the community-content disclaimer
   beta: z.array(z.string()).optional(), // Beta feature flags enabled for this user
 });
 

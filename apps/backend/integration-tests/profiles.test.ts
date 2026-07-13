@@ -11,7 +11,12 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers } from './utils/test-auth';
-import { apiRequest, setUsernameForTestUser, db } from './utils/test-helpers';
+import {
+  acceptUGCConsentForTestUser,
+  apiRequest,
+  setUsernameForTestUser,
+  db,
+} from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
 describe('Public Profiles (/api/profiles)', () => {
@@ -27,6 +32,7 @@ describe('Public Profiles (/api/profiles)', () => {
     // Set usernames for both users (required for profile access)
     await setUsernameForTestUser(profileOwner);
     await setUsernameForTestUser(viewer);
+    await acceptUGCConsentForTestUser(viewer);
   });
 
   afterAll(async () => {

@@ -46,9 +46,8 @@ import { useAIQuota } from '@/core/hooks/useAIQuota';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import { IconSetDownloadService } from '@/services/IconSetDownloadService';
 import { StorageUtils } from '@/core/utils/StorageUtils';
-import { UGCConsentInline } from '@/core/components/UGCConsentInline';
-import { ugcConsentApi } from '@/services/api/entities/UGCConsentApiService';
-import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
+import { useUGCConsent } from '@/core/hooks/useUGCConsent';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconsToolbar from '../components/IconsToolbar';
 import IconsGrid from '../components/IconsGrid';
@@ -110,10 +109,7 @@ const IconsPage: React.FC = () => {
   // AI quota tracking
   const { hasCredits } = useAIQuota();
 
-  // UGC consent state (for viewing community icon sets)
-  // null = not checked yet, true = has consent, false = needs consent
-  const [hasUGCConsent, setHasUGCConsent] = useState<boolean | null>(null);
-  const { user } = useAuth();
+  const { status: ugcConsentStatus, retry: retryUGCConsent } = useUGCConsent();
 
   // Grid settings state
   const [openGridSettings, setOpenGridSettings] = useState<(() => void) | null>(
@@ -197,28 +193,6 @@ const IconsPage: React.FC = () => {
   useEffect(() => {
     fetchIconSet();
   }, [fetchIconSet]);
-
-  // Check UGC consent when viewing a community icon set (not own)
-  useEffect(() => {
-    if (!isMine && iconSet && hasUGCConsent === null && user) {
-      const checkConsent = async () => {
-        try {
-          const hasConsent = await ugcConsentApi.checkConsent();
-          setHasUGCConsent(hasConsent);
-        } catch (err) {
-          console.error('Error checking UGC consent:', err);
-          // Default to showing consent on error
-          setHasUGCConsent(false);
-        }
-      };
-      checkConsent();
-    }
-  }, [isMine, iconSet, hasUGCConsent, user]);
-
-  // UGC consent handler
-  const handleUGCConsentAccepted = useCallback(() => {
-    setHasUGCConsent(true);
-  }, []);
 
   // Handle closing onboarding modal - opens icon dialog if triggered from icon set creation
   const handleOnboardingClose = useCallback(() => {
@@ -734,19 +708,15 @@ const IconsPage: React.FC = () => {
   }
 
   // For community icon sets (not own), check UGC consent
-  if (!isMine && iconSet) {
-    // Still checking consent - show spinner
-    if (hasUGCConsent === null) {
-      return <DelayedSpinner delay={200} />;
-    }
-    // Needs consent - show inline consent in place of content
-    if (hasUGCConsent === false) {
-      return (
-        <IonContent>
-          <UGCConsentInline onAccept={handleUGCConsentAccepted} />
-        </IonContent>
-      );
-    }
+  if (!isMine && iconSet && ugcConsentStatus !== 'accepted') {
+    return (
+      <IonContent>
+        <UGCConsentBoundary
+          status={ugcConsentStatus}
+          onRetry={retryUGCConsent}
+        />
+      </IonContent>
+    );
   }
 
   return (

@@ -39,7 +39,9 @@ export interface UseCurrentUserProfileResult {
   }>;
 }
 
-export function useCurrentUserProfile(): UseCurrentUserProfileResult {
+export function useCurrentUserProfile(
+  enabled = true,
+): UseCurrentUserProfileResult {
   const { user, refreshUsername } = useAuth();
   const [profile, setProfile] = useState<CurrentUserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,6 +50,10 @@ export function useCurrentUserProfile(): UseCurrentUserProfileResult {
   const userRepoRef = useRef(new ApiUserRepository());
 
   const fetchProfile = useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     if (!user) {
       setProfile(null);
       setLoading(false);
@@ -66,7 +72,7 @@ export function useCurrentUserProfile(): UseCurrentUserProfileResult {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [enabled, user]);
 
   const updateProfile = useCallback(
     async (updates: {

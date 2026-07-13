@@ -72,24 +72,28 @@ profilesApp.get('/:username', async (c) => {
       return c.json({ error: 'Profile not found' }, 404);
     }
 
+    if (!profileInfo.isOwnProfile && pgUser.ugc !== true) {
+      return c.json(
+        {
+          error: 'Community-content consent required',
+          code: 'UGC_CONSENT_REQUIRED',
+        },
+        403,
+      );
+    }
+
     // Only fetch content for visible tabs (and only if profile is visible)
-    const iconSets =
+    const [iconSets, themes, budgets] = await Promise.all([
       profileInfo.profileVisible && profileInfo.visIconSets
-        ? await iconSetRepository.findPublishedByCreatorUsername(
-            username,
-            pgUser.id,
-          )
-        : [];
-
-    const themes =
+        ? iconSetRepository.findPublishedByCreatorUsername(username, pgUser.id)
+        : [],
       profileInfo.profileVisible && profileInfo.visThemes
-        ? await themeRepository.findPublishedByUsername(username, pgUser.id)
-        : [];
-
-    const budgets =
+        ? themeRepository.findPublishedByUsername(username, pgUser.id)
+        : [],
       profileInfo.profileVisible && profileInfo.visBudgets
-        ? await budgetRepository.findPublicByUsername(username, pgUser.id)
-        : [];
+        ? budgetRepository.findPublicByUsername(username, pgUser.id)
+        : [],
+    ]);
 
     logger.info('Profile fetched', {
       username,
