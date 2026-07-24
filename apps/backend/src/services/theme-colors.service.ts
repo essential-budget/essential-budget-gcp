@@ -6,127 +6,24 @@
  * Uses Gemini's structured output feature with JSON Schema for reliable responses.
  */
 
-import { z } from 'zod';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
-import {
-  ThemeDataSchema,
-  ThemeDataRawSchema,
-  type ThemeData,
-} from '@my-eb-app/shared/schemas/budget-tracker';
-import {
-  PromptGenerationService,
-  CSS_NAMED_COLORS,
-  isCssNamedColor,
-  normalizeHexColor,
-} from '@my-eb-app/shared';
-import type { AIMessage } from '../lib/ai-providers';
+import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { RepositoryOptions } from '../repositories/base.repository';
 import { createGoogleFontsRepository } from '../repositories/google-fonts.repository';
+import {
+  buildThemeColorsMessages,
+  buildThemeColorsResponseSchema,
+  parseThemeColorsResponse,
+  THEME_COLORS_MAX_OUTPUT_TOKENS,
+  THEME_COLORS_REASONING_LEVEL,
+  THEME_COLORS_TEMPERATURE,
+  THEME_COLORS_THINKING_BUDGET,
+} from './theme-colors.core';
 
-/**
- * Recursively removes null and empty string values from an object.
- * AI sometimes returns null or "" for optional fields which causes Zod validation to fail.
- */
-function removeNullAndEmptyValues(obj: unknown): unknown {
-  if (obj === null) {
-    return undefined;
-  }
-  // Empty strings should be treated as "no value" for optional color fields
-  if (typeof obj === 'string' && obj.trim() === '') {
-    return undefined;
-  }
-  if (Array.isArray(obj)) {
-    return obj
-      .map(removeNullAndEmptyValues)
-      .filter((item) => item !== undefined);
-  }
-  if (typeof obj === 'object' && obj !== null) {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj)) {
-      const cleaned = removeNullAndEmptyValues(value);
-      if (cleaned !== undefined) {
-        result[key] = cleaned;
-      }
-    }
-    return result;
-  }
-  return obj;
-}
-
-/**
- * Normalizes a color value for storage.
- * - CSS named colors are kept as-is (they're valid)
- * - Hex colors are normalized (expanded, uppercased)
- * - Invalid colors return null
- */
-function normalizeColorValue(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-
-  const trimmed = value.trim().toLowerCase();
-
-  // CSS named colors are valid - keep as-is (but lowercase for consistency)
-  if (isCssNamedColor(trimmed)) {
-    return trimmed;
-  }
-
-  // Try to normalize as hex color
-  return normalizeHexColor(value);
-}
-
-/**
- * Checks if a string value might be a color (hex, CSS name, or looks like hex digits).
- */
-function isLikelyColorValue(value: string): boolean {
-  const trimmed = value.trim().toLowerCase();
-  return (
-    trimmed.includes('#') ||
-    /^[0-9A-Fa-f]{3,8}$/.test(trimmed) ||
-    CSS_NAMED_COLORS[trimmed] !== undefined
-  );
-}
-
-/**
- * Recursively normalizes color values in a theme object.
- * Applies normalizeColorValue to string values that look like colors.
- */
-function normalizeThemeColors(obj: unknown): unknown {
-  if (obj === null || obj === undefined) {
-    return obj;
-  }
-
-  // Handle arrays (like palette)
-  if (Array.isArray(obj)) {
-    return obj.map(normalizeThemeColors);
-  }
-
-  // Handle objects
-  if (typeof obj === 'object') {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj)) {
-      // Check if this is likely a color field (hex, CSS name, or raw hex digits)
-      const isColorField =
-        typeof value === 'string' && isLikelyColorValue(value);
-
-      if (isColorField) {
-        const normalized = normalizeColorValue(value);
-        result[key] = normalized ?? value; // Keep original if normalization fails
-      } else if (typeof value === 'object') {
-        result[key] = normalizeThemeColors(value);
-      } else {
-        result[key] = value;
-      }
-    }
-    return result;
-  }
-
-  // For strings in arrays (like palette items), try to normalize
-  if (typeof obj === 'string') {
-    const normalized = normalizeColorValue(obj);
-    return normalized ?? obj;
-  }
-
-  return obj;
-}
+export const themeColorsDeps = {
+  createTrackedAIProvider,
+  createGoogleFontsRepository,
+};
 
 /** Default font to use when AI generates an invalid font name */
 const DEFAULT_FONT = 'system-ui';
@@ -144,7 +41,7 @@ async function normalizeThemeFonts(
   themeData: ThemeData,
   options?: RepositoryOptions,
 ): Promise<ThemeData> {
-  const googleFontsRepo = createGoogleFontsRepository(options);
+  const googleFontsRepo = themeColorsDeps.createGoogleFontsRepository(options);
 
   // Collect all unique font names from theme
   const fontNames = new Set<string>();
@@ -224,18 +121,7 @@ export async function generateThemeColors(
   correlationId?: string,
   quotaEvent?: { firebaseUid: string; limitCents: number },
 ): Promise<ThemeColorsResult> {
-  const prompt = PromptGenerationService.generateThemePrompt(
-    description,
-    preset,
-  );
-
-  const messages: AIMessage[] = [
-    {
-      role: 'system',
-      content: PromptGenerationService.getThemeGenerationSystemContext(),
-    },
-    { role: 'user', content: prompt },
-  ];
+  const messages = buildThemeColorsMessages(description, preset);
 
   try {
     console.log(
@@ -247,10 +133,7 @@ export async function generateThemeColors(
     // The full ThemeDataSchema is used for validation after generation
     let responseSchema: Record<string, unknown>;
     try {
-      responseSchema = z.toJSONSchema(ThemeDataRawSchema) as Record<
-        string,
-        unknown
-      >;
+      responseSchema = buildThemeColorsResponseSchema();
       console.log('[ThemeColors] JSON Schema generated successfully');
     } catch (schemaError) {
       console.error(
@@ -264,16 +147,18 @@ export async function generateThemeColors(
     }
 
     // Use TrackedAIProvider for automatic usage tracking and limit enforcement
-    const trackedAIProvider = createTrackedAIProvider(options);
+    const trackedAIProvider = themeColorsDeps.createTrackedAIProvider(options);
     const response = await trackedAIProvider.getCompletion(
       userId,
       'theme-colors',
       messages,
-      'medium',
-      0.7, // Slightly higher temperature for creative color choices
+      THEME_COLORS_REASONING_LEVEL,
+      THEME_COLORS_TEMPERATURE, // Slightly higher temperature for creative color choices
       correlationId,
       responseSchema, // Pass JSON Schema for structured output
       quotaEvent,
+      THEME_COLORS_THINKING_BUDGET,
+      { maxOutputTokens: THEME_COLORS_MAX_OUTPUT_TOKENS },
     );
 
     console.log(
@@ -303,36 +188,8 @@ export async function generateThemeColors(
     // Log raw AI response for debugging
     console.log('[ThemeColors] Raw AI response:', response.content);
 
-    // Parse the JSON response (structured output should already be valid JSON)
-    let parsed: unknown;
-    try {
-      // With structured output, response should be clean JSON
-      let cleanedContent = response.content.trim();
-
-      // Remove markdown code blocks if present (shouldn't happen with structured output, but just in case)
-      if (cleanedContent.startsWith('```')) {
-        const endIndex = cleanedContent.lastIndexOf('```');
-        if (endIndex > 3) {
-          const startIndex = cleanedContent.indexOf('\n') + 1;
-          cleanedContent = cleanedContent
-            .substring(startIndex, endIndex)
-            .trim();
-        }
-      }
-
-      parsed = JSON.parse(cleanedContent);
-
-      // Log parsed typography for debugging
-      const parsedObj = parsed as Record<string, unknown>;
-      console.log(
-        '[ThemeColors] Parsed light typography:',
-        (parsedObj.light as Record<string, unknown>)?.typography,
-      );
-      console.log(
-        '[ThemeColors] Parsed dark typography:',
-        (parsedObj.dark as Record<string, unknown>)?.typography,
-      );
-    } catch {
+    const parseResult = parseThemeColorsResponse(response.content);
+    if (!parseResult.ok && parseResult.reason === 'invalid_json') {
       console.error(
         '[ThemeColors] Failed to parse JSON:',
         response.content.substring(0, 500),
@@ -349,33 +206,34 @@ export async function generateThemeColors(
       };
     }
 
-    // Clean up null and empty string values - AI sometimes returns null or "" for optional fields
-    const cleaned = removeNullAndEmptyValues(parsed);
+    const parsedObj = parseResult.parsed as Record<string, unknown>;
+    console.log(
+      '[ThemeColors] Parsed light typography:',
+      (parsedObj.light as Record<string, unknown>)?.typography,
+    );
+    console.log(
+      '[ThemeColors] Parsed dark typography:',
+      (parsedObj.dark as Record<string, unknown>)?.typography,
+    );
 
-    // Normalize hex colors - AI sometimes returns invalid formats like #RRGGBBAA
-    const normalized = normalizeThemeColors(cleaned);
-
-    // Validate with Zod schema (should pass since we used structured output, but verify)
-    const validated = ThemeDataSchema.safeParse(normalized);
-
-    if (!validated.success) {
+    if (!parseResult.ok) {
       // Log full AI response and validation errors for debugging
       console.error('[ThemeColors] Schema validation failed');
       console.error('[ThemeColors] AI raw response:', response.content);
       console.error(
         '[ThemeColors] After cleanup/normalization:',
-        JSON.stringify(normalized, null, 2),
+        JSON.stringify(parseResult.normalized, null, 2),
       );
       console.error(
         '[ThemeColors] Validation errors:',
-        JSON.stringify(validated.error.issues, null, 2),
+        JSON.stringify(parseResult.validationError.issues, null, 2),
       );
 
       // Log each problematic value
-      for (const issue of validated.error.issues) {
+      for (const issue of parseResult.validationError.issues) {
         if (issue?.path) {
           const path = issue.path.join('.');
-          let problematicValue: unknown = normalized;
+          let problematicValue: unknown = parseResult.normalized;
           for (const key of issue.path) {
             if (problematicValue && typeof problematicValue === 'object') {
               problematicValue = (problematicValue as Record<string, unknown>)[
@@ -390,12 +248,13 @@ export async function generateThemeColors(
         }
       }
 
-      const firstIssue = validated.error.issues[0];
-      const errorMsg = `AI generated invalid theme data: ${firstIssue?.message || 'Schema validation failed'}`;
-      await trackedAIProvider.updateUsageError(response.requestId, errorMsg);
+      await trackedAIProvider.updateUsageError(
+        response.requestId,
+        parseResult.error,
+      );
       return {
         success: false,
-        error: errorMsg,
+        error: parseResult.error,
         tokens: response.tokens,
         model: response.model,
       };
@@ -404,15 +263,18 @@ export async function generateThemeColors(
     // Log validated typography before normalization
     console.log(
       '[ThemeColors] Validated light typography:',
-      validated.data.light.typography,
+      parseResult.data.light.typography,
     );
     console.log(
       '[ThemeColors] Validated dark typography:',
-      validated.data.dark.typography,
+      parseResult.data.dark.typography,
     );
 
     // Normalize font names - fix casing or replace invalid with default
-    const normalizedTheme = await normalizeThemeFonts(validated.data, options);
+    const normalizedTheme = await normalizeThemeFonts(
+      parseResult.data,
+      options,
+    );
 
     // Log normalized typography
     console.log(

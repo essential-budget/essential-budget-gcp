@@ -313,7 +313,7 @@ export const THEME_LIMITS = {
 // Minimum valid color: 3 chars (CSS names like "red", "tan")
 // Hex colors: #RGB (4), #RRGGBB (7), #RRGGBBAA (9)
 // Without this, Gemini may return "" for optional fields, which fails validation.
-const HexColorRawSchema = z.string().min(3);
+const HexColorRawSchema = z.string().min(3).max(32);
 
 const ColorPaletteRawSchema = z.object({
   primary: HexColorRawSchema,
@@ -345,13 +345,18 @@ const ColorPaletteRawSchema = z.object({
   borderFocus: HexColorRawSchema,
   disabled: HexColorRawSchema.optional(),
   disabledContrast: HexColorRawSchema.optional(),
-  palette: z.array(HexColorRawSchema).optional(),
+  // Required in the AI response contract only. Charts, category icons, and
+  // account badges fall back to a generic palette when this is missing, which
+  // silently strips the theme's identity from those surfaces, so structured
+  // output must force the model to supply one. The stored-theme schema keeps
+  // it optional so themes saved before this contract still validate.
+  palette: z.array(HexColorRawSchema).min(8).max(12),
   income: HexColorRawSchema.optional(),
 });
 
 const TypographyRawSchema = z.object({
-  heading: z.string(), // Display/heading font
-  body: z.string(), // Body text font (also used for data/numbers)
+  heading: z.string().min(1).max(100), // Display/heading font
+  body: z.string().min(1).max(100), // Body text font (also used for data/numbers)
   headingSize: z.number().min(75).max(125).optional(), // Percentage scale for heading font (default 100)
   headingWeight: z.number().min(100).max(900).optional(), // CSS font weight for headings (default 400)
   bodySize: z.number().min(75).max(125).optional(), // Percentage scale for body font (default 100)

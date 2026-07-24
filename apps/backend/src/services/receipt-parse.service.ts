@@ -24,6 +24,7 @@ import { createReceiptRepository } from '../repositories/receipt.repository';
 import type { RepositoryOptions } from '../repositories/base.repository';
 import { normalizeMerchantString } from './compare-budget.deterministic';
 import {
+  normalizeReceiptParseOutput,
   receiptParseResultSchema,
   receiptParseJsonSchema,
   validateParseResult,
@@ -41,7 +42,7 @@ import { downloadReceiptImage } from './receipt-image.service';
 import { scheduleReceiptImageCleanup } from './receipt-storage.service';
 import { isParseStubEnabled, getStubParseResult } from './receipt-parse.stub';
 import { recordBatchProgress } from './receipt-batch.coordinator';
-import type { AIMessage } from '../lib/ai-providers';
+import type { AIMessage, ReasoningLevel } from '../lib/ai-providers';
 
 /**
  * Cap on internal reasoning tokens per parse call (billed at the $9/MTok
@@ -53,6 +54,8 @@ import type { AIMessage } from '../lib/ai-providers';
  * scan at roughly 10 cents. Validated against the golden suite.
  */
 export const RECEIPT_PARSE_THINKING_BUDGET = 8192;
+export const RECEIPT_PARSE_REASONING_LEVEL: ReasoningLevel = 'medium';
+export const RECEIPT_PARSE_TEMPERATURE = 0.2;
 
 export interface ReceiptParseJob {
   receiptId: string;
@@ -254,8 +257,8 @@ async function callParseModel(
       job.pgUserId,
       RECEIPT_SCAN_AI_ENDPOINT,
       buildParseMessages(strict, source),
-      'medium',
-      0.2, // deterministic extraction, not creativity
+      RECEIPT_PARSE_REASONING_LEVEL,
+      RECEIPT_PARSE_TEMPERATURE,
       job.correlationId,
       receiptParseJsonSchema as Record<string, unknown>,
       // Scans draw the shared monthly AI budget, so publish the ai-quota meter
@@ -275,7 +278,7 @@ async function callParseModel(
   // a usable result), so it is not retryable.
   try {
     const parsed = receiptParseResultSchema.safeParse(
-      JSON.parse(response.content),
+      normalizeReceiptParseOutput(JSON.parse(response.content)),
     );
     if (!parsed.success) {
       await trackedProvider.updateUsageError(

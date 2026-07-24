@@ -169,6 +169,8 @@ export interface RetryOptions {
   retryDelayMs?: number;
   /** Custom logger prefix (default: '[Retry]') */
   logPrefix?: string;
+  /** Total attempts, including the first call (default: 2). */
+  maxAttempts?: 1 | 2;
 }
 
 /**
@@ -211,7 +213,12 @@ export async function withRetry<T>(
   operation: () => Promise<T>,
   options: RetryOptions,
 ): Promise<RetryResult<T>> {
-  const { operationName, retryDelayMs = 1000, logPrefix = '[Retry]' } = options;
+  const {
+    operationName,
+    retryDelayMs = 1000,
+    logPrefix = '[Retry]',
+    maxAttempts = 2,
+  } = options;
 
   let attempts = 0;
 
@@ -237,17 +244,17 @@ export async function withRetry<T>(
       },
     );
 
-    // If permanent error, fail immediately without retry
-    if (classified.category === 'permanent') {
-      console.error(
-        `${logPrefix} ${operationName} failed with permanent error, not retrying`,
-      );
+    // Permanent errors and explicitly single-attempt operations fail without
+    // another provider submission. The latter is required when a transport
+    // error could hide a billable provider execution.
+    if (classified.category === 'permanent' || maxAttempts === 1) {
+      console.error(`${logPrefix} ${operationName} failed, not retrying`);
       return {
         success: false,
         error: classified.message,
         attempts,
         wasRetried: false,
-        errorCategory: 'permanent',
+        errorCategory: classified.category,
       };
     }
 

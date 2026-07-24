@@ -1,0 +1,87 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "product-flow-map-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "product-flow-map",
+  "benchmark_id": "candidate-flow-exact-match",
+  "schema_hash": "99fb5b314265b65e41db472a724f91750f4ab6651f90876b41d312566269d4d8",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Fictional canonical products and budget Flows with exact placement and abstention"
+  },
+  "cases": [
+    {
+      "case_id": "expense-flow-placement",
+      "prompt_hash": "7b56ecde7aa500dac786de3c87358f15d1b0625f0009383eb0e8973d24a31a57",
+      "input": {
+        "flows": [
+          {
+            "id": "flow-groceries",
+            "nm": "Weekly Groceries",
+            "catNm": "Food",
+            "typ": "E"
+          },
+          {
+            "id": "flow-household",
+            "nm": "Household Supplies",
+            "catNm": "Home",
+            "typ": "E"
+          },
+          {
+            "id": "flow-transfer",
+            "nm": "Savings Transfer",
+            "catNm": "Transfers",
+            "typ": "T"
+          }
+        ],
+        "products": [
+          { "prod": "milk", "nm": "Whole milk" },
+          { "prod": "paper towels", "nm": "Two-roll paper towels" }
+        ]
+      },
+      "expected": {
+        "response": {
+          "suggestions": [
+            { "product": 1, "flow": 1, "confidence": 0.95 },
+            { "product": 2, "flow": 2, "confidence": 0.9 }
+          ]
+        },
+        "matches": [
+          { "prod": "milk", "flow_id": "flow-groceries" },
+          { "prod": "paper towels", "flow_id": "flow-household" }
+        ],
+        "invariants": [
+          "candidate-only Flow ids",
+          "no transfer Flow mapping",
+          "confidence within bounds"
+        ]
+      }
+    },
+    {
+      "case_id": "no-plausible-flow-abstention",
+      "prompt_hash": "309f2a9553bbb5c1941eb72f8048900d881fa866258a1765b3f5c04259b490d6",
+      "input": {
+        "flows": [
+          {
+            "id": "flow-transfer",
+            "nm": "Savings Transfer",
+            "catNm": "Transfers",
+            "typ": "T"
+          }
+        ],
+        "products": [{ "prod": "jewelry", "nm": "Silver necklace" }]
+      },
+      "expected": {
+        "response": {
+          "suggestions": [{ "product": 1, "flow": 0, "confidence": 0.1 }]
+        },
+        "matches": [{ "prod": "jewelry", "flow_id": null }],
+        "invariants": [
+          "abstain when no expense Flow is plausible",
+          "never choose transfer Flow"
+        ]
+      }
+    }
+  ]
+}

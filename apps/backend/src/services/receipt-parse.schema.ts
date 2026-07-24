@@ -57,6 +57,51 @@ export type ReceiptParseResult = z.infer<typeof receiptParseResultSchema>;
 export type ReceiptParseLine = z.infer<typeof receiptParseLineSchema>;
 
 /**
+ * Currency symbols the model writes instead of the ISO 4217 code the schema
+ * asks for ("$" observed 3 times in 160 benchmark calls, 2026-07-24).
+ */
+const CURRENCY_SYMBOL_TO_ISO: Record<string, string> = {
+  $: 'USD',
+  '€': 'EUR',
+  '£': 'GBP',
+  '¥': 'JPY',
+  '₹': 'INR',
+};
+
+/**
+ * Repair recoverable model slips in a raw parse response before validation.
+ *
+ * The wire schema sent to Gemini is structure-only (see stripBoundsForGemini),
+ * so shape rules like "storeCountry is exactly 2 letters" and "currency is a
+ * 3-letter code" exist only in the Zod layer, and the model occasionally slips
+ * on exactly these metadata fields: the currency code written into the country
+ * field ("INR", once in 48 calls, 2026-07-23) and the currency symbol written
+ * instead of the code ("$", 3 times in 160 calls, 2026-07-24). Rejecting an
+ * entire billed parse over either is worse than repairing: a known symbol maps
+ * to its ISO code, valid codes are uppercased, and anything else becomes null
+ * (both fields are nullable and every consumer treats null as unknown).
+ * Financial fields stay strict.
+ */
+export function normalizeReceiptParseOutput(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  const country = record['storeCountry'];
+  if (typeof country === 'string') {
+    const trimmed = country.trim().toUpperCase();
+    record['storeCountry'] = /^[A-Z]{2}$/.test(trimmed) ? trimmed : null;
+  }
+  const currency = record['currency'];
+  if (typeof currency === 'string') {
+    const trimmed = currency.trim();
+    const mapped = CURRENCY_SYMBOL_TO_ISO[trimmed] ?? trimmed.toUpperCase();
+    record['currency'] = /^[A-Z]{3}$/.test(mapped) ? mapped : null;
+  }
+  return value;
+}
+
+/**
  * Strip bound keywords (maxItems, min/maxLength, minimum/maximum, etc.)
  * from a JSON schema before sending it to Gemini's structured-output
  * mode. Found live by the golden-receipt suite 2026-06-12: Gemini

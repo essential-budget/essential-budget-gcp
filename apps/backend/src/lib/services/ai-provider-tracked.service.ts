@@ -11,10 +11,12 @@ import {
   type AIUsageRepository,
 } from '../../repositories/ai-usage.repository';
 import {
+  calculateKnownModelTokenCost,
   calculateTokenCost,
   getMonthlyTokenLimit,
   MONTHLY_AI_BUDGET_CENTS,
 } from '../config/ai-pricing.config';
+import { resolveTrackedAIEndpointModel } from '../config/ai-model-policy.config';
 import { redisService } from '../../services/redis';
 import { createAiQuotaChangeEvent } from '../../types/events';
 import { HTTPException } from 'hono/http-exception';
@@ -23,11 +25,19 @@ import type {
   AIMessage,
   AIProvider,
   AIResponse,
+  CompletionConfig,
   ReasoningLevel,
 } from '../ai-providers';
 
 /** Subscription lookup seam (injectable for tests). */
 export type IsPremiumLookup = (pgUserId: string) => Promise<boolean>;
+export type AICompletionExecutionOptions = Pick<
+  CompletionConfig,
+  | 'maxOutputTokens'
+  | 'requestTimeoutMs'
+  | 'retryTransientErrors'
+  | 'abortSignal'
+>;
 
 async function defaultIsPremiumLookup(pgUserId: string): Promise<boolean> {
   // Lazy import: subscription.service has a heavier dependency chain and
@@ -133,6 +143,7 @@ export class TrackedAIProvider {
     responseSchema?: Record<string, unknown>,
     quotaEvent?: { firebaseUid: string; limitCents: number },
     thinkingBudget?: number,
+    execution?: AICompletionExecutionOptions,
   ): Promise<AIResponse & { requestId: string }> {
     // Primary cap: the unified monthly dollar budget (all metered AI draws it).
     await this.checkDollarBudget(userId);
@@ -141,13 +152,19 @@ export class TrackedAIProvider {
 
     const startTime = Date.now();
     const requestId = this.generateRequestId(); // Internal request ID for this AI call
+    const routedModel = resolveTrackedAIEndpointModel(endpoint);
 
     try {
       // Get completion from base provider
       const response = await this.provider.getCompletion(messages, level, {
+        ...(routedModel !== undefined && { model: routedModel }),
         temperature,
         responseSchema,
         thinkingBudget,
+        maxOutputTokens: execution?.maxOutputTokens,
+        requestTimeoutMs: execution?.requestTimeoutMs,
+        retryTransientErrors: execution?.retryTransientErrors,
+        abortSignal: execution?.abortSignal,
       });
       const responseTime = Date.now() - startTime;
 
@@ -157,17 +174,27 @@ export class TrackedAIProvider {
       // (see migration 064).
       const billedOutputTokens =
         response.tokens.completion + response.tokens.thinking;
-      const costs = calculateTokenCost(
-        response.model,
-        response.tokens.prompt,
-        billedOutputTokens,
-      );
+      // The explicit routed model is the billing authority. Test doubles and
+      // alternate providers may return their own diagnostic model label, but
+      // that must not override the production model we actually requested.
+      const accountingModel = routedModel ?? response.model;
+      const costs = routedModel
+        ? calculateKnownModelTokenCost(
+            accountingModel,
+            response.tokens.prompt,
+            billedOutputTokens,
+          )
+        : calculateTokenCost(
+            response.model,
+            response.tokens.prompt,
+            billedOutputTokens,
+          );
 
       // Record usage
       await this.repository.recordUsage({
         userId,
         endpoint,
-        model: response.model,
+        model: accountingModel,
         reasoningLevel: level,
         promptTokens: response.tokens.prompt,
         completionTokens: response.tokens.completion,

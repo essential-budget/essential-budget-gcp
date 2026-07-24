@@ -23,12 +23,28 @@ export interface ModelPricing {
 // Output token limits from: https://ai.google.dev/gemini-api/docs/models
 export const GEMINI_PRICING: Record<string, ModelPricing> = {
   // Gemini 3.5 Flash (Standard Paid Tier, Global)
-  // Flat rate — no >200K input multiplier
+  // Flat rate: no >200K input multiplier
   'gemini-3.5-flash': {
     promptCentsPerMillion: 150, // $1.50 per 1M tokens
     completionCentsPerMillion: 900, // $9.00 per 1M tokens
     contextWindow: 1048576, // 1M tokens
     outputTokenLimit: 65535, // 64k output tokens (API max is exclusive)
+  },
+
+  // Gemini 3.6 Flash (Standard Paid Tier, Global)
+  'gemini-3.6-flash': {
+    promptCentsPerMillion: 150, // $1.50 per 1M tokens
+    completionCentsPerMillion: 750, // $7.50 per 1M tokens
+    contextWindow: 1048576,
+    outputTokenLimit: 65535,
+  },
+
+  // Gemini 3.5 Flash-Lite (Standard Paid Tier, Global)
+  'gemini-3.5-flash-lite': {
+    promptCentsPerMillion: 30, // $0.30 per 1M tokens
+    completionCentsPerMillion: 250, // $2.50 per 1M tokens
+    contextWindow: 1048576,
+    outputTokenLimit: 65535,
   },
 
   // Gemini 2.5 Pro (Standard Paid Tier)
@@ -267,6 +283,30 @@ function calculateCachedTokenCostWithPricing(
  */
 export function getModelPricing(model: string): ModelPricing | undefined {
   return GEMINI_PRICING[model];
+}
+
+/** Fail-closed pricing lookup for explicit model routing and benchmarks. */
+export function requireModelPricing(model: string): ModelPricing {
+  const pricing = getModelPricing(model);
+  if (!pricing) {
+    throw new Error(
+      `[Gemini Pricing] Unknown explicitly routed model: ${model}`,
+    );
+  }
+  return pricing;
+}
+
+/** Cost calculation that never substitutes another model's price. */
+export function calculateKnownModelTokenCost(
+  model: string,
+  promptTokens: number,
+  completionTokens: number,
+): ReturnType<typeof calculateTokenCost> {
+  return calculateTokenCostWithPricing(
+    requireModelPricing(model),
+    promptTokens,
+    completionTokens,
+  );
 }
 
 /**

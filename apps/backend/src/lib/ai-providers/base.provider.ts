@@ -44,10 +44,23 @@ export interface AIResponse {
   model: string; // Model name (e.g., 'gemini-3.5-flash')
   temperature?: number;
   finishReason?: string; // Why generation stopped (STOP, MAX_TOKENS, SAFETY, etc.)
+  /** Effective provider request settings, safe to persist without prompt data. */
+  requestMetadata?: AIRequestMetadata;
+}
+
+export interface AIRequestMetadata {
+  model: string;
+  semanticReasoningLevel: ReasoningLevel;
+  effectiveThinkingSetting: string;
+  samplingParametersPresent: boolean;
 }
 
 export interface CompletionConfig {
+  /** Exact stable model override for benchmarked or reviewed feature routing. */
+  model?: string;
   temperature?: number;
+  /** Per-request output ceiling, bounded by the selected model's own limit. */
+  maxOutputTokens?: number;
   responseSchema?: Record<string, unknown>; // JSON Schema for structured outputs
   /**
    * Cap on internal reasoning tokens (billed at the output rate). Use for
@@ -56,6 +69,19 @@ export interface CompletionConfig {
    * (~57 cents for one scan) on a task that normally thinks <3,500.
    */
   thinkingBudget?: number;
+  /**
+   * Client-side HTTP deadline for this provider request. A timeout is
+   * ambiguous: the provider may continue processing and charge for the call,
+   * so callers must not automatically submit the same paid work again.
+   */
+  requestTimeoutMs?: number;
+  /**
+   * Disable the provider's default transient-error retry for cost-sensitive
+   * work where one logical operation must produce at most one paid request.
+   */
+  retryTransientErrors?: boolean;
+  /** Client cancellation; provider billing may still occur after abort. */
+  abortSignal?: AbortSignal;
 }
 
 /**

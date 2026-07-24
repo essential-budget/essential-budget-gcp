@@ -14,7 +14,6 @@ import { ThemeDataRawSchema } from '../schemas/budget-tracker/theme.schema';
  * Default placeholder color for AI-generated budgets.
  * The actual colors will be applied by the selected theme.
  */
-const PLACEHOLDER_COLOR = '#888888';
 
 /**
  * Sanitize a string for safe embedding in AI prompts.
@@ -347,7 +346,7 @@ ${transactionData}
 Field names are ABBREVIATED. Use exactly as shown:
 - "nm" (name), "des" (description), "cur" (currency)
 - "typ" (type: "I"=Income, "E"=Expense, "T"=Transfer)
-- "icn" (icon), "clr" (use "${PLACEHOLDER_COLOR}" - colors are applied by theme)
+- "icn" (icon)
 - "act" (account name), "cat" (category name)
 - "sch" (schedules array), "amt" (amount in CENTS)
 - "rep" (recurring=true), "evy" (every N periods)
@@ -372,15 +371,15 @@ Common mistakes: Home→House, Gas→Fuel, Money→DollarSign, Utensils→Utensi
   "budget": {"nm": "${budgetName}", "cur": "${currency}"},
   "accounts": [{"nm": "${
     accountNames[0]
-  }", "des": "Primary", "bal": 150000, "icn": "Wallet", "clr": "${PLACEHOLDER_COLOR}"}],
+  }", "des": "Primary", "bal": 150000, "icn": "Wallet"}],
   "categories": [
-    {"typ": "I", "nm": "Income", "icn": "TrendingUp", "clr": "${PLACEHOLDER_COLOR}"},
-    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase", "clr": "${PLACEHOLDER_COLOR}"},
-    {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank", "clr": "${PLACEHOLDER_COLOR}"},
-    {"typ": "E", "nm": "Housing", "icn": "House", "clr": "${PLACEHOLDER_COLOR}"},
-    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building", "clr": "${PLACEHOLDER_COLOR}"},
-    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed", "clr": "${PLACEHOLDER_COLOR}"},
-    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart", "clr": "${PLACEHOLDER_COLOR}"}
+    {"typ": "I", "nm": "Income", "icn": "TrendingUp"},
+    {"typ": "I", "nm": "Salary", "par": "Income", "icn": "Briefcase"},
+    {"typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank"},
+    {"typ": "E", "nm": "Housing", "icn": "House"},
+    {"typ": "E", "nm": "Rent", "par": "Housing", "icn": "Building"},
+    {"typ": "E", "nm": "Food", "icn": "UtensilsCrossed"},
+    {"typ": "E", "nm": "Groceries", "par": "Food", "icn": "ShoppingCart"}
   ],
   "items": [
     {"nm": "Paycheck", "act": "${
@@ -575,19 +574,18 @@ Return a JSON object with:
 
 6. Reference existing flowId exactly for updates and removals.
 
-7. TRACKING & AUTO-PAY (these go together):
-   - "trk": true + "auto": false → Discretionary variable spending (groceries, gas, dining, rideshare, coffee, fast food)
-   - "trk": false + "auto": true → Fixed predictable charges (subscriptions, rent, insurance, salary)
-   - "trk": false + "auto": false → Manual or one-off payments (default when unsure)
-   - NEVER use "trk": true + "auto": true
+7. TRACKING:
+   - "trk": true → Discretionary variable spending (groceries, gas, dining, rideshare, coffee, fast food)
+   - "trk": false → Fixed predictable charges (subscriptions, rent, insurance, salary)
+   - Default to false when unsure.
 
-9. "typ": "I" for income (inflow), "E" for expense (outflow).
+8. "typ": "I" for income (inflow), "E" for expense (outflow).
 
-10. freq values: "weekly", "biweekly", "semi_monthly", "monthly", "quarterly", "annually"
+9. freq values: "weekly", "biweekly", "semi_monthly", "monthly", "quarterly", "annually"
 
-11. CATEGORY ("cat" field on newFlows): Pick the single best match from AVAILABLE CATEGORIES based on the flow name and merchant. Use the EXACT category name as listed (case-sensitive). Match the type: income flows must use a category with [income], expense flows must use [expense]. Prefer the most specific subcategory available; only fall back to a parent if no subcategory fits. If no listed category is a reasonable fit, OMIT the "cat" field — do NOT invent a category name.
+10. CATEGORY ("cat" field on newFlows): Pick the single best match from AVAILABLE CATEGORIES based on the flow name and merchant. Use the EXACT category name as listed (case-sensitive). Match the type: income flows must use a category with [income], expense flows must use [expense]. Prefer the most specific subcategory available; only fall back to a parent if no subcategory fits. If no listed category is a reasonable fit, OMIT the "cat" field — do NOT invent a category name.
 
-12. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No explanation, no markdown. Start with { end with }.`;
+11. OUTPUT: Your ENTIRE response must be ONLY the JSON object. No explanation, no markdown. Start with { end with }.`;
   }
 
   /**
@@ -872,7 +870,7 @@ CRITICAL OUTPUT RULES:
 
     let themeDescription: string;
     if (presetDesc && userDesc) {
-      themeDescription = `${presetDesc}. Additional details: ${userDesc}`;
+      themeDescription = `${userDesc}. Treat the user's request as the priority. Preset guidance: ${presetDesc}`;
     } else if (presetDesc) {
       themeDescription = presetDesc;
     } else {
@@ -945,12 +943,13 @@ CRITICAL FONT RULES:
 
 DESIGN RULES:
 - Colors can be hex (#RRGGBB, #RRGGBBAA), CSS names (coral, pink), rgb/rgba, or hsl/hsla
-- Contrast colors (e.g., primaryContrast) must be readable on their base color
+- If the user names accent colors, use the first accent as primary and the second as secondary unless they say otherwise
+- Every text and control pair must meet WCAG AA contrast of at least 4.5:1, including text/background, textSecondary/background, primaryContrast/primary, and secondaryContrast/secondary in both variants
 - Dark mode: Use tinted backgrounds (not pure #000000) to match theme mood
 - Light mode: Avoid pure white (#FFFFFF) for backgrounds - use slight tints
 - Grid row/col MUST be solid colors (never "transparent") - hover effects depend on this
 - Grid alternating colors (row vs rowAlt, col vs colAlt) can be subtle OR dramatic based on theme
-- Palette colors should be visually distinct from each other
+- Palette colors must be visibly distinct from every other palette color, with no near-duplicates
 
 THEME STYLE: ${themeDescription}
 

@@ -1,0 +1,243 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "budget-planning-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "budget-create",
+  "benchmark_id": "budget-planning-objective-facts",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Synthetic recurring transaction histories with invented accounts and merchants."
+  },
+  "cases": [
+    {
+      "case_id": "single-account-recurring",
+      "input": {
+        "budgetName": "Synthetic Household",
+        "currency": "USD",
+        "fileSections": [
+          {
+            "accountName": "Everyday Checking",
+            "content": "Date,Description,Amount,Balance\n2026-04-01,PROPERTY MGMT,-1500.00,5000.00\n2026-05-01,PROPERTY MGMT,-1500.00,3500.00\n2026-06-01,PROPERTY MGMT,-1500.00,2000.00\n2026-06-02,MARKET NORTH,-122.50,1877.50\n2026-06-09,MARKET NORTH,-127.50,1750.00\n2026-06-16,MARKET NORTH,-125.00,1625.00\n2026-06-18,ONE TIME COFFEE,-6.25,1618.75"
+          }
+        ]
+      },
+      "expected": {
+        "response": {
+          "backupDate": "2026-07-01T00:00:00.000Z",
+          "backupType": "complete",
+          "budget": { "nm": "Synthetic Household", "cur": "USD" },
+          "accounts": [
+            {
+              "nm": "Everyday Checking",
+              "des": "Primary checking",
+              "bal": 161875,
+              "icn": "Wallet",
+              "typ": "checking"
+            }
+          ],
+          "categories": [
+            { "typ": "E", "nm": "Housing", "icn": "House" },
+            {
+              "typ": "E",
+              "nm": "Rent Payments",
+              "par": "Housing",
+              "icn": "Building"
+            },
+            { "typ": "E", "nm": "Food", "icn": "UtensilsCrossed" },
+            {
+              "typ": "E",
+              "nm": "Weekly Groceries",
+              "par": "Food",
+              "icn": "ShoppingCart"
+            }
+          ],
+          "items": [
+            {
+              "nm": "Apartment Rent",
+              "act": "Everyday Checking",
+              "cat": "Rent Payments",
+              "auto": true,
+              "trk": false,
+              "bnk": "PROPERTY MGMT",
+              "sch": [
+                {
+                  "amt": 150000,
+                  "rep": true,
+                  "weekly": false,
+                  "evy": 1,
+                  "dts": [1],
+                  "beg": "2026-07-01"
+                }
+              ]
+            },
+            {
+              "nm": "Market Purchases",
+              "act": "Everyday Checking",
+              "cat": "Weekly Groceries",
+              "auto": false,
+              "trk": true,
+              "sch": [
+                {
+                  "amt": 12500,
+                  "rep": true,
+                  "weekly": true,
+                  "evy": 1,
+                  "dys": [2],
+                  "beg": "2026-07-06"
+                }
+              ]
+            }
+          ]
+        },
+        "accounts": ["Everyday Checking"],
+        "flows": [
+          {
+            "name": "Apartment Rent",
+            "accountName": "Everyday Checking",
+            "categoryType": "E",
+            "amount": 150000,
+            "frequency": "monthly",
+            "tracking": false,
+            "auto": true,
+            "bankMerchant": "PROPERTY MGMT",
+            "plaidStreamId": null,
+            "transferDestination": null
+          },
+          {
+            "name": "Market Purchases",
+            "accountName": "Everyday Checking",
+            "categoryType": "E",
+            "amount": 12500,
+            "frequency": "weekly",
+            "tracking": true,
+            "auto": false,
+            "bankMerchant": null,
+            "plaidStreamId": null,
+            "transferDestination": null
+          }
+        ],
+        "forbiddenFlowNames": ["One Time Coffee"],
+        "invariants": [
+          "account separation",
+          "recurring-only output",
+          "one-off suppression",
+          "tracking and auto-pay are not both true"
+        ],
+        "prompt_hash": "e2cdff318f9b6b6da46c6439351c3f7c96fb1492699266d56d8ea3752a5ccdb5",
+        "schema_hash": "482fc73226725b3753ad989b5ad3cc4a630e469a06be3eb5ce08902ff95d05ee"
+      }
+    },
+    {
+      "case_id": "multi-account-transfer-plaid-stream",
+      "input": {
+        "budgetName": "Synthetic Two Account Plan",
+        "currency": "USD",
+        "fileSections": [
+          {
+            "accountName": "Primary Checking",
+            "content": "Date,Description,Amount,Balance\n2026-04-05,TRANSFER TO RESERVE,-500.00,5000.00\n2026-05-05,TRANSFER TO RESERVE,-500.00,4500.00\n2026-06-05,TRANSFER TO RESERVE,-500.00,4000.00\n2026-04-12,NETFLIX SYNTHETIC,-19.99,3980.01\n2026-05-12,NETFLIX SYNTHETIC,-19.99,3960.02\n2026-06-12,NETFLIX SYNTHETIC,-19.99,3940.03",
+            "plaidAccountId": "11111111-1111-4111-8111-111111111111",
+            "recurringStreams": [
+              {
+                "merchantName": "Netflix Synthetic",
+                "frequency": "MONTHLY",
+                "lastAmount": 1999,
+                "isActive": true,
+                "streamId": "synthetic-stream-netflix",
+                "streamType": "outflow",
+                "categoryPrimary": "ENTERTAINMENT"
+              }
+            ]
+          },
+          {
+            "accountName": "Reserve Savings",
+            "content": "Date,Description,Amount,Balance\n2026-04-05,TRANSFER FROM CHECKING,500.00,5500.00\n2026-05-05,TRANSFER FROM CHECKING,500.00,6000.00\n2026-06-05,TRANSFER FROM CHECKING,500.00,6500.00",
+            "plaidAccountId": "22222222-2222-4222-8222-222222222222"
+          }
+        ]
+      },
+      "expected": {
+        "response": {
+          "backupDate": "2026-07-01T00:00:00.000Z",
+          "backupType": "complete",
+          "budget": { "nm": "Synthetic Two Account Plan", "cur": "USD" },
+          "accounts": [
+            {
+              "nm": "Primary Checking",
+              "bal": 394003,
+              "icn": "Wallet",
+              "typ": "checking"
+            },
+            {
+              "nm": "Reserve Savings",
+              "bal": 650000,
+              "icn": "PiggyBank",
+              "typ": "savings"
+            }
+          ],
+          "categories": [
+            { "typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank" }
+          ],
+          "items": [
+            {
+              "nm": "Move to Reserve",
+              "act": "Primary Checking",
+              "cat": "Savings Transfer",
+              "xfr": "Reserve Savings",
+              "auto": true,
+              "trk": false,
+              "bnk": "TRANSFER TO RESERVE",
+              "sch": [
+                {
+                  "amt": 50000,
+                  "rep": true,
+                  "weekly": false,
+                  "evy": 1,
+                  "dts": [5],
+                  "beg": "2026-07-05"
+                }
+              ]
+            }
+          ]
+        },
+        "accounts": ["Primary Checking", "Reserve Savings"],
+        "flows": [
+          {
+            "name": "Netflix Synthetic",
+            "accountName": "Primary Checking",
+            "categoryType": "E",
+            "amount": 1999,
+            "frequency": "monthly",
+            "tracking": false,
+            "auto": true,
+            "bankMerchant": "Netflix Synthetic",
+            "plaidStreamId": "synthetic-stream-netflix",
+            "transferDestination": null
+          },
+          {
+            "name": "Move to Reserve",
+            "accountName": "Primary Checking",
+            "categoryType": "T",
+            "amount": 50000,
+            "frequency": "monthly",
+            "tracking": false,
+            "auto": true,
+            "bankMerchant": "TRANSFER TO RESERVE",
+            "plaidStreamId": null,
+            "transferDestination": "Reserve Savings"
+          }
+        ],
+        "forbiddenFlowNames": ["Netflix Synthetic 2"],
+        "invariants": [
+          "separate account ownership",
+          "checking-to-savings transfer integrity",
+          "Plaid stream pass-through without duplicate model output",
+          "all money remains integer minor units"
+        ],
+        "prompt_hash": "519d91702e617c68f5cfa4227c7e325e378770cf2dba48e19801cf98be696b54",
+        "schema_hash": "482fc73226725b3753ad989b5ad3cc4a630e469a06be3eb5ce08902ff95d05ee"
+      }
+    }
+  ]
+}

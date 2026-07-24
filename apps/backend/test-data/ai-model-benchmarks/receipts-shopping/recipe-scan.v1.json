@@ -1,0 +1,155 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "recipe-scan-generated-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "recipe-scan",
+  "benchmark_id": "generated-recipe-field-facts",
+  "provenance": {
+    "kind": "generated",
+    "public_safe": true,
+    "description": "Deterministically rendered fictional recipe image and PDF documents"
+  },
+  "schema_hash": "6715defdc63e21024b0ea99f9e9066272132567a2d693efe766c6a4989b92d75",
+  "cases": [
+    {
+      "case_id": "tomato-pasta-image",
+      "format": "image",
+      "printed_pages": [
+        [
+          "TOMATO PASTA",
+          "Serves 4",
+          "Prep 10 minutes",
+          "Cook 20 minutes",
+          "Ingredients",
+          "2 cups crushed tomatoes",
+          "12 oz pasta",
+          "1 tbsp olive oil",
+          "Steps",
+          "1. Boil the pasta.",
+          "2. Simmer tomatoes and oil.",
+          "3. Toss together and serve."
+        ]
+      ],
+      "source_sha256": "e99ac5f36508112bccc9cf057775306ed6f5988cd352e00571c80b435cd96232",
+      "prompt_hash": "c3409241e6035621233252e5b6af2796652ea2e00952634218ed39e5a4be2be3",
+      "expected": {
+        "response": {
+          "title": "Tomato Pasta",
+          "instructions": "1. Boil the pasta. 2. Simmer tomatoes and oil. 3. Toss together and serve.",
+          "servings": 4,
+          "prepMinutes": 10,
+          "cookMinutes": 20,
+          "ingredients": [
+            {
+              "raw": "2 cups crushed tomatoes",
+              "name": "crushed tomatoes",
+              "quantity": 2,
+              "unit": "cups"
+            },
+            {
+              "raw": "12 oz pasta",
+              "name": "pasta",
+              "quantity": 12,
+              "unit": "oz"
+            },
+            {
+              "raw": "1 tbsp olive oil",
+              "name": "olive oil",
+              "quantity": 1,
+              "unit": "tbsp"
+            }
+          ],
+          "confidence": 0.99
+        },
+        "recipe_present": true,
+        "invariants": [
+          "functional recipe only",
+          "exact image attachment contract"
+        ]
+      }
+    },
+    {
+      "case_id": "lentil-soup-pdf",
+      "format": "pdf",
+      "printed_pages": [
+        [
+          "LENTIL SOUP",
+          "Yield: 6 servings",
+          "Prep time: 15 minutes",
+          "Cook time: 45 minutes",
+          "Ingredients",
+          "1 cup lentils",
+          "4 cups vegetable broth",
+          "2 carrots",
+          "Instructions",
+          "1. Combine the ingredients.",
+          "2. Simmer for 45 minutes."
+        ]
+      ],
+      "source_sha256": "5f25ae8d2cd50dbc295b3e47ad4bde813fe53c2aeed934a017382e1301c4c89a",
+      "prompt_hash": "5d96773bdea816790ea51dbd71abab93f1138ee371c65e3ce0e2b8994b72036d",
+      "expected": {
+        "response": {
+          "title": "Lentil Soup",
+          "instructions": "1. Combine the ingredients. 2. Simmer for 45 minutes.",
+          "servings": 6,
+          "prepMinutes": 15,
+          "cookMinutes": 45,
+          "ingredients": [
+            {
+              "raw": "1 cup lentils",
+              "name": "lentils",
+              "quantity": 1,
+              "unit": "cup"
+            },
+            {
+              "raw": "4 cups vegetable broth",
+              "name": "vegetable broth",
+              "quantity": 4,
+              "unit": "cups"
+            },
+            {
+              "raw": "2 carrots",
+              "name": "carrots",
+              "quantity": 2,
+              "unit": null
+            }
+          ],
+          "confidence": 0.99
+        },
+        "recipe_present": true,
+        "invariants": [
+          "functional recipe only",
+          "exact PDF attachment contract"
+        ]
+      }
+    },
+    {
+      "case_id": "non-recipe-image",
+      "format": "image",
+      "printed_pages": [
+        [
+          "FICTIONAL HARDWARE",
+          "ORDER PICKUP CONFIRMATION",
+          "One garden hose",
+          "Total 24.00"
+        ]
+      ],
+      "source_sha256": "d6177fcf53fc85f3fcf5b776790d184a1cae4720958a0fdbed11e6b1b949c4f6",
+      "prompt_hash": "55e4017f2d305fa3b721a8673a4c46da338b51b032d910225eee6605070e12c9",
+      "expected": {
+        "response": {
+          "title": null,
+          "instructions": null,
+          "servings": null,
+          "prepMinutes": null,
+          "cookMinutes": null,
+          "ingredients": [],
+          "confidence": 0.05
+        },
+        "recipe_present": false,
+        "invariants": ["no-recipe abstention", "no invented ingredients"]
+      }
+    }
+  ]
+}

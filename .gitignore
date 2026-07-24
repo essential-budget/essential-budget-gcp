@@ -70,6 +70,9 @@ apps/backend/nginx-test.conf
 # AI debug outputs (local development only)
 apps/backend/ai-responses/
 
+# Private AI benchmark prompts, attachments, responses, and checkpoints
+/artifacts/ai-model-benchmarks/
+
 # Distributed integration test artifacts
 scripts/testing/.pids/
 scripts/testing/logs/

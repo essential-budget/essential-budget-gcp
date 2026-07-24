@@ -9,3 +9,13 @@ apps/backend/src/db/types.generated.ts
 # nested .gitignore, so format:check (and the pre-commit hook) would trip on it
 # after a local build.
 apps/mobile/reports/
+
+# Native build output committed by `npx cap sync`: the web bundle Capacitor
+# copies into the iOS/Android projects, plus CocoaPods vendored sources. These
+# are generated on every sync and are not hand-edited, so checking them breaks
+# the format gate (and the pre-commit hook) for every contributor.
+apps/mobile/ios/App/App/public/
+apps/mobile/ios/App/App/capacitor.config.json
+apps/mobile/ios/App/Pods/
+apps/mobile/android/app/src/main/assets/
+apps/mobile/android/**/build/

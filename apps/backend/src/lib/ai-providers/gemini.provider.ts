@@ -11,18 +11,104 @@
  * or its agents maintain facilities.
  */
 
-import { GoogleGenAI } from '@google/genai';
-import { env } from '../config/env';
+import {
+  GoogleGenAI,
+  type ThinkingLevel as GeminiThinkingLevel,
+} from '@google/genai';
 import { getGeminiModel } from '../config/ai.config';
-import { getModelMaxOutputTokens } from '../config/ai-pricing.config';
+import {
+  getModelMaxOutputTokens,
+  requireModelPricing,
+} from '../config/ai-pricing.config';
 import {
   AIProvider,
   type AIMessage,
+  type AIRequestMetadata,
   type AIResponse,
   type CompletionConfig,
   type ReasoningLevel,
 } from './base.provider';
 import { withRetry } from './retry';
+
+interface GeminiGenerationConfigInput {
+  model?: string;
+  semanticReasoningLevel?: ReasoningLevel;
+  temperature?: number;
+  maxOutputTokens: number;
+  systemInstruction?: string;
+  thinkingBudget?: number;
+  responseSchema?: Record<string, unknown>;
+  requestTimeoutMs?: number;
+  abortSignal?: AbortSignal;
+}
+
+export interface GeminiModelCapabilities {
+  samplingParametersSupported: boolean;
+  thinkingControl: 'token-budget' | 'level';
+}
+
+const LEVEL_CONTROLLED_MODELS = new Set([
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+]);
+
+// The GenerateContent API accepts these documented wire values. Keep local
+// constants because SDK 2.13's runtime enum omits MINIMAL and MEDIUM even
+// though its public TypeScript declaration includes them.
+const GEMINI_THINKING_LEVEL = {
+  minimal: 'MINIMAL' as GeminiThinkingLevel,
+  medium: 'MEDIUM' as GeminiThinkingLevel,
+  high: 'HIGH' as GeminiThinkingLevel,
+};
+
+export function getGeminiModelCapabilities(
+  model: string,
+): GeminiModelCapabilities {
+  if (LEVEL_CONTROLLED_MODELS.has(model)) {
+    return {
+      samplingParametersSupported: false,
+      thinkingControl: 'level',
+    };
+  }
+  return {
+    samplingParametersSupported: true,
+    thinkingControl: 'token-budget',
+  };
+}
+
+export function mapGeminiThinkingLevel(
+  model: string,
+  level: ReasoningLevel,
+): GeminiThinkingLevel {
+  if (model === 'gemini-3.6-flash') {
+    return level === 'high'
+      ? GEMINI_THINKING_LEVEL.high
+      : GEMINI_THINKING_LEVEL.medium;
+  }
+  if (level === 'high') return GEMINI_THINKING_LEVEL.high;
+  if (level === 'medium') return GEMINI_THINKING_LEVEL.medium;
+  return GEMINI_THINKING_LEVEL.minimal;
+}
+
+export function resolveGeminiRequestMetadata(
+  model: string,
+  level: ReasoningLevel,
+  thinkingBudget?: number,
+): AIRequestMetadata {
+  const capabilities = getGeminiModelCapabilities(model);
+  const effectiveThinkingSetting =
+    capabilities.thinkingControl === 'level'
+      ? `level:${mapGeminiThinkingLevel(model, level).toLowerCase()}`
+      : thinkingBudget === undefined
+        ? 'model-default'
+        : `budget:${thinkingBudget}`;
+  return {
+    model,
+    semanticReasoningLevel: level,
+    effectiveThinkingSetting,
+    samplingParametersPresent: capabilities.samplingParametersSupported,
+  };
+}
 
 /**
  * Build a token-usage object from the SDK's `usageMetadata` payload.
@@ -64,26 +150,41 @@ export function buildTokensFromUsage(
  *   emits (pattern, anyOf null unions) with a 400. Found live by the
  *   golden-receipt suite.
  */
-export function buildGenerationConfig(input: {
-  temperature: number;
-  maxOutputTokens: number;
-  systemInstruction?: string;
-  thinkingBudget?: number;
-  responseSchema?: Record<string, unknown>;
-}): Record<string, unknown> {
+export function buildGenerationConfig(
+  input: GeminiGenerationConfigInput,
+): Record<string, unknown> {
+  const model = input.model ?? 'gemini-3.5-flash';
+  const level = input.semanticReasoningLevel ?? 'medium';
+  const metadata = resolveGeminiRequestMetadata(
+    model,
+    level,
+    input.thinkingBudget,
+  );
   const generationConfig: Record<string, unknown> = {
-    temperature: input.temperature,
     maxOutputTokens: input.maxOutputTokens,
     responseMimeType: 'application/json', // Required for JSON output
     systemInstruction: input.systemInstruction, // @google/genai SDK uses string format
   };
-  if (input.thinkingBudget !== undefined) {
+  if (metadata.samplingParametersPresent) {
+    generationConfig.temperature = input.temperature;
+  }
+  if (metadata.effectiveThinkingSetting.startsWith('level:')) {
+    generationConfig.thinkingConfig = {
+      thinkingLevel: mapGeminiThinkingLevel(model, level),
+    };
+  } else if (input.thinkingBudget !== undefined) {
     generationConfig.thinkingConfig = {
       thinkingBudget: input.thinkingBudget,
     };
   }
   if (input.responseSchema) {
     generationConfig.responseJsonSchema = input.responseSchema;
+  }
+  if (input.requestTimeoutMs !== undefined) {
+    generationConfig.httpOptions = { timeout: input.requestTimeoutMs };
+  }
+  if (input.abortSignal !== undefined) {
+    generationConfig.abortSignal = input.abortSignal;
   }
   return generationConfig;
 }
@@ -139,9 +240,10 @@ export class GeminiProvider extends AIProvider {
    * Initialize Gemini Developer API client (paid tier, API key auth).
    */
   private initializeClient(): void {
-    if (env.GEMINI_API_KEY) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (apiKey) {
       this.client = new GoogleGenAI({
-        apiKey: env.GEMINI_API_KEY,
+        apiKey,
       });
     } else {
       console.warn(
@@ -174,7 +276,8 @@ export class GeminiProvider extends AIProvider {
       );
     }
 
-    const model = this.getModelForLevel(level);
+    const model = config?.model ?? this.getModelForLevel(level);
+    requireModelPricing(model);
     console.log(`[GeminiProvider] Starting completion with model: ${model}`);
 
     // Separate system message from conversation messages
@@ -187,13 +290,27 @@ export class GeminiProvider extends AIProvider {
     // Build generation config (pure helper, unit-tested)
     const effectiveTemperature =
       config?.temperature ?? this.getDefaultTemperature(level);
-    const maxOutputTokens = getModelMaxOutputTokens(model);
+    const modelMaxOutputTokens = getModelMaxOutputTokens(model);
+    if (
+      config?.maxOutputTokens !== undefined &&
+      (!Number.isInteger(config.maxOutputTokens) || config.maxOutputTokens < 1)
+    ) {
+      throw new Error('maxOutputTokens must be a positive integer');
+    }
+    const maxOutputTokens = Math.min(
+      config?.maxOutputTokens ?? modelMaxOutputTokens,
+      modelMaxOutputTokens,
+    );
     const generationConfig = buildGenerationConfig({
+      model,
+      semanticReasoningLevel: level,
       temperature: effectiveTemperature,
       maxOutputTokens,
       systemInstruction: systemMessage?.content,
       thinkingBudget: config?.thinkingBudget,
       responseSchema: config?.responseSchema,
+      requestTimeoutMs: config?.requestTimeoutMs,
+      abortSignal: config?.abortSignal,
     });
     if (generationConfig.responseJsonSchema) {
       console.log(
@@ -212,7 +329,11 @@ export class GeminiProvider extends AIProvider {
         });
         return result;
       },
-      { operationName: 'gemini-completion', logPrefix: '[GeminiProvider]' },
+      {
+        operationName: 'gemini-completion',
+        logPrefix: '[GeminiProvider]',
+        maxAttempts: config?.retryTransientErrors === false ? 1 : 2,
+      },
     );
 
     console.log(
@@ -257,8 +378,15 @@ export class GeminiProvider extends AIProvider {
       tokens,
       provider: this.providerId,
       model,
-      temperature: effectiveTemperature,
+      temperature: getGeminiModelCapabilities(model).samplingParametersSupported
+        ? effectiveTemperature
+        : undefined,
       finishReason,
+      requestMetadata: resolveGeminiRequestMetadata(
+        model,
+        level,
+        config?.thinkingBudget,
+      ),
     };
   }
 

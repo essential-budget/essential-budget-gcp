@@ -1,0 +1,34 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "core-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "receipt-product-clarify",
+  "benchmark_id": "canonical-product-exact-match",
+  "case_id": "synthetic-facial-tissue-001",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Invented household product description with no customer or financial data."
+  },
+  "input": {
+    "products": [
+      {
+        "id": "synthetic-line-001",
+        "nm": "box of facial tissues"
+      }
+    ]
+  },
+  "expected": {
+    "matches": [
+      {
+        "id": "synthetic-line-001",
+        "canonical": "facial tissue"
+      }
+    ],
+    "invariants": [
+      "one output per input id",
+      "canonical is a fixed taxonomy value",
+      "no invented taxonomy value"
+    ]
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "budget-planning-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "transaction-match-deterministic",
+  "benchmark_id": "production-deterministic-preservation",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Synthetic transaction hashes, events, accounts, dates, amounts, and merchants for deterministic preservation."
+  },
+  "cases": [
+    {
+      "case_id": "oldest-event-account-separation-and-duplicate",
+      "input": {
+        "accountSections": [
+          {
+            "accountId": "account-checking",
+            "accountName": "Synthetic Checking",
+            "content": "Date,Description,Amount,Hash\n2026-07-02,\"ACME SYNTHETIC PAYMENT\",-100.00,\"aaaaaaaaaaaaaaaa\"\n2026-07-02,\"DUPLICATE SYNTHETIC\",-50.00,\"bbbbbbbbbbbbbbbb\"",
+            "scheduledItemEvents": [
+              {
+                "itemName": "Older ACME Bill",
+                "amount": 10000,
+                "date": "2026-07-01",
+                "itemId": "flow-checking-old",
+                "pos": 0,
+                "trk": false,
+                "bnk": "ACME SYNTHETIC",
+                "frequency": "monthly"
+              },
+              {
+                "itemName": "Newer ACME Bill",
+                "amount": 10000,
+                "date": "2026-07-03",
+                "itemId": "flow-checking-new",
+                "pos": 1,
+                "trk": false,
+                "bnk": "ACME SYNTHETIC",
+                "frequency": "monthly"
+              }
+            ]
+          },
+          {
+            "accountId": "account-savings",
+            "accountName": "Synthetic Savings",
+            "content": "Date,Description,Amount,Hash\n2026-07-02,\"ACME SYNTHETIC PAYMENT\",-100.00,\"cccccccccccccccc\"",
+            "scheduledItemEvents": [
+              {
+                "itemName": "Savings ACME Bill",
+                "amount": 10000,
+                "date": "2026-07-02",
+                "itemId": "flow-savings",
+                "pos": 0,
+                "trk": false,
+                "bnk": "ACME SYNTHETIC",
+                "frequency": "monthly"
+              }
+            ]
+          }
+        ],
+        "existingHashes": ["bbbbbbbbbbbbbbbb"]
+      },
+      "expected": {
+        "response": [
+          {
+            "actId": "account-checking",
+            "events": [
+              {
+                "flowId": "flow-checking-old",
+                "pos": 0,
+                "trk": false,
+                "matches": [{ "hash": "aaaaaaaaaaaaaaaa" }]
+              }
+            ]
+          },
+          {
+            "actId": "account-savings",
+            "events": [
+              {
+                "flowId": "flow-savings",
+                "pos": 0,
+                "trk": false,
+                "matches": [{ "hash": "cccccccccccccccc" }]
+              }
+            ]
+          }
+        ],
+        "filteredDuplicates": 1,
+        "invariants": [
+          "oldest matching event receives the transaction",
+          "one transaction is matched at most once",
+          "accounts remain separated",
+          "previously processed hashes remain suppressed"
+        ]
+      }
+    },
+    {
+      "case_id": "ambiguous-merchant-abstention",
+      "input": {
+        "accountSections": [
+          {
+            "accountId": "account-ambiguous",
+            "accountName": "Synthetic Ambiguous",
+            "content": "Date,Description,Amount,Hash\n2026-07-02,\"UNLABELED SYNTHETIC PAYMENT\",-75.00,\"dddddddddddddddd\"",
+            "scheduledItemEvents": [
+              {
+                "itemName": "Power Bill",
+                "amount": 7500,
+                "date": "2026-07-02",
+                "itemId": "flow-power",
+                "pos": 0,
+                "trk": false,
+                "bnk": "POWER COMPANY",
+                "frequency": "monthly"
+              },
+              {
+                "itemName": "Water Bill",
+                "amount": 7500,
+                "date": "2026-07-02",
+                "itemId": "flow-water",
+                "pos": 0,
+                "trk": false,
+                "bnk": "WATER COMPANY",
+                "frequency": "monthly"
+              }
+            ]
+          }
+        ],
+        "existingHashes": []
+      },
+      "expected": {
+        "response": [],
+        "filteredDuplicates": 0,
+        "invariants": [
+          "date and amount alone do not override conflicting merchant evidence",
+          "ambiguous candidates abstain instead of guessing"
+        ]
+      }
+    }
+  ]
+}

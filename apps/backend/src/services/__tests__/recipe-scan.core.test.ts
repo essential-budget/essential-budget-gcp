@@ -123,6 +123,28 @@ describe('parseRecipeScanResult', () => {
     );
     expect(out.ok).toBe(true);
   });
+
+  it('clamps out-of-range confidence instead of failing the scan', () => {
+    // Observed in the model benchmark: confidence 1.99 on an otherwise
+    // perfect extraction failed the whole scan twice on the same fixture.
+    const high = parseRecipeScanResult(
+      JSON.stringify(fullResult({ confidence: 1.99 })),
+    );
+    expect(high.ok).toBe(true);
+    if (high.ok) expect(high.result.confidence).toBe(1);
+
+    const low = parseRecipeScanResult(
+      JSON.stringify(fullResult({ confidence: -0.2 })),
+    );
+    expect(low.ok).toBe(true);
+    if (low.ok) expect(low.result.confidence).toBe(0);
+
+    // Non-numeric confidence still fails validation.
+    const bad = parseRecipeScanResult(
+      JSON.stringify({ ...fullResult(), confidence: 'high' }),
+    );
+    expect(bad.ok).toBe(false);
+  });
 });
 
 describe('recipeScanResultSchema', () => {

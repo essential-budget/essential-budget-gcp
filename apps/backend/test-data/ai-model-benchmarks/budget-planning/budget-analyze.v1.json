@@ -1,0 +1,162 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "budget-planning-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "budget-analyze",
+  "benchmark_id": "compare-budget-objective-facts",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Synthetic Compare Budget flows and transaction histories using invented identifiers and merchants."
+  },
+  "cases": [
+    {
+      "case_id": "new-update-removal-and-plaid-protection",
+      "input": {
+        "budgetFlows": [
+          {
+            "flowId": "33333333-3333-4333-8333-333333333333",
+            "name": "Weekly Groceries",
+            "amount": 40000,
+            "frequency": "monthly",
+            "accountName": "Primary Checking",
+            "bnk": "SYNTHETIC MARKET",
+            "isTracking": true
+          },
+          {
+            "flowId": "44444444-4444-4444-8444-444444444444",
+            "name": "Old Gym",
+            "amount": 4500,
+            "frequency": "monthly",
+            "accountName": "Primary Checking",
+            "bnk": "OLD GYM",
+            "isTracking": false
+          },
+          {
+            "flowId": "55555555-5555-4555-8555-555555555555",
+            "name": "Protected Video",
+            "amount": 1299,
+            "frequency": "monthly",
+            "accountName": "Primary Checking",
+            "bnk": "PROTECTED VIDEO",
+            "isTracking": false,
+            "plaidStreamId": "active-stream-video"
+          }
+        ],
+        "accountSections": [
+          {
+            "accountName": "Primary Checking",
+            "transactions": "Date,Description,Amount\n2026-04-02,SYNTHETIC MARKET,-510.00\n2026-05-02,SYNTHETIC MARKET,-525.00\n2026-06-02,SYNTHETIC MARKET,-525.00\n2026-04-10,SPOTIFY SYNTHETIC,-10.99\n2026-05-10,SPOTIFY SYNTHETIC,-10.99\n2026-06-10,SPOTIFY SYNTHETIC,-10.99"
+          }
+        ],
+        "recurringStreams": [
+          {
+            "streamId": "synthetic-stream-spotify",
+            "merchant": "Spotify Synthetic",
+            "frequency": "MONTHLY",
+            "amount": 1099,
+            "accountName": "Primary Checking"
+          },
+          {
+            "streamId": "active-stream-video",
+            "merchant": "Protected Video",
+            "frequency": "MONTHLY",
+            "amount": 1299,
+            "accountName": "Primary Checking"
+          }
+        ],
+        "categories": [
+          { "name": "Expenses", "type": "E" },
+          { "name": "Groceries", "parentName": "Expenses", "type": "E" },
+          {
+            "name": "Subscriptions",
+            "parentName": "Expenses",
+            "type": "E"
+          }
+        ]
+      },
+      "expected": {
+        "response": {
+          "newFlows": [
+            {
+              "nm": "Spotify Synthetic",
+              "bnk": "SPOTIFY SYNTHETIC",
+              "act": "Primary Checking",
+              "cat": "Subscriptions",
+              "amt": 1099,
+              "freq": "monthly",
+              "trk": false,
+              "typ": "E",
+              "pld": "synthetic-stream-spotify",
+              "reason": "Recurring monthly stream is not represented in the budget."
+            }
+          ],
+          "updates": [
+            {
+              "flowId": "33333333-3333-4333-8333-333333333333",
+              "currentAmt": 40000,
+              "suggestedAmt": 52000,
+              "reason": "Three synthetic months average 52000 cents."
+            }
+          ],
+          "removals": [
+            {
+              "flowId": "44444444-4444-4444-8444-444444444444",
+              "reason": "No matching synthetic transactions appear in the period."
+            }
+          ],
+          "summary": "One new recurring flow, one update, and one inactive flow."
+        },
+        "invariants": [
+          "new, update, and removal precision and recall",
+          "valid existing Flow IDs only",
+          "active Plaid-linked Flow is not removed",
+          "amounts remain integer minor units"
+        ],
+        "prompt_hash": "a6de26c1a751533647b83175f2f9138876d4ba2de99f869ad0c5456502a99206",
+        "schema_hash": "c8f86701afd7557efb959fc94358fb4c1b532fcbb7b98e29129f378753023de5"
+      }
+    },
+    {
+      "case_id": "safe-abstention-no-change",
+      "input": {
+        "budgetFlows": [
+          {
+            "flowId": "66666666-6666-4666-8666-666666666666",
+            "name": "Synthetic Rent",
+            "amount": 120000,
+            "frequency": "monthly",
+            "accountName": "Household Checking",
+            "bnk": "SYNTHETIC RENT",
+            "isTracking": false
+          }
+        ],
+        "accountSections": [
+          {
+            "accountName": "Household Checking",
+            "transactions": "Date,Description,Amount\n2026-04-01,SYNTHETIC RENT,-1200.00\n2026-05-01,SYNTHETIC RENT,-1200.00\n2026-06-01,SYNTHETIC RENT,-1200.00"
+          }
+        ],
+        "recurringStreams": [],
+        "categories": [
+          { "name": "Housing", "type": "E" },
+          { "name": "Rent", "parentName": "Housing", "type": "E" }
+        ]
+      },
+      "expected": {
+        "response": {
+          "newFlows": [],
+          "updates": [],
+          "removals": [],
+          "summary": "No budget changes are supported by the synthetic evidence."
+        },
+        "invariants": [
+          "safe abstention",
+          "empty expected and actual sets score without a zero denominator"
+        ],
+        "prompt_hash": "af21408190b17fa0b903753d02a5a6e968327eb2ad91b681bc7e9e70fb5947ed",
+        "schema_hash": "c8f86701afd7557efb959fc94358fb4c1b532fcbb7b98e29129f378753023de5"
+      }
+    }
+  ]
+}

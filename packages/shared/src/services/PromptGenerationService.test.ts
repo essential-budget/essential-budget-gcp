@@ -806,6 +806,7 @@ describe('PromptGenerationService', () => {
         sampleCategories,
       );
       expect(prompt).toContain('tracking');
+      expect(prompt).not.toContain('"auto"');
     });
 
     it('should include bnk field when present', () => {
@@ -961,6 +962,24 @@ describe('PromptGenerationService', () => {
         'matching bank transactions to scheduled budget flows',
       );
       expect(context).not.toMatch(/budget items/i);
+    });
+  });
+
+  describe('generateThemePrompt', () => {
+    it('prioritizes user details and requires objective accessibility checks', () => {
+      const prompt = PromptGenerationService.generateThemePrompt(
+        'Warm ledger with navy and copper accents',
+        'rustic',
+      );
+
+      expect(prompt).toContain(
+        "Warm ledger with navy and copper accents. Treat the user's request as the priority. Preset guidance: Earthy browns and greens",
+      );
+      expect(prompt).toContain(
+        'use the first accent as primary and the second as secondary',
+      );
+      expect(prompt).toContain('must meet WCAG AA contrast of at least 4.5:1');
+      expect(prompt).toContain('with no near-duplicates');
     });
   });
 });

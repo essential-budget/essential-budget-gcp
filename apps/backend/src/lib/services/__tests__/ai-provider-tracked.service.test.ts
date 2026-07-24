@@ -23,9 +23,15 @@ import {
 } from 'bun:test';
 import { TrackedAIProvider } from '../ai-provider-tracked.service';
 import { RECEIPT_SCAN_AI_ENDPOINT } from '../../config/ai-pricing.config';
+import { requireModelPricing } from '../../config/ai-pricing.config';
+import {
+  getAIModelForFeature,
+  TRACKED_AI_ENDPOINT_FEATURES,
+} from '../../config/ai-model-policy.config';
 import {
   AIProvider,
   type AIMessage,
+  type CompletionConfig,
   type AIResponse,
   type ReasoningLevel,
 } from '../../ai-providers';
@@ -60,13 +66,18 @@ afterEach(() => {
  */
 class StubAIProvider extends AIProvider {
   readonly providerId = 'stub';
+  lastConfig: CompletionConfig | undefined;
+  lastLevel: ReasoningLevel | undefined;
   constructor(private response: AIResponse) {
     super();
   }
   async getCompletion(
     _messages: AIMessage[],
-    _level: ReasoningLevel,
+    level: ReasoningLevel,
+    config?: CompletionConfig,
   ): Promise<AIResponse> {
+    this.lastLevel = level;
+    this.lastConfig = config;
     return this.response;
   }
   getModelForLevel(_level: ReasoningLevel): string {
@@ -140,16 +151,18 @@ function makeRepoStub(
 
 const TEST_USER_ID = '00000000-0000-0000-0000-000000000001';
 const TEST_MESSAGES: AIMessage[] = [{ role: 'user', content: 'hello' }];
+const ROUTED_BUDGET_CREATE_MODEL = getAIModelForFeature('budget-create');
 
 describe('TrackedAIProvider — thinking tokens', () => {
   it('persists thinking_tokens separately AND folds them into the billed output cost', async () => {
-    // Gemini 3.5 Flash pricing: $1.50/1M input, $9.00/1M output
-    // → 150 cents per 1M input, 900 cents per 1M output
-    // Test fixture: 1,000 prompt + 200 completion + 50 thinking
-    //   billedOutput  = 200 + 50 = 250
-    //   promptCost    = 1000 * 150 / 1_000_000 = 0.150 cents
-    //   completionCost = 250 * 900 / 1_000_000 = 0.225 cents
-    //   totalCost     = 0.375 cents
+    // Prices come from whichever model budget-create is routed to, so a
+    // reviewed routing change cannot break a test about token accounting.
+    // Fixture: 1,000 prompt + 200 completion + 50 thinking, so the billed
+    // output is 250 and thinking is charged at the output rate.
+    const pricing = requireModelPricing(ROUTED_BUDGET_CREATE_MODEL);
+    const expectedPromptCents = (1000 * pricing.promptCentsPerMillion) / 1e6;
+    const expectedCompletionCents =
+      (250 * pricing.completionCentsPerMillion) / 1e6;
     const stubResponse: AIResponse = {
       content: '{}',
       tokens: { prompt: 1000, completion: 200, thinking: 50, total: 1250 },
@@ -179,9 +192,12 @@ describe('TrackedAIProvider — thinking tokens', () => {
     expect(entry.totalTokens).toBe(1250);
 
     // Cost reflects completion + thinking billed at the output rate
-    expect(entry.promptCostCents).toBeCloseTo(0.15, 5);
-    expect(entry.completionCostCents).toBeCloseTo(0.225, 5);
-    expect(entry.totalCostCents).toBeCloseTo(0.375, 5);
+    expect(entry.promptCostCents).toBeCloseTo(expectedPromptCents, 5);
+    expect(entry.completionCostCents).toBeCloseTo(expectedCompletionCents, 5);
+    expect(entry.totalCostCents).toBeCloseTo(
+      expectedPromptCents + expectedCompletionCents,
+      5,
+    );
   });
 
   it('records zero thinking_tokens for non-thinking responses', async () => {
@@ -207,14 +223,17 @@ describe('TrackedAIProvider — thinking tokens', () => {
 
     const entry = recordUsage.mock.calls[0]![0] as AIUsageEntry;
     expect(entry.thinkingTokens).toBe(0);
-    // 200 completion tokens billed at $9.00/1M
-    expect(entry.completionCostCents).toBeCloseTo(0.18, 5);
+    // 200 completion tokens at the routed model's output rate
+    expect(entry.completionCostCents).toBeCloseTo(
+      (200 *
+        requireModelPricing(ROUTED_BUDGET_CREATE_MODEL)
+          .completionCentsPerMillion) /
+        1e6,
+      5,
+    );
   });
 
-  it('still persists the row when the model is unknown to the pricing table', async () => {
-    // calculateTokenCost falls back to Gemini 3.5 Flash pricing for unknown
-    // models (see ai-pricing.config.ts). Confirm we don't crash and thinking
-    // still flows through.
+  it('uses the exact routed model as the accounting authority', async () => {
     const stubResponse: AIResponse = {
       content: '{}',
       tokens: { prompt: 100, completion: 100, thinking: 100, total: 300 },
@@ -234,9 +253,10 @@ describe('TrackedAIProvider — thinking tokens', () => {
     );
 
     const entry = recordUsage.mock.calls[0]![0] as AIUsageEntry;
-    expect(entry.thinkingTokens).toBe(100);
-    expect(entry.completionTokens).toBe(100);
-    expect(entry.totalTokens).toBe(300);
+    expect(provider.lastConfig?.model).toBe(ROUTED_BUDGET_CREATE_MODEL);
+    expect(entry.model).toBe(ROUTED_BUDGET_CREATE_MODEL);
+    expect(entry.totalCostCents).toBeGreaterThan(0);
+    expect(entry.error).toBeUndefined();
   });
 
   it('throws and does not persist usage when the monthly limit is already exceeded', async () => {
@@ -267,6 +287,98 @@ describe('TrackedAIProvider — thinking tokens', () => {
 
     expect(providerSpy).not.toHaveBeenCalled();
     expect(recordUsage).not.toHaveBeenCalled();
+  });
+});
+
+describe('TrackedAIProvider — accepted feature routing', () => {
+  it('passes every tracked feature exact selected model to the provider', async () => {
+    for (const [endpoint, featureId] of Object.entries(
+      TRACKED_AI_ENDPOINT_FEATURES,
+    )) {
+      const model = getAIModelForFeature(featureId);
+      const response: AIResponse = {
+        content: '{}',
+        tokens: { prompt: 100, completion: 50, thinking: 0, total: 150 },
+        provider: 'gemini',
+        model,
+      };
+      const provider = new StubAIProvider(response);
+      const { repo } = makeRepoStub();
+      const tracked = new TrackedAIProvider(repo, provider, async () => true);
+
+      await tracked.getCompletion(
+        TEST_USER_ID,
+        endpoint,
+        TEST_MESSAGES,
+        'high',
+      );
+
+      expect(provider.lastConfig?.model).toBe(model);
+    }
+  });
+
+  it('leaves the reasoning-level fallback intact for an unregistered caller', async () => {
+    const response: AIResponse = {
+      content: '{}',
+      tokens: { prompt: 100, completion: 50, thinking: 0, total: 150 },
+      provider: 'gemini',
+      model: 'gemini-3.5-flash',
+    };
+    const provider = new StubAIProvider(response);
+    const { repo } = makeRepoStub();
+    const tracked = new TrackedAIProvider(repo, provider, async () => true);
+
+    await tracked.getCompletion(
+      TEST_USER_ID,
+      'unregistered-compatibility-caller',
+      TEST_MESSAGES,
+      'high',
+    );
+
+    expect(provider.lastLevel).toBe('high');
+    expect(provider.lastConfig?.model).toBeUndefined();
+  });
+
+  it('passes optional execution controls through to the provider', async () => {
+    const response: AIResponse = {
+      content: '{}',
+      tokens: { prompt: 100, completion: 50, thinking: 0, total: 150 },
+      provider: 'gemini',
+      model: 'gemini-3.5-flash',
+    };
+    const provider = new StubAIProvider(response);
+    const { repo } = makeRepoStub();
+    const tracked = new TrackedAIProvider(repo, provider, async () => true);
+    const controller = new AbortController();
+
+    await tracked.getCompletion(
+      TEST_USER_ID,
+      'budget-create',
+      TEST_MESSAGES,
+      'high',
+      0.2,
+      undefined,
+      { type: 'object' },
+      undefined,
+      8192,
+      {
+        maxOutputTokens: 2048,
+        requestTimeoutMs: 30_000,
+        retryTransientErrors: false,
+        abortSignal: controller.signal,
+      },
+    );
+
+    expect(provider.lastConfig).toMatchObject({
+      model: ROUTED_BUDGET_CREATE_MODEL,
+      temperature: 0.2,
+      responseSchema: { type: 'object' },
+      thinkingBudget: 8192,
+      maxOutputTokens: 2048,
+      requestTimeoutMs: 30_000,
+      retryTransientErrors: false,
+      abortSignal: controller.signal,
+    });
   });
 });
 

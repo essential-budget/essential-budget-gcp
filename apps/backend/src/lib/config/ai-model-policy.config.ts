@@ -1,0 +1,139 @@
+/**
+ * Reviewed production routing derived from the accepted public benchmark.
+ *
+ * The digest locks this policy to the exact sanitized evidence artifact. Model
+ * IDs are stable, never moving aliases. Transaction matching is intentionally
+ * absent because it remains deterministic and never calls an AI provider.
+ */
+
+export const AI_FEATURE_IDS = [
+  'budget-create',
+  'budget-analyze',
+  'receipt-parse',
+  'receipt-product-clarify',
+  'product-flow-map',
+  'recipe-scan',
+  'theme-colors',
+  'icon-metadata-text',
+  'icon-metadata-vision',
+] as const;
+
+export type AIFeatureId = (typeof AI_FEATURE_IDS)[number];
+
+export const STABLE_GEMINI_MODEL_IDS = [
+  'gemini-3.5-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+] as const;
+
+export type StableGeminiModelId = (typeof STABLE_GEMINI_MODEL_IDS)[number];
+
+export const ACCEPTED_AI_BENCHMARK_DIGEST =
+  '0349ea1576776edb4fb853d033543ab62e3cc20346e00d95a77b171bdebae61a';
+
+interface FeatureModelSelection {
+  model: StableGeminiModelId;
+  baselineFallback: boolean;
+}
+
+/**
+ * Deliberate owner overrides of the benchmark selector.
+ *
+ * The selector is the default authority and every other route is exactly its
+ * output. An override is recorded here, rather than by loosening thresholds
+ * until the selector produces the wanted answer, so the evidence keeps saying
+ * what it actually measured and the disagreement stays visible in review.
+ *
+ * Each entry names the model, what the selector chose instead, and why.
+ */
+export const AI_MODEL_POLICY_OVERRIDES = {
+  // No overrides are active. The 2026-07-24 artifact selects every route on
+  // merit; the prior receipt-parse override retired when the selector agreed
+  // with it (its reasoning is preserved in this file's git history).
+} as const satisfies Record<
+  string,
+  { model: StableGeminiModelId; selectorChose: string; reason: string }
+>;
+
+export const AI_MODEL_POLICY = {
+  artifactDigest: ACCEPTED_AI_BENCHMARK_DIGEST,
+  featureModels: {
+    // flash-lite failed the transfer-integrity critical invariant on the
+    // multi-account Plaid case (1 of 6 rows here, 1 of 20 in the deep run),
+    // so the selector routes budget creation to the cheapest model with a
+    // clean invariant record.
+    'budget-create': {
+      model: 'gemini-3.5-flash',
+      baselineFallback: false,
+    },
+    'budget-analyze': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+    'receipt-parse': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+    'receipt-product-clarify': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+    'product-flow-map': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+    'recipe-scan': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+    'theme-colors': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+    'icon-metadata-text': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+    'icon-metadata-vision': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
+  } satisfies Record<AIFeatureId, FeatureModelSelection>,
+} as const;
+
+/** Existing usage labels mapped to their stable benchmark feature IDs. */
+export const TRACKED_AI_ENDPOINT_FEATURES = {
+  'budget-create': 'budget-create',
+  'budget-analyze': 'budget-analyze',
+  'receipt-parse': 'receipt-parse',
+  'receipt-product-clarify': 'receipt-product-clarify',
+  'product-mapping-suggest': 'product-flow-map',
+  'recipe-scan': 'recipe-scan',
+  'theme-colors': 'theme-colors',
+} as const satisfies Record<string, AIFeatureId>;
+
+export const DIRECT_PROVIDER_AI_FEATURE_IDS = [
+  'icon-metadata-text',
+  'icon-metadata-vision',
+] as const satisfies readonly AIFeatureId[];
+
+export function getAIModelForFeature(
+  featureId: AIFeatureId,
+): StableGeminiModelId {
+  return AI_MODEL_POLICY.featureModels[featureId].model;
+}
+
+export function resolveTrackedAIEndpointFeature(
+  endpoint: string,
+): AIFeatureId | undefined {
+  return TRACKED_AI_ENDPOINT_FEATURES[
+    endpoint as keyof typeof TRACKED_AI_ENDPOINT_FEATURES
+  ];
+}
+
+export function resolveTrackedAIEndpointModel(
+  endpoint: string,
+): StableGeminiModelId | undefined {
+  const featureId = resolveTrackedAIEndpointFeature(endpoint);
+  return featureId === undefined ? undefined : getAIModelForFeature(featureId);
+}

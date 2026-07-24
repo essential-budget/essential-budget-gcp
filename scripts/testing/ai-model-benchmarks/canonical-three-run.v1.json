@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "output": {
+    "run_id": "ai-models-20260723-3r",
+    "application_commit": "287c526648bf60d0831d304e03c1b8b2bc7804fd",
+    "generated_at": "2026-07-23T19:26:27.000Z",
+    "concurrency": 2,
+    "max_cost_microusd": 34020000,
+    "estimated_cost_microusd": 34000326
+  },
+  "sources": [
+    {
+      "run_id": "ai-models-20260723-r1",
+      "application_commit": "287c526648bf60d0831d304e03c1b8b2bc7804fd"
+    },
+    {
+      "run_id": "ai-models-20260723-r2",
+      "application_commit": "287c526648bf60d0831d304e03c1b8b2bc7804fd"
+    },
+    {
+      "run_id": "ai-models-20260723-r3",
+      "application_commit": "287c526648bf60d0831d304e03c1b8b2bc7804fd"
+    }
+  ],
+  "expected": {
+    "run_rows": 1212,
+    "paid_run_rows": 1206,
+    "deterministic_run_rows": 6,
+    "metric_rows": 12336,
+    "summary_rows": 487,
+    "selection_rows": 10,
+    "calculated_cost_microusd": 16069615,
+    "contract_invalid_rows": 6,
+    "selections": {
+      "budget-create": {
+        "selected_model_id": "gemini-3.5-flash",
+        "baseline_fallback": true
+      },
+      "budget-analyze": {
+        "selected_model_id": "gemini-3.5-flash-lite",
+        "baseline_fallback": false
+      },
+      "receipt-parse": {
+        "selected_model_id": "gemini-3.5-flash-lite",
+        "baseline_fallback": false
+      },
+      "receipt-budget-facts": {
+        "selected_model_id": "gemini-3.5-flash",
+        "baseline_fallback": true
+      },
+      "receipt-product-clarify": {
+        "selected_model_id": "gemini-3.5-flash-lite",
+        "baseline_fallback": false
+      },
+      "product-flow-map": {
+        "selected_model_id": "gemini-3.5-flash-lite",
+        "baseline_fallback": false
+      },
+      "recipe-scan": {
+        "selected_model_id": "gemini-3.5-flash-lite",
+        "baseline_fallback": false
+      },
+      "theme-colors": {
+        "selected_model_id": "gemini-3.5-flash",
+        "baseline_fallback": true
+      },
+      "icon-metadata-text": {
+        "selected_model_id": "gemini-3.5-flash-lite",
+        "baseline_fallback": false
+      },
+      "icon-metadata-vision": {
+        "selected_model_id": "gemini-3.5-flash-lite",
+        "baseline_fallback": false
+      }
+    }
+  }
+}

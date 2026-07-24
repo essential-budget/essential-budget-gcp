@@ -1,0 +1,202 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "receipt-parse-attributed-1.0.0",
+  "expected_version": "receipt-golden-subset-1.0.0",
+  "feature_id": "receipt-parse",
+  "benchmark_id": "attributed-receipt-golden-fidelity",
+  "schema_hash": "9f99789507304594500b042ad09bb619996390f632b6d4a65e08cc0df65c0446",
+  "cases": [
+    {
+      "case_id": "burger-modifier-sublines",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "1e848682510ad66a5b8d27e88decd9de0de049f489e4ef20b9eefbdfc4ea6ca1",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "diner-simple",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "dc56cef426f54506e792f2ec807ffb3c69c185c66faa7dcec35a8c2a1dfcd1a4",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "dining-no-merchant",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "be3a412044b8ea347f3fe58c9a89fe1cd2f3d3bdc6cd07a12a61516dfbaa5af4",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "discount-service-charge",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "1d2cee1b1b06635529cee4d25386aaade542845ffa79b190f188b1775c7127a1",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "faded-nameless-lines",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "9a1a2aa1fd67f7abc45c2622859e37f6252ad6802b2d9a501070900c29284b13",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "fastfood-zero-modifiers",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "e78c3f970e08c3bfc73f5cc52b76b6c98d7bb61a648fc827a1cdaa1feda037af",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "gratuity-printed",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "d4e3ac9d015fe5fcaa94c21aa354937b905fa263ca3b44baf062742af8b2b121",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "italian-euro",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "ed8e870e63e5251d00e90f837d4234fcb2f1bfc160f4c567f16facb6763bf856",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "long-receipt-merge",
+      "format": "image",
+      "segment_count": 3,
+      "prompt_hash": "5b58e62b75d92bf2ba776d2d71b2cfeea22a4b47b73ed8e4118706d386397abb",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "Generated segmented derivative of an ExpressExpense MIT receipt",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "no-date-qty-lines",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "7465bdfe59224d2ceeec5832d3c17e0a9afb624d28ca3a16a563f3938ae31fc8",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "qty-unit-prices",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "88fd30033a96d703623512c9b6e8c95c594d66c60a2879342f048bb4e6124570",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "restaurant-discount-qty",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "66851cef1934ca10c21f89f2e77cc998849070a22f11a993739edbd05c721704",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "restaurant-service-fee",
+      "format": "image",
+      "segment_count": 1,
+      "prompt_hash": "4d91c37f7cbc61b74eb162f86890ae7d8b90c456a79c6f73bfe636023c9ecc65",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "ExpressExpense Small Receipt Image Dataset, MIT license",
+        "attribution_url": "https://expressexpense.com/blog/free-receipt-images-ocr-machine-learning-dataset/"
+      }
+    },
+    {
+      "case_id": "pdf-emailed-invoice-usd",
+      "format": "pdf",
+      "segment_count": 1,
+      "prompt_hash": "fae6d01399d9e6ac9ffaee3785f0eeb1498b3a8fcbd962de8c148c36d5df2955",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "invoice2data parser test document, MIT license",
+        "attribution_url": "https://github.com/invoice-x/invoice2data"
+      }
+    },
+    {
+      "case_id": "pdf-online-order-multiline-eur",
+      "format": "pdf",
+      "segment_count": 1,
+      "prompt_hash": "79bd45657b3bea1ed7e6b0d5a749eebc705404f165e20db575dd3b66d742e6d1",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "invoice2data parser test document, MIT license",
+        "attribution_url": "https://github.com/invoice-x/invoice2data"
+      }
+    },
+    {
+      "case_id": "pdf-payment-receipt-inr",
+      "format": "pdf",
+      "segment_count": 1,
+      "prompt_hash": "d6c3a1130de3da4278caf1d2c0e9a7f71464f875e318cd99d06283b488fbe4f7",
+      "provenance": {
+        "kind": "public_attributed",
+        "public_safe": true,
+        "description": "invoice2data parser test document, MIT license",
+        "attribution_url": "https://github.com/invoice-x/invoice2data"
+      }
+    }
+  ]
+}

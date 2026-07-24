@@ -5,7 +5,7 @@
  * receipt-level math but fails line-level math.
  */
 
-import { describe, it, expect } from 'bun:test';
+import { afterAll, describe, it, expect, mock } from 'bun:test';
 import {
   receiptParseJsonSchema,
   reconcileReceiptTotals,
@@ -14,12 +14,80 @@ import {
   validateParseResult,
   isUnreadableParse,
   computeReceiptFingerprint,
+  normalizeReceiptParseOutput,
   receiptParseResultSchema,
   PARSE_CONFIDENCE_THRESHOLD,
   type ReceiptParseResult,
 } from '../receipt-parse.schema';
 import { STUB_PARSE_DEFAULT } from '../receipt-parse.stub';
 import { normalizeCanonicalProduct } from '@my-eb-app/shared';
+
+process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
+process.env.FIREBASE_PROJECT_ID ||= 'test-project';
+
+const originalParseStubFlag = process.env.E2E_STUB_PARSE;
+delete process.env.E2E_STUB_PARSE;
+const realTrackedModule = await import(
+  '../../lib/services/ai-provider-tracked.service'
+);
+const realReceiptRepositoryModule = await import(
+  '../../repositories/receipt.repository'
+);
+const receiptParseGetCompletionMock = mock(async (..._args: unknown[]) => ({
+  content: JSON.stringify({ ...STUB_PARSE_DEFAULT, confidence: 0.42 }),
+  requestId: 'receipt-parse-request',
+  model: 'gemini-3.5-flash',
+  tokens: { prompt: 100, completion: 30, thinking: 10, total: 140 },
+}));
+const receiptParseUpdateUsageErrorMock = mock(
+  async (..._args: unknown[]) => {},
+);
+const receiptParseFindDuplicateMock = mock(async (..._args: unknown[]) => null);
+const receiptParseCompleteMock = mock(async (..._args: unknown[]) => ({
+  schId: null,
+}));
+const receiptParseFailMock = mock(async (..._args: unknown[]) => true);
+const realCreateTrackedProvider = realTrackedModule.createTrackedAIProvider;
+const realCreateReceiptRepository =
+  realReceiptRepositoryModule.createReceiptRepository;
+let receiptParseRequestMockActive = true;
+
+mock.module('../../lib/services/ai-provider-tracked.service', () => ({
+  ...realTrackedModule,
+  createTrackedAIProvider: (
+    ...args: Parameters<typeof realCreateTrackedProvider>
+  ): ReturnType<typeof realCreateTrackedProvider> =>
+    receiptParseRequestMockActive
+      ? ({
+          getCompletion: receiptParseGetCompletionMock,
+          updateUsageError: receiptParseUpdateUsageErrorMock,
+        } as unknown as ReturnType<typeof realCreateTrackedProvider>)
+      : realCreateTrackedProvider(...args),
+}));
+mock.module('../../repositories/receipt.repository', () => ({
+  ...realReceiptRepositoryModule,
+  createReceiptRepository: (
+    ...args: Parameters<typeof realCreateReceiptRepository>
+  ): ReturnType<typeof realCreateReceiptRepository> =>
+    receiptParseRequestMockActive
+      ? ({
+          findFingerprintDuplicate: receiptParseFindDuplicateMock,
+          completeParse: receiptParseCompleteMock,
+          failParse: receiptParseFailMock,
+        } as unknown as ReturnType<typeof realCreateReceiptRepository>)
+      : realCreateReceiptRepository(...args),
+}));
+
+const receiptParseService = await import('../receipt-parse.service');
+
+afterAll(() => {
+  receiptParseRequestMockActive = false;
+  if (originalParseStubFlag === undefined) {
+    delete process.env.E2E_STUB_PARSE;
+  } else {
+    process.env.E2E_STUB_PARSE = originalParseStubFlag;
+  }
+});
 
 const NOW = new Date('2026-06-12T12:00:00Z');
 
@@ -364,6 +432,104 @@ describe('parse output schema', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('degrades an invalid storeCountry to null instead of failing the parse', () => {
+    // Observed in the model benchmark: the currency code written into the
+    // country field ("INR" on an Indian hotel receipt) failed the whole
+    // billed parse over optional geography metadata.
+    const invalidCountry = normalizeReceiptParseOutput({
+      ...STUB_PARSE_DEFAULT,
+      storeCountry: 'INR',
+    });
+    const parsed = receiptParseResultSchema.safeParse(invalidCountry);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.storeCountry).toBeNull();
+  });
+
+  it('uppercases and trims a valid storeCountry, and leaves non-strings alone', () => {
+    const lowercase = normalizeReceiptParseOutput({
+      ...STUB_PARSE_DEFAULT,
+      storeCountry: ' us ',
+    });
+    const parsed = receiptParseResultSchema.safeParse(lowercase);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.storeCountry).toBe('US');
+
+    const nullCountry = normalizeReceiptParseOutput({
+      ...STUB_PARSE_DEFAULT,
+      storeCountry: null,
+    });
+    const nullParsed = receiptParseResultSchema.safeParse(nullCountry);
+    expect(nullParsed.success).toBe(true);
+    if (nullParsed.success) expect(nullParsed.data.storeCountry).toBeNull();
+
+    expect(normalizeReceiptParseOutput(null)).toBeNull();
+    expect(normalizeReceiptParseOutput('raw')).toBe('raw');
+  });
+
+  it('maps a currency symbol to its ISO code instead of failing the parse', () => {
+    // Observed in the model benchmark: "$" written where the schema wants
+    // "USD" failed the whole billed parse 3 times in 160 calls.
+    const symbol = normalizeReceiptParseOutput({
+      ...STUB_PARSE_DEFAULT,
+      currency: '$',
+    });
+    const parsed = receiptParseResultSchema.safeParse(symbol);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.currency).toBe('USD');
+
+    const lowercase = normalizeReceiptParseOutput({
+      ...STUB_PARSE_DEFAULT,
+      currency: 'usd',
+    });
+    const lowerParsed = receiptParseResultSchema.safeParse(lowercase);
+    expect(lowerParsed.success).toBe(true);
+    if (lowerParsed.success) expect(lowerParsed.data.currency).toBe('USD');
+
+    // Unmappable junk degrades to null (currency is nullable), not a failure.
+    const junk = normalizeReceiptParseOutput({
+      ...STUB_PARSE_DEFAULT,
+      currency: 'Rs 1939',
+    });
+    const junkParsed = receiptParseResultSchema.safeParse(junk);
+    expect(junkParsed.success).toBe(true);
+    if (junkParsed.success) expect(junkParsed.data.currency).toBeNull();
+  });
+
+  it('financial fields stay strict after normalization', () => {
+    const badTotal = normalizeReceiptParseOutput({
+      ...STUB_PARSE_DEFAULT,
+      totalCents: 12.5,
+    });
+    expect(receiptParseResultSchema.safeParse(badTotal).success).toBe(false);
+  });
+});
+
+describe('production receipt parse request contract', () => {
+  it('uses the exported request constants and parses the tracked response', async () => {
+    receiptParseGetCompletionMock.mockClear();
+    receiptParseCompleteMock.mockClear();
+    receiptParseFailMock.mockClear();
+
+    await receiptParseService.runReceiptParse({
+      receiptId: '11111111-1111-4111-8111-111111111111',
+      budgetId: '22222222-2222-4222-8222-222222222222',
+      pgUserId: '33333333-3333-4333-8333-333333333333',
+      firebaseUid: 'firebase-user',
+      correlationId: 'receipt-correlation',
+      imagePath: 'unused.jpg',
+      imageSha256: 'fixture-sha',
+      imageBase64: 'fixture-image',
+    });
+
+    expect(receiptParseGetCompletionMock).toHaveBeenCalledTimes(1);
+    const args = receiptParseGetCompletionMock.mock.calls[0] as unknown[];
+    expect(args[3]).toBe(receiptParseService.RECEIPT_PARSE_REASONING_LEVEL);
+    expect(args[4]).toBe(receiptParseService.RECEIPT_PARSE_TEMPERATURE);
+    expect(args[8]).toBe(receiptParseService.RECEIPT_PARSE_THINKING_BUDGET);
+    expect(receiptParseCompleteMock).toHaveBeenCalledTimes(1);
+    expect(receiptParseFailMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('taxonomy clamp (D9)', () => {
@@ -377,9 +543,7 @@ describe('taxonomy clamp (D9)', () => {
 
 describe('multi-segment parse prompt (long receipts)', () => {
   it('single image has no merge instruction; segments add it + ordered photos', async () => {
-    const { buildParseMessagesForEval } = await import(
-      '../receipt-parse.service'
-    );
+    const { buildParseMessagesForEval } = receiptParseService;
     const single = buildParseMessagesForEval('img1');
     expect(single).toHaveLength(2);
     expect(single[0].content).not.toContain('OVERLAPPING');

@@ -53,6 +53,26 @@ export const recipeScanResultSchema = z.object({
 });
 export type RecipeScanResult = z.infer<typeof recipeScanResultSchema>;
 
+/**
+ * Repair recoverable model slips before validation. The wire schema sent to
+ * Gemini is structure-only, so numeric bounds exist only in the Zod layer, and
+ * the model occasionally reports confidence above 1 (1.99 observed twice on
+ * the same PDF fixture in the model benchmark, 2026-07-24). An out-of-range
+ * confidence clamps into [0, 1] rather than rejecting an otherwise perfect
+ * scan; every other field stays strict.
+ */
+export function normalizeRecipeScanOutput(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  const confidence = record['confidence'];
+  if (typeof confidence === 'number' && Number.isFinite(confidence)) {
+    record['confidence'] = Math.min(1, Math.max(0, confidence));
+  }
+  return value;
+}
+
 /** Where the scan bytes come from: a downscaled image, or a PDF parsed natively. */
 export type RecipeScanSource =
   | { kind: 'image'; imageBase64: string }
@@ -115,7 +135,9 @@ export function parseRecipeScanResult(
   } catch {
     return { ok: false, error: 'Model output was not valid JSON' };
   }
-  const parsed = recipeScanResultSchema.safeParse(json);
+  const parsed = recipeScanResultSchema.safeParse(
+    normalizeRecipeScanOutput(json),
+  );
   if (!parsed.success) {
     return {
       ok: false,

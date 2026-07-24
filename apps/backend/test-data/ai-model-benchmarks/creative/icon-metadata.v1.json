@@ -1,0 +1,125 @@
+{
+  "suite_version": "ai-model-benchmark-v1",
+  "dataset_version": "creative-v1",
+  "expected_version": "icon-facts-v1",
+  "schema_hash": "1472bc06bc89cfd26b5d11832258383e0bdd19054e3d40dcfd6bc810d5da5f83",
+  "cases": [
+    {
+      "case_id": "coffee-shop-text",
+      "feature_id": "icon-metadata-text",
+      "benchmark_id": "text-category-tag-description-facts",
+      "provenance": {
+        "kind": "synthetic",
+        "public_safe": true,
+        "description": "Fictional icon name, prompt, and expected metadata containing no customer data."
+      },
+      "prompt_hash": "0315e4104c1a215167bc25a02e3f51a9b1befa5235a4c4f888ee0d1761c958a1",
+      "input": {
+        "name": "Coffee Shop",
+        "description": "A simple line-art coffee mug with steam and a side handle"
+      },
+      "expected": {
+        "response": {
+          "category": "Food",
+          "tags": ["Coffee Shop", "coffee", "cafe", "mug", "food"],
+          "expandedDescription": "A coffee mug viewed from the side with a curved handle and three steam lines rising above it."
+        },
+        "category": "Food",
+        "required_tags": ["coffee shop", "coffee", "cafe", "mug", "food"],
+        "forbidden_tags": ["bank", "car", "hospital"],
+        "description_keyword_groups": [["mug", "cup"], ["handle"], ["steam"]],
+        "visible_shape_keyword_groups": [],
+        "forbidden_shape_terms": [],
+        "forbidden_color_terms": [
+          "black",
+          "white",
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "blue",
+          "purple",
+          "pink",
+          "brown",
+          "gray",
+          "grey",
+          "color",
+          "colour"
+        ],
+        "maximum_description_characters": 200,
+        "invariants": [
+          "category exactly matches a production category",
+          "required search concepts are present",
+          "unrelated tags are absent",
+          "description covers declared objects and never mentions color"
+        ]
+      }
+    },
+    {
+      "case_id": "bicycle-vision",
+      "feature_id": "icon-metadata-vision",
+      "benchmark_id": "vision-visible-shape-facts",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG line art rendered to PNG by the benchmark fixture loader."
+      },
+      "prompt_hash": "3d887e46f43686e4d569971035a17c23bf0b8103e65c30ba0b6cf2fa56931e8b",
+      "input": {
+        "name": "Bicycle",
+        "description": "A side-view bicycle line icon"
+      },
+      "line_art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"128\" height=\"128\" viewBox=\"0 0 128 128\"><rect width=\"128\" height=\"128\" fill=\"white\"/><g fill=\"none\" stroke=\"black\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"31\" cy=\"88\" r=\"22\"/><circle cx=\"97\" cy=\"88\" r=\"22\"/><path d=\"M31 88 L51 53 L67 88 Z M51 53 L84 53 L97 88 M67 88 L84 53 M47 45 H59 M83 53 L91 42 H101 M64 88 H72\"/></g></svg>",
+        "svg_sha256": "284b1211d1bd9ed016c986c036b865aa31462d5de070d17907f408dae9761acf",
+        "png_sha256": "48384d41c790cbd34ef3c724eadaba2a0057c44c0c8ca8d4bdc5d4bec9c014f1"
+      },
+      "expected": {
+        "response": {
+          "category": "Transportation",
+          "tags": ["Bicycle", "bike", "cycling", "transportation", "wheels"],
+          "expandedDescription": "A side-view bicycle with two circular wheels, a triangular frame, a seat, pedals, and curved handlebars."
+        },
+        "category": "Transportation",
+        "required_tags": ["bicycle", "bike", "cycling", "transportation"],
+        "forbidden_tags": ["car", "motorcycle", "bus"],
+        "description_keyword_groups": [
+          ["bicycle", "bike"],
+          ["side-view", "side view"]
+        ],
+        "visible_shape_keyword_groups": [
+          ["two circular wheels", "two wheels"],
+          ["triangular frame", "triangle frame"],
+          ["seat", "saddle"],
+          ["pedals", "pedal"],
+          ["handlebars", "handlebar"]
+        ],
+        "forbidden_shape_terms": ["basket", "motor", "headlight", "rider"],
+        "forbidden_color_terms": [
+          "black",
+          "white",
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "blue",
+          "purple",
+          "pink",
+          "brown",
+          "gray",
+          "grey",
+          "color",
+          "colour"
+        ],
+        "maximum_description_characters": 200,
+        "invariants": [
+          "vision request contains the deterministic generated PNG",
+          "category and required tags match visible object identity",
+          "description covers every declared visible shape",
+          "description invents no forbidden shape or color"
+        ]
+      }
+    }
+  ]
+}

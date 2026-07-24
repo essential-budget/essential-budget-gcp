@@ -1,0 +1,48 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "receipt-product-clarify-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "receipt-product-clarify",
+  "benchmark_id": "canonical-product-exact-match",
+  "schema_hash": "c8fbb6cb646437f7d5094266722e4c8caa841a38d5c467075d46b6f77bdced75",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Fictional user clarification text with canonical and abstention outcomes"
+  },
+  "cases": [
+    {
+      "case_id": "clear-household-products",
+      "prompt_hash": "66e7228362009e4f712934b0fa917a17e6410d0a81fff89902972a77616d8d88",
+      "input": {
+        "products": [
+          { "id": "line-tissue", "nm": "Kleenex facial tissues" },
+          { "id": "line-battery", "nm": "AA alkaline batteries" }
+        ]
+      },
+      "expected": {
+        "matches": [
+          { "id": "line-tissue", "canonical": "facial tissue" },
+          { "id": "line-battery", "canonical": "batteries" }
+        ],
+        "invariants": ["exact taxonomy value", "one output per input"]
+      }
+    },
+    {
+      "case_id": "conservative-abstention",
+      "prompt_hash": "744b7d3c2b14345dd06483da45ee653a4021cc8905c857ae8495aee702e9ff95",
+      "input": {
+        "products": [
+          { "id": "line-unclear", "nm": "miscellaneous service charge" }
+        ]
+      },
+      "expected": {
+        "matches": [{ "id": "line-unclear", "canonical": null }],
+        "invariants": [
+          "null for no clear taxonomy fit",
+          "no invented taxonomy value"
+        ]
+      }
+    }
+  ]
+}

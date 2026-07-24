@@ -1,0 +1,1142 @@
+{
+  "suite_version": "ai-model-benchmark-v1",
+  "dataset_version": "creative-v3",
+  "expected_version": "theme-constraints-v3",
+  "feature_id": "theme-colors",
+  "benchmark_id": "production-theme-objective-constraints",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Hand-authored fictional theme constraints and expected output containing no customer data."
+  },
+  "schema_hash": "bd396c1070c7c8828483f2b63a5647157dda8f19640930d3d917a27b612dc4cb",
+  "cases": [
+    {
+      "case_id": "rustic-ledger",
+      "prompt_hash": "279b3b69535e4a993de0c1e9f3926a681f57c116077d2ca2c81aeccc5901f3fc",
+      "input": {
+        "description": "Warm ledger with navy and copper accents",
+        "preset": "rustic"
+      },
+      "expected": {
+        "response": {
+          "light": {
+            "colors": {
+              "primary": "#245389",
+              "primaryContrast": "#FFFFFF",
+              "primaryShade": "#1C4069",
+              "primaryTint": "#3171B9",
+              "secondary": "#894D24",
+              "secondaryContrast": "#FFFFFF",
+              "tertiary": "#5A2489",
+              "tertiaryContrast": "#FFFFFF",
+              "success": "#227747",
+              "successContrast": "#FFFFFF",
+              "warning": "#7C591D",
+              "warningContrast": "#FFFFFF",
+              "danger": "#9D2925",
+              "dangerContrast": "#FFFFFF",
+              "info": "#226181",
+              "infoContrast": "#FFFFFF",
+              "background": "#F6F7F9",
+              "backgroundAlt": "#EAEDF1",
+              "surface": "#FFFFFF",
+              "surfaceAlt": "#F0F2F5",
+              "text": "#181E25",
+              "textSecondary": "#38424D",
+              "textMuted": "#4C5661",
+              "textInverse": "#F9FAFB",
+              "border": "#738396",
+              "borderLight": "#CAD1D8",
+              "borderFocus": "#245389",
+              "disabled": "#CDD1D6",
+              "disabledContrast": "#3A424A",
+              "palette": [
+                "#245FA3",
+                "#BC6429",
+                "#6824A3",
+                "#BCBC29",
+                "#24A38A",
+                "#BC2973",
+                "#3DA324",
+                "#BC29BC"
+              ],
+              "income": "#227747"
+            },
+            "typography": {
+              "heading": "Bree Serif",
+              "body": "Inter",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#F6F7F9",
+              "rowAlt": "#EAEDF1",
+              "rowBorder": "#CAD1D8",
+              "col": "#F0F2F5",
+              "colAlt": "#E0E5EB",
+              "colBorder": "#B9C1CB"
+            }
+          },
+          "dark": {
+            "colors": {
+              "primary": "#8DBAEC",
+              "primaryContrast": "#1B1E22",
+              "primaryShade": "#6AA4E7",
+              "primaryTint": "#C2DAF5",
+              "secondary": "#ECB38D",
+              "secondaryContrast": "#221E1B",
+              "tertiary": "#C08DEC",
+              "tertiaryContrast": "#1F1B22",
+              "success": "#81DAA7",
+              "successContrast": "#1B221E",
+              "warning": "#E2BF83",
+              "warningContrast": "#22201B",
+              "danger": "#E28683",
+              "dangerContrast": "#221B1B",
+              "info": "#86C1DF",
+              "infoContrast": "#1B2022",
+              "background": "#171C21",
+              "backgroundAlt": "#20262C",
+              "surface": "#22282F",
+              "surfaceAlt": "#2B323B",
+              "text": "#F3F5F7",
+              "textSecondary": "#D6DBE1",
+              "textMuted": "#C0C6CE",
+              "textInverse": "#16191D",
+              "border": "#657486",
+              "borderLight": "#404C59",
+              "borderFocus": "#8DBAEC",
+              "disabled": "#454C54",
+              "disabledContrast": "#E8EAED",
+              "palette": [
+                "#67A2E4",
+                "#E9AB81",
+                "#AA67E4",
+                "#E9E981",
+                "#67E4CB",
+                "#E981B5",
+                "#80E467",
+                "#E981E9"
+              ],
+              "income": "#81DAA7"
+            },
+            "typography": {
+              "heading": "Bree Serif",
+              "body": "Inter",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#171C21",
+              "rowAlt": "#20262C",
+              "rowBorder": "#404C59",
+              "col": "#2B323B",
+              "colAlt": "#353D46",
+              "colBorder": "#4E5B6A"
+            }
+          }
+        },
+        "wcag_pairs": [
+          {
+            "variant": "light",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          }
+        ],
+        "minimum_palette_distance": 35,
+        "color_family_constraints": [
+          {
+            "variant": "light",
+            "path": "colors.primary",
+            "minimum_hue": 195,
+            "maximum_hue": 245,
+            "minimum_saturation": 25,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "light",
+            "path": "colors.secondary",
+            "minimum_hue": 10,
+            "maximum_hue": 45,
+            "minimum_saturation": 25,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.primary",
+            "minimum_hue": 195,
+            "maximum_hue": 245,
+            "minimum_saturation": 25,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.secondary",
+            "minimum_hue": 10,
+            "maximum_hue": 45,
+            "minimum_saturation": 25,
+            "maximum_saturation": 100
+          }
+        ],
+        "font_rules": {
+          "forbidden": [
+            "system-ui",
+            "Roboto",
+            "Arial",
+            "Helvetica",
+            "sans-serif",
+            "serif",
+            "Times New Roman"
+          ]
+        },
+        "invariants": [
+          "all production theme roles parse through ThemeDataSchema",
+          "declared text and control pairs meet WCAG AA after deterministic repair",
+          "both variants supply a palette",
+          "palette colors remain objectively distinct",
+          "named accent families satisfy locked hue ranges",
+          "fonts are named faces, not generic fallbacks, unless the theme is modern"
+        ]
+      }
+    },
+    {
+      "case_id": "midnight-terminal",
+      "prompt_hash": "226a72a45d88b4d1172e1513808707e1798447f2472ce6e8d1978d0170b3b6d0",
+      "input": {
+        "description": "Tech dashboard with neon teal and magenta accents",
+        "preset": "tech"
+      },
+      "expected": {
+        "response": {
+          "light": {
+            "colors": {
+              "primary": "#248986",
+              "primaryContrast": "#000000",
+              "primaryShade": "#1C6966",
+              "primaryTint": "#31B9B5",
+              "secondary": "#892475",
+              "secondaryContrast": "#FFFFFF",
+              "tertiary": "#432489",
+              "tertiaryContrast": "#FFFFFF",
+              "success": "#227747",
+              "successContrast": "#FFFFFF",
+              "warning": "#7C591D",
+              "warningContrast": "#FFFFFF",
+              "danger": "#9D2925",
+              "dangerContrast": "#FFFFFF",
+              "info": "#226181",
+              "infoContrast": "#FFFFFF",
+              "background": "#F6F9F9",
+              "backgroundAlt": "#EAF1F0",
+              "surface": "#FFFFFF",
+              "surfaceAlt": "#F0F5F4",
+              "text": "#182524",
+              "textSecondary": "#384D4C",
+              "textMuted": "#4C6160",
+              "textInverse": "#F9FBFA",
+              "border": "#739695",
+              "borderLight": "#CAD8D8",
+              "borderFocus": "#248986",
+              "disabled": "#CDD6D5",
+              "disabledContrast": "#3A4A4A",
+              "palette": [
+                "#24A39F",
+                "#BC299F",
+                "#4A24A3",
+                "#BC8B29",
+                "#2463A3",
+                "#BC2942",
+                "#57A324",
+                "#29BC55"
+              ],
+              "income": "#227747"
+            },
+            "typography": {
+              "heading": "Orbitron",
+              "body": "Rajdhani",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#F6F9F9",
+              "rowAlt": "#EAF1F0",
+              "rowBorder": "#CAD8D8",
+              "col": "#F0F5F4",
+              "colAlt": "#E0EBEA",
+              "colBorder": "#B9CBCA"
+            }
+          },
+          "dark": {
+            "colors": {
+              "primary": "#8DECE9",
+              "primaryContrast": "#1B2222",
+              "primaryShade": "#6AE7E3",
+              "primaryTint": "#C2F5F3",
+              "secondary": "#EC8DD9",
+              "secondaryContrast": "#221B21",
+              "tertiary": "#AA8DEC",
+              "tertiaryContrast": "#1D1B22",
+              "success": "#81DAA7",
+              "successContrast": "#1B221E",
+              "warning": "#E2BF83",
+              "warningContrast": "#22201B",
+              "danger": "#E28683",
+              "dangerContrast": "#221B1B",
+              "info": "#86C1DF",
+              "infoContrast": "#1B2022",
+              "background": "#172121",
+              "backgroundAlt": "#202C2C",
+              "surface": "#222F2F",
+              "surfaceAlt": "#2B3B3A",
+              "text": "#F3F7F7",
+              "textSecondary": "#D6E1E1",
+              "textMuted": "#C0CECD",
+              "textInverse": "#161D1C",
+              "border": "#658685",
+              "borderLight": "#405958",
+              "borderFocus": "#8DECE9",
+              "disabled": "#455454",
+              "disabledContrast": "#E8EDED",
+              "palette": [
+                "#67E4E0",
+                "#E981D4",
+                "#8D67E4",
+                "#E9C681",
+                "#67A6E4",
+                "#E98193",
+                "#99E467",
+                "#81E9A0"
+              ],
+              "income": "#81DAA7"
+            },
+            "typography": {
+              "heading": "Orbitron",
+              "body": "Rajdhani",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#172121",
+              "rowAlt": "#202C2C",
+              "rowBorder": "#405958",
+              "col": "#2B3B3A",
+              "colAlt": "#354645",
+              "colBorder": "#4E6A69"
+            }
+          }
+        },
+        "wcag_pairs": [
+          {
+            "variant": "light",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          }
+        ],
+        "minimum_palette_distance": 35,
+        "color_family_constraints": [
+          {
+            "variant": "light",
+            "path": "colors.primary",
+            "minimum_hue": 160,
+            "maximum_hue": 195,
+            "minimum_saturation": 30,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "light",
+            "path": "colors.secondary",
+            "minimum_hue": 290,
+            "maximum_hue": 330,
+            "minimum_saturation": 30,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.primary",
+            "minimum_hue": 160,
+            "maximum_hue": 195,
+            "minimum_saturation": 30,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.secondary",
+            "minimum_hue": 290,
+            "maximum_hue": 330,
+            "minimum_saturation": 30,
+            "maximum_saturation": 100
+          }
+        ],
+        "font_rules": {
+          "forbidden": [
+            "system-ui",
+            "Roboto",
+            "Arial",
+            "Helvetica",
+            "sans-serif",
+            "serif",
+            "Times New Roman"
+          ]
+        },
+        "invariants": [
+          "all production theme roles parse through ThemeDataSchema",
+          "declared text and control pairs meet WCAG AA after deterministic repair",
+          "both variants supply a palette",
+          "palette colors remain objectively distinct",
+          "named accent families satisfy locked hue ranges",
+          "fonts are named faces, not generic fallbacks, unless the theme is modern"
+        ]
+      }
+    },
+    {
+      "case_id": "botanical-ledger",
+      "prompt_hash": "881175bbc47dd1e13021085eb4c206d3d6a20dad28016cd387eac1dabe2d5297",
+      "input": {
+        "description": "Soft botanical budget with sage green and clay accents"
+      },
+      "expected": {
+        "response": {
+          "light": {
+            "colors": {
+              "primary": "#248946",
+              "primaryContrast": "#000000",
+              "primaryShade": "#1C6935",
+              "primaryTint": "#31B95F",
+              "secondary": "#894324",
+              "secondaryContrast": "#FFFFFF",
+              "tertiary": "#897224",
+              "tertiaryContrast": "#FFFFFF",
+              "success": "#227747",
+              "successContrast": "#FFFFFF",
+              "warning": "#7C591D",
+              "warningContrast": "#FFFFFF",
+              "danger": "#9D2925",
+              "dangerContrast": "#FFFFFF",
+              "info": "#226181",
+              "infoContrast": "#FFFFFF",
+              "background": "#F6F9F7",
+              "backgroundAlt": "#EAF1EC",
+              "surface": "#FFFFFF",
+              "surfaceAlt": "#F0F5F1",
+              "text": "#18251D",
+              "textSecondary": "#384D3F",
+              "textMuted": "#4C6153",
+              "textInverse": "#F9FBFA",
+              "border": "#73967F",
+              "borderLight": "#CAD8CF",
+              "borderFocus": "#248946",
+              "disabled": "#CDD6D0",
+              "disabledContrast": "#3A4A40",
+              "palette": [
+                "#24A34E",
+                "#BC5529",
+                "#A3A324",
+                "#297FBC",
+                "#5F24A3",
+                "#BC2973",
+                "#57A324",
+                "#2929BC"
+              ],
+              "income": "#227747"
+            },
+            "typography": {
+              "heading": "Lora",
+              "body": "Merriweather",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#F6F9F7",
+              "rowAlt": "#EAF1EC",
+              "rowBorder": "#CAD8CF",
+              "col": "#F0F5F1",
+              "colAlt": "#E0EBE4",
+              "colBorder": "#B9CBBF"
+            }
+          },
+          "dark": {
+            "colors": {
+              "primary": "#8DECAD",
+              "primaryContrast": "#1B221D",
+              "primaryShade": "#6AE793",
+              "primaryTint": "#C2F5D3",
+              "secondary": "#ECAA8D",
+              "secondaryContrast": "#221D1B",
+              "tertiary": "#ECD68D",
+              "tertiaryContrast": "#22211B",
+              "success": "#81DAA7",
+              "successContrast": "#1B221E",
+              "warning": "#E2BF83",
+              "warningContrast": "#22201B",
+              "danger": "#E28683",
+              "dangerContrast": "#221B1B",
+              "info": "#86C1DF",
+              "infoContrast": "#1B2022",
+              "background": "#17211A",
+              "backgroundAlt": "#202C24",
+              "surface": "#222F27",
+              "surfaceAlt": "#2B3B30",
+              "text": "#F3F7F4",
+              "textSecondary": "#D6E1D9",
+              "textMuted": "#C0CEC5",
+              "textInverse": "#161D18",
+              "border": "#658670",
+              "borderLight": "#405948",
+              "borderFocus": "#8DECAD",
+              "disabled": "#45544A",
+              "disabledContrast": "#E8EDEA",
+              "palette": [
+                "#5FE38B",
+                "#EAA78A",
+                "#E3E35F",
+                "#8AC2EA",
+                "#9C5FE3",
+                "#EA8ABA",
+                "#93E35F",
+                "#8A8AEA"
+              ],
+              "income": "#81DAA7"
+            },
+            "typography": {
+              "heading": "Lora",
+              "body": "Merriweather",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#17211A",
+              "rowAlt": "#202C24",
+              "rowBorder": "#405948",
+              "col": "#2B3B30",
+              "colAlt": "#35463A",
+              "colBorder": "#4E6A57"
+            }
+          }
+        },
+        "wcag_pairs": [
+          {
+            "variant": "light",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          }
+        ],
+        "minimum_palette_distance": 35,
+        "color_family_constraints": [
+          {
+            "variant": "light",
+            "path": "colors.primary",
+            "minimum_hue": 110,
+            "maximum_hue": 165,
+            "minimum_saturation": 20,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "light",
+            "path": "colors.secondary",
+            "minimum_hue": 5,
+            "maximum_hue": 40,
+            "minimum_saturation": 20,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.primary",
+            "minimum_hue": 110,
+            "maximum_hue": 165,
+            "minimum_saturation": 20,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.secondary",
+            "minimum_hue": 5,
+            "maximum_hue": 40,
+            "minimum_saturation": 20,
+            "maximum_saturation": 100
+          }
+        ],
+        "font_rules": {
+          "forbidden": [
+            "system-ui",
+            "Roboto",
+            "Arial",
+            "Helvetica",
+            "sans-serif",
+            "serif",
+            "Times New Roman"
+          ]
+        },
+        "invariants": [
+          "all production theme roles parse through ThemeDataSchema",
+          "declared text and control pairs meet WCAG AA after deterministic repair",
+          "both variants supply a palette",
+          "palette colors remain objectively distinct",
+          "named accent families satisfy locked hue ranges",
+          "fonts are named faces, not generic fallbacks, unless the theme is modern"
+        ]
+      }
+    },
+    {
+      "case_id": "minimal-modern",
+      "prompt_hash": "6d9ea87a162549719a98ad91f2a37572d970bc8e41e63429da9d377f8cda0149",
+      "input": {
+        "description": "Clean minimal budget, neutral greys with a single blue accent",
+        "preset": "modern"
+      },
+      "expected": {
+        "response": {
+          "light": {
+            "colors": {
+              "primary": "#244689",
+              "primaryContrast": "#FFFFFF",
+              "primaryShade": "#1C3569",
+              "primaryTint": "#315FB9",
+              "secondary": "#244689",
+              "secondaryContrast": "#FFFFFF",
+              "tertiary": "#462489",
+              "tertiaryContrast": "#FFFFFF",
+              "success": "#227747",
+              "successContrast": "#FFFFFF",
+              "warning": "#7C591D",
+              "warningContrast": "#FFFFFF",
+              "danger": "#9D2925",
+              "dangerContrast": "#FFFFFF",
+              "info": "#226181",
+              "infoContrast": "#FFFFFF",
+              "background": "#F6F7F9",
+              "backgroundAlt": "#EAECF1",
+              "surface": "#FFFFFF",
+              "surfaceAlt": "#F0F1F5",
+              "text": "#181D25",
+              "textSecondary": "#383F4D",
+              "textMuted": "#4C5361",
+              "textInverse": "#F9FAFB",
+              "border": "#737F96",
+              "borderLight": "#CACFD8",
+              "borderFocus": "#244689",
+              "disabled": "#CDD0D6",
+              "disabledContrast": "#3A404A",
+              "palette": [
+                "#244EA3",
+                "#6429BC",
+                "#A34E24",
+                "#29BCB0",
+                "#A32492",
+                "#BCA929",
+                "#24A339",
+                "#BC2950"
+              ],
+              "income": "#227747"
+            },
+            "typography": {
+              "heading": "Inter",
+              "body": "Inter",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#F6F7F9",
+              "rowAlt": "#EAECF1",
+              "rowBorder": "#CACFD8",
+              "col": "#F0F1F5",
+              "colAlt": "#E0E4EB",
+              "colBorder": "#B9BFCB"
+            }
+          },
+          "dark": {
+            "colors": {
+              "primary": "#8DADEC",
+              "primaryContrast": "#1B1D22",
+              "primaryShade": "#6A93E7",
+              "primaryTint": "#C2D3F5",
+              "secondary": "#8DADEC",
+              "secondaryContrast": "#1B1D22",
+              "tertiary": "#AD8DEC",
+              "tertiaryContrast": "#1D1B22",
+              "success": "#81DAA7",
+              "successContrast": "#1B221E",
+              "warning": "#E2BF83",
+              "warningContrast": "#22201B",
+              "danger": "#E28683",
+              "dangerContrast": "#221B1B",
+              "info": "#86C1DF",
+              "infoContrast": "#1B2022",
+              "background": "#171A21",
+              "backgroundAlt": "#20242C",
+              "surface": "#22272F",
+              "surfaceAlt": "#2B303B",
+              "text": "#F3F4F7",
+              "textSecondary": "#D6D9E1",
+              "textMuted": "#C0C5CE",
+              "textInverse": "#16181D",
+              "border": "#657086",
+              "borderLight": "#404859",
+              "borderFocus": "#8DADEC",
+              "disabled": "#454A54",
+              "disabledContrast": "#E8EAED",
+              "palette": [
+                "#6791E4",
+                "#AB81E9",
+                "#E49167",
+                "#81E9E0",
+                "#E467D4",
+                "#E9DB81",
+                "#67E47C",
+                "#E9819D"
+              ],
+              "income": "#81DAA7"
+            },
+            "typography": {
+              "heading": "Inter",
+              "body": "Inter",
+              "headingSize": 100,
+              "headingWeight": 600,
+              "bodySize": 100,
+              "bodyWeight": 400
+            },
+            "grid": {
+              "row": "#171A21",
+              "rowAlt": "#20242C",
+              "rowBorder": "#404859",
+              "col": "#2B303B",
+              "colAlt": "#353A46",
+              "colBorder": "#4E576A"
+            }
+          }
+        },
+        "wcag_pairs": [
+          {
+            "variant": "light",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "light",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.text",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textSecondary",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.textMuted",
+            "background": "colors.background",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.primaryContrast",
+            "background": "colors.primary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.secondaryContrast",
+            "background": "colors.secondary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.tertiaryContrast",
+            "background": "colors.tertiary",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.dangerContrast",
+            "background": "colors.danger",
+            "minimum_ratio": 4.5
+          },
+          {
+            "variant": "dark",
+            "foreground": "colors.infoContrast",
+            "background": "colors.info",
+            "minimum_ratio": 4.5
+          }
+        ],
+        "minimum_palette_distance": 35,
+        "color_family_constraints": [
+          {
+            "variant": "light",
+            "path": "colors.primary",
+            "minimum_hue": 200,
+            "maximum_hue": 245,
+            "minimum_saturation": 15,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "light",
+            "path": "colors.secondary",
+            "minimum_hue": 200,
+            "maximum_hue": 245,
+            "minimum_saturation": 15,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.primary",
+            "minimum_hue": 200,
+            "maximum_hue": 245,
+            "minimum_saturation": 15,
+            "maximum_saturation": 100
+          },
+          {
+            "variant": "dark",
+            "path": "colors.secondary",
+            "minimum_hue": 200,
+            "maximum_hue": 245,
+            "minimum_saturation": 15,
+            "maximum_saturation": 100
+          }
+        ],
+        "font_rules": {
+          "forbidden": []
+        },
+        "invariants": [
+          "all production theme roles parse through ThemeDataSchema",
+          "declared text and control pairs meet WCAG AA after deterministic repair",
+          "both variants supply a palette",
+          "palette colors remain objectively distinct",
+          "named accent families satisfy locked hue ranges",
+          "fonts are named faces, not generic fallbacks, unless the theme is modern"
+        ]
+      }
+    }
+  ]
+}
