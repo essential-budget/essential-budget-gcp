@@ -263,23 +263,18 @@ vi.mock('../components/charts/D3AccountBalanceChart', () => ({
 vi.mock('../components/charts/SubscriptionsList', () => ({
   default: () => null,
 }));
-vi.mock('@/features/receipts/insights/ReceiptInsightsDashboard', () => ({
+vi.mock('@/features/receipts/reports/OverviewReport', () => ({
   default: () => null,
 }));
-vi.mock('@/features/receipts/insights/community/charts/YouVsAreaChart', () => ({
+vi.mock('@/features/receipts/reports/SpendingReport', () => ({
   default: () => null,
 }));
-vi.mock(
-  '@/features/receipts/insights/community/charts/SavingsFinderChart',
-  () => ({ default: () => null }),
-);
-vi.mock('@/features/receipts/insights/community/charts/StoreGridChart', () => ({
+vi.mock('@/features/receipts/reports/PricesReport', () => ({
   default: () => null,
 }));
-vi.mock(
-  '@/features/receipts/insights/community/charts/BasketWaterfallChart',
-  () => ({ default: () => null }),
-);
+vi.mock('@/features/receipts/reports/StoresReport', () => ({
+  default: () => null,
+}));
 
 import ChartsPage from './ChartsPage';
 

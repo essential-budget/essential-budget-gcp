@@ -68,9 +68,11 @@ test.describe('Shopping list documentation screenshots', () => {
     const modal = page.locator('ion-modal.show-modal').last();
     await expect(modal.getByText('Add to list', { exact: true })).toBeVisible();
     await modal.locator('ion-segment-button[value="receipts"]').click();
-    const receipt = modal.getByRole('checkbox', {
-      name: 'Select Neighborhood Market',
-    });
+    // The year-of-receipts fixture lists many Neighborhood Market trips;
+    // any one of them stages the shot, so take the first.
+    const receipt = modal
+      .getByRole('checkbox', { name: 'Select Neighborhood Market' })
+      .first();
     await expect(receipt).toBeVisible();
     await receipt.click();
     await captureDocShot(page, modal, 'shopping-lists-add-from-receipts');

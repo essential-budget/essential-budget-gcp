@@ -22,7 +22,7 @@ import { sql as defaultSql } from '../../db/config';
 import type postgres from 'postgres';
 import { createShoppingListRepository } from '../../repositories/shopping-list.repository';
 import { resolvePrices } from './item-set.service';
-import { effectivePrice } from '../receipt-insights.compute';
+import { effectivePrice } from '../receipt-facts';
 import {
   matchReceiptLinesToItems,
   type CloseoutLine,

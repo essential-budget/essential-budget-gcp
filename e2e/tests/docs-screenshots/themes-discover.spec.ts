@@ -4,6 +4,7 @@ import { captureDocShot } from '../../utils/screenshots';
 import {
   clickIonSegmentButton,
   clickGridRow,
+  clickToolbarAction,
   scrollGridUntilRowVisible,
   waitForAppReady,
   waitForGridToLoad,
@@ -106,8 +107,7 @@ test.describe('Themes and Discover documentation screenshots', () => {
   test('captures publishing a theme', async ({ authedPage }) => {
     const page = authedPage as Page;
     await selectTheme(page, 'Evening Ledger');
-    await page.getByRole('button', { name: 'More options' }).click();
-    await page.getByText('Publish Theme', { exact: true }).click();
+    await clickToolbarAction(page, 'Publish Theme');
     const modal = page.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
     await captureDocShot(page, modal, 'themes-publish');
@@ -116,8 +116,7 @@ test.describe('Themes and Discover documentation screenshots', () => {
   test('captures revoking a theme', async ({ authedPage }) => {
     const page = authedPage as Page;
     await selectTheme(page, 'Evening Ledger');
-    await page.getByRole('button', { name: 'More options' }).click();
-    await page.getByText('Revoke Theme', { exact: true }).click();
+    await clickToolbarAction(page, 'Revoke Theme');
     const modal = page.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
     await captureDocShot(page, modal, 'themes-revoke');

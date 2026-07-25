@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { DocShot } from './manifest';
 import {
+  appliedImageMarkdown,
   expectedImageMarkdown,
+  pairedImageMarkdown,
   reconcileDocShots,
   type ReconcileStatus,
 } from './reconcile';
@@ -14,10 +16,35 @@ const shot: DocShot = {
   status: 'capturable',
 };
 
+const ALL_CAPTURES = [
+  'recipes-list',
+  'recipes-list-dark',
+  'recipes-list-desktop',
+  'recipes-list-desktop-dark',
+];
+
 describe('expectedImageMarkdown', () => {
   it('builds the documented relative image path', () => {
     expect(expectedImageMarkdown(shot)).toBe(
       '![Recipes screen with three recipes](./screenshots/recipes-list.png)',
+    );
+  });
+});
+
+describe('pairedImageMarkdown', () => {
+  it('lays the phone and desktop captures out in one paragraph', () => {
+    expect(pairedImageMarkdown(shot)).toBe(
+      '![Recipes screen with three recipes](./screenshots/recipes-list.png) ' +
+        '![The same screen on a computer.](./screenshots/recipes-list-desktop.png)',
+    );
+  });
+});
+
+describe('appliedImageMarkdown', () => {
+  it('pairs by default and stays single for phone-only shots', () => {
+    expect(appliedImageMarkdown(shot)).toBe(pairedImageMarkdown(shot));
+    expect(appliedImageMarkdown({ ...shot, phoneOnly: true })).toBe(
+      expectedImageMarkdown(shot),
     );
   });
 });
@@ -32,13 +59,19 @@ describe('reconcileDocShots', () => {
     }[] = [
       {
         name: 'ok placeholder',
-        capturedIds: ['recipes-list', 'recipes-list-dark'],
+        capturedIds: ALL_CAPTURES,
         markdown: '<!-- SCREENSHOT: Recipes screen open -->',
         expected: ['ok'],
       },
       {
-        name: 'ok applied image',
-        capturedIds: ['recipes-list', 'recipes-list-dark'],
+        name: 'ok applied pair',
+        capturedIds: ALL_CAPTURES,
+        markdown: pairedImageMarkdown(shot),
+        expected: ['ok'],
+      },
+      {
+        name: 'ok legacy applied phone image (apply upgrades it)',
+        capturedIds: ALL_CAPTURES,
         markdown: expectedImageMarkdown(shot),
         expected: ['ok'],
       },
@@ -49,14 +82,20 @@ describe('reconcileDocShots', () => {
         expected: ['missing-capture'],
       },
       {
-        name: 'missing placeholder',
+        name: 'missing desktop capture',
         capturedIds: ['recipes-list', 'recipes-list-dark'],
+        markdown: '<!-- SCREENSHOT: Recipes screen open -->',
+        expected: ['missing-capture'],
+      },
+      {
+        name: 'missing placeholder',
+        capturedIds: ALL_CAPTURES,
         markdown: 'Recipes prose only',
         expected: ['missing-placeholder'],
       },
       {
         name: 'ambiguous',
-        capturedIds: ['recipes-list', 'recipes-list-dark'],
+        capturedIds: ALL_CAPTURES,
         markdown: [
           '<!-- SCREENSHOT: Recipes screen open -->',
           '<!-- SCREENSHOT: Recipes screen empty -->',
@@ -65,7 +104,7 @@ describe('reconcileDocShots', () => {
       },
       {
         name: 'orphan',
-        capturedIds: ['recipes-list', 'recipes-list-dark', 'orphan-capture'],
+        capturedIds: [...ALL_CAPTURES, 'orphan-capture'],
         markdown: '<!-- SCREENSHOT: Recipes screen open -->',
         expected: ['ok', 'orphan'],
       },
@@ -88,6 +127,17 @@ describe('reconcileDocShots', () => {
     const report = reconcileDocShots({
       shots: [{ ...shot, status: 'manual', reason: 'OS-owned UI' }],
       capturedIds: [],
+      docs: { 'recipes.md': '<!-- SCREENSHOT: Recipes screen open -->' },
+    });
+    expect(report).toEqual([
+      { id: 'recipes-list', doc: 'recipes.md', status: 'ok' },
+    ]);
+  });
+
+  it('does not require desktop captures for phone-only shots', () => {
+    const report = reconcileDocShots({
+      shots: [{ ...shot, phoneOnly: true }],
+      capturedIds: ['recipes-list', 'recipes-list-dark'],
       docs: { 'recipes.md': '<!-- SCREENSHOT: Recipes screen open -->' },
     });
     expect(report).toEqual([

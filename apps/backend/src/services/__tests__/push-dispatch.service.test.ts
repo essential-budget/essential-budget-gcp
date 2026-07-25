@@ -87,7 +87,7 @@ describe('PUSH_ELIGIBLE_TYPES', () => {
 });
 
 describe('receipt push builders (Plan 2 2.0c)', () => {
-  it('receipt_price_low: formats the price and deep-links to insights', () => {
+  it('receipt_price_low: formats the price and deep-links to Price History', () => {
     const builder = PUSH_ELIGIBLE_TYPES.receipt_price_low;
     expect(builder).toBeDefined();
     const content = builder!({
@@ -100,7 +100,9 @@ describe('receipt push builders (Plan 2 2.0c)', () => {
     expect(content.body).toContain('Milk');
     expect(content.body).toContain('$2.99');
     expect(content.tag).toBe('receipt-price-low');
-    expect(content.url).toBe('/tracker/budget/b-1/reports/charts/insights');
+    expect(content.url).toBe(
+      '/tracker/budget/b-1/reports/charts/receipt-prices',
+    );
   });
 
   it('receipt_price_low: falls back to generic copy without price or budget', () => {
@@ -119,7 +121,9 @@ describe('receipt push builders (Plan 2 2.0c)', () => {
     expect(content.title).toBe('Your Year in Receipts is ready');
     expect(content.body).toContain('2025');
     expect(content.tag).toBe('receipt-recap-annual');
-    expect(content.url).toBe('/tracker/budget/b-2/reports/charts/insights');
+    expect(content.url).toBe(
+      '/tracker/budget/b-2/reports/charts/receipt-recap',
+    );
   });
 });
 

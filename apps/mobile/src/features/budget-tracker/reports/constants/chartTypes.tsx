@@ -7,12 +7,12 @@ import {
   BarChart3,
   GitBranch,
   RefreshCw,
-  TrendingUp,
+  Gauge,
   Receipt,
   LineChart,
   PiggyBank,
-  LayoutGrid,
-  ShoppingBasket,
+  MapPin,
+  Sparkles,
 } from 'lucide-react';
 
 export interface ChartType {
@@ -23,22 +23,19 @@ export interface ChartType {
   children?: ChartType[];
 }
 
-/** The community (Shared Receipts) chart reports, grouped under Receipts. Each
- * is a top-level report with its own ChartLayout host; the sharing gate is
- * handled inside each chart. */
-export const COMMUNITY_REPORT_IDS = [
-  'community-trend',
-  'community-savings',
-  'community-stores',
-  'community-basket',
-] as const;
-
-/** Every receipt-derived report (personal insights + the community charts).
- * These are non-temporal (no budget period navigator) and do not depend on
- * budget events, so ChartsPage treats them like Subscriptions. */
+/** The receipt reports (reports rebuild): Overview, Spending, Price History,
+ * Stores & Savings, Area Prices, and the Year/Month recap. Non-temporal (no
+ * budget period navigator) and independent of budget events, so ChartsPage
+ * treats them like Subscriptions. Area Prices is the community report (what
+ * shoppers in your area pay); personal community overlays also live inside
+ * Price History and Stores & Savings. */
 export const RECEIPT_REPORT_IDS: string[] = [
   'insights',
-  ...COMMUNITY_REPORT_IDS,
+  'receipt-spending',
+  'receipt-prices',
+  'receipt-stores',
+  'receipt-area',
+  'receipt-recap',
 ];
 
 export function isReceiptReport(id: string): boolean {
@@ -94,53 +91,75 @@ export const chartTypes: ChartType[] = [
     id: 'receipts',
     name: 'Receipts',
     icon: <Receipt size={20} />,
-    description: 'Insights from your scanned receipts and your community',
+    description:
+      'What your scanned receipts say about your spending and prices',
     children: [
       {
         id: 'insights',
-        name: 'Insights',
-        icon: <TrendingUp size={18} />,
+        name: 'Overview',
+        icon: <Gauge size={18} />,
         description:
-          'Your grocery inflation, price watch, and savings, from scanned receipts',
+          'This month at a glance: spending, price trend, savings, and recaps',
       },
       {
-        id: 'community-trend',
-        name: 'You vs your area',
+        id: 'receipt-spending',
+        name: 'Spending',
+        icon: <BarChart3 size={18} />,
+        description:
+          'Monthly receipt spending, split by department or by store',
+      },
+      {
+        id: 'receipt-prices',
+        name: 'Price History',
         icon: <LineChart size={18} />,
         description:
-          'Your price for a product over time against the community median',
+          'What you actually paid for each product over time, per unit',
       },
       {
-        id: 'community-savings',
-        name: 'Savings Finder',
+        id: 'receipt-stores',
+        name: 'Stores & Savings',
         icon: <PiggyBank size={18} />,
-        description: 'Where you overpay vs your area, sized by what you spend',
-      },
-      {
-        id: 'community-stores',
-        name: 'Store cheat-sheet',
-        icon: <LayoutGrid size={18} />,
-        description: 'Which of your stores is cheapest for each product',
-      },
-      {
-        id: 'community-basket',
-        name: 'Basket vs area',
-        icon: <ShoppingBasket size={18} />,
         description:
-          'Your whole basket against the area, as a yearly over/under',
+          'Where each product is cheapest, and what switching could save',
+      },
+      {
+        id: 'receipt-area',
+        name: 'Area Prices',
+        icon: <MapPin size={18} />,
+        description:
+          'What shoppers in your ZIP code, city, state, or country pay',
+      },
+      {
+        id: 'receipt-recap',
+        name: 'Recaps',
+        icon: <Sparkles size={18} />,
+        description:
+          'Your shareable month and year recaps, one period at a time',
       },
     ],
   },
 ];
 
 /**
- * Report-id migration: the standalone 'top-products' report was folded into the
- * Insights report (Plan 2 2.0b). Map a saved or bookmarked id forward so it
- * never resolves to a removed report and renders a blank body. Pass-through for
- * everything else (including undefined).
+ * Report-id migration: map saved or bookmarked ids of removed reports forward
+ * so they never render a blank body. 'top-products' was folded into Insights
+ * (Plan 2 2.0b); the reports rebuild folded the four community charts into
+ * Price History ('community-trend') and Stores & Savings (the rest).
+ * Pass-through for everything else (including undefined).
  */
 export function migrateReportId(
   id: string | null | undefined,
 ): string | null | undefined {
-  return id === 'top-products' ? 'insights' : id;
+  switch (id) {
+    case 'top-products':
+      return 'insights';
+    case 'community-trend':
+      return 'receipt-prices';
+    case 'community-savings':
+    case 'community-stores':
+    case 'community-basket':
+      return 'receipt-stores';
+    default:
+      return id;
+  }
 }

@@ -1,6 +1,6 @@
 /**
  * Community price contribution job (receipt Plan 2, phase 2.5; incremental
- * model, migration 086).
+ * model, migration 086; basis-normalized facts, migration 108).
  *
  * Drains the `shared_price_contribution_queue` outbox instead of rebuilding the
  * whole pool every run, so its work scales with CHANGED receipts. Triggers on
@@ -13,26 +13,28 @@
  *   - op 'U': delete-by-receipt-key, then re-insert the receipt's currently
  *     eligible line-item facts. If the receipt is no longer eligible or the
  *     scanner stopped sharing, the insert selects zero rows, so the net effect
- *     is a delete. This keeps the original idempotent delete-then-reinsert, but
- *     scoped to one receipt rather than the entire pool.
+ *     is a delete.
  *
- * Privacy + integrity rules (unchanged from the original design):
- *   - NO user FK is written. A fact carries only the one-way salted
- *     `contributor_key` (for k-anonymity counting + per-user bulk purge) and the
- *     one-way `receipt_key` (for per-receipt upsert/delete). Both are internal:
- *     the facts table is read solely by the rollup job.
- *   - EXCLUDED entirely: user-corrected / user-entered receipts (one predicate,
- *     `r.user_corrected = false`, covers both edit paths), duplicates,
- *     restored/imported receipts (`r.contribution_exempt = false`, Fix C - a
- *     recovered RECORD is not an original capture), and anything not completed,
- *     reviewed, dated, geo-placeable, canonical, or priced. Attribution is the
- *     SCANNER (`receipts.created_by_user_id`).
+ * Fact normalization (reports rebuild, migration 108): a fact's price is the
+ * rate per CANONICAL unit (fractional cents) keyed by the canonical class
+ * token ('oz'/'floz'/'ea'), computed by the same shared `receiptUnits` module
+ * the reports engine uses. Lines with no recognized unit (package basis) are
+ * NOT contributed: per-package prices across unknown pack sizes are not
+ * comparable, and pooling them was a root cause of invalid community numbers.
+ * City/postal are normalized at write time (title-cased city, 5-digit ZIP) to
+ * match the read side's `us_zip_codes` resolution, so cells stop fragmenting
+ * on the parser's casing.
  *
- * Opt-out does NOT delete a user's facts (they freeze): the capture trigger is
- * gated on sharing, so a non-sharer's receipts never enqueue, and an enqueued
- * receipt whose scanner has since stopped sharing nets to a delete on its next
- * change only. Erasure of a user's facts happens at account deletion (purged by
- * contributor_key in the deletion path) and via the weekly backstop sweep.
+ * Privacy + integrity rules (unchanged):
+ *   - NO user FK is written; only the one-way salted `contributor_key` and
+ *     `receipt_key`. The facts table is read solely by the rollup job.
+ *   - EXCLUDED entirely: user-corrected / user-entered receipts, duplicates,
+ *     refund/adjustment receipts (`adjusts_receipt_id`), restored/imported
+ *     receipts (`contribution_exempt`), and anything not completed, reviewed,
+ *     dated, geo-placeable, canonical, or priced. Attribution is the SCANNER.
+ *
+ * Opt-out does NOT delete a user's facts (they freeze); erasure happens at
+ * account deletion and via the weekly backstop sweep.
  */
 
 import { sql as defaultSql } from '../db/config';
@@ -42,6 +44,7 @@ import {
   receiptKey,
   resolveContributorSecret,
 } from '../services/community-contributor-key';
+import { priceReceiptLine } from '@my-eb-app/shared';
 
 const BATCH_SIZE = 200;
 /** Wall-clock budget; the run reports hasMore=true when exceeded. */
@@ -71,10 +74,59 @@ function defaultDeps(): ContributionJobDeps {
   };
 }
 
+/** Title-case a parser-emitted city so it matches the `us_zip_codes`
+ * preferred-city casing the read side resolves ('SACRAMENTO' -> 'Sacramento',
+ * 'elk grove' -> 'Elk Grove'). */
+export function normalizeCityForPool(city: string | null): string | null {
+  if (!city) return null;
+  const trimmed = city.trim();
+  if (!trimmed) return null;
+  return trimmed
+    .toLowerCase()
+    .replace(/(^|[\s\-'])([a-z])/g, (_, sep: string, ch: string) => {
+      return sep + ch.toUpperCase();
+    });
+}
+
+/** First 5 digits of a US ZIP ('95814-1234' -> '95814'); null when it does
+ * not contain a 5-digit prefix. */
+export function normalizePostalForPool(postal: string | null): string | null {
+  if (!postal) return null;
+  const m = postal.trim().match(/^(\d{5})/);
+  return m ? m[1] : null;
+}
+
+/** Canonical class token for a priced measure line. */
+function canonicalToken(
+  unitClass: 'weight' | 'volume' | 'count',
+): 'oz' | 'floz' | 'ea' {
+  return unitClass === 'weight' ? 'oz' : unitClass === 'volume' ? 'floz' : 'ea';
+}
+
+interface EligibleReceiptRow {
+  created_by_user_id: string | null;
+  currency: string;
+  week: string; // 'YYYY-MM-DD' Monday
+  country: string;
+  state: string | null;
+  city: string | null;
+  postal: string | null;
+}
+
+interface EligibleLineRow {
+  product_canonical: string;
+  taxonomy_version: number;
+  quantity: number | string | null;
+  unit: string | null;
+  unit_price: number | string | null;
+  total_price: number | string;
+}
+
 /**
  * Apply an 'U' (upsert/re-evaluate) for one receipt: delete its facts by
- * receipt_key, then re-insert its currently eligible lines. The delete + insert
- * + queue-row delete all commit together, or none do. Returns rows changed.
+ * receipt_key, then re-insert its currently eligible lines under the
+ * basis-normalized form. The delete + insert + queue-row delete all commit
+ * together, or none do. Returns rows changed.
  */
 async function processUpsert(
   sql: Sql,
@@ -83,69 +135,101 @@ async function processUpsert(
 ): Promise<{ inserted: number; deleted: number }> {
   const rk = receiptKey(receiptId, secret);
   return sql.begin(async (tx) => {
-    const [r] = await tx<[{ created_by_user_id: string | null } | undefined]>`
-      SELECT created_by_user_id FROM receipts WHERE id = ${receiptId}::uuid
+    // Receipt-level eligibility, sharing gate, and geo (state normalized in
+    // SQL via fn_normalize_us_state; city/postal normalized in TS below).
+    // row-security-ignore: Cron job - scoped to the single queued receipt;
+    // gated on the scanner currently sharing.
+    const [r] = await tx<[EligibleReceiptRow | undefined]>`
+      SELECT r.created_by_user_id, r.currency,
+             to_char(date_trunc('week', r.receipt_date), 'YYYY-MM-DD') AS week,
+             r.store_country AS country,
+             fn_normalize_us_state(r.store_state) AS state,
+             r.store_city AS city,
+             r.store_postal AS postal
+      FROM receipts r
+      WHERE r.id = ${receiptId}::uuid
+        AND r.parse_status = 'C'
+        AND r.needs_review = false
+        AND r.user_corrected = false
+        AND r.duplicate_of_receipt_id IS NULL
+        AND r.adjusts_receipt_id IS NULL
+        AND r.contribution_exempt = false
+        AND r.receipt_date IS NOT NULL
+        AND r.store_country IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM receipt_share_settings s
+          WHERE s.user_id = r.created_by_user_id AND s.enabled
+        )
     `;
     // row-security-ignore: Cron job - facts carry no user FK; scoped to the
     // single receipt via the one-way receipt_key.
     const deleted = await tx`
       DELETE FROM shared_price_facts WHERE receipt_key = ${rk} RETURNING id
     `;
+
     let inserted = 0;
     if (r?.created_by_user_id) {
-      const ck = contributorKey(r.created_by_user_id, secret);
-      // row-security-ignore: Cron job - copies only this scanner's eligible,
-      // non-corrected, parser-extracted lines, and only while they are sharing.
-      const ins = await tx`
-        INSERT INTO shared_price_facts
-          (contributor_key, receipt_key, product_canonical, taxonomy_version,
-           unit, unit_price, currency, week, country, state, city, postal)
-        SELECT
-          ${ck},
-          ${rk},
-          rli.product_canonical,
-          rli.taxonomy_version,
-          rli.unit,
-          CASE
-            WHEN rli.unit_price IS NOT NULL AND rli.unit_price > 0
-              THEN rli.unit_price
-            WHEN rli.quantity IS NOT NULL AND rli.quantity > 0
-              THEN round(rli.total_price::numeric / rli.quantity)::int
-            ELSE rli.total_price
-          END AS unit_price,
-          r.currency,
-          date_trunc('week', r.receipt_date)::date AS week,
-          r.store_country,
-          fn_normalize_us_state(r.store_state) AS state,
-          r.store_city,
-          r.store_postal
-        FROM receipt_line_items rli
-        INNER JOIN receipts r ON r.id = rli.receipt_id
-        WHERE r.id = ${receiptId}::uuid
-          AND r.parse_status = 'C'
-          AND r.needs_review = false
-          AND r.user_corrected = false        -- excludes corrected + user-entered
-          AND r.duplicate_of_receipt_id IS NULL -- dups never feed the pool
-          AND r.contribution_exempt = false   -- restored/imported receipts (Fix C)
-          AND r.receipt_date IS NOT NULL
-          AND r.store_country IS NOT NULL      -- must be placeable at >= national
-          AND rli.product_canonical IS NOT NULL
-          AND rli.product_canonical <> 'other' -- catch-all never feeds pricing (103)
-          AND rli.is_discount = false
-          AND CASE
-                WHEN rli.unit_price IS NOT NULL AND rli.unit_price > 0
-                  THEN rli.unit_price
-                WHEN rli.quantity IS NOT NULL AND rli.quantity > 0
-                  THEN round(rli.total_price::numeric / rli.quantity)::int
-                ELSE rli.total_price
-              END > 0
-          AND EXISTS (
-            SELECT 1 FROM receipt_share_settings s
-            WHERE s.user_id = r.created_by_user_id AND s.enabled
-          )
-        RETURNING id
+      // row-security-ignore: Cron job - this scanner's eligible lines only.
+      const lines = await tx<EligibleLineRow[]>`
+        SELECT product_canonical, taxonomy_version, quantity, unit,
+               unit_price, total_price
+        FROM receipt_line_items
+        WHERE receipt_id = ${receiptId}::uuid
+          AND product_canonical IS NOT NULL
+          AND product_canonical <> 'other'
+          AND is_discount = false
       `;
-      inserted = ins.length;
+      const ck = contributorKey(r.created_by_user_id, secret);
+      const city = normalizeCityForPool(r.city);
+      const postal = normalizePostalForPool(r.postal);
+      const facts: Array<{
+        contributor_key: string;
+        receipt_key: string;
+        product_canonical: string;
+        taxonomy_version: number;
+        unit: string;
+        unit_price: number;
+        currency: string;
+        week: string;
+        country: string;
+        state: string | null;
+        city: string | null;
+        postal: string | null;
+      }> = [];
+      for (const line of lines) {
+        const pricing = priceReceiptLine({
+          qty: line.quantity == null ? null : Number(line.quantity),
+          unit: line.unit,
+          unitPriceCents:
+            line.unit_price == null ? null : Number(line.unit_price),
+          totalCents: Number(line.total_price),
+        });
+        // Measure basis only: package-priced lines are not comparable.
+        if (!pricing || pricing.basis.kind !== 'measure' || pricing.rate <= 0) {
+          continue;
+        }
+        facts.push({
+          contributor_key: ck,
+          receipt_key: rk,
+          product_canonical: line.product_canonical,
+          taxonomy_version: line.taxonomy_version,
+          unit: canonicalToken(pricing.basis.unitClass),
+          unit_price: Math.round(pricing.rate * 10000) / 10000,
+          currency: r.currency,
+          week: r.week,
+          country: r.country,
+          state: r.state,
+          city,
+          postal,
+        });
+      }
+      if (facts.length > 0) {
+        // row-security-ignore: Cron job - basis-normalized facts, no user FK.
+        const ins = await tx`
+          INSERT INTO shared_price_facts ${tx(facts)} RETURNING id
+        `;
+        inserted = ins.length;
+      }
     }
     await tx`
       DELETE FROM shared_price_contribution_queue WHERE receipt_id = ${receiptId}::uuid

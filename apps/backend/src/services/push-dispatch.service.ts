@@ -137,13 +137,21 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
   }),
   receipt_price_low: (data) => {
     const name = asString(data.productName) ?? 'A grocery item';
-    const price =
+    const unitLabel = asString(data.unitLabel);
+    const formatted =
       typeof data.priceCents === 'number'
         ? NumberUtils.formatCurrency(
             data.priceCents,
             asString(data.currency) ?? 'USD',
           )
         : null;
+    // A measure-priced product shows its rate ("$2.49/gal"); a package price
+    // shows the amount alone.
+    const price = formatted
+      ? unitLabel
+        ? `${formatted}/${unitLabel}`
+        : formatted
+      : null;
     const budgetId = asString(data.budgetId);
     return {
       title: 'Lowest price yet',
@@ -152,7 +160,7 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
         : `${name} just hit the lowest price you've seen.`,
       tag: 'receipt-price-low',
       url: budgetId
-        ? `/tracker/budget/${budgetId}/reports/charts/insights`
+        ? `/tracker/budget/${budgetId}/reports/charts/receipt-prices`
         : '/notifications',
     };
   },
@@ -166,7 +174,7 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
         : 'See your grocery year in review: top products, savings, and the prices that moved.',
       tag: 'receipt-recap-annual',
       url: budgetId
-        ? `/tracker/budget/${budgetId}/reports/charts/insights`
+        ? `/tracker/budget/${budgetId}/reports/charts/receipt-recap`
         : '/notifications',
     };
   },

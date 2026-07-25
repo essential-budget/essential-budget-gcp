@@ -168,15 +168,21 @@ export async function captureDocShot(
   );
   const dir = join(ROOT, 'docs');
   mkdirSync(dir, { recursive: true });
-  const docsVariant = await page.evaluate(
-    () =>
-      (
-        window as typeof window & {
-          __DOC_SCREENSHOT_VARIANT__?: 'light' | 'dark';
-        }
-      ).__DOC_SCREENSHOT_VARIANT__,
-  );
-  const filename = docsVariant === 'dark' ? `${id}-dark.png` : `${id}.png`;
+  const { docsVariant, docsDevice } = await page.evaluate(() => {
+    const win = window as typeof window & {
+      __DOC_SCREENSHOT_VARIANT__?: 'light' | 'dark';
+      __DOC_SCREENSHOT_DEVICE__?: 'desktop';
+    };
+    return {
+      docsVariant: win.__DOC_SCREENSHOT_VARIANT__,
+      docsDevice: win.__DOC_SCREENSHOT_DEVICE__,
+    };
+  });
+  // `-dark` stays the TRAILING suffix (`id-desktop-dark.png`) so the help
+  // site's theme swap (`src.replace(/-dark\.png$/)`) works for both devices.
+  const deviceId = docsDevice === 'desktop' ? `${id}-desktop` : id;
+  const filename =
+    docsVariant === 'dark' ? `${deviceId}-dark.png` : `${deviceId}.png`;
   const needsFreezeStyle =
     options.preserveState ||
     (await target.evaluate(

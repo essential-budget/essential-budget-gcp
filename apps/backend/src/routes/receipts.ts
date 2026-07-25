@@ -45,16 +45,16 @@ import {
   type ReceiptListCursor,
 } from '../utils/receipt-list-cursor';
 import {
-  buildReceiptInsights,
-  buildReceiptProductDetail,
+  buildOverviewReport,
+  buildSpendingReport,
+  buildPricesReport,
+  buildPriceDetailReport,
+  buildStoresReport,
+  buildAreaReport,
+  buildAreaSeries,
   buildReceiptRecap,
-} from '../services/receipt-insights.service';
-import {
-  buildCommunityDashboard,
-  buildCommunityProductCheck,
-  buildCommunityProductSeries,
-  buildStoreGrid,
-} from '../services/receipt-community.service';
+} from '../services/receipt-reports.service';
+import type { CommunityGeoLevel } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   emitBatchComplete,
   recordBatchProgress,
@@ -74,7 +74,6 @@ import {
   ConfirmAssociationRequestSchema,
   ProposedAssociationPreviewRequestSchema,
   ClarifyReceiptProductsSchema,
-  type CommunityGeoLevel,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { clarifyReceiptProducts } from '../services/receipt/product-clarify.service';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -2092,25 +2091,38 @@ receiptsApp.get(
   },
 );
 
-// Insights dashboard (Plan 2, Phase 2.0a): the personal grocery analytics
-// engine. Free for everyone (Plan 2 decision 10: "My Receipts" personal
-// analytics are not premium-gated); the real tier is passed only so the
-// payload carries it for conversion telemetry. Read-only - no AI, no writes,
-// no rate limit needed.
+// Receipt reports (reports rebuild): Overview, Spending, Price History, and
+// Stores & Savings, all computed at query time from the budget's eligible
+// receipts (refunds and pending duplicates excluded). Free for everyone
+// (Plan 2 decision 10 stands: analytics are not the conversion surface).
+// Read-only - no AI, no writes, no rate limit needed.
 receiptsApp.get(
-  '/budgets/:budgetId/receipts/insights',
+  '/budgets/:budgetId/receipts/reports/overview',
   requireBudgetAccess('view'),
   async (c) => {
     const budgetId = c.req.param('budgetId');
     const pgUserId = c.get('pgUserId');
-    const status =
-      await createSubscriptionService().getSubscriptionStatus(pgUserId);
-    const dashboard = await buildReceiptInsights(
-      pgUserId,
-      budgetId,
-      status.isPremium ? 'premium' : 'free',
-    );
-    return c.json(dashboard);
+    return c.json(await buildOverviewReport(pgUserId, budgetId));
+  },
+);
+
+receiptsApp.get(
+  '/budgets/:budgetId/receipts/reports/spending',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    return c.json(await buildSpendingReport(pgUserId, budgetId));
+  },
+);
+
+receiptsApp.get(
+  '/budgets/:budgetId/receipts/reports/prices',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    return c.json(await buildPricesReport(pgUserId, budgetId));
   },
 );
 
@@ -2125,20 +2137,84 @@ function safeDecodeParam(raw: string): string | null {
   }
 }
 
-// Per-product detail page (Plan 2 section 3.2): the Price Watch drill-down.
-// Free for everyone (Plan 2 decision 10: personal analytics are free), RLS-
-// scoped by requireBudgetAccess. `:product` is the URL-encoded product_canonical.
+// Per-product price detail (the Price History drill-down): the purchase
+// series on the product's dominant price basis, per-store medians, size
+// history, and (for an eligible sharer with a matching area cell) the weekly
+// community band. `:product` is the URL-encoded product_canonical.
 receiptsApp.get(
-  '/budgets/:budgetId/receipts/insights/products/:product',
+  '/budgets/:budgetId/receipts/reports/prices/:product',
   requireBudgetAccess('view'),
   async (c) => {
     const budgetId = c.req.param('budgetId');
     const pgUserId = c.get('pgUserId');
     const product = safeDecodeParam(c.req.param('product'));
     if (product === null) return c.json({ error: 'Invalid product' }, 400);
-    const detail = await buildReceiptProductDetail(pgUserId, budgetId, product);
+    const detail = await buildPriceDetailReport(pgUserId, budgetId, product);
     if (!detail) return c.json({ error: 'No data for this product yet' }, 404);
     return c.json(detail);
+  },
+);
+
+// Stores & Savings: per-product store comparison over the trailing year with
+// an honest switch-savings estimate; area medians appear only for an
+// eligible sharer (the decision-8 data-for-data gate, enforced in the
+// service as data visibility, never a 403).
+receiptsApp.get(
+  '/budgets/:budgetId/receipts/reports/stores',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    return c.json(await buildStoresReport(pgUserId, budgetId));
+  },
+);
+
+/** Parse the optional `?geo=` selector value; anything not N/S/C/P is
+ * ignored so the report falls back to its finest-published default. */
+function parseGeoLevel(
+  value: string | undefined,
+): CommunityGeoLevel | undefined {
+  return value === 'N' || value === 'S' || value === 'C' || value === 'P'
+    ? value
+    : undefined;
+}
+
+// Area Prices: the community report. Every taxonomy product with published,
+// k-anonymized prices in the viewer's area, browsable by geo level, with
+// the area's price change over the published window. The decision-8
+// data-for-data gate is enforced in the service (status ladder, never 403).
+receiptsApp.get(
+  '/budgets/:budgetId/receipts/reports/area',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const geo = parseGeoLevel(c.req.query('geo'));
+    return c.json(await buildAreaReport(pgUserId, budgetId, undefined, geo));
+  },
+);
+
+// Weekly area series for one product (the Area Prices chart).
+receiptsApp.get(
+  '/budgets/:budgetId/receipts/reports/area/series/:product',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const product = safeDecodeParam(c.req.param('product'));
+    if (product === null) return c.json({ error: 'Invalid product' }, 400);
+    const geo = parseGeoLevel(c.req.query('geo'));
+    const series = await buildAreaSeries(
+      pgUserId,
+      budgetId,
+      product,
+      undefined,
+      geo,
+    );
+    if (!series) {
+      return c.json({ error: 'No area data for this product yet' }, 404);
+    }
+    return c.json(series);
   },
 );
 
@@ -2153,7 +2229,7 @@ const RECAP_YEAR_RE = /^\d{4}$/;
 const RECAP_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 receiptsApp.get(
-  '/budgets/:budgetId/receipts/insights/recap/year/:year',
+  '/budgets/:budgetId/receipts/reports/recap/year/:year',
   requireBudgetAccess('view'),
   async (c) => {
     const year = c.req.param('year');
@@ -2176,7 +2252,7 @@ receiptsApp.get(
 );
 
 receiptsApp.get(
-  '/budgets/:budgetId/receipts/insights/recap/month/:month',
+  '/budgets/:budgetId/receipts/reports/recap/month/:month',
   requireBudgetAccess('view'),
   async (c) => {
     const month = c.req.param('month');
@@ -2195,95 +2271,6 @@ receiptsApp.get(
       status.isPremium ? 'premium' : 'free',
     );
     return c.json(recap);
-  },
-);
-
-// Community prices / Shared Receipts (Plan 2, phase 2.5): the pooled, geo-
-// queryable "you vs your area" surface, served from the published, k-anonymized
-// rollups only. Read-only - no AI, no writes, no rate limit. The data-for-data
-// access gate (decision 8: currently sharing + a legit receipt in 30 days) is
-// enforced inside the service, which returns eligible:false with no pooled data
-// for a non-contributing member (a data-visibility gate, not an auth error -
-// budget access is already enforced by requireBudgetAccess).
-/** Parse the optional `?geo=` selector value; anything not N/S/C/P is ignored
- * so the dashboard/series falls back to its finest-published default. */
-function parseGeoLevel(
-  value: string | undefined,
-): CommunityGeoLevel | undefined {
-  return value === 'N' || value === 'S' || value === 'C' || value === 'P'
-    ? value
-    : undefined;
-}
-
-receiptsApp.get(
-  '/budgets/:budgetId/receipts/community',
-  requireBudgetAccess('view'),
-  async (c) => {
-    const budgetId = c.req.param('budgetId');
-    const pgUserId = c.get('pgUserId');
-    const geo = parseGeoLevel(c.req.query('geo'));
-    const dashboard = await buildCommunityDashboard(
-      pgUserId,
-      budgetId,
-      undefined,
-      geo,
-    );
-    return c.json(dashboard);
-  },
-);
-
-// Per-product weekly community series (chart 1, "you vs your area over time"):
-// the published rollups for one product at one geo level, windowed to the
-// recent weeks. `:product` is the URL-encoded product_canonical; `?geo=` pins
-// the level (else finest published). Same data-for-data gate as the dashboard.
-receiptsApp.get(
-  '/budgets/:budgetId/receipts/community/series/:product',
-  requireBudgetAccess('view'),
-  async (c) => {
-    const budgetId = c.req.param('budgetId');
-    const pgUserId = c.get('pgUserId');
-    const product = safeDecodeParam(c.req.param('product'));
-    if (product === null) return c.json({ error: 'Invalid product' }, 400);
-    const geo = parseGeoLevel(c.req.query('geo'));
-    const series = await buildCommunityProductSeries(
-      pgUserId,
-      budgetId,
-      product,
-      undefined,
-      geo,
-    );
-    return c.json(series);
-  },
-);
-
-// Store cheat-sheet (chart 3): the viewer's average unit price per repeat
-// product at each of their stores plus the area median. The per-store matrix is
-// the viewer's own RLS-scoped data; the area median is gated like the rest of
-// the community surface. Read-only - no AI, no writes, no rate limit.
-receiptsApp.get(
-  '/budgets/:budgetId/receipts/community/store-grid',
-  requireBudgetAccess('view'),
-  async (c) => {
-    const budgetId = c.req.param('budgetId');
-    const pgUserId = c.get('pgUserId');
-    const geo = parseGeoLevel(c.req.query('geo'));
-    const grid = await buildStoreGrid(pgUserId, budgetId, geo);
-    return c.json(grid);
-  },
-);
-
-// Per-product Community Price Check (section 4.4): the product-detail comparison
-// block. `:product` is the URL-encoded product_canonical.
-receiptsApp.get(
-  '/budgets/:budgetId/receipts/community/price/:product',
-  requireBudgetAccess('view'),
-  async (c) => {
-    const budgetId = c.req.param('budgetId');
-    const pgUserId = c.get('pgUserId');
-    const product = safeDecodeParam(c.req.param('product'));
-    if (product === null) return c.json({ error: 'Invalid product' }, 400);
-    const check = await buildCommunityProductCheck(pgUserId, budgetId, product);
-    return c.json(check);
   },
 );
 

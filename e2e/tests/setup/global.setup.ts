@@ -386,7 +386,7 @@ setup('authenticate primary user', async ({ page, context }) => {
     uid: authData.localId,
     email: authData.email,
     emailVerified: true,
-    displayName: 'Test User',
+    displayName: TEST_USER.DISPLAY_NAME,
     isAnonymous: false,
     providerData: [],
     stsTokenManager: {
@@ -455,9 +455,14 @@ setup('authenticate primary user', async ({ page, context }) => {
   });
 
   // Try to verify test budget, but allow continuation if it fails
-  // Infrastructure verification is the priority here
+  // Infrastructure verification is the priority here (docs runs rename the
+  // budget to Family Budget in the docs fixture seed).
+  const expectedBudgetName =
+    process.env.DOCS_SCREENSHOTS === '1' ? 'Family Budget' : 'Test Budget';
   try {
-    await expect(page.getByText('Test Budget')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(expectedBudgetName)).toBeVisible({
+      timeout: 5000,
+    });
     console.log('  ✓ Test budget visible - infrastructure fully verified');
   } catch {
     console.log(
@@ -501,7 +506,7 @@ setup('authenticate stranger user', async ({ page, context }) => {
     uid: authData.localId,
     email: authData.email,
     emailVerified: true,
-    displayName: 'Stranger User',
+    displayName: STRANGER_USER.DISPLAY_NAME,
     isAnonymous: false,
     providerData: [],
     stsTokenManager: {

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from '../../fixtures/auth.fixture';
+import { BAN_TARGET_USER, STRANGER_USER } from '../../fixtures/test-users';
 import { captureDocShot } from '../../utils/screenshots';
 import {
   clickGridRow,
@@ -56,7 +57,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
     );
     await modal
       .locator('ion-input[placeholder="Enter budget name"] input')
-      .fill('Vacation Budget');
+      .fill('Beach House');
     await captureDocShot(page, modal, 'budgets-create-dialog');
   });
 
@@ -69,8 +70,10 @@ test.describe('Budgets and sharing documentation screenshots', () => {
       height: SHARED_BUDGET_CAPTURE_HEIGHT,
     });
     const modal = await openDocsBudgetEdit(page, 'Family Budget');
-    await expect(modal.getByText('stranger@e2etest.com')).toBeVisible();
-    await expect(modal.getByText('ban-target@e2etest.com')).toBeVisible();
+    // Under DOCS_SCREENSHOTS=1 these resolve to the user-presentable
+    // fixture identities (sam@example.com / riley@example.com).
+    await expect(modal.getByText(STRANGER_USER.EMAIL)).toBeVisible();
+    await expect(modal.getByText(BAN_TARGET_USER.EMAIL)).toBeVisible();
     await captureDocShot(page, modal, 'budgets-edit-shared');
     await captureDocShot(page, modal, 'sharing-collaborators');
   });
@@ -91,7 +94,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
     await waitForAppReady(page);
     const grid = page.getByTestId('budgets-data-grid');
     await waitForGridToLoad(grid);
-    const row = await scrollGridUntilRowVisible(grid, 'Rename Target');
+    const row = await scrollGridUntilRowVisible(grid, 'Road Trip 2026');
     await clickGridRow(row);
     await page.getByRole('button', { name: 'Delete Budget' }).click();
     const modal = page.locator('ion-modal.show-modal').last();
@@ -101,7 +104,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the Access Level selector', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Rename Target');
+    const modal = await openDocsBudgetEdit(page, 'Road Trip 2026');
     const dialog = await clickIonSelectAndWaitForDialog(
       page,
       modal.locator('.access-level-select'),
@@ -121,7 +124,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
     authedPage,
   }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Rename Target');
+    const modal = await openDocsBudgetEdit(page, 'Road Trip 2026');
     const dialog = await clickIonSelectAndWaitForDialog(
       page,
       modal.locator('.access-level-select'),

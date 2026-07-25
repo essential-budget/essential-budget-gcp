@@ -47,11 +47,12 @@ import D3UpcomingBillsChart, {
 import SubscriptionsList from '../components/charts/SubscriptionsList';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
-import ReceiptInsightsDashboard from '@/features/receipts/insights/ReceiptInsightsDashboard';
-import YouVsAreaChart from '@/features/receipts/insights/community/charts/YouVsAreaChart';
-import SavingsFinderChart from '@/features/receipts/insights/community/charts/SavingsFinderChart';
-import StoreGridChart from '@/features/receipts/insights/community/charts/StoreGridChart';
-import BasketWaterfallChart from '@/features/receipts/insights/community/charts/BasketWaterfallChart';
+import OverviewReport from '@/features/receipts/reports/OverviewReport';
+import SpendingReport from '@/features/receipts/reports/SpendingReport';
+import PricesReport from '@/features/receipts/reports/PricesReport';
+import StoresReport from '@/features/receipts/reports/StoresReport';
+import AreaReport from '@/features/receipts/reports/AreaReport';
+import RecapReport from '@/features/receipts/reports/RecapReport';
 import {
   chartTypes,
   migrateReportId,
@@ -86,7 +87,42 @@ const CHARTS_WITH_HISTORY_SUPPORT = new Set([
   'cashflow-bars',
   'cashflow-sankey',
   'category',
+  // The ranged receipt reports navigate to past periods through the same
+  // arrows.
+  'receipt-recap',
+  'receipt-spending',
+  'receipt-prices',
 ]);
+
+/**
+ * The receipt reports that take the standard date range control, with the
+ * periods each supports (Pay Period is a budgeting concept the receipt
+ * reports deliberately do not depend on) and the period to coerce to when
+ * an unsupported one is selected. Receipt reports absent here (Overview,
+ * Stores & Savings, Area Prices) are anchored to "now" and hide the range.
+ */
+const RECEIPT_RANGED_CHARTS: Record<
+  string,
+  { periods: PeriodType[]; fallback: PeriodType }
+> = {
+  'receipt-recap': { periods: ['monthly', 'yearly'], fallback: 'monthly' },
+  'receipt-spending': {
+    periods: ['monthly', 'quarterly', 'yearly'],
+    fallback: 'monthly',
+  },
+  'receipt-prices': {
+    periods: ['weekly', 'monthly', 'quarterly', 'yearly'],
+    fallback: 'yearly',
+  },
+};
+const ALL_PERIODS: PeriodType[] = [
+  'daily',
+  'weekly',
+  'payperiod',
+  'monthly',
+  'quarterly',
+  'yearly',
+];
 
 const ChartsPage: React.FC = () => {
   const { budgetTrackerService, isMobile } = useApp();
@@ -249,6 +285,17 @@ const ChartsPage: React.FC = () => {
     setPeriodOffset(0);
     StorageUtils.saveChartsPeriodType(newPeriod);
   }, []);
+
+  // Each ranged receipt report supports a subset of periods: coerce an
+  // unsupported one (from another chart or a saved preference) to that
+  // report's default.
+  useEffect(() => {
+    const ranged = RECEIPT_RANGED_CHARTS[selectedChart];
+    if (ranged && !ranged.periods.includes(selectedPeriod)) {
+      setSelectedPeriod(ranged.fallback);
+      setPeriodOffset(0);
+    }
+  }, [selectedChart, selectedPeriod]);
 
   const gate = useVisibilityGate();
 
@@ -415,61 +462,101 @@ const ChartsPage: React.FC = () => {
         return (
           <>
             <p style={{ margin: '0 0 12px 0' }}>
-              <strong>What it shows:</strong> Your personal grocery inflation,
-              the price trend of every product you rebuy, shrinkflation alerts,
-              a store-by-store basket comparison, and what you have saved.
+              <strong>What it shows:</strong> This month's receipt spending
+              compared with the same days last month, your price trend, your
+              potential savings, the biggest price movers, and your shareable
+              recaps.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Data source:</strong> Line items from itemized receipts
-              you scanned on the Receipts tab. Receipts still being reviewed do
-              not count until you confirm them.
+              <strong>Data source:</strong> Receipts you scanned on the Receipts
+              tab. Returns and receipts still being reviewed never count, and a
+              number only appears once there is enough history behind it.
             </p>
           </>
         );
-      case 'community-trend':
+      case 'receipt-spending':
         return (
           <>
             <p style={{ margin: '0 0 12px 0' }}>
-              <strong>What it shows:</strong> What you pay for a product over
-              time (your purchases) against the community median for your area,
-              inside a shaded typical-price band.
+              <strong>What it shows:</strong> What you actually paid on receipts
+              each month (including tax), stacked by department or by store.
+              Stacks always add up to the money that left your account.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Data source:</strong> Anonymized prices from shoppers near
-              you, shown only while you share your own receipts. Pick a product
-              and an area level (National to ZIP) from the controls above.
+              <strong>Tip:</strong> Switch between Departments and Stores in the
+              chart settings (the gear button). The date range control above
+              sets the bar size (Monthly, Quarterly, or Yearly) and the arrows
+              step through older periods; hover a bar for its breakdown.
             </p>
           </>
         );
-      case 'community-savings':
+      case 'receipt-prices':
         return (
           <>
             <p style={{ margin: '0 0 12px 0' }}>
-              <strong>What it shows:</strong> One bubble per product you rebuy.
-              Bubbles to the right are where you pay more than your area; bigger
-              bubbles are products you spend more on per year, so the top-right
-              is where to look first.
+              <strong>What it shows:</strong> Every price you paid for a product
+              over time, per unit (a 2-gallon jug and a 1-gallon jug compare
+              fairly), with each dot a real purchase you can open.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Tip:</strong> Tap a bubble to open that product over time.
+              <strong>Your area:</strong> If you share receipt prices, a shaded
+              band shows the typical anonymous price range near you.
+            </p>
+            <p style={{ margin: '12px 0 0 0' }}>
+              <strong>Tip:</strong> The date range control above zooms the chart
+              (Weekly, Monthly, Quarterly, or Yearly); the side panel always
+              covers your full history.
             </p>
           </>
         );
-      case 'community-stores':
+      case 'receipt-stores':
         return (
-          <p style={{ margin: 0 }}>
-            <strong>What it shows:</strong> A grid of your products against your
-            stores plus the area median, colored cheapest (green) to priciest
-            (red) per row, so you can see who is cheapest for what.
-          </p>
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> For each product you buy
+              repeatedly, what each of your stores typically charges (and the
+              area price when you share), plus an estimate of what buying at the
+              cheapest source would save per year at your usual quantities.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Honesty note:</strong> Estimates come only from your
+              observed purchases; a product with too little history says so
+              instead of guessing.
+            </p>
+          </>
         );
-      case 'community-basket':
+      case 'receipt-area':
         return (
-          <p style={{ margin: 0 }}>
-            <strong>What it shows:</strong> Each product you rebuy as a step up
-            (you pay more than the area) or down (you pay less), accumulating to
-            a net, annualized to a yearly over/under for your basket.
-          </p>
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> Typical prices shoppers in your
+              area pay for common products, and how those prices moved over the
+              last six months. Use the gear to switch between your ZIP code,
+              city, state, and country.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Privacy:</strong> This report unlocks when you share your
+              receipt prices. Everything is anonymous, and an area only
+              publishes once enough different contributors are in it, so no
+              one's individual prices can ever be picked out.
+            </p>
+          </>
+        );
+      case 'receipt-recap':
+        return (
+          <>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>What it shows:</strong> A fun, shareable recap of your
+              scanned receipts for one period: your top products, price movers,
+              and highlights. Pick Monthly or Yearly above the chart and use the
+              arrows to move between periods.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Sharing:</strong> The Share button renders an image in
+              your theme's colors. No receipt images or budget details leave the
+              app.
+            </p>
+          </>
         );
       case 'unresolved-expenses':
         return (
@@ -1066,11 +1153,70 @@ const ChartsPage: React.FC = () => {
     switch (selectedChart) {
       case 'insights':
         return (
-          <ReceiptInsightsDashboard
+          <OverviewReport
             key="insights"
             budgetId={budgetId}
             currency={currency}
             legendHeader={legendHeader}
+          />
+        );
+      case 'receipt-spending':
+        return (
+          <SpendingReport
+            key="receipt-spending"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            onToolbarSettingsClick={setToolbarSettingsClick}
+            selectedPeriod={selectedPeriod}
+            periodOffset={periodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={handleNavigationStateChange}
+          />
+        );
+      case 'receipt-prices':
+        return (
+          <PricesReport
+            key="receipt-prices"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            selectedPeriod={selectedPeriod}
+            periodOffset={periodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={handleNavigationStateChange}
+          />
+        );
+      case 'receipt-stores':
+        return (
+          <StoresReport
+            key="receipt-stores"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+          />
+        );
+      case 'receipt-area':
+        return (
+          <AreaReport
+            key="receipt-area"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            onToolbarSettingsClick={setToolbarSettingsClick}
+          />
+        );
+      case 'receipt-recap':
+        return (
+          <RecapReport
+            key="receipt-recap"
+            budgetId={budgetId}
+            currency={currency}
+            legendHeader={legendHeader}
+            selectedPeriod={selectedPeriod}
+            periodOffset={periodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={handleNavigationStateChange}
           />
         );
       case 'cashflow-bars':
@@ -1188,47 +1334,6 @@ const ChartsPage: React.FC = () => {
             legendHeader={legendHeader}
           />
         );
-      case 'community-trend':
-        return (
-          <YouVsAreaChart
-            key="community-trend"
-            budgetId={budgetId}
-            currency={currency}
-            legendHeader={legendHeader}
-            onToolbarSettingsClick={setToolbarSettingsClick}
-          />
-        );
-      case 'community-savings':
-        return (
-          <SavingsFinderChart
-            key="community-savings"
-            budgetId={budgetId}
-            currency={currency}
-            legendHeader={legendHeader}
-            onOpenTrend={() => handleChartSelect('community-trend')}
-            onToolbarSettingsClick={setToolbarSettingsClick}
-          />
-        );
-      case 'community-stores':
-        return (
-          <StoreGridChart
-            key="community-stores"
-            budgetId={budgetId}
-            currency={currency}
-            legendHeader={legendHeader}
-            onToolbarSettingsClick={setToolbarSettingsClick}
-          />
-        );
-      case 'community-basket':
-        return (
-          <BasketWaterfallChart
-            key="community-basket"
-            budgetId={budgetId}
-            currency={currency}
-            legendHeader={legendHeader}
-            onToolbarSettingsClick={setToolbarSettingsClick}
-          />
-        );
       default:
         return null;
     }
@@ -1278,9 +1383,19 @@ const ChartsPage: React.FC = () => {
           onNextPeriod={handleNextPeriod}
           canGoPrevious={canGoPrevious}
           canGoNext={canGoNext}
-          disabled={filteredEvents.length === 0 || isHistoryLoading}
+          disabled={
+            (filteredEvents.length === 0 && !isReceiptReport(selectedChart)) ||
+            isHistoryLoading
+          }
           onSettingsClick={toolbarSettingsClick ?? undefined}
-          excludePeriods={['daily']}
+          excludePeriods={
+            RECEIPT_RANGED_CHARTS[selectedChart]
+              ? ALL_PERIODS.filter(
+                  (p) =>
+                    !RECEIPT_RANGED_CHARTS[selectedChart].periods.includes(p),
+                )
+              : ['daily']
+          }
           showForecastPeriod={
             selectedChart !== 'subscriptions' && !isReceiptReport(selectedChart)
           }
@@ -1288,7 +1403,9 @@ const ChartsPage: React.FC = () => {
           isAtToday={periodOffset === 0}
           rightItems={chartRightItems}
           hideDateRange={
-            selectedChart === 'subscriptions' || isReceiptReport(selectedChart)
+            selectedChart === 'subscriptions' ||
+            (isReceiptReport(selectedChart) &&
+              !RECEIPT_RANGED_CHARTS[selectedChart])
           }
           onReconcile={
             // Hide reconcile for Plaid budgets when user is no longer premium —

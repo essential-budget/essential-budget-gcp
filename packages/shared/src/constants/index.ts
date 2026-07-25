@@ -56,6 +56,15 @@ export {
   normalizeCanonicalProduct,
 } from './product-taxonomy';
 
+// Department rollup for the taxonomy (receipt Spending report)
+export {
+  RECEIPT_DEPARTMENTS,
+  type ReceiptDepartment,
+  departmentOf,
+  departmentLabel,
+  receiptDepartmentMembership,
+} from './product-departments';
+
 // Export premium features
 export {
   PREMIUM_FEATURES,

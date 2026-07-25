@@ -1,0 +1,206 @@
+/**
+ * Window math tests for the receipt reports' date range control: bucket
+ * aggregation and arrow bounds for Spending, calendar zoom windows for
+ * Price History. All over an injected now (no real-clock dependency).
+ */
+
+import { describe, it, expect } from 'vitest';
+import type { SpendingMonth } from '@my-eb-app/shared/schemas/budget-tracker';
+import {
+  compactRangeLabel,
+  priceWindow,
+  spendingWindow,
+} from './reportPeriodWindow';
+
+const month = (
+  key: string,
+  totalCents: number,
+  byDepartment: Record<string, number> = { produce: totalCents },
+): SpendingMonth => ({
+  month: key,
+  totalCents,
+  receipts: 1,
+  byDepartment,
+  byStore: { Kroger: totalCents },
+});
+
+const NOW = new Date(2026, 6, 24); // July 24, 2026
+
+describe('spendingWindow', () => {
+  const months = [
+    month('2025-06', 1000),
+    month('2025-08', 2000),
+    month('2026-06', 3000),
+    month('2026-07', 4000),
+  ];
+
+  it('monthly: 12 calendar-continuous buckets ending at the current month', () => {
+    const w = spendingWindow(months, 'monthly', 0, NOW);
+    expect(w.buckets).toHaveLength(12);
+    expect(w.buckets[0].key).toBe('2025-08');
+    expect(w.buckets[11].key).toBe('2026-07');
+    expect(w.buckets[11].totalCents).toBe(4000);
+    // Missing months render as zero buckets, never gaps.
+    expect(w.buckets[1].totalCents).toBe(0);
+    expect(w.rangeLabel).toBe('Aug 2025 to Jul 2026');
+    // 2025-06 predates the window, so the back arrow stays live.
+    expect(w.canPrev).toBe(true);
+    expect(w.canNext).toBe(false);
+  });
+
+  it('monthly: a negative offset shifts the window into the past', () => {
+    const w = spendingWindow(months, 'monthly', -12, NOW);
+    expect(w.buckets[11].key).toBe('2025-07');
+    expect(w.buckets[10].key).toBe('2025-06');
+    expect(w.buckets[10].totalCents).toBe(1000);
+    expect(w.canNext).toBe(true);
+  });
+
+  it('quarterly: aggregates months into 8 quarter buckets', () => {
+    const w = spendingWindow(months, 'quarterly', 0, NOW);
+    expect(w.buckets).toHaveLength(8);
+    expect(w.buckets[7].key).toBe('2026-Q3');
+    expect(w.buckets[7].label).toBe('Q3 2026');
+    expect(w.buckets[7].totalCents).toBe(4000); // July only
+    expect(w.buckets[6].totalCents).toBe(3000); // Q2 = June
+    expect(w.buckets[7].byDepartment.produce).toBe(4000);
+  });
+
+  it('yearly: aggregates months into 5 year buckets', () => {
+    const w = spendingWindow(months, 'yearly', 0, NOW);
+    expect(w.buckets).toHaveLength(5);
+    expect(w.buckets[4].key).toBe('2026');
+    expect(w.buckets[4].totalCents).toBe(7000);
+    expect(w.buckets[3].totalCents).toBe(3000); // 2025
+    expect(w.rangeLabel).toBe('2022 to 2026');
+    expect(w.canPrev).toBe(false); // nothing predates 2022
+  });
+
+  it('empty series: no navigation anywhere', () => {
+    const w = spendingWindow([], 'monthly', 0, NOW);
+    expect(w.buckets.every((b) => b.receipts === 0)).toBe(true);
+    expect(w.canPrev).toBe(false);
+    expect(w.canNext).toBe(false);
+  });
+});
+
+describe('compactRangeLabel', () => {
+  it('shortens years to two digits and tightens the joiner when too long', () => {
+    expect(compactRangeLabel('Aug 2025 to Jul 2026')).toBe("Aug '25 - Jul '26");
+    expect(compactRangeLabel('Q4 2024 to Q3 2026')).toBe("Q4 '24 - Q3 '26");
+    expect(compactRangeLabel('Week of Jul 20, 2026')).toBe(
+      "Week of Jul 20, '26",
+    );
+  });
+
+  it('leaves labels that already fit untouched (owner feedback: a bare year must stay "2026", never "\'26")', () => {
+    expect(compactRangeLabel('2026')).toBe('2026');
+    expect(compactRangeLabel('2022 to 2026')).toBe('2022 to 2026');
+    expect(compactRangeLabel('Jul 2026')).toBe('Jul 2026');
+    expect(compactRangeLabel('Q3 2026')).toBe('Q3 2026');
+  });
+});
+
+describe('priceWindow', () => {
+  it('weekly: a Monday-aligned week containing now', () => {
+    // July 24, 2026 is a Friday; its week starts Monday July 20.
+    const w = priceWindow('weekly', 0, NOW);
+    expect(w.startKey).toBe('2026-07-20');
+    expect(w.endKeyExclusive).toBe('2026-07-27');
+    expect(w.label).toBe('Week of Jul 20, 2026');
+  });
+
+  it('weekly: offsets walk whole weeks', () => {
+    const w = priceWindow('weekly', -2, NOW);
+    expect(w.startKey).toBe('2026-07-06');
+    expect(w.endKeyExclusive).toBe('2026-07-13');
+  });
+
+  it('monthly and quarterly windows are calendar-aligned', () => {
+    expect(priceWindow('monthly', 0, NOW)).toEqual({
+      startKey: '2026-07-01',
+      endKeyExclusive: '2026-08-01',
+      label: 'Jul 2026',
+    });
+    expect(priceWindow('monthly', -7, NOW)).toEqual({
+      startKey: '2025-12-01',
+      endKeyExclusive: '2026-01-01',
+      label: 'Dec 2025',
+    });
+    expect(priceWindow('quarterly', 0, NOW)).toEqual({
+      startKey: '2026-07-01',
+      endKeyExclusive: '2026-10-01',
+      label: 'Q3 2026',
+    });
+    expect(priceWindow('quarterly', -2, NOW)).toEqual({
+      startKey: '2026-01-01',
+      endKeyExclusive: '2026-04-01',
+      label: 'Q1 2026',
+    });
+  });
+
+  it('yearly windows span the calendar year', () => {
+    expect(priceWindow('yearly', -1, NOW)).toEqual({
+      startKey: '2025-01-01',
+      endKeyExclusive: '2026-01-01',
+      label: '2025',
+    });
+  });
+});
+
+/**
+ * Seeded conservation property: for ANY random monthly series and any
+ * granularity/offset, the window's buckets must sum to exactly the raw
+ * months they cover: aggregation can never create or lose a cent.
+ */
+describe('spendingWindow conservation (seeded property test)', () => {
+  const mulberry32 = (seed: number) => () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  it('buckets always sum to the covered raw months, to the cent', () => {
+    const rand = mulberry32(20260724);
+    for (let run = 0; run < 60; run++) {
+      // A sparse random series over the five years before NOW.
+      const months: SpendingMonth[] = [];
+      for (let back = 59; back >= 0; back--) {
+        if (rand() < 0.5) continue;
+        const d = new Date(NOW.getFullYear(), NOW.getMonth() - back, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const cents = Math.ceil(rand() * 100000);
+        months.push(month(key, cents, { produce: cents }));
+      }
+      const granularity = (['monthly', 'quarterly', 'yearly'] as const)[
+        Math.floor(rand() * 3)
+      ];
+      const offset = -Math.floor(rand() * 12);
+      const w = spendingWindow(months, granularity, offset, NOW);
+
+      const inWindow = (key: string) =>
+        w.buckets.some((b) => {
+          if (granularity === 'monthly') return b.key === key;
+          const [y, m] = key.split('-').map(Number);
+          if (granularity === 'yearly') return b.key === String(y);
+          return b.key === `${y}-Q${Math.floor((m - 1) / 3) + 1}`;
+        });
+      const expected = months
+        .filter((m) => inWindow(m.month))
+        .reduce((s, m) => s + m.totalCents, 0);
+      const actual = w.buckets.reduce((s, b) => s + b.totalCents, 0);
+      expect(actual).toBe(expected);
+      // Per-bucket splits conserve their own totals too.
+      for (const b of w.buckets) {
+        expect(Object.values(b.byDepartment).reduce((s, v) => s + v, 0)).toBe(
+          b.totalCents,
+        );
+        expect(Object.values(b.byStore).reduce((s, v) => s + v, 0)).toBe(
+          b.totalCents,
+        );
+      }
+    }
+  });
+});

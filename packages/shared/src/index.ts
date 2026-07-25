@@ -133,6 +133,7 @@ export * from './utils/TransactionHasher';
 export * from './utils/IntelligentTransactionParser';
 export * from './utils/DateUtils';
 export * from './utils/NumberUtils';
+export * from './utils/receiptUnits';
 export * from './utils/basket';
 export * from './utils/ScheduleFormatUtils';
 export * from './utils/FlowEventCalculator';

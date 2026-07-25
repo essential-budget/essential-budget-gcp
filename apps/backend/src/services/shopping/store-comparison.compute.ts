@@ -22,7 +22,7 @@ import {
   groupBy,
   dominantCurrency,
   type InsightFact,
-} from '../receipt-insights.compute';
+} from '../receipt-facts';
 
 /** Most common non-empty string in a list (representative name/unit for a product). */
 function mostCommon(values: Array<string | null>): string | null {

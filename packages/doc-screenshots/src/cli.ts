@@ -12,7 +12,11 @@ import sharp from 'sharp';
 import { assertNoEmDash } from './emdash';
 import { applyMarketingCopy, buildMarketingApplyPlan } from './marketing';
 import { docShots, marketingShots } from './manifest';
-import { expectedImageMarkdown, reconcileDocShots } from './reconcile';
+import {
+  appliedImageMarkdown,
+  expectedImageMarkdown,
+  reconcileDocShots,
+} from './reconcile';
 import { replacePlaceholder } from './rewrite';
 
 const repoRoot = resolve(import.meta.dirname, '../../..');
@@ -80,25 +84,35 @@ if (command === 'check') {
 
   for (const shot of docShots) {
     if (shot.status !== 'capturable' || !captured.has(shot.id)) continue;
-    const darkId = `${shot.id}-dark`;
-    if (!captured.has(darkId)) {
-      throw new Error(`Missing dark screenshot capture for ${shot.id}`);
+    const variantIds = [`${shot.id}-dark`];
+    if (!shot.phoneOnly) {
+      variantIds.push(`${shot.id}-desktop`, `${shot.id}-desktop-dark`);
+    }
+    for (const variantId of variantIds) {
+      if (!captured.has(variantId)) {
+        throw new Error(`Missing screenshot capture ${variantId}`);
+      }
     }
     const current = plannedDocs.get(shot.doc) ?? docs[shot.doc];
-    const imageMarkdown = expectedImageMarkdown(shot);
+    const imageMarkdown = appliedImageMarkdown(shot);
     assertNoEmDash(imageMarkdown, `Image markdown for ${shot.id}`);
     plannedDocs.set(
       shot.doc,
-      replacePlaceholder(current, shot.match, imageMarkdown),
+      replacePlaceholder(
+        current,
+        shot.match,
+        imageMarkdown,
+        // Docs applied before desktop capture existed carry the bare phone
+        // image; upgrade it to the paired form in place.
+        expectedImageMarkdown(shot),
+      ),
     );
-    plannedCopies.push({
-      source: resolve(captureRoot, `${shot.id}.png`),
-      destination: resolve(destinationRoot, `${shot.id}.png`),
-    });
-    plannedCopies.push({
-      source: resolve(captureRoot, `${darkId}.png`),
-      destination: resolve(destinationRoot, `${darkId}.png`),
-    });
+    for (const id of [shot.id, ...variantIds]) {
+      plannedCopies.push({
+        source: resolve(captureRoot, `${id}.png`),
+        destination: resolve(destinationRoot, `${id}.png`),
+      });
+    }
   }
 
   mkdirSync(destinationRoot, { recursive: true });

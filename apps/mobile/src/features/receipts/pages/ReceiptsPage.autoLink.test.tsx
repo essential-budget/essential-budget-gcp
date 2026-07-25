@@ -81,7 +81,7 @@ vi.mock('../services/ReceiptApiService', () => ({
     detach: vi.fn(),
   },
 }));
-vi.mock('../insights/useReceiptSharing', () => ({
+vi.mock('../sharing/useReceiptSharing', () => ({
   useReceiptSharing: () => ({ settings: null, setEnabled: vi.fn() }),
 }));
 // request just runs the factory so the real upload side effects fire (the page's

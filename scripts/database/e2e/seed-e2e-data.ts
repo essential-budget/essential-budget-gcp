@@ -34,17 +34,23 @@ if (!testUserFirebaseUid || !strangerUserFirebaseUid) {
   process.exit(1);
 }
 
+// Documentation captures publish real screenshots to the end-user help site,
+// so under DOCS_SCREENSHOTS=1 the fixture users carry user-presentable
+// identities. e2e/fixtures/test-users.ts mirrors this switch (the Firebase
+// emulator users are created from those constants); keep the two in sync.
+const DOCS = process.env.DOCS_SCREENSHOTS === '1';
+
 // Test user constants - Firebase UIDs come from the emulator
 const TEST_USER = {
   FIREBASE_UID: testUserFirebaseUid,
-  EMAIL: 'testuser@e2etest.com',
-  DISPLAY_NAME: 'Test User',
+  EMAIL: DOCS ? 'jordan@example.com' : 'testuser@e2etest.com',
+  DISPLAY_NAME: DOCS ? 'Jordan Rivera' : 'Test User',
 };
 
 const STRANGER_USER = {
   FIREBASE_UID: strangerUserFirebaseUid,
-  EMAIL: 'stranger@e2etest.com',
-  DISPLAY_NAME: 'Stranger User',
+  EMAIL: DOCS ? 'sam@example.com' : 'stranger@e2etest.com',
+  DISPLAY_NAME: DOCS ? 'Sam Patel' : 'Stranger User',
 };
 
 // Dedicated target for the admin ban-flow spec. Seeded (rather than created
@@ -52,8 +58,8 @@ const STRANGER_USER = {
 // bare API calls lack it and get geo-blocked in the browser.
 const BAN_TARGET_USER = {
   FIREBASE_UID: banTargetFirebaseUid,
-  EMAIL: 'ban-target@e2etest.com',
-  DISPLAY_NAME: 'Ban Target',
+  EMAIL: DOCS ? 'riley@example.com' : 'ban-target@e2etest.com',
+  DISPLAY_NAME: DOCS ? 'Riley Morgan' : 'Ban Target',
 };
 
 // Dedicated user for the Community Prices opt-in spec (account-level sharing
@@ -980,19 +986,23 @@ async function seedE2EData() {
     // insight card has "ready" data. Isolated from the receipt-linking sandbox
     // so its exact counts stay stable. Line items are wiped first for an
     // idempotent re-seed (receipts use ON CONFLICT (id) DO NOTHING).
+    // Lines carry qty + a recognized unit so the basis-aware report engine
+    // prices them per unit (milk per gallon, eggs per each).
     const insightReceipts: Array<{
       id: string;
       store: string;
       date: string;
-      lines: Array<[prod: string, name: string, price: number]>;
+      lines: Array<
+        [prod: string, name: string, price: number, qty: number, unit: string]
+      >;
     }> = [
       {
         id: 'e1000000-0000-4000-8000-000000000001',
         store: 'Kroger',
         date: '2026-01-10',
         lines: [
-          ['milk', 'Milk', 300],
-          ['eggs', 'Eggs', 250],
+          ['milk', 'Milk', 300, 1, 'gal'],
+          ['eggs', 'Eggs', 250, 12, 'ct'],
         ],
       },
       {
@@ -1000,21 +1010,21 @@ async function seedE2EData() {
         store: 'Walmart',
         date: '2026-02-10',
         lines: [
-          ['milk', 'Milk', 280],
-          ['eggs', 'Eggs', 240],
+          ['milk', 'Milk', 280, 1, 'gal'],
+          ['eggs', 'Eggs', 240, 12, 'ct'],
         ],
       },
       {
         id: 'e1000000-0000-4000-8000-000000000003',
         store: 'Kroger',
         date: '2026-03-10',
-        lines: [['milk', 'Milk', 340]],
+        lines: [['milk', 'Milk', 340, 1, 'gal']],
       },
       {
         id: 'e1000000-0000-4000-8000-000000000004',
         store: 'Kroger',
         date: '2026-03-12',
-        lines: [['eggs', 'Eggs', 260]],
+        lines: [['eggs', 'Eggs', 260, 12, 'ct']],
       },
     ];
     await sql`DELETE FROM receipt_line_items WHERE budget_id = ${INSIGHTS_BUDGET_ID}::uuid`;
@@ -1033,15 +1043,16 @@ async function seedE2EData() {
         ON CONFLICT (id) DO UPDATE SET line_item_count = EXCLUDED.line_item_count
       `;
       let lineNo = 1;
-      for (const [prod, name, price] of r.lines) {
+      for (const [prod, name, price, qty, unit] of r.lines) {
         await sql`
           INSERT INTO receipt_line_items (
             receipt_id, budget_id, line_no, raw_text, name_normalized,
-            product_canonical, unit_price, total_price, is_discount,
+            product_canonical, quantity, unit, total_price, is_discount,
             taxonomy_version
           ) VALUES (
             ${r.id}::uuid, ${INSIGHTS_BUDGET_ID}::uuid, ${lineNo},
-            ${name.toUpperCase()}, ${name}, ${prod}, ${price}, ${price}, false, 1
+            ${name.toUpperCase()}, ${name}, ${prod}, ${qty}, ${unit},
+            ${price}, false, 1
           )
         `;
         lineNo++;
@@ -1202,13 +1213,18 @@ async function seedE2EData() {
         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
       `;
 
-      // Per-product unit so contributor + testUser facts aggregate into the
-      // SAME rollup cell (the rollup keys on unit) and the dashboard matches the
-      // user's unit to the cell's.
+      // Per-product RECOGNIZED unit: since the reports rebuild the
+      // contribution job pools only measure-basis lines (canonical-unit
+      // rates), so every pooled product needs a unit the shared
+      // `receiptUnits` module understands ('loaf' would be excluded).
       const COMM_UNIT: Record<string, string> = {
         commmilk: 'gal',
-        commbread: 'loaf',
+        commbread: 'ea',
         commtruffle: 'oz',
+        // Real-taxonomy products the docs Family Budget also buys, so its
+        // Stores & Savings / Price History captures show live area prices.
+        milk: 'gal',
+        eggs: 'ct',
       };
       const COMM_STORES = [
         { raw: 'Kroger', norm: 'KROGER' },
@@ -1235,7 +1251,7 @@ async function seedE2EData() {
         scannerId: string;
         daysAgo: number;
         store: { raw: string; norm: string };
-        lines: Array<[prod: string, name: string, price: number]>;
+        lines: Array<[prod: string, name: string, price: number, qty?: number]>;
       }) => {
         const id = commId();
         const total = opts.lines.reduce((s, [, , p]) => s + p, 0);
@@ -1256,15 +1272,16 @@ async function seedE2EData() {
           ON CONFLICT (id) DO UPDATE SET line_item_count = EXCLUDED.line_item_count
         `;
         let lineNo = 1;
-        for (const [prod, name, price] of opts.lines) {
+        for (const [prod, name, price, qty] of opts.lines) {
           await sql`
             INSERT INTO receipt_line_items (
               receipt_id, budget_id, line_no, raw_text, name_normalized,
-              product_canonical, unit, unit_price, total_price, is_discount,
-              taxonomy_version
+              product_canonical, quantity, unit, unit_price, total_price,
+              is_discount, taxonomy_version
             ) VALUES (
               ${id}::uuid, ${opts.budgetId}::uuid, ${lineNo},
-              ${name.toUpperCase()}, ${name}, ${prod}, ${COMM_UNIT[prod] ?? 'ea'},
+              ${name.toUpperCase()}, ${name}, ${prod}, ${qty ?? null},
+              ${COMM_UNIT[prod] ?? 'ea'},
               ${price}, ${price}, false, 1
             )
             ON CONFLICT DO NOTHING
@@ -1294,9 +1311,19 @@ async function seedE2EData() {
           const daysAgo = (COMM_WEEKS - 1 - wk) * 7 + 3; // wk 7 = most recent
           const milk = 275 + wk * 4 + ((i % 7) - 3) * 4;
           const bread = 240 + wk * 3 + ((i % 5) - 2) * 4;
-          const lines: Array<[string, string, number]> = [
+          const lines: Array<[string, string, number, number?]> = [
             ['commmilk', 'Milk', milk],
             ['commbread', 'Bread', bread],
+            // Family Budget's real products: milk per gallon around $3.50-4.05,
+            // a dozen eggs around $3.60-4.20 (qty 12 so the pooled rate is
+            // per each, not per dozen), and a sourdough loaf around $4.20-4.80.
+            // Three taxonomy products publish, so the Area Prices summary
+            // clears AREA_SUMMARY_MIN_PRODUCTS and shows a real change.
+            ['milk', 'Whole milk', 350 + wk * 4 + ((i % 7) - 3) * 5, 1],
+            ['eggs', 'Eggs', 360 + wk * 4 + ((i % 5) - 2) * 6, 12],
+            // Near the docs family's own ~$2.89 loaf so the area median
+            // reads as a plausible neighborhood price, not bad data.
+            ['bread', 'Sourdough bread', 295 + wk * 4 + ((i % 6) - 2) * 5, 1],
           ];
           if (i < 5) lines.push(['commtruffle', 'Truffle', 4500 + i * 100]);
           await seedCommReceipt({

@@ -23,7 +23,7 @@ export * from './blocked-user.schema';
 export * from './flag-budget.schema';
 export * from './budget-invite.schema';
 export * from './receipt.schema';
-export * from './receipt-insights.schema';
+export * from './receipt-reports.schema';
 export * from './receipt-recap.schema';
 export * from './receipt-share.schema';
 export * from './receipt-community.schema';

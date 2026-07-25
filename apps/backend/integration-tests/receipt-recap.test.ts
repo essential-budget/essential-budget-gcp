@@ -14,7 +14,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { createReceiptRepository } from '../src/repositories/receipt.repository';
-import { buildReceiptRecap } from '../src/services/receipt-insights.service';
+import { buildReceiptRecap } from '../src/services/receipt-reports.service';
 
 const RUN_ID = randomUUID().slice(0, 8);
 const FIREBASE_UID = (id: string) => `firebase_${id}`;
@@ -56,27 +56,30 @@ beforeAll(async () => {
     return r!;
   };
 
-  // Pre-period (2024) milk for the mover baseline.
-  await seed(
-    {
-      pst: 'C',
-      mer: 'Kroger',
-      merN: 'KROGER',
-      dt: '2024-12-10',
-      tot: 260,
-      fp: `fp0-${RUN_ID}`,
-    },
-    [
+  // Pre-period (2024) milk for the mover baseline. TWO purchases: the
+  // rebuilt movers require >= 2 conforming purchases in BOTH windows.
+  for (const [i, dt] of ['2024-11-10', '2024-12-10'].entries()) {
+    await seed(
       {
-        line: 1,
-        raw: 'MILK',
-        nm: 'Milk',
-        prod: 'milk',
-        unitPrice: 260,
+        pst: 'C',
+        mer: 'Kroger',
+        merN: 'KROGER',
+        dt,
         tot: 260,
+        fp: `fp0${i}-${RUN_ID}`,
       },
-    ],
-  );
+      [
+        {
+          line: 1,
+          raw: 'MILK',
+          nm: 'Milk',
+          prod: 'milk',
+          unitPrice: 260,
+          tot: 260,
+        },
+      ],
+    );
+  }
   // R1 Kroger Jan 2025: milk 300, eggs 250
   await seed(
     {
@@ -240,10 +243,12 @@ describe('buildReceiptRecap - year (premium)', () => {
       'premium',
     );
     expect(r.topStore).not.toBeNull();
-    expect(r.savings).not.toBeNull();
-    expect(r.inflationPct).not.toBeNull();
-    // milk moved from the 2024 baseline (260) into 2025.
+    // milk moved from the 2024 baseline (260) into 2025 (median 300):
+    // both windows have >= 2 conforming (package-basis) purchases.
     expect(r.movers!.some((m) => m.prod === 'milk')).toBe(true);
+    // Only ONE product qualifies for the trend, below the product floor, so
+    // the year price trend is suppressed rather than shipped from one item.
+    expect(r.priceTrendPct).toBeNull();
   });
 });
 
@@ -255,7 +260,6 @@ describe('buildReceiptRecap - free gets the full recap', () => {
     expect(r.tier).toBe('free');
     expect(r.receiptsScanned).toBe(3);
     expect(r.topProducts).not.toBeNull();
-    expect(r.savings).not.toBeNull();
     expect(r.movers).not.toBeNull();
     expect(r.delights).not.toBeNull();
   });
@@ -273,7 +277,7 @@ describe('buildReceiptRecap - month scoping', () => {
     );
     expect(r.receiptsScanned).toBe(1);
     expect(r.state).toBe('sparse');
-    expect(r.inflationPct).toBeNull(); // month recap
+    expect(r.priceTrendPct).toBeNull(); // month recap
   });
 
   test('a month with no eligible receipts is empty', async () => {
@@ -300,6 +304,6 @@ describe('buildReceiptRecap - RLS denial', () => {
     );
     expect(r.state).toBe('empty');
     expect(r.receiptsScanned).toBe(0);
-    expect(r.topProducts).toEqual([]); // premium tier, but no eligible facts
+    expect(r.topProducts).toBeNull(); // premium tier, but no eligible facts
   });
 });

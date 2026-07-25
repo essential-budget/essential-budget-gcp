@@ -49,7 +49,7 @@ import {
 } from '@/features/plaid';
 import { IconButton } from '@/core/components/IconButton/IconButton';
 import { addOutline, peopleOutline } from 'ionicons/icons';
-import ReceiptShareSettings from '@/features/receipts/insights/ReceiptShareSettings';
+import ReceiptShareSettings from '@/features/receipts/sharing/ReceiptShareSettings';
 import './UserSettingsPage.scss';
 
 // Max width for mobile phones (excludes tablets)

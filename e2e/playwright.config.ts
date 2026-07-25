@@ -259,6 +259,35 @@ export default defineConfig({
       },
       dependencies: ['setup'],
     },
+    // Desktop companions to the docs projects: same specs, a computer
+    // viewport. captureDocShot writes `id-desktop(.png|-dark.png)` variants
+    // and the apply step lays them out beside the phone shots.
+    {
+      name: 'docs-desktop',
+      testMatch: /docs-screenshots\/.*\.spec\.ts$/,
+      testIgnore: /marketing\.spec\.ts$/,
+      metadata: { docsVariant: 'light', docsDevice: 'desktop' },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 1000 },
+        colorScheme: 'light',
+        reducedMotion: 'reduce',
+      },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'docs-desktop-dark',
+      testMatch: /docs-screenshots\/.*\.spec\.ts$/,
+      testIgnore: /marketing\.spec\.ts$/,
+      metadata: { docsVariant: 'dark', docsDevice: 'desktop' },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 1000 },
+        colorScheme: 'dark',
+        reducedMotion: 'reduce',
+      },
+      dependencies: ['setup'],
+    },
     {
       name: 'marketing-desktop',
       testMatch: /docs-screenshots\/marketing\.spec\.ts$/,

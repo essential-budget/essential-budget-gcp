@@ -106,7 +106,8 @@ describe('Community price rollup job', () => {
 
     const cells = (await rollupsFor(product)) as Array<Record<string, unknown>>;
     const national = cells.find((c) => c.geo_level === 'N')!;
-    expect(national.median_unit_price).toBe(300);
+    // numeric column (fractional canonical rates since 108) -> string row value
+    expect(Number(national.median_unit_price)).toBe(300);
     expect(national.contributor_count).toBe(K_ANONYMITY_THRESHOLD);
 
     // Below-k product publishes nothing.
@@ -134,7 +135,7 @@ describe('Community price rollup job', () => {
       (await rollupsFor(product)) as Array<Record<string, unknown>>
     ).filter((c) => c.geo_level === 'N');
     expect(national).toHaveLength(1); // not duplicated
-    expect(national[0].median_unit_price).toBe(199);
+    expect(Number(national[0].median_unit_price)).toBe(199);
   });
 
   test('sticky publish: a cell that drops below k persists with its last values', async () => {

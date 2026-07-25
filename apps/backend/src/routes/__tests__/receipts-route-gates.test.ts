@@ -87,7 +87,7 @@ describe('receipts route gates (in-process)', () => {
 
   it('returns 400 (not 500) for a malformed :product escape', async () => {
     const res = await receiptsApp.request(
-      '/budgets/b1/receipts/insights/products/%',
+      '/budgets/b1/receipts/reports/prices/%',
     );
     expect(res.status).toBe(400);
   });
@@ -104,27 +104,27 @@ describe('receipts route gates (in-process)', () => {
     expect(res.status).toBe(429);
   });
 
-  // The read-only insight surfaces (dashboard, recap, per-product drill-down)
+  // The read-only report surfaces (overview, recap, per-product drill-down)
   // are FREE for everyone (Plan 2 decision 10): each carries only
   // requireBudgetAccess('view') and NO requirePremium gate. A free viewer must
-  // reach them - the response carries tier 'free' as telemetry, never a 403.
-  // This locks the truth of the corrected "analytics are free" comments at the
-  // route layer (the compute layer is covered by the *.compute tests).
-  describe('insight read routes are free for everyone (no premium gate)', () => {
+  // reach them - never a 403. (The recap still carries tier as telemetry.)
+  describe('report read routes are free for everyone (no premium gate)', () => {
     beforeEach(() => {
       subscriptionPremium.value = false; // a free (non-premium) viewer
     });
 
-    it('serves the insights dashboard to a free viewer (200, tier free)', async () => {
-      const res = await receiptsApp.request('/budgets/b1/receipts/insights');
+    it('serves the Overview report to a free viewer (200)', async () => {
+      const res = await receiptsApp.request(
+        '/budgets/b1/receipts/reports/overview',
+      );
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { tier: string };
-      expect(body.tier).toBe('free');
+      const body = (await res.json()) as { months: unknown[] };
+      expect(Array.isArray(body.months)).toBe(true);
     });
 
     it('serves a Year in Receipts recap to a free viewer (200, tier free)', async () => {
       const res = await receiptsApp.request(
-        '/budgets/b1/receipts/insights/recap/year/2025',
+        '/budgets/b1/receipts/reports/recap/year/2025',
       );
       expect(res.status).toBe(200);
       const body = (await res.json()) as { tier: string };
@@ -133,7 +133,7 @@ describe('receipts route gates (in-process)', () => {
 
     it('reaches per-product detail as a free viewer: 404 on no data, never a 403 premium gate', async () => {
       const res = await receiptsApp.request(
-        '/budgets/b1/receipts/insights/products/milk',
+        '/budgets/b1/receipts/reports/prices/milk',
       );
       // A data-driven 404 (no eligible purchases), NOT a premium 403.
       expect(res.status).toBe(404);

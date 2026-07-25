@@ -91,7 +91,7 @@ import {
 import ReceiptListItem from '../components/ReceiptListItem';
 import FirstScanSharePrompt from '../components/FirstScanSharePrompt';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
-import { useReceiptSharing } from '../insights/useReceiptSharing';
+import { useReceiptSharing } from '../sharing/useReceiptSharing';
 import {
   scanQuotaColor,
   scanQuotaLabel,

@@ -4,6 +4,7 @@ import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import { captureDocShot } from '../../utils/screenshots';
 import {
   clickGridRow,
+  clickToolbarAction,
   waitForAppReady,
   waitForGridToLoad,
   waitForModalInteractive,
@@ -60,8 +61,21 @@ test.describe('Planner and reports documentation screenshots', () => {
       .first();
     await expect(row).toBeVisible();
     await clickGridRow(row);
-    await page.getByRole('button', { name: 'More options' }).click();
-    await expect(page.getByText('Edit Event', { exact: true })).toBeVisible();
+    // Phone: the secondary actions collapse into "More options"; open it so
+    // the menu items show in the shot. Desktop: they render directly in the
+    // toolbar, which is the state to capture.
+    const more = page
+      .getByRole('button', { name: 'More options' })
+      .filter({ visible: true })
+      .first();
+    if (await more.isVisible().catch(() => false)) {
+      await more.click();
+      await expect(page.getByText('Edit Event', { exact: true })).toBeVisible();
+    } else {
+      await expect(
+        page.getByRole('button', { name: 'Edit Event', exact: true }),
+      ).toBeVisible();
+    }
     await captureDocShot(page, page.locator('body'), 'planner-toolbar', {
       preserveState: true,
     });
@@ -86,8 +100,7 @@ test.describe('Planner and reports documentation screenshots', () => {
       .filter({ hasText: 'Groceries' })
       .first();
     await clickGridRow(row);
-    await page.getByRole('button', { name: 'More options' }).click();
-    await page.getByText('Edit Event', { exact: true }).click();
+    await clickToolbarAction(page, 'Edit Event');
     const modal = page.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
     await expect(

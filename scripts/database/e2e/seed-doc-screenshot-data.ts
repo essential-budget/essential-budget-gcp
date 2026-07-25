@@ -105,6 +105,253 @@ async function seedDocScreenshotPriceHistory(
   `;
 }
 
+/**
+ * A YEAR of Family Budget receipts (docs fixture for the receipt reports):
+ * weekly groceries at two stores (the secondary store ~7% cheaper, so
+ * Stores & Savings has a real switch estimate), fuel every 12 days, dining
+ * out, and quarterly clothing. Everything is deterministic (index math, no
+ * randomness), dated relative to CURRENT_DATE so the trailing-12-month
+ * windows are always populated at capture time. Milk drifts up (the price
+ * trend), eggs wobble, and ice cream shrinks from 64 to 58 fl oz mid-year
+ * (the package-size callout). Idempotent: replaces its own receipts by
+ * fingerprint prefix.
+ */
+async function seedDocScreenshotReceiptYear(
+  sql: Sql,
+  pgUserId: string,
+  budgetId: string,
+): Promise<void> {
+  await sql`
+    DELETE FROM receipts
+    WHERE budget_id = ${budgetId}::uuid AND fingerprint LIKE 'docs-yr-%'
+  `;
+
+  let seq = 0;
+  const nextId = () =>
+    `e4000000-0000-4000-8000-${(++seq).toString(16).padStart(12, '0')}`;
+
+  interface SeedLine {
+    prod: string;
+    name: string;
+    qty: number | null;
+    unit: string | null;
+    tot: number; // cents
+  }
+
+  const insertReceipt = async (
+    daysAgo: number,
+    store: { raw: string; norm: string },
+    lines: SeedLine[],
+  ) => {
+    const id = nextId();
+    const subtotal = lines.reduce((s, l) => s + l.tot, 0);
+    const tax = Math.round(subtotal * 0.06);
+    await sql`
+      INSERT INTO receipts
+        (id, budget_id, parse_status, needs_review, merchant_raw,
+         merchant_normalized, receipt_date, subtotal_amount, tax_amount,
+         total_amount, currency, store_country, store_state, store_city,
+         store_postal, fingerprint, line_item_count, created_by_user_id)
+      VALUES
+        (${id}::uuid, ${budgetId}::uuid, 'C', false, ${store.raw},
+         ${store.norm}, CURRENT_DATE - ${daysAgo}::int, ${subtotal}, ${tax},
+         ${subtotal + tax}, 'USD', 'US', 'ID', 'Boise', '83702',
+         ${`docs-yr-${seq}`}, ${lines.length}, ${pgUserId}::uuid)
+    `;
+    let lineNo = 1;
+    for (const l of lines) {
+      await sql`
+        INSERT INTO receipt_line_items
+          (receipt_id, budget_id, line_no, raw_text, name_normalized,
+           product_canonical, quantity, unit, total_price, is_discount,
+           taxonomy_version)
+        VALUES
+          (${id}::uuid, ${budgetId}::uuid, ${lineNo}, ${l.name.toUpperCase()},
+           ${l.name}, ${l.prod}, ${l.qty}, ${l.unit}, ${l.tot}, false, 1)
+      `;
+      lineNo++;
+    }
+  };
+
+  const MARKET = { raw: 'Neighborhood Market', norm: 'NEIGHBORHOOD MARKET' };
+  const VALUE = { raw: 'Value Mart', norm: 'VALUE MART' };
+  const GAS = { raw: 'Gas & Go', norm: 'GAS AND GO' };
+  const TACO = { raw: 'Taco Fiesta', norm: 'TACO FIESTA' };
+  const PIZZA = { raw: 'Bella Pizza', norm: 'BELLA PIZZA' };
+  const THREAD = { raw: 'Thread & Co', norm: 'THREAD AND CO' };
+
+  // 52 weekly grocery runs; every third week at the cheaper Value Mart.
+  for (let w = 0; w < 52; w++) {
+    const daysAgo = (51 - w) * 7 + 2;
+    const atValueMart = w % 3 === 2;
+    const store = atValueMart ? VALUE : MARKET;
+    const discount = atValueMart ? 0.93 : 1;
+    const price = (cents: number) => Math.round(cents * discount);
+    const wobble = ((w * 7) % 5) - 2;
+
+    const lines: SeedLine[] = [
+      {
+        prod: 'milk',
+        name: 'Whole milk',
+        qty: 1,
+        unit: 'gal',
+        tot: price(379 + w + wobble * 3),
+      },
+      {
+        prod: 'eggs',
+        name: 'Eggs',
+        qty: 12,
+        unit: 'ct',
+        tot: price(329 + Math.round(w * 1.5) + wobble * 6),
+      },
+      {
+        prod: 'bread',
+        name: 'Sourdough bread',
+        qty: 1,
+        unit: 'ea',
+        tot: price(289 + (w > 26 ? 20 : 0)),
+      },
+      {
+        prod: 'bananas',
+        name: 'Bananas',
+        qty: 1.8 + (w % 3) * 0.4,
+        unit: 'lb',
+        tot: price(Math.round((1.8 + (w % 3) * 0.4) * (62 + w * 0.4))),
+      },
+      {
+        prod: 'chicken',
+        name: 'Chicken breast',
+        qty: 2.1,
+        unit: 'lb',
+        tot: price(Math.round(2.1 * (319 + w))),
+      },
+      {
+        prod: 'cheese',
+        name: 'Cheddar cheese',
+        qty: 8,
+        unit: 'oz',
+        tot: price(449 + wobble * 4),
+      },
+    ];
+    if (w % 2 === 0) {
+      lines.push({
+        prod: 'yogurt',
+        name: 'Greek yogurt',
+        qty: 32,
+        unit: 'oz',
+        tot: price(389),
+      });
+      // The shrinkflation story: same price, smaller tub after week 29.
+      lines.push({
+        prod: 'ice cream',
+        name: 'Vanilla ice cream',
+        qty: w < 30 ? 64 : 58,
+        unit: 'fl oz',
+        tot: price(549),
+      });
+    }
+    if (w % 4 === 1) {
+      lines.push({
+        prod: 'coffee',
+        name: 'Ground coffee',
+        qty: 12,
+        unit: 'oz',
+        tot: price(1049 + w),
+      });
+      lines.push({
+        prod: 'paper towels',
+        name: 'Paper towels',
+        qty: 6,
+        unit: 'ea',
+        tot: price(1299),
+      });
+    }
+    if (w % 6 === 3) {
+      lines.push({
+        prod: 'laundry detergent',
+        name: 'Laundry detergent',
+        qty: 92,
+        unit: 'fl oz',
+        tot: price(1199),
+      });
+      lines.push({
+        prod: 'apples',
+        name: 'Honeycrisp apples',
+        qty: 2.5,
+        unit: 'lb',
+        tot: price(Math.round(2.5 * 148)),
+      });
+    }
+    await insertReceipt(daysAgo, store, lines);
+  }
+
+  // Fuel every 12 days: per-gallon price easing down over the year.
+  for (let i = 0; i < 30; i++) {
+    const daysAgo = (29 - i) * 12 + 4;
+    const gallons = 11.4 + (i % 3) * 0.7;
+    const perGal = 349 - i;
+    await insertReceipt(daysAgo, GAS, [
+      {
+        prod: 'fuel',
+        name: 'Regular unleaded',
+        qty: Math.round(gallons * 10) / 10,
+        unit: 'gal',
+        tot: Math.round(gallons * perGal),
+      },
+    ]);
+  }
+
+  // Dining out: tacos every ~3 weeks, pizza monthly.
+  for (let i = 0; i < 17; i++) {
+    await insertReceipt((16 - i) * 21 + 6, TACO, [
+      {
+        prod: 'fast food',
+        name: 'Burrito combo',
+        qty: 2,
+        unit: 'ea',
+        tot: 1890 + (i % 4) * 40,
+      },
+      { prod: 'soda', name: 'Fountain drink', qty: 2, unit: 'ea', tot: 458 },
+    ]);
+  }
+  for (let i = 0; i < 12; i++) {
+    await insertReceipt((11 - i) * 30 + 9, PIZZA, [
+      {
+        prod: 'restaurant meal',
+        name: 'Family pizza night',
+        qty: 1,
+        unit: 'ea',
+        tot: 3450 + (i % 3) * 125,
+      },
+    ]);
+  }
+
+  // Clothing, quarterly.
+  for (let i = 0; i < 4; i++) {
+    const lines: SeedLine[] = [
+      {
+        prod: 'clothing',
+        name: 'Kids clothes',
+        qty: 3,
+        unit: 'ea',
+        tot: 4497 + i * 200,
+      },
+    ];
+    if (i % 2 === 0) {
+      lines.push({
+        prod: 'shoes',
+        name: 'Running shoes',
+        qty: 1,
+        unit: 'ea',
+        tot: 5499,
+      });
+    }
+    await insertReceipt((3 - i) * 91 + 12, THREAD, lines);
+  }
+
+  console.log(`  ✓ Created: ${seq} Family Budget receipts (docs year fixture)`);
+}
+
 async function seedDocScreenshotCloseout(
   sql: Sql,
   pgUserId: string,
@@ -140,15 +387,18 @@ async function seedDocScreenshotCollaborators(
   pgUserId: string,
   budgetId: string,
 ): Promise<void> {
+  // This fixture only runs under DOCS_SCREENSHOTS=1, where the seed creates
+  // the collaborators with these user-presentable identities (the switch in
+  // seed-e2e-data.ts / e2e/fixtures/test-users.ts).
   await sql`
     INSERT INTO budget_access
       (budget_id, shared_by_user_id, shared_with_email, shared_with_user_id,
        permission, accepted_at)
     SELECT ${budgetId}::uuid, ${pgUserId}::uuid, u.email, u.id,
-           CASE WHEN u.email = 'stranger@e2etest.com' THEN 'edit' ELSE 'view' END,
+           CASE WHEN u.email = 'sam@example.com' THEN 'edit' ELSE 'view' END,
            NOW()
     FROM users u
-    WHERE u.email IN ('stranger@e2etest.com', 'ban-target@e2etest.com')
+    WHERE u.email IN ('sam@example.com', 'riley@example.com')
     ON CONFLICT (budget_id, shared_with_email) DO UPDATE SET
       shared_with_user_id = EXCLUDED.shared_with_user_id,
       permission = EXCLUDED.permission,
@@ -331,6 +581,42 @@ export async function seedDocScreenshotData(
     UPDATE budgets SET name = 'Family Budget', access_type = 2
     WHERE id = ${budgetId}::uuid
   `;
+  // The budgets grid appears in published captures, so every fixture budget
+  // needs a name a real user's budget WORKSPACE would have. A budget here is
+  // a whole workspace (accounts, categories, planner, history): a personal
+  // budget, a household, a small business, a property, a group treasury, or
+  // the documented "sandbox budget for trying something new". Never a
+  // savings goal like "Vacation Fund" (that would be a category or flow).
+  // Keyed by the seed names so no budget IDs need importing;
+  // docs-screenshots specs that open one of these by name use the docs name.
+  await sql`
+    UPDATE budgets SET name = CASE name
+      WHEN 'Sharing Budget' THEN ${"Jordan's Personal"}
+      WHEN 'Notify Budget' THEN 'Side Business'
+      WHEN 'Resolve Sandbox' THEN 'Rental Property'
+      WHEN 'Schedule Sandbox' THEN ${"Mom's Budget"}
+      WHEN 'Tab Buffer Sandbox' THEN 'Book Club'
+      WHEN 'SSE Sandbox' THEN 'Lake Cabin'
+      WHEN 'Categories Sandbox' THEN 'Scout Troop'
+      WHEN 'Rename Target' THEN 'Road Trip 2026'
+      WHEN 'History Sandbox' THEN 'Wedding'
+      WHEN 'Receipts Sandbox' THEN 'Neighborhood HOA'
+      WHEN 'Insights Sandbox' THEN 'Softball League'
+      WHEN 'Recap Sandbox' THEN 'Sandbox'
+      WHEN 'Receipt Volume Sandbox' THEN 'Food Truck'
+      WHEN 'PDF Import Sandbox' THEN 'College Budget'
+      WHEN 'Community Sandbox' THEN 'Church Group'
+      WHEN 'Community Empty' THEN '2027 Planning'
+      ELSE name
+    END
+    WHERE name IN (
+      'Sharing Budget', 'Notify Budget', 'Resolve Sandbox', 'Schedule Sandbox',
+      'Tab Buffer Sandbox', 'SSE Sandbox', 'Categories Sandbox',
+      'Rename Target', 'History Sandbox', 'Receipts Sandbox',
+      'Insights Sandbox', 'Recap Sandbox', 'Receipt Volume Sandbox',
+      'PDF Import Sandbox', 'Community Sandbox', 'Community Empty'
+    )
+  `;
   await sql`
     UPDATE schedules
     SET start_date = CURRENT_DATE - 45
@@ -368,6 +654,7 @@ export async function seedDocScreenshotData(
   `;
   await seedDocScreenshotRecipes(sql, pgUserId, budgetId);
   await seedDocScreenshotPriceHistory(sql, pgUserId, budgetId);
+  await seedDocScreenshotReceiptYear(sql, pgUserId, budgetId);
   await seedDocScreenshotShoppingLists(sql, pgUserId, budgetId);
   await seedDocScreenshotCloseout(sql, pgUserId, budgetId);
   await seedDocScreenshotCollaborators(sql, pgUserId, budgetId);

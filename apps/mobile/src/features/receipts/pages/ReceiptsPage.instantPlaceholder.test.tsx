@@ -93,7 +93,7 @@ vi.mock('../hooks/useReceiptBatchUpload', () => ({
     startBatch: vi.fn(),
   }),
 }));
-vi.mock('../insights/useReceiptSharing', () => ({
+vi.mock('../sharing/useReceiptSharing', () => ({
   useReceiptSharing: () => ({ settings: null, setEnabled: vi.fn() }),
 }));
 // request() runs the factory (the real service call chain) but its returned

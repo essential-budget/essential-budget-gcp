@@ -20,16 +20,17 @@ import type {
   ReceiptLineItem,
   ReceiptSummary,
   ReceiptBatchCounts,
-  ReceiptInsightsDashboard,
-  ReceiptProductDetail,
+  ReceiptOverviewReport,
+  ReceiptSpendingReport,
+  ReceiptPricesReport,
+  ReceiptPriceDetail,
+  ReceiptStoresReport,
+  ReceiptAreaReport,
+  ReceiptAreaSeries,
+  CommunityGeoLevel,
   ReceiptRecap,
   ReceiptShareSettings,
   ReceiptShareArea,
-  CommunityDashboard,
-  CommunityProductCheck,
-  CommunityProductSeries,
-  CommunityGeoLevel,
-  StoreGrid,
   ProposedAssociation,
   AssociationEventChoice,
   ConfirmAssociationResponse,
@@ -523,49 +524,91 @@ export class ReceiptApiService {
     return state;
   }
 
-  /**
-   * Insights dashboard (Plan 2, Phase 2.0b). Decision 10: personal analytics
-   * are FREE for everyone, so the backend computes every card regardless of
-   * tier (cards are nullable only for sparse data, never nulled by tier).
-   * Read-only.
-   */
-  async getInsights(budgetId: string): Promise<ReceiptInsightsDashboard> {
-    return this.apiClient.request<ReceiptInsightsDashboard>(
+  // ==========================================================================
+  // Receipt reports (reports rebuild). All free for everyone (decision 10),
+  // RLS-scoped server-side via requireBudgetAccess('view'). Read-only.
+  // ==========================================================================
+
+  async getOverviewReport(budgetId: string): Promise<ReceiptOverviewReport> {
+    return this.apiClient.request<ReceiptOverviewReport>(
       'GET',
-      `/api/budgets/${budgetId}/receipts/insights`,
+      `/api/budgets/${budgetId}/receipts/reports/overview`,
     );
   }
 
-  /** Per-product detail (Plan 2 section 3.2). FREE for everyone; RLS-scoped
-   * server-side via requireBudgetAccess('view'), not premium-gated. */
-  async getProductDetail(
+  async getSpendingReport(budgetId: string): Promise<ReceiptSpendingReport> {
+    return this.apiClient.request<ReceiptSpendingReport>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/reports/spending`,
+    );
+  }
+
+  async getPricesReport(budgetId: string): Promise<ReceiptPricesReport> {
+    return this.apiClient.request<ReceiptPricesReport>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/reports/prices`,
+    );
+  }
+
+  /** Per-product price detail incl. the community band when eligible. */
+  async getPriceDetail(
     budgetId: string,
     product: string,
-  ): Promise<ReceiptProductDetail> {
-    return this.apiClient.request<ReceiptProductDetail>(
+  ): Promise<ReceiptPriceDetail> {
+    return this.apiClient.request<ReceiptPriceDetail>(
       'GET',
-      `/api/budgets/${budgetId}/receipts/insights/products/${encodeURIComponent(product)}`,
+      `/api/budgets/${budgetId}/receipts/reports/prices/${encodeURIComponent(product)}`,
+    );
+  }
+
+  async getStoresReport(budgetId: string): Promise<ReceiptStoresReport> {
+    return this.apiClient.request<ReceiptStoresReport>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/reports/stores`,
+    );
+  }
+
+  /** Area Prices (the community report). `geo` pins the level (N/S/C/P). */
+  async getAreaReport(
+    budgetId: string,
+    geo?: CommunityGeoLevel,
+  ): Promise<ReceiptAreaReport> {
+    const query = geo ? `?geo=${geo}` : '';
+    return this.apiClient.request<ReceiptAreaReport>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/reports/area${query}`,
+    );
+  }
+
+  /** Weekly area series for one product (the Area Prices chart). */
+  async getAreaSeries(
+    budgetId: string,
+    product: string,
+    geo?: CommunityGeoLevel,
+  ): Promise<ReceiptAreaSeries> {
+    const query = geo ? `?geo=${geo}` : '';
+    return this.apiClient.request<ReceiptAreaSeries>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/reports/area/series/${encodeURIComponent(product)}${query}`,
     );
   }
 
   /**
-   * Year in Receipts recap (Plan 2, Phase 2.0c), computed on demand. Decision
-   * 10: recaps are FREE for everyone, so the backend computes the full payload
-   * regardless of tier (rich stats are nullable only for a sparse period, never
-   * nulled by tier).
+   * Year in Receipts recap, computed on demand. Recaps are FREE for everyone
+   * (decision 10); rich stats are nullable only for a sparse period.
    */
   async getRecapYear(budgetId: string, year: string): Promise<ReceiptRecap> {
     return this.apiClient.request<ReceiptRecap>(
       'GET',
-      `/api/budgets/${budgetId}/receipts/insights/recap/year/${year}`,
+      `/api/budgets/${budgetId}/receipts/reports/recap/year/${year}`,
     );
   }
 
-  /** Month in Receipts recap (Plan 2, Phase 2.0c). `month` is 'YYYY-MM'. */
+  /** Month in Receipts recap. `month` is 'YYYY-MM'. */
   async getRecapMonth(budgetId: string, month: string): Promise<ReceiptRecap> {
     return this.apiClient.request<ReceiptRecap>(
       'GET',
-      `/api/budgets/${budgetId}/receipts/insights/recap/month/${month}`,
+      `/api/budgets/${budgetId}/receipts/reports/recap/month/${month}`,
     );
   }
 
@@ -655,71 +698,6 @@ export class ReceiptApiService {
   /** Save the user's self-specified community area (Plan 2.5). */
   async setShareArea(area: ReceiptShareArea): Promise<ReceiptShareSettings> {
     return this.apiClient.request('PUT', `/api/receipt-sharing`, { area });
-  }
-
-  /**
-   * Community prices / Shared Receipts (Plan 2.5). Served from the published,
-   * k-anonymized rollups only; the backend enforces the data-for-data access
-   * gate and returns eligible:false with no pooled data for a non-contributing
-   * viewer (so the app renders the locked / opt-in state). Read-only.
-   */
-  async getCommunityDashboard(
-    budgetId: string,
-    geo?: CommunityGeoLevel,
-  ): Promise<CommunityDashboard> {
-    const query = geo ? `?geo=${geo}` : '';
-    return this.apiClient.request<CommunityDashboard>(
-      'GET',
-      `/api/budgets/${budgetId}/receipts/community${query}`,
-    );
-  }
-
-  /**
-   * Weekly community price series for one product at one geo level (chart 1).
-   * Served from the published rollups only, behind the same data-for-data gate;
-   * a suppressed series (no published cell for the level/area) comes back with
-   * `suppressed: true` and no weeks. Read-only.
-   */
-  async getCommunitySeries(
-    budgetId: string,
-    product: string,
-    geo?: CommunityGeoLevel,
-  ): Promise<CommunityProductSeries> {
-    const query = geo ? `?geo=${geo}` : '';
-    return this.apiClient.request<CommunityProductSeries>(
-      'GET',
-      `/api/budgets/${budgetId}/receipts/community/series/${encodeURIComponent(
-        product,
-      )}${query}`,
-    );
-  }
-
-  /**
-   * Store cheat-sheet (chart 3): the viewer's per-store unit prices for their
-   * repeat products + the area median. Per-store data is their own; the area
-   * column is gated (eligible:false -> no area median). `geo` pins the area
-   * column to one level (else finest published). Read-only.
-   */
-  async getStoreGrid(
-    budgetId: string,
-    geo?: CommunityGeoLevel,
-  ): Promise<StoreGrid> {
-    const query = geo ? `?geo=${geo}` : '';
-    return this.apiClient.request<StoreGrid>(
-      'GET',
-      `/api/budgets/${budgetId}/receipts/community/store-grid${query}`,
-    );
-  }
-
-  /** Per-product Community Price Check for the product-detail block. */
-  async getCommunityProductCheck(
-    budgetId: string,
-    product: string,
-  ): Promise<CommunityProductCheck> {
-    return this.apiClient.request<CommunityProductCheck>(
-      'GET',
-      `/api/budgets/${budgetId}/receipts/community/price/${encodeURIComponent(product)}`,
-    );
   }
 
   async upload(

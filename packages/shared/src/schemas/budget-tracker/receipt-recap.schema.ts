@@ -1,71 +1,82 @@
 import { z } from 'zod';
-import {
-  SavingsInsightSchema,
-  TopProductSchema,
-  InsightBasisSchema,
-} from './receipt-insights.schema';
 
 /**
- * Receipt recap schemas - receipt Plan 2, Phase 2.0c (Year + Month in Receipts).
+ * Receipt recap schemas - Year + Month in Receipts (reports rebuild).
  *
  * Read-only DISPLAY payloads computed ON DEMAND from the user's own eligible
- * line items, scoped to a calendar period. Eligibility is the same hard rule as
- * the dashboard (enforced in the service, not here): only completed
- * (`parse_status = 'C'`), NOT-needs-review, non-discount lines with a canonical
- * product feed a recap. No new tables: the recap derives at query time and the
- * client caches the rendered result (a closed past period never changes).
+ * line items, scoped to a calendar period. Eligibility is the same hard rule
+ * as the reports (enforced in the service, not here): completed, reviewed,
+ * dated, non-refund, non-duplicate receipts; non-discount lines with a
+ * canonical product feed the product stats. No new tables: the recap derives
+ * at query time and the client caches the rendered result (a closed past
+ * period never changes).
  *
- * Tiering mirrors the dashboard: Plan 2 decision 10 makes recaps FREE for
- * everyone (they are the shareable, viral acquisition artifact), so the full
- * payload is always computed; `tier` rides along only as a telemetry signal,
- * never as a gate. The rich-stat fields stay nullable for sparse-data /
- * backward-compat reasons (a too-thin period yields null), NOT because a free
- * viewer is locked out. The "scan more" nudge in the deck is a sparse-data
- * prompt, not a paywall. Corrected/user-entered data IS included (it is the
- * user's own); only a future community pool (Plan 2.5) excludes it. All amounts
- * are integer cents, unsigned.
+ * Tiering: recaps are FREE for everyone (decision 10; they are the shareable
+ * acquisition artifact). `tier` rides along only as a telemetry signal.
+ * Rich-stat fields are nullable for sparse periods, never nulled by tier.
+ *
+ * Money amounts are integer cents. Price RATES (mover current/baseline) are
+ * cents but may be fractional and are always per the mover's `displayUnit`:
+ * a rate is a ratio, not a money amount.
  */
 
 export const RecapPeriodSchema = z.enum(['year', 'month']);
 export type RecapPeriod = z.infer<typeof RecapPeriodSchema>;
 
+export const RecapConfidenceSchema = z.enum(['low', 'medium', 'high']);
+export type RecapConfidence = z.infer<typeof RecapConfidenceSchema>;
+
+/** "How solid is this" footer for the deck. */
+export const RecapBasisSchema = z.object({
+  receipts: z.number().int(),
+  products: z.number().int(),
+  months: z.number().int(),
+  conf: RecapConfidenceSchema,
+  hint: z.string().optional(),
+});
+export type RecapBasis = z.infer<typeof RecapBasisSchema>;
+
 /**
- * A product whose price moved between the period and the user's prior history
- * (the "price movers" slide, most useful in a month recap). `pct` is signed:
- * the period's median effective unit price vs the user's pre-period median.
+ * A product whose typical price moved between the period and the user's
+ * pre-period history, on the product's dominant price basis only. Ships only
+ * when both windows have >= 2 conforming purchases.
  */
 export const RecapMoverSchema = z.object({
   prod: z.string(),
   name: z.string(),
   pct: z.number(),
-  current: z.number().int(), // period median effective unit price, cents
-  baseline: z.number().int(), // pre-period median, cents
+  current: z.number(), // period median rate, cents per displayUnit (fractional)
+  baseline: z.number(), // pre-period median rate
+  displayUnit: z.string(), // 'gal', 'lb', 'each', 'package'
 });
 export type RecapMover = z.infer<typeof RecapMoverSchema>;
 
 /** The store the user visited most in the period. */
 export const RecapTopStoreSchema = z.object({
-  store: z.string(), // merchant display
-  visits: z.number().int(), // distinct receipts at this store
+  store: z.string(),
+  visits: z.number().int(),
   spend: z.number().int(), // cents
 });
 export type RecapTopStore = z.infer<typeof RecapTopStoreSchema>;
 
-/**
- * One "delight" stat ("you bought bananas 47 times"). Structured, not a
- * pre-rendered sentence, so the mobile deck owns the copy + currency formatting
- * (single source of truth) and the value can count up. `kind` selects the
- * sentence template; `unit` hints how the value reads.
- */
+/** A most-spend product of the period. */
+export const RecapTopProductSchema = z.object({
+  prod: z.string(),
+  name: z.string(),
+  total: z.number().int(), // cents
+  count: z.number().int(),
+});
+export type RecapTopProduct = z.infer<typeof RecapTopProductSchema>;
+
+/** One "delight" stat ("you bought bananas 47 times"). */
 export const RecapDelightSchema = z.object({
   kind: z.enum([
     'most-bought', // name x value (times)
     'biggest-haul', // value = a single receipt's total, cents
-    'busiest-month', // name = month label, value = receipts (year recap only)
-    'stores-visited', // value = distinct stores (year recap only)
+    'busiest-month', // name = month label, value = receipts (year only)
+    'stores-visited', // value = distinct stores (year only)
   ]),
   name: z.string().optional(),
-  // Every kind carries an unsigned integer (times / cents / receipts / stores).
   value: z.number().int().min(0),
   unit: z.enum(['times', 'money', 'receipts', 'stores']).optional(),
 });
@@ -73,42 +84,39 @@ export type RecapDelight = z.infer<typeof RecapDelightSchema>;
 
 export const ReceiptRecapSchema = z.object({
   period: RecapPeriodSchema,
-  /** '2025' (year) or '2025-05' (month): the canonical period key. */
+  /** '2025' (year) or '2025-05' (month). */
   key: z.string(),
   tier: z.enum(['free', 'premium']),
   /** 'ready' has enough receipts to be fun; 'sparse' degrades to a scan-more
-   * nudge instead of empty stats; 'empty' has no eligible receipts in the
-   * period. */
+   * nudge; 'empty' has no eligible receipts in the period. */
   state: z.enum(['ready', 'sparse', 'empty']),
   cur: z.string().length(3),
 
-  // Headline counters: returned for EVERYONE (the free teaser / share hook).
-  receiptsScanned: z.number().int(), // distinct eligible receipts in the period
-  itemsBought: z.number().int(), // eligible line items in the period
-  totalSpend: z.number().int(), // cents, sum of identified line totals
-  storesVisited: z.number().int(), // distinct merchants in the period
+  // Headline counters (the share hook).
+  receiptsScanned: z.number().int(),
+  itemsBought: z.number().int(),
+  totalSpend: z.number().int(), // cents; what was paid (receipt totals)
+  storesVisited: z.number().int(),
 
-  // Rich stats (FREE for all tiers); nullable only when the period is too
-  // sparse to compute them, never nulled by tier.
+  // Rich stats; nullable only when the period is too sparse.
   topStore: RecapTopStoreSchema.nullable(),
-  topProducts: z.array(TopProductSchema).nullable(),
-  savings: SavingsInsightSchema.nullable(),
-  /** Personal grocery inflation across the period (year recap only; null for
-   * a single month, where an index has no baseline to move from). */
-  inflationPct: z.number().nullable(),
+  topProducts: z.array(RecapTopProductSchema).nullable(),
+  /** Spend-weighted price change of qualifying repeat products, period vs
+   * the user's pre-period history (year recap only; needs
+   * >= RECAP_TREND_MIN_PRODUCTS qualifying products, else null). */
+  priceTrendPct: z.number().nullable(),
   movers: z.array(RecapMoverSchema).nullable(),
   delights: z.array(RecapDelightSchema).nullable(),
 
-  basis: InsightBasisSchema,
+  basis: RecapBasisSchema,
 });
 export type ReceiptRecap = z.infer<typeof ReceiptRecapSchema>;
 
-/**
- * Tunables shared by the engine, the mobile deck, and the fixtures. A recap
- * needs at least this many eligible receipts to be 'ready'; fewer degrades to
- * a 'sparse' scan-more nudge. Movers / top products / delights are capped so
- * the deck stays a tight set of slides.
- */
+/** Tunables shared by the engine, the mobile deck, and fixtures. */
 export const RECAP_MIN_RECEIPTS = 3;
 export const RECAP_MAX_MOVERS = 5;
 export const RECAP_MAX_TOP_PRODUCTS = 5;
+/** A mover needs this many conforming purchases in BOTH windows. */
+export const RECAP_MOVER_MIN_PURCHASES = 2;
+/** The year price-trend stat needs this many qualifying products. */
+export const RECAP_TREND_MIN_PRODUCTS = 3;

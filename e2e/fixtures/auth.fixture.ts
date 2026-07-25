@@ -182,18 +182,27 @@ async function setupAuthentication(
     | 'light'
     | 'dark'
     | undefined;
+  // Desktop docs projects mark themselves so captureDocShot writes the
+  // `-desktop` filename variants next to the phone captures.
+  const docsDevice = base.info().project.metadata?.docsDevice as
+    | 'desktop'
+    | undefined;
   if (docsVariant) {
-    await context.addInitScript((variant) => {
-      localStorage.setItem(
-        'CapacitorStorage.budgetAppTheme',
-        JSON.stringify(variant === 'dark'),
-      );
-      (
-        window as typeof window & {
+    await context.addInitScript(
+      ({ variant, device }) => {
+        localStorage.setItem(
+          'CapacitorStorage.budgetAppTheme',
+          JSON.stringify(variant === 'dark'),
+        );
+        const win = window as typeof window & {
           __DOC_SCREENSHOT_VARIANT__?: 'light' | 'dark';
-        }
-      ).__DOC_SCREENSHOT_VARIANT__ = variant;
-    }, docsVariant);
+          __DOC_SCREENSHOT_DEVICE__?: 'desktop';
+        };
+        win.__DOC_SCREENSHOT_VARIANT__ = variant;
+        if (device) win.__DOC_SCREENSHOT_DEVICE__ = device;
+      },
+      { variant: docsVariant, device: docsDevice },
+    );
   }
 }
 

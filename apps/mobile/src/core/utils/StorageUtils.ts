@@ -14,6 +14,7 @@ const IMAGEN_QUALITY_KEY = 'imagen-quality';
 const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
 const CASH_FLOW_BAR_SETTINGS_KEY = 'cash-flow-bar-chart-settings';
 const UNPAID_EXPENSES_SETTINGS_KEY = 'unresolved-expenses-chart-settings';
+const RECEIPT_SPENDING_SETTINGS_KEY = 'receipt-spending-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
 const SELECTED_CHART_KEY = 'selected-chart';
 const BUDGET_CLICK_DESTINATION_KEY = 'budget-click-destination';
@@ -516,6 +517,39 @@ export const StorageUtils = {
       return value ? JSON.parse(value) : null;
     } catch (error) {
       console.error('Error retrieving Cash Flow Bar settings:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves receipt Spending report settings
+   */
+  saveReceiptSpendingSettings: async (settings: {
+    groupBy?: 'departments' | 'stores';
+  }): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: RECEIPT_SPENDING_SETTINGS_KEY,
+        value: JSON.stringify(settings),
+      });
+    } catch (error) {
+      console.error('Error saving receipt Spending settings:', error);
+    }
+  },
+
+  /**
+   * Retrieves receipt Spending report settings
+   */
+  getReceiptSpendingSettings: async (): Promise<{
+    groupBy?: 'departments' | 'stores';
+  } | null> => {
+    try {
+      const { value } = await Preferences.get({
+        key: RECEIPT_SPENDING_SETTINGS_KEY,
+      });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving receipt Spending settings:', error);
       return null;
     }
   },

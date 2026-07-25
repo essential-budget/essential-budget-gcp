@@ -14,7 +14,7 @@
 import { sql as defaultSql } from '../../db/config';
 import type postgres from 'postgres';
 import type { ListStoreComparison } from '@my-eb-app/shared/schemas/budget-tracker';
-import { fetchEligibleFacts } from '../receipt-insights.service';
+import { fetchEligibleFacts } from '../receipt-facts';
 import {
   computeListStoreComparison,
   sparseStoreComparison,

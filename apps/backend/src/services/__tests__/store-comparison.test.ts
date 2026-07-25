@@ -5,7 +5,7 @@
 
 import { describe, test, expect } from 'bun:test';
 import { computeListStoreComparison } from '../shopping/store-comparison.compute';
-import type { InsightFact } from '../receipt-insights.compute';
+import type { InsightFact } from '../receipt-facts';
 
 function fact(
   prod: string,

@@ -156,17 +156,29 @@ afterEach(async () => {
   allBudgetIds.length = 0;
 });
 
+// Both lines carry a recognized unit: since migration 108, the job only
+// contributes measure-basis lines (a per-package price of an unknown pack
+// size is not comparable), storing the rate per CANONICAL unit keyed by the
+// canonical class token ('floz' / 'ea').
 const MILK_EGGS = [
   {
     line: 1,
     raw: 'MILK',
     nm: 'Milk',
     prod: 'milk',
+    qty: 1,
     unit: 'gal',
-    unitPrice: 300,
     tot: 300,
   },
-  { line: 2, raw: 'EGGS', nm: 'Eggs', prod: 'eggs', unitPrice: 250, tot: 250 },
+  {
+    line: 2,
+    raw: 'EGGS',
+    nm: 'Eggs',
+    prod: 'eggs',
+    qty: 12,
+    unit: 'ct',
+    tot: 250,
+  },
 ];
 
 describe('Community price contribution job (incremental)', () => {
@@ -191,6 +203,14 @@ describe('Community price contribution job (incremental)', () => {
       true,
     );
     expect(facts[0]).not.toHaveProperty('user_id');
+    // Canonical-basis facts: eggs at $2.50/dozen -> ~20.83 cents per each
+    // ('ea'); milk at $3.00/gal -> ~2.34 cents per fl oz ('floz').
+    const eggs = facts[0];
+    const milk = facts[1];
+    expect(eggs.unit).toBe('ea');
+    expect(Number(eggs.unit_price)).toBeCloseTo(250 / 12, 2);
+    expect(milk.unit).toBe('floz');
+    expect(Number(milk.unit_price)).toBeCloseTo(300 / 128, 2);
     // Week is the Monday of the receipt date (2026-03-10 Tue -> 03-09).
     expect(new Date(facts[0].week as string).toISOString().slice(0, 10)).toBe(
       '2026-03-09',
@@ -222,12 +242,49 @@ describe('Community price contribution job (incremental)', () => {
   test('normalizes the store state to its 2-letter USPS code', async () => {
     await setSharing(sharerId, true);
     await seedReceipt(budgetId, sharerId, { state: 'California' }, [
-      { line: 1, raw: 'MILK', prod: 'milk', unitPrice: 300, tot: 300 },
+      { line: 1, raw: 'MILK', prod: 'milk', qty: 1, unit: 'gal', tot: 300 },
     ]);
     await run();
     const key = contributorKey(sharerId, TEST_SECRET);
     const facts = (await factsForKey(key)) as Array<Record<string, unknown>>;
     expect(facts[0].state).toBe('CA');
+  });
+
+  test('normalizes city casing and ZIP+4 so cells can match the read side', async () => {
+    // The parser prints 'SACRAMENTO' / '95814-1234'; the read side resolves
+    // 'Sacramento' / '95814' from us_zip_codes. Pre-108 these could never
+    // match, permanently fragmenting city/postal cells below k.
+    await setSharing(sharerId, true);
+    await seedReceipt(
+      budgetId,
+      sharerId,
+      { city: 'SACRAMENTO', postal: '95814-1234', state: 'CA' },
+      [{ line: 1, raw: 'MILK', prod: 'milk', qty: 1, unit: 'gal', tot: 300 }],
+    );
+    await run();
+    const key = contributorKey(sharerId, TEST_SECRET);
+    const facts = (await factsForKey(key)) as Array<Record<string, unknown>>;
+    expect(facts[0].city).toBe('Sacramento');
+    expect(facts[0].postal).toBe('95814');
+  });
+
+  test('a refund/adjustment receipt never feeds the pool', async () => {
+    await setSharing(sharerId, true);
+    const originalId = await seedReceipt(budgetId, sharerId, {}, MILK_EGGS);
+    await run();
+    const refundId = await seedReceipt(budgetId, sharerId, { tot: 300 }, [
+      { line: 1, raw: 'MILK RET', prod: 'milk', qty: 1, unit: 'gal', tot: 300 },
+    ]);
+    await sql`
+      UPDATE receipts SET adjusts_receipt_id = ${originalId}::uuid
+      WHERE id = ${refundId}::uuid
+    `;
+    // The UPDATE trigger re-enqueued the refund; the job must net it to zero.
+    await run();
+    const key = contributorKey(sharerId, TEST_SECRET);
+    const facts = (await factsForKey(key)) as Array<Record<string, unknown>>;
+    // Only the original's two facts; the refund contributed nothing.
+    expect(facts.length).toBe(2);
   });
 
   test('re-processing the same receipt is idempotent (delete-by-receipt-key then re-insert)', async () => {

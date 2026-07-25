@@ -553,7 +553,7 @@ describe('receiptsChanged$ (live-refresh signal for derived views)', () => {
   });
 });
 
-describe('community read endpoints (URL construction)', () => {
+describe('report endpoints (URL construction)', () => {
   let service: ReceiptApiService;
 
   beforeEach(() => {
@@ -562,40 +562,47 @@ describe('community read endpoints (URL construction)', () => {
     mockApiClient.request.mockReset().mockResolvedValue({});
   });
 
-  it('getCommunityDashboard omits geo by default, appends it when set', async () => {
-    await service.getCommunityDashboard('b1');
+  it('report fetchers hit the reports endpoints', async () => {
+    await service.getOverviewReport('b1');
     expect(mockApiClient.request).toHaveBeenLastCalledWith(
       'GET',
-      '/api/budgets/b1/receipts/community',
+      '/api/budgets/b1/receipts/reports/overview',
     );
-    await service.getCommunityDashboard('b1', 'S');
+    await service.getSpendingReport('b1');
     expect(mockApiClient.request).toHaveBeenLastCalledWith(
       'GET',
-      '/api/budgets/b1/receipts/community?geo=S',
+      '/api/budgets/b1/receipts/reports/spending',
     );
-  });
-
-  it('getCommunitySeries URL-encodes the product and appends geo', async () => {
-    await service.getCommunitySeries('b1', 'comm milk', 'P');
+    await service.getPricesReport('b1');
     expect(mockApiClient.request).toHaveBeenLastCalledWith(
       'GET',
-      '/api/budgets/b1/receipts/community/series/comm%20milk?geo=P',
+      '/api/budgets/b1/receipts/reports/prices',
     );
-  });
-
-  it('getStoreGrid hits the store-grid endpoint', async () => {
-    await service.getStoreGrid('b1');
+    await service.getStoresReport('b1');
     expect(mockApiClient.request).toHaveBeenLastCalledWith(
       'GET',
-      '/api/budgets/b1/receipts/community/store-grid',
+      '/api/budgets/b1/receipts/reports/stores',
     );
   });
 
-  it('getStoreGrid pins the area column to the chosen geo level', async () => {
-    await service.getStoreGrid('b1', 'S');
+  it('getPriceDetail URL-encodes the product', async () => {
+    await service.getPriceDetail('b1', 'comm milk');
     expect(mockApiClient.request).toHaveBeenLastCalledWith(
       'GET',
-      '/api/budgets/b1/receipts/community/store-grid?geo=S',
+      '/api/budgets/b1/receipts/reports/prices/comm%20milk',
+    );
+  });
+
+  it('recaps hit the reports recap endpoints', async () => {
+    await service.getRecapYear('b1', '2026');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/reports/recap/year/2026',
+    );
+    await service.getRecapMonth('b1', '2026-06');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/reports/recap/month/2026-06',
     );
   });
 

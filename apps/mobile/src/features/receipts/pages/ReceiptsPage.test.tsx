@@ -98,7 +98,7 @@ vi.mock('../services/ReceiptApiService', () => ({
     upload: vi.fn(),
   },
 }));
-vi.mock('../insights/useReceiptSharing', () => ({
+vi.mock('../sharing/useReceiptSharing', () => ({
   useReceiptSharing: () => ({ settings: null, setEnabled: vi.fn() }),
 }));
 vi.mock('@/core/hooks/useApiRequest', () => ({

@@ -1,0 +1,466 @@
+/**
+ * Spending report (reports rebuild): stacked bars of what was actually PAID
+ * on receipts, grouped by department or by store. The standard toolbar date
+ * range control drives the view (owner direction 2026-07-24): the period is
+ * the BAR GRANULARITY (Monthly = 12 monthly bars, Quarterly = 8 quarterly
+ * bars, Yearly = 5 yearly bars) and the arrows shift the window one bucket
+ * at a time over the server's five-year monthly series. The grouping lives
+ * in the standard chart settings modal behind the Reports toolbar gear,
+ * persisted via StorageUtils. Totals are receipt totals allocated exactly
+ * server-side, so a bar's stack always sums to the money that left the
+ * account.
+ *
+ * Chart rules: theme palette series colors in fixed entity order (colors
+ * follow the entity across windows, never the window's ranking), 2px
+ * surface gaps between stacked segments, thin bars, one axis, no smoothing,
+ * D3Tooltip capped at 3 lines.
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  IonItem,
+  IonLabel,
+  IonList,
+  IonListHeader,
+  IonRadio,
+  IonRadioGroup,
+} from '@ionic/react';
+import { scaleBand, scaleLinear } from 'd3-scale';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { StorageUtils } from '@/core/utils/StorageUtils';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import ChartLayout from '@/features/budget-tracker/reports/components/charts/ChartLayout';
+import TreeLegend, {
+  type TreeLegendItem,
+} from '@/features/budget-tracker/reports/components/charts/d3/TreeLegend';
+import D3Tooltip, {
+  type TooltipPosition,
+} from '@/features/budget-tracker/reports/components/charts/d3/D3Tooltip';
+import type { PeriodType } from '@/features/budget-tracker/reports/components/charts/PeriodSelector';
+import { useReceiptReport, fetchSpendingReport } from './useReceiptReport';
+import { useThemeSeriesColors } from './useThemeSeriesColors';
+import { BasisNote } from './ReportPrimitives';
+import { formatMoney } from './reportFormat';
+import {
+  compactRangeLabel,
+  spendingWindow,
+  type SpendingBucket,
+  type SpendingGranularity,
+} from './reportPeriodWindow';
+import './receipt-reports.scss';
+
+interface SpendingReportProps {
+  budgetId: string;
+  currency: string;
+  legendHeader?: React.ReactNode;
+  /** Registers the toolbar gear handler (chart settings modal pattern). */
+  onToolbarSettingsClick?: (handler: (() => void) | null) => void;
+  /** Bar granularity from the toolbar period dropdown. */
+  selectedPeriod?: PeriodType;
+  /** Toolbar arrow offset: 0 = the window ending now, negative = the past. */
+  periodOffset?: number;
+  onDateRangeChange?: (text: string) => void;
+  onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
+}
+
+type SpendMode = 'departments' | 'stores';
+
+/** Series beyond this fold into "Other" (fixed hue order, never cycled). */
+const MAX_SERIES = 8;
+
+interface TooltipData {
+  label: string;
+  totalCents: number;
+  receipts: number;
+  top: Array<{ label: string; cents: number }>;
+}
+
+const SpendingReport: React.FC<SpendingReportProps> = ({
+  budgetId,
+  currency,
+  legendHeader,
+  onToolbarSettingsClick,
+  selectedPeriod = 'monthly',
+  periodOffset = 0,
+  onDateRangeChange,
+  onNavigationStateChange,
+}) => {
+  const { isMobile } = useApp();
+  const { colors: seriesColors, disabled: disabledColor } =
+    useThemeSeriesColors();
+  const { fontSize } = useFontSize();
+  const scaledFonts = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const { data, isLoading, error, reload } = useReceiptReport(
+    budgetId,
+    fetchSpendingReport,
+  );
+  const [mode, setMode] = useState<SpendMode>('departments');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [tooltip, setTooltip] = useState<{
+    visible: boolean;
+    position: TooltipPosition;
+    data: TooltipData | null;
+  }>({ visible: false, position: { x: 0, y: 0 }, data: null });
+
+  // Toolbar gear -> the chart settings modal (standard pattern; double-wrap
+  // so React's functional updates do not invoke the handler immediately).
+  useEffect(() => {
+    onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+    return () => onToolbarSettingsClick?.(() => null);
+  }, [onToolbarSettingsClick]);
+
+  // Load + persist the grouping like every other configurable chart.
+  useEffect(() => {
+    let cancelled = false;
+    StorageUtils.getReceiptSpendingSettings().then((saved) => {
+      if (!cancelled && saved?.groupBy) setMode(saved.groupBy);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const changeMode = (next: SpendMode) => {
+    setMode(next);
+    void StorageUtils.saveReceiptSpendingSettings({ groupBy: next });
+  };
+
+  const granularity: SpendingGranularity =
+    selectedPeriod === 'quarterly' || selectedPeriod === 'yearly'
+      ? selectedPeriod
+      : 'monthly';
+
+  // The visible window of aggregated buckets (calendar-continuous, zeros
+  // filled), plus the range text and arrow bounds for the toolbar.
+  const window = useMemo(
+    () =>
+      data
+        ? spendingWindow(data.months, granularity, periodOffset, new Date())
+        : null,
+    [data, granularity, periodOffset],
+  );
+
+  useEffect(() => {
+    // Narrow toolbars get two-digit years so the label fits its button.
+    if (window) {
+      onDateRangeChange?.(
+        isMobile ? compactRangeLabel(window.rangeLabel) : window.rangeLabel,
+      );
+    }
+  }, [window, isMobile, onDateRangeChange]);
+  useEffect(() => {
+    if (window) onNavigationStateChange?.(window.canPrev, window.canNext);
+  }, [window, onNavigationStateChange]);
+
+  // Series in the server's fixed all-time order, so an entity keeps its
+  // color across windows; totals are recomputed over the VISIBLE window.
+  const series = useMemo(() => {
+    if (!data || !window) return [];
+    const source = mode === 'departments' ? data.departments : data.stores;
+    const sourceOf = (b: SpendingBucket) =>
+      mode === 'departments' ? b.byDepartment : b.byStore;
+    const sumFor = (key: string) =>
+      window.buckets.reduce((s, b) => s + (sourceOf(b)[key] ?? 0), 0);
+    const head = source.slice(0, MAX_SERIES);
+    const headKeys = new Set(head.map((s) => s.key));
+    const entries = head
+      .map((s, i) => ({
+        key: s.key,
+        label: s.label,
+        totalCents: sumFor(s.key),
+        color: seriesColors[i % seriesColors.length],
+      }))
+      .filter((s) => s.totalCents > 0);
+    const otherTotal = window.buckets.reduce(
+      (sum, b) =>
+        sum +
+        Object.entries(sourceOf(b))
+          .filter(([k]) => !headKeys.has(k))
+          .reduce((x, [, v]) => x + v, 0),
+      0,
+    );
+    if (otherTotal > 0) {
+      entries.push({
+        key: '__other__',
+        label: 'Other',
+        totalCents: otherTotal,
+        color: disabledColor,
+      });
+    }
+    return entries;
+  }, [data, window, mode, seriesColors, disabledColor]);
+
+  const foldedKeys = useMemo(() => {
+    if (!data) return new Set<string>();
+    const source = mode === 'departments' ? data.departments : data.stores;
+    return new Set(source.slice(0, MAX_SERIES).map((s) => s.key));
+  }, [data, mode]);
+
+  const bucketValue = (bucket: SpendingBucket, key: string): number => {
+    const source =
+      mode === 'departments' ? bucket.byDepartment : bucket.byStore;
+    if (key === '__other__') {
+      return Object.entries(source)
+        .filter(([k]) => !foldedKeys.has(k))
+        .reduce((s, [, v]) => s + v, 0);
+    }
+    return source[key] ?? 0;
+  };
+
+  const legendItems = useMemo<TreeLegendItem[]>(
+    () =>
+      series.map((s) => ({
+        id: s.key,
+        name: s.label,
+        value: s.totalCents,
+        color: s.color,
+      })),
+    [series],
+  );
+
+  const renderChart = (dimensions: { width: number; height: number }) => {
+    if (!data || data.months.length === 0 || !window) return null;
+    const buckets = window.buckets;
+    if (buckets.every((b) => b.receipts === 0)) {
+      return (
+        <div className="rr-stores" style={{ height: dimensions.height }}>
+          <p className="rr-basis" data-testid="spending-window-empty">
+            No receipts from {window.rangeLabel}. Use the arrows above to move
+            to a period with receipts.
+          </p>
+        </div>
+      );
+    }
+    const margin = { top: 12, right: 8, bottom: 28, left: 56 };
+    const innerW = Math.max(dimensions.width - margin.left - margin.right, 10);
+    const innerH = Math.max(dimensions.height - margin.top - margin.bottom, 10);
+
+    const x = scaleBand<string>()
+      .domain(buckets.map((b) => b.key))
+      .range([0, innerW])
+      .paddingInner(0.25)
+      .paddingOuter(0.1);
+    const maxTotal = Math.max(...buckets.map((b) => b.totalCents), 1);
+    const y = scaleLinear().domain([0, maxTotal]).nice().range([innerH, 0]);
+    const barW = Math.min(x.bandwidth(), 48);
+    const barPad = (x.bandwidth() - barW) / 2;
+
+    // Thin the bucket labels when they would collide.
+    const labelEvery = Math.max(1, Math.ceil(buckets.length / (innerW / 64)));
+
+    const ticks = y.ticks(4);
+
+    return (
+      <>
+        <svg
+          width={dimensions.width}
+          height={dimensions.height}
+          role="img"
+          aria-label="Receipt spending"
+        >
+          <g transform={`translate(${margin.left},${margin.top})`}>
+            {ticks.map((t) => (
+              <g key={t} transform={`translate(0,${y(t)})`}>
+                <line
+                  x1={0}
+                  x2={innerW}
+                  stroke="var(--eb-theme-border)"
+                  strokeOpacity={0.5}
+                />
+                <text
+                  x={-8}
+                  dy="0.32em"
+                  textAnchor="end"
+                  fontSize={scaledFonts.xAxisTick}
+                  fill="var(--ion-color-medium)"
+                >
+                  {formatMoney(t, currency).replace(/\.00$/, '')}
+                </text>
+              </g>
+            ))}
+            {buckets.map((bucket) => {
+              let cursor = innerH;
+              const segments = series
+                .map((s) => ({ s, cents: bucketValue(bucket, s.key) }))
+                .filter((seg) => seg.cents > 0);
+              return (
+                <g
+                  key={bucket.key}
+                  transform={`translate(${(x(bucket.key) ?? 0) + barPad},0)`}
+                  onMouseEnter={(event) => {
+                    const svg = (event.currentTarget as SVGGElement)
+                      .ownerSVGElement;
+                    if (!svg) return;
+                    const pt = svg.createSVGPoint();
+                    pt.x = event.clientX;
+                    pt.y = event.clientY;
+                    const local = pt.matrixTransform(
+                      svg.getScreenCTM()?.inverse(),
+                    );
+                    const top = segments
+                      .slice()
+                      .sort((a, b) => b.cents - a.cents)
+                      .slice(0, 3)
+                      .map((seg) => ({ label: seg.s.label, cents: seg.cents }));
+                    setTooltip({
+                      visible: true,
+                      position: { x: local.x, y: local.y },
+                      data: {
+                        label: bucket.label,
+                        totalCents: bucket.totalCents,
+                        receipts: bucket.receipts,
+                        top,
+                      },
+                    });
+                  }}
+                  onMouseLeave={() =>
+                    setTooltip({
+                      visible: false,
+                      position: { x: 0, y: 0 },
+                      data: null,
+                    })
+                  }
+                >
+                  {/* Invisible full-height hit target (bigger than the mark). */}
+                  <rect
+                    x={-barPad}
+                    y={0}
+                    width={x.bandwidth()}
+                    height={innerH}
+                    fill="transparent"
+                  />
+                  {segments.map((seg, i) => {
+                    const h = innerH - y(seg.cents);
+                    const yTop = cursor - h;
+                    cursor = yTop - 2; // 2px surface gap between segments
+                    const dim = hoveredKey !== null && hoveredKey !== seg.s.key;
+                    const isTop = i === segments.length - 1;
+                    return (
+                      <rect
+                        key={seg.s.key}
+                        x={0}
+                        y={yTop}
+                        width={barW}
+                        height={Math.max(h - (isTop ? 0 : 0), 1)}
+                        rx={isTop ? 4 : 0}
+                        fill={seg.s.color}
+                        opacity={dim ? 0.25 : 1}
+                      />
+                    );
+                  })}
+                </g>
+              );
+            })}
+            {buckets.map((bucket, i) =>
+              i % labelEvery === 0 ? (
+                <text
+                  key={bucket.key}
+                  x={(x(bucket.key) ?? 0) + x.bandwidth() / 2}
+                  y={innerH + 18}
+                  textAnchor="middle"
+                  fontSize={scaledFonts.xAxisTick}
+                  fill="var(--ion-color-medium)"
+                >
+                  {bucket.label}
+                </text>
+              ) : null,
+            )}
+          </g>
+        </svg>
+        <D3Tooltip
+          visible={tooltip.visible}
+          position={tooltip.position}
+          containerWidth={dimensions.width}
+          containerHeight={dimensions.height}
+        >
+          {tooltip.data && (
+            <div style={{ fontSize: `${scaledFonts.tooltip}px` }}>
+              <div style={{ fontWeight: 600 }}>
+                {tooltip.data.label}:{' '}
+                {formatMoney(tooltip.data.totalCents, currency)}
+              </div>
+              <div>
+                {tooltip.data.receipts} receipt
+                {tooltip.data.receipts === 1 ? '' : 's'}
+              </div>
+              {tooltip.data.top.map((t) => (
+                <div key={t.label}>
+                  {t.label}: {formatMoney(t.cents, currency)}
+                </div>
+              ))}
+            </div>
+          )}
+        </D3Tooltip>
+      </>
+    );
+  };
+
+  return (
+    <>
+      <ChartLayout
+        legendHeader={legendHeader}
+        isLoading={isLoading}
+        isEmpty={!isLoading && !error && (!data || data.months.length === 0)}
+        emptyMessage="Scan receipts and your monthly spending shows up here."
+        chart={renderChart}
+        legend={
+          <div className="rr-panel" data-testid="spending-legend">
+            {error && (
+              <p className="rr-basis" data-testid="spending-error">
+                We could not load this report.{' '}
+                <button type="button" className="rr-retry" onClick={reload}>
+                  Try again
+                </button>
+              </p>
+            )}
+            <TreeLegend
+              items={legendItems}
+              formatValue={(v) => formatMoney(v, currency)}
+              onItemHover={(item) =>
+                setHoveredKey(item ? String(item.id) : null)
+              }
+              isMobile={isMobile}
+              fontSize={scaledFonts.legend}
+            />
+            {data && <BasisNote window={data.window} />}
+          </div>
+        }
+      />
+      <StandardModalLayout
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        title="Chart Settings - Spending"
+        hideSave
+      >
+        <IonList inset>
+          <IonListHeader>Group spending by</IonListHeader>
+          <IonRadioGroup
+            value={mode}
+            onIonChange={(e) => changeMode(e.detail.value as SpendMode)}
+          >
+            <IonItem lines="none">
+              <IonLabel>Departments</IonLabel>
+              <IonRadio
+                slot="end"
+                value="departments"
+                data-testid="spending-mode-departments"
+              />
+            </IonItem>
+            <IonItem lines="none">
+              <IonLabel>Stores</IonLabel>
+              <IonRadio
+                slot="end"
+                value="stores"
+                data-testid="spending-mode-stores"
+              />
+            </IonItem>
+          </IonRadioGroup>
+        </IonList>
+      </StandardModalLayout>
+    </>
+  );
+};
+
+export default SpendingReport;

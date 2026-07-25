@@ -1,49 +1,50 @@
 /**
- * Receipt recap computations - receipt Plan 2, Phase 2.0c (Year + Month in
- * Receipts).
+ * Receipt recap computations - Year + Month in Receipts (reports rebuild).
  *
  * Pure, DB-free: the shareable recap stats (headline counters, top store,
- * top products, savings, personal inflation, price movers, delight stats) over
- * the user's OWN eligible line items, scoped to a calendar period. The service
- * (`receipt-insights.service.ts` `buildReceiptRecap`) supplies the same
- * RLS-scoped eligible facts the dashboard uses; this module never touches the
- * database, so every stat is unit-testable against fixtures.
+ * top products, price movers, price trend, delight stats) over the user's
+ * OWN eligible receipts, scoped to a calendar period. The service
+ * (`receipt-reports.service.ts` `buildReceiptRecap`) supplies the same
+ * RLS-scoped, currency-scoped eligible facts the reports use; this module
+ * never touches the database.
  *
- * It reuses the dashboard's own helpers (`groupBy`, `median`, `displayName`,
- * `dominantCurrency`, `buildBasis`) and computations (`computeInflation`,
- * `computeSavings`, `computeTopProducts`) so the two surfaces never diverge on
- * the math. Eligibility (parse_status='C', not-needs-review, non-discount,
- * non-null product) is the service's job; recaps INCLUDE user-corrected data
- * (it is the user's own).
+ * Rebuild changes vs the old engine:
+ * - Counters count what was PAID (receipt totals), not the sum of parsed
+ *   line items, so "tracked spend" matches the user's bank statement.
+ * - Movers compare medians only within a product's dominant price basis
+ *   (via `buildPricedProducts`) and only when both windows have enough
+ *   purchases: no more "+40%" from a repackaged quantity.
+ * - The always-positive "savings found" stat (an artifact of measuring
+ *   dispersion below one's own median) is gone.
+ * - The year "inflation" headline became `priceTrendPct`: a spend-weighted
+ *   mean of qualifying movers, suppressed below a product floor.
  *
- * Generation is on demand (the route computes when the recap is opened); there
- * is no per-user scheduled batch and no cache table. The period scoping is the
- * only recap-specific logic; everything else delegates. All amounts are integer
- * cents, unsigned.
+ * Generation is on demand; there is no cache table. All money amounts are
+ * integer cents; mover rates are fractional cents per their display unit.
  */
 
 import {
-  computeInflation,
-  computeSavings,
-  computeTopProducts,
-  groupBy,
+  buildPricedProducts,
   median,
-  displayName,
-  dominantCurrency,
-  buildBasis,
-  type InsightFact,
-} from './receipt-insights.compute';
+  type ReportFacts,
+  type PricedProduct,
+} from './receipt-reports.compute';
 import {
   RECAP_MIN_RECEIPTS,
   RECAP_MAX_MOVERS,
   RECAP_MAX_TOP_PRODUCTS,
+  RECAP_MOVER_MIN_PURCHASES,
+  RECAP_TREND_MIN_PRODUCTS,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type {
   ReceiptRecap,
   RecapPeriod,
   RecapMover,
   RecapTopStore,
+  RecapTopProduct,
   RecapDelight,
+  RecapBasis,
+  RecapConfidence,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
 const MONTH_LABELS = [
@@ -61,32 +62,57 @@ const MONTH_LABELS = [
   'December',
 ];
 
-/** A repeat product needs at least this many delight purchases to be a "you
- * bought X N times" stat (a single purchase is not a delight). */
+/** A repeat product needs at least this many purchases in the period to be a
+ * "you bought X N times" delight. */
 const DELIGHT_MIN_COUNT = 2;
+/** Receipts that make a recap "confident" (drives the scan-more hint). */
+const CONFIDENT_RECEIPTS = 8;
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
+const rate3 = (n: number): number => Math.round(n * 1000) / 1000;
 
-/** First ISO date of the period (year -> Jan 1, month -> the 1st). */
-function periodStart(period: RecapPeriod, key: string): string {
-  return period === 'year' ? `${key}-01-01` : `${key}-01`;
-}
-
-/** Whether an ISO date ('YYYY-MM-DD') falls inside the period (prefix match). */
+/** Whether an ISO date ('YYYY-MM-DD') falls inside the period. */
 function inPeriod(date: string, period: RecapPeriod, key: string): boolean {
   return period === 'year'
     ? date.slice(0, 4) === key
     : date.slice(0, 7) === key;
 }
 
-/** Most-visited store: distinct receipts win, then spend, then name (stable). */
+function classifyConfidence(products: number, months: number): RecapConfidence {
+  if (products >= 8 && months >= 4) return 'high';
+  if (products >= 4 && months >= 2) return 'medium';
+  return 'low';
+}
+
+function buildBasis(
+  receipts: number,
+  products: number,
+  months: number,
+): RecapBasis {
+  const conf = classifyConfidence(products, months);
+  const more = Math.max(0, CONFIDENT_RECEIPTS - receipts);
+  const hint =
+    conf === 'high' || more === 0
+      ? undefined
+      : `Based on ${receipts} receipt${receipts === 1 ? '' : 's'}; scan ${more} more for a confident number.`;
+  return { receipts, products, months, conf, ...(hint ? { hint } : {}) };
+}
+
+/** Most-visited store: distinct receipts win, then spend, then name. */
 function computeTopStore(
-  byStore: Map<string, InsightFact[]>,
+  receipts: Array<{ merchantDisplay: string; totalCents: number }>,
 ): RecapTopStore | null {
-  const stores = [...byStore.values()].map((facts) => ({
-    store: facts[0].merchantDisplay,
-    visits: new Set(facts.map((f) => f.rcptId)).size,
-    spend: facts.reduce((s, f) => s + f.total, 0),
+  const byStore = new Map<string, { visits: number; spend: number }>();
+  for (const r of receipts) {
+    const store = r.merchantDisplay || 'Unknown store';
+    const s = byStore.get(store) ?? { visits: 0, spend: 0 };
+    s.visits += 1;
+    s.spend += r.totalCents;
+    byStore.set(store, s);
+  }
+  const stores = [...byStore.entries()].map(([store, s]) => ({
+    store,
+    ...s,
   }));
   if (stores.length === 0) return null;
   stores.sort(
@@ -99,95 +125,124 @@ function computeTopStore(
 }
 
 /**
- * Products whose price moved between the user's pre-period history and the
- * period itself: baseline = median of all pre-period purchases, current =
- * median of the period's purchases. Only products bought in BOTH windows, with
- * a positive baseline and a non-zero move, qualify. Sorted by absolute move.
+ * Movers + the year price trend, both basis-aware: per product, the median
+ * conforming rate in the period vs the median of all pre-period conforming
+ * purchases; both windows need >= RECAP_MOVER_MIN_PURCHASES purchases.
  */
-function computeMovers(
-  allFacts: InsightFact[],
-  windowFacts: InsightFact[],
-  start: string,
-): RecapMover[] {
-  const preByProd = groupBy(
-    allFacts.filter((f) => f.effPrice > 0 && f.date < start),
-    (f) => f.prod,
-  );
-  const movers: RecapMover[] = [];
-  for (const [prod, wfacts] of groupBy(windowFacts, (f) => f.prod)) {
-    const pfacts = preByProd.get(prod);
-    if (!pfacts || pfacts.length === 0) continue;
-    const baseline = median(pfacts.map((f) => f.effPrice));
-    if (baseline <= 0) continue;
-    const current = median(wfacts.map((f) => f.effPrice));
-    const pct = round1((100 * (current - baseline)) / baseline);
-    if (pct === 0) continue; // no movement is not a mover
-    movers.push({ prod, name: displayName(wfacts), pct, current, baseline });
+function computeMoversAndTrend(
+  products: Map<string, PricedProduct>,
+  period: RecapPeriod,
+  key: string,
+): { movers: RecapMover[]; priceTrendPct: number | null } {
+  interface Qualifying {
+    mover: RecapMover;
+    weight: number;
   }
-  movers.sort(
-    (a, b) =>
-      Math.abs(b.pct) - Math.abs(a.pct) ||
-      b.current - a.current ||
-      a.prod.localeCompare(b.prod),
-  );
-  return movers.slice(0, RECAP_MAX_MOVERS);
+  const qualifying: Qualifying[] = [];
+  for (const p of products.values()) {
+    const inWindow = p.purchases.filter((x) => inPeriod(x.date, period, key));
+    const before = p.purchases.filter(
+      (x) => x.date < (period === 'year' ? `${key}-01-01` : `${key}-01`),
+    );
+    if (
+      inWindow.length < RECAP_MOVER_MIN_PURCHASES ||
+      before.length < RECAP_MOVER_MIN_PURCHASES
+    ) {
+      continue;
+    }
+    const baseline = median(before.map((x) => x.rate));
+    if (baseline <= 0) continue;
+    const current = median(inWindow.map((x) => x.rate));
+    const pct = round1((100 * (current - baseline)) / baseline);
+    if (pct === 0) continue;
+    qualifying.push({
+      mover: {
+        prod: p.prod,
+        name: p.name,
+        pct,
+        current: rate3(current * p.displayUnit.factor),
+        baseline: rate3(baseline * p.displayUnit.factor),
+        displayUnit: p.displayUnit.label,
+      },
+      weight: Math.max(
+        inWindow.reduce((s, x) => s + x.totalCents, 0),
+        1,
+      ),
+    });
+  }
+  const movers = qualifying
+    .map((q) => q.mover)
+    .sort(
+      (a, b) =>
+        Math.abs(b.pct) - Math.abs(a.pct) ||
+        b.current - a.current ||
+        a.prod.localeCompare(b.prod),
+    )
+    .slice(0, RECAP_MAX_MOVERS);
+
+  let priceTrendPct: number | null = null;
+  if (period === 'year' && qualifying.length >= RECAP_TREND_MIN_PRODUCTS) {
+    const weightSum = qualifying.reduce((s, q) => s + q.weight, 0);
+    priceTrendPct = round1(
+      qualifying.reduce((s, q) => s + q.mover.pct * (q.weight / weightSum), 0),
+    );
+  }
+  return { movers, priceTrendPct };
 }
 
-/** The couple of screenshot-worthy "delight" stats for the period. */
 function computeDelights(
-  windowFacts: InsightFact[],
+  windowReceipts: Array<{
+    id: string;
+    merchant: string;
+    totalCents: number;
+    date: string;
+  }>,
+  productCounts: Array<{ name: string; count: number; spend: number }>,
   period: RecapPeriod,
 ): RecapDelight[] {
   const delights: RecapDelight[] = [];
 
-  // "You bought bananas 47 times" - the most-purchased product by occurrence.
-  const byProduct = [...groupBy(windowFacts, (f) => f.prod).entries()]
-    .map(([, g]) => ({
-      name: displayName(g),
-      count: g.length,
-      spend: g.reduce((s, f) => s + f.total, 0),
-    }))
-    .sort(
-      (a, b) =>
-        b.count - a.count || b.spend - a.spend || a.name.localeCompare(b.name),
-    );
-  if (byProduct.length > 0 && byProduct[0].count >= DELIGHT_MIN_COUNT) {
+  const top = [...productCounts].sort(
+    (a, b) =>
+      b.count - a.count || b.spend - a.spend || a.name.localeCompare(b.name),
+  )[0];
+  if (top && top.count >= DELIGHT_MIN_COUNT) {
     delights.push({
       kind: 'most-bought',
-      name: byProduct[0].name,
-      value: byProduct[0].count,
+      name: top.name,
+      value: top.count,
       unit: 'times',
     });
   }
 
-  // "Your biggest haul was $142" - the single receipt with the largest total.
   let biggestHaul = 0;
-  for (const g of groupBy(windowFacts, (f) => f.rcptId).values()) {
-    const total = g.reduce((s, f) => s + f.total, 0);
-    if (total > biggestHaul) biggestHaul = total;
+  for (const r of windowReceipts) {
+    if (r.totalCents > biggestHaul) biggestHaul = r.totalCents;
   }
   if (biggestHaul > 0) {
     delights.push({ kind: 'biggest-haul', value: biggestHaul, unit: 'money' });
   }
 
-  // Year-only flourishes: the busiest month and how many distinct stores.
   if (period === 'year') {
-    const months = [
-      ...groupBy(windowFacts, (f) => f.date.slice(0, 7)).entries(),
-    ]
-      .map(([m, g]) => ({ m, receipts: new Set(g.map((f) => f.rcptId)).size }))
-      .sort((a, b) => b.receipts - a.receipts || a.m.localeCompare(b.m));
+    const byMonth = new Map<string, number>();
+    for (const r of windowReceipts) {
+      const m = r.date.slice(0, 7);
+      byMonth.set(m, (byMonth.get(m) ?? 0) + 1);
+    }
+    const months = [...byMonth.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+    );
     if (months.length > 0) {
-      const monthIdx = Number(months[0].m.slice(5, 7)) - 1;
+      const monthIdx = Number(months[0][0].slice(5, 7)) - 1;
       delights.push({
         kind: 'busiest-month',
         name: MONTH_LABELS[monthIdx],
-        value: months[0].receipts,
+        value: months[0][1],
         unit: 'receipts',
       });
     }
     const stores = new Set(
-      windowFacts.filter((f) => f.merchant).map((f) => f.merchant),
+      windowReceipts.filter((r) => r.merchant).map((r) => r.merchant),
     ).size;
     if (stores >= 2) {
       delights.push({ kind: 'stores-visited', value: stores, unit: 'stores' });
@@ -198,34 +253,36 @@ function computeDelights(
 }
 
 /**
- * Build a recap for one calendar period. `allFacts` is the user's full eligible
- * set (newest-first, RLS-scoped by the service); the period is selected here so
- * movers can see pre-period history. Plan 2 decision 10: recaps are FREE for
- * everyone (they are the shareable, viral acquisition artifact), so the full
- * payload is always computed; `tier` is retained only as a telemetry signal.
+ * Build a recap for one calendar period. `facts` is the full eligible,
+ * currency-scoped set (the period is selected here so movers can see
+ * pre-period history). Recaps are FREE for everyone; `tier` is telemetry.
  */
 export function computeRecap(
-  allFacts: InsightFact[],
+  facts: ReportFacts,
+  cur: string,
   period: RecapPeriod,
   key: string,
   tier: 'free' | 'premium',
 ): ReceiptRecap {
-  const start = periodStart(period, key);
-  const windowFacts = allFacts.filter(
-    (f) => f.effPrice > 0 && inPeriod(f.date, period, key),
+  const windowReceipts = facts.receipts.filter((r) =>
+    inPeriod(r.date, period, key),
   );
-  const cur = dominantCurrency(windowFacts.length ? windowFacts : allFacts);
+  const windowIds = new Set(windowReceipts.map((r) => r.id));
+  const windowLines = facts.lines.filter(
+    (l) => windowIds.has(l.rcptId) && !l.isDiscount,
+  );
 
-  const receiptsScanned = new Set(windowFacts.map((f) => f.rcptId)).size;
-  const itemsBought = windowFacts.length;
-  const totalSpend = windowFacts.reduce((s, f) => s + f.total, 0);
-  const byStore = groupBy(
-    windowFacts.filter((f) => f.merchant),
-    (f) => f.merchant,
+  const receiptsScanned = windowReceipts.length;
+  const itemsBought = windowLines.length;
+  const totalSpend = windowReceipts.reduce((s, r) => s + r.totalCents, 0);
+  const storesVisited = new Set(
+    windowReceipts.filter((r) => r.merchant).map((r) => r.merchant),
+  ).size;
+  const productSet = new Set(
+    windowLines.map((l) => l.prod).filter((p): p is string => !!p),
   );
-  const storesVisited = byStore.size;
-  const products = new Set(windowFacts.map((f) => f.prod)).size;
-  const months = new Set(windowFacts.map((f) => f.date.slice(0, 7))).size;
+  const monthsSpanned = new Set(windowReceipts.map((r) => r.date.slice(0, 7)))
+    .size;
 
   const state =
     receiptsScanned === 0
@@ -233,31 +290,65 @@ export function computeRecap(
       : receiptsScanned < RECAP_MIN_RECEIPTS
         ? 'sparse'
         : 'ready';
-  const basis = buildBasis(receiptsScanned, products, months);
 
-  const counters = {
+  // Top products by spend within the period (all identified lines).
+  const byProd = new Map<
+    string,
+    { name: string; total: number; count: number }
+  >();
+  for (const l of windowLines) {
+    if (!l.prod) continue;
+    const g = byProd.get(l.prod) ?? {
+      name: l.name ?? l.prod,
+      total: 0,
+      count: 0,
+    };
+    g.total += l.totalCents;
+    g.count += 1;
+    byProd.set(l.prod, g);
+  }
+  const topProducts: RecapTopProduct[] = [...byProd.entries()]
+    .map(([prod, g]) => ({
+      prod,
+      name: g.name,
+      total: g.total,
+      count: g.count,
+    }))
+    .sort((a, b) => b.total - a.total || a.prod.localeCompare(b.prod))
+    .slice(0, RECAP_MAX_TOP_PRODUCTS);
+
+  const products = buildPricedProducts(facts);
+  const { movers, priceTrendPct } = computeMoversAndTrend(
+    products,
     period,
     key,
+  );
+
+  const delights = computeDelights(
+    windowReceipts,
+    [...byProd.values()].map((g) => ({
+      name: g.name,
+      count: g.count,
+      spend: g.total,
+    })),
+    period,
+  );
+
+  return {
+    period,
+    key,
+    tier,
     state,
     cur,
     receiptsScanned,
     itemsBought,
     totalSpend,
     storesVisited,
-    basis,
-  } as const;
-
-  return {
-    ...counters,
-    tier,
-    topStore: computeTopStore(byStore),
-    topProducts: computeTopProducts(windowFacts, RECAP_MAX_TOP_PRODUCTS),
-    savings: computeSavings(windowFacts),
-    // A single month has no baseline to move from, so an index is meaningless;
-    // the month recap leans on movers instead.
-    inflationPct:
-      period === 'year' ? computeInflation(windowFacts).headlinePct : null,
-    movers: computeMovers(allFacts, windowFacts, start),
-    delights: computeDelights(windowFacts, period),
+    topStore: state === 'empty' ? null : computeTopStore(windowReceipts),
+    topProducts: topProducts.length > 0 ? topProducts : null,
+    priceTrendPct,
+    movers: movers.length > 0 ? movers : null,
+    delights: delights.length > 0 ? delights : null,
+    basis: buildBasis(receiptsScanned, productSet.size, monthsSpanned),
   };
 }

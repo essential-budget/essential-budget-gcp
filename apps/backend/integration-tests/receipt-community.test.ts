@@ -1,34 +1,39 @@
 /**
- * Community prices read API integration tests (receipt Plan 2, phase 2.5;
- * decisions 1/2/6/8). Repo-direct against my_eb_app_test: seeds a viewer with
- * real receipts/line items plus published community_price_rollups +
- * community_area_density, then asserts the read service.
+ * Community prices read-path integration tests (reports rebuild).
+ *
+ * Repo-direct against my_eb_app_test: seeds a viewer with real receipts/line
+ * items plus published community_price_rollups + community_area_density, then
+ * asserts the community surface as the REPORTS consume it (the Stores &
+ * Savings report and the Price History detail band).
  *
  * Proves:
- *   - the access gate (sharing + a legit receipt in 30 days) gates pooled data
- *   - geo fallback returns the FINEST published level, labeled
- *   - "you vs your area" delta math
- *   - a suppressed area yields no comparison + a build-your-area coarse percentage
- *   - published payloads carry the coarse `meetsThreshold` flag, never a raw count
- *   - reads touch community_price_rollups / community_area_density only
+ *   - the access gate (sharing + a legit receipt in 30 days) still gates all
+ *     pooled data (decision 8), surfaced as `communityStatus`;
+ *   - the status ladder: off -> relock -> noarea -> building (+ coarse
+ *     progress) -> on;
+ *   - cells match on the CANONICAL unit token only ('floz'), converted to
+ *     the viewer's display unit; legacy raw-unit cells never match;
+ *   - the area median can be the best price source;
+ *   - the weekly band appears only with enough published weeks, at the
+ *     finest level, and never for a non-eligible viewer.
  *
  *   DATABASE_URL=postgresql://localhost:5432/my_eb_app_test \
  *     bun test integration-tests/receipt-community.test.ts
  *
- * (Apply migrations 081-083 first.)
+ * (Apply migrations 081-083 + 108 first.)
  */
 
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { createReceiptRepository } from '../src/repositories/receipt.repository';
+import { getCommunityAccess } from '../src/services/receipt-community.service';
 import {
-  buildCommunityDashboard,
-  buildCommunityProductCheck,
-  buildCommunityProductSeries,
-  buildStoreGrid,
-  getCommunityAccess,
-} from '../src/services/receipt-community.service';
+  buildStoresReport,
+  buildPriceDetailReport,
+  buildAreaReport,
+  buildAreaSeries,
+} from '../src/services/receipt-reports.service';
 
 /** A recent week start (Monday), `weeksAgo` back, within the series window. */
 function recentWeek(weeksAgo: number): string {
@@ -43,6 +48,8 @@ const RUN = randomUUID().slice(0, 8);
 const FIREBASE_UID = (id: string) => `firebase_${id}`;
 const prod = (name: string) => `${name}-${RUN}`;
 const AREA = { country: 'US', state: 'ID', city: 'Boise', postal: '83702' };
+/** Milk rate helpers: cents per fl oz (canonical) for a per-gal price. */
+const perFloz = (perGal: number) => perGal / 128;
 
 let viewerId: string;
 let budgetId: string;
@@ -75,8 +82,6 @@ async function setSharing(uId: string, enabled: boolean): Promise<void> {
   `;
 }
 
-/** Set the viewer's self-specified area (the comparison reads this, not the
- * most-recent receipt). Requires the share-settings row to exist. */
 async function setArea(
   uId: string,
   area: {
@@ -94,22 +99,17 @@ async function setArea(
   `;
 }
 
-/** Seed a completed receipt scanned now (passes the 30-day legit gate). */
+/** Seed a completed 1-gal receipt scanned now (passes the 30-day gate). */
 async function seedReceipt(
   uId: string,
   bId: string,
   product: string,
-  unitPrice: number,
+  priceCents: number,
   receiptDate: string,
   store = 'Kroger',
   overrides: {
-    /** false -> leave merchant_normalized NULL (parser produced no normalized
-     * merchant). The gate must NOT require it. */
     normalizedMerchant?: boolean;
-    /** false -> leave store_country NULL (not placeable; the contribution job
-     * skips it, so the gate must too). */
     placeable?: boolean;
-    /** true -> contribution_exempt (restored/imported; pool-excluded). */
     exempt?: boolean;
   } = {},
 ): Promise<void> {
@@ -128,7 +128,7 @@ async function seedReceipt(
     ...areaNoCountry,
     ...(placeable ? { country } : {}),
     dt: receiptDate,
-    tot: unitPrice,
+    tot: priceCents,
     fp: `fp-${randomUUID().slice(0, 8)}`,
     exempt,
   });
@@ -138,18 +138,20 @@ async function seedReceipt(
       raw: 'MILK',
       nm: 'Milk',
       prod: product,
+      qty: 1,
       unit: 'gal',
-      unitPrice,
-      tot: unitPrice,
+      tot: priceCents,
     },
   ]);
 }
 
-/** Publish a community rollup cell directly. */
+/** Publish a community rollup cell directly (canonical-unit form). */
 async function seedCell(opts: {
   product: string;
   geoLevel: 'N' | 'S' | 'C' | 'P';
+  /** Median rate per canonical unit (fractional cents). */
   median: number;
+  unit?: string;
   state?: string | null;
   city?: string | null;
   postal?: string | null;
@@ -163,9 +165,9 @@ async function seedCell(opts: {
        sample_count, contributor_count)
     VALUES (${opts.product}, 1, ${opts.geoLevel}, 'US',
        ${opts.state ?? null}, ${opts.city ?? null}, ${opts.postal ?? null},
-       ${opts.week ?? '2026-03-09'}, 'USD', 'gal', ${opts.median},
-       ${opts.median - 20}, ${opts.median + 20}, ${opts.contributorCount ?? 25},
-       ${opts.contributorCount ?? 25})
+       ${opts.week ?? '2026-03-09'}, 'USD', ${opts.unit ?? 'floz'},
+       ${opts.median}, ${opts.median * 0.9}, ${opts.median * 1.1},
+       ${opts.contributorCount ?? 25}, ${opts.contributorCount ?? 25})
   `;
 }
 
@@ -174,9 +176,6 @@ async function seedDensity(
   count: number,
   geo: Partial<typeof AREA> = AREA,
 ): Promise<void> {
-  // Upsert so the seed is idempotent across reruns: the cell unique index is
-  // NULLS NOT DISTINCT, and national/state rows are not keyed by the ID/Boise
-  // area the afterEach cleans, so a plain INSERT could collide on a leftover.
   await sql`
     INSERT INTO community_area_density (geo_level, country, state, city, postal, contributor_count)
     VALUES (${geoLevel}, 'US', ${geo.state ?? null}, ${geo.city ?? null}, ${geo.postal ?? null}, ${count})
@@ -192,6 +191,14 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await sql`DELETE FROM community_price_rollups WHERE product_canonical LIKE ${'%-' + RUN}`;
+  // The Area Prices tests seed REAL taxonomy keys (the browse surface
+  // filters to them); sweep those cells so the gate-ladder test starts from
+  // an empty area.
+  await sql`
+    DELETE FROM community_price_rollups
+    WHERE product_canonical IN ('milk', 'eggs') AND country = 'US'
+      AND (state = 'ID' OR state IS NULL)
+  `;
   await sql`DELETE FROM community_area_density WHERE country = 'US' AND (state = 'ID' OR state IS NULL)`;
   await sql`DELETE FROM receipt_share_settings WHERE user_id = ANY(${userIds}::uuid[])`;
   await sql`DELETE FROM budgets WHERE id = ANY(${budgetIds}::uuid[])`;
@@ -211,7 +218,6 @@ describe('Community access gate (decision 8)', () => {
 
   test('sharing but no recent legit receipt -> not eligible', async () => {
     await setSharing(viewerId, true);
-    // No receipts at all -> no recent contribution.
     const access = await getCommunityAccess(sql, viewerId);
     expect(access.sharing).toBe(true);
     expect(access.hasRecentReceipt).toBe(false);
@@ -225,10 +231,6 @@ describe('Community access gate (decision 8)', () => {
     expect(access.eligible).toBe(true);
   });
 
-  // The gate mirrors the contribution job's receipt-level filters
-  // (receipt-contribution.job.ts), NOT merchant_normalized. A clean, placeable
-  // receipt the job would pool keeps access even when its merchant_normalized is
-  // NULL - previously that wrongly relocked an active contributor.
   test('sharing + a recent placeable receipt with no normalized merchant -> eligible', async () => {
     await setSharing(viewerId, true);
     await seedReceipt(
@@ -243,11 +245,10 @@ describe('Community access gate (decision 8)', () => {
       },
     );
     const access = await getCommunityAccess(sql, viewerId);
-    expect(access.hasRecentReceipt).toBe(true);
     expect(access.eligible).toBe(true);
   });
 
-  test('sharing + a recent receipt with no store_country (not placeable) -> not eligible', async () => {
+  test('sharing + a recent receipt with no store_country -> not eligible', async () => {
     await setSharing(viewerId, true);
     await seedReceipt(
       viewerId,
@@ -262,6 +263,7 @@ describe('Community access gate (decision 8)', () => {
     );
     const access = await getCommunityAccess(sql, viewerId);
     expect(access.hasRecentReceipt).toBe(false);
+    expect(access.eligible).toBe(false);
   });
 
   test('sharing + a recent but contribution-exempt receipt -> not eligible', async () => {
@@ -279,381 +281,259 @@ describe('Community access gate (decision 8)', () => {
     );
     const access = await getCommunityAccess(sql, viewerId);
     expect(access.hasRecentReceipt).toBe(false);
-  });
-
-  test('non-eligible dashboard returns no pooled data', async () => {
-    await setSharing(viewerId, false);
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 339,
-      state: 'ID',
-    });
-    const dash = await buildCommunityDashboard(viewerId, budgetId);
-    expect(dash.access.eligible).toBe(false);
-    expect(dash.comparisons).toHaveLength(0);
-    expect(dash.area).toBeNull();
-    expect(dash.summary).toBeNull();
+    expect(access.eligible).toBe(false);
   });
 });
 
-describe('Community comparison + geo fallback', () => {
-  beforeEach(async () => {
+describe('Stores report community status ladder', () => {
+  test('sharing without a recent receipt -> relock, no pooled data', async () => {
     await setSharing(viewerId, true);
-    await setArea(viewerId, AREA); // the comparison reads the user-set area
-    // Two purchases of milk so price-watch yields a current price (348 latest).
-    await seedReceipt(viewerId, budgetId, prod('milk'), 350, '2026-01-10');
+    const report = await buildStoresReport(viewerId, budgetId, sql);
+    expect(report.communityStatus).toBe('relock');
+    expect(report.communityLevel).toBeNull();
+  });
+
+  test('eligible without a set area -> noarea', async () => {
+    await setSharing(viewerId, true);
     await seedReceipt(viewerId, budgetId, prod('milk'), 348, '2026-03-10');
+    const report = await buildStoresReport(viewerId, budgetId, sql);
+    expect(report.communityStatus).toBe('noarea');
   });
 
-  test('without a set area: eligible but no pooled comparison (prompt to set it)', async () => {
-    // Clear the area set in beforeEach; a published cell exists but the viewer
-    // has no area, so the dashboard returns no comparison and no area.
-    await setArea(viewerId, {
-      country: null,
-      state: null,
-      city: null,
-      postal: null,
-    });
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 339,
-      state: 'ID',
-    });
-    const dash = await buildCommunityDashboard(viewerId, budgetId);
-    expect(dash.access.eligible).toBe(true);
-    expect(dash.area).toBeNull();
-    expect(dash.comparisons).toHaveLength(0);
-  });
-
-  test('returns the finest published level, labeled, with the delta', async () => {
-    // Both a state and a postal cell exist -> postal (finest) wins.
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 339,
-      state: 'ID',
-    });
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'P',
-      median: 360,
-      state: 'ID',
-      city: 'Boise',
-      postal: '83702',
-    });
-    const dash = await buildCommunityDashboard(viewerId, budgetId);
-    expect(dash.access.eligible).toBe(true);
-    expect(dash.comparisons).toHaveLength(1);
-    const milk = dash.comparisons[0];
-    expect(milk.level).toBe('P'); // postal beats state
-    expect(milk.communityMedian).toBe(360);
-    expect(milk.yourPrice).toBe(348); // latest effective unit price
-    expect(milk.yourMedian).toBe(349); // median of the 350 + 348 purchases
-    expect(milk.yourCount).toBe(2);
-    expect(milk.yourAnnualSpend).toBeGreaterThan(0);
-    // (349 - 360) / 360 * 100 = -3.06 -> the viewer is cheaper than the area.
-    expect(milk.deltaPct).toBeCloseTo(-3.1, 1);
-    // Coarse k-threshold flag is surfaced; the raw count is NOT (S1 hardening).
-    expect(milk.meetsThreshold).toBe(true);
-    expect(
-      (milk as unknown as { contributorCount?: number }).contributorCount,
-    ).toBeUndefined();
-    expect(dash.summary!.cheaperThanArea).toBe(1);
-    expect(dash.summary!.level).toBe('P');
-    expect(dash.areaProgressPercent).toBeNull(); // not suppressed
-    // Both a state and postal cell exist for the area -> both selectable.
-    expect(dash.availableLevels).toEqual(['S', 'P']);
-  });
-
-  test('the geo selector pins the comparison to the requested level', async () => {
-    // State (339) and postal (360) cells both exist; the dashboard falls back to
-    // postal by default, but ?geo=S pins it to the state median.
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 339,
-      state: 'ID',
-    });
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'P',
-      median: 360,
-      state: 'ID',
-      city: 'Boise',
-      postal: '83702',
-    });
-    const fallback = await buildCommunityDashboard(viewerId, budgetId);
-    expect(fallback.comparisons[0].level).toBe('P');
-    expect(fallback.level).toBe('P');
-
-    const pinned = await buildCommunityDashboard(viewerId, budgetId, sql, 'S');
-    expect(pinned.comparisons[0].level).toBe('S');
-    expect(pinned.comparisons[0].communityMedian).toBe(339);
-    expect(pinned.level).toBe('S');
-    expect(pinned.availableLevels).toEqual(['S', 'P']);
-  });
-
-  test('falls back to national when only a national cell exists', async () => {
-    await seedCell({ product: prod('milk'), geoLevel: 'N', median: 339 });
-    const dash = await buildCommunityDashboard(viewerId, budgetId);
-    expect(dash.comparisons[0].level).toBe('N');
-  });
-
-  test('orders comparisons by purchase FREQUENCY, not spend or name', async () => {
-    // The beforeEach already gave milk 2 purchases. Bread gets 3 (more
-    // frequent) but a smaller total spend, so frequency - not spend - must win.
-    const bread = prod('bread');
-    await seedReceipt(viewerId, budgetId, bread, 90, '2026-01-12');
-    await seedReceipt(viewerId, budgetId, bread, 92, '2026-02-12');
-    await seedReceipt(viewerId, budgetId, bread, 94, '2026-03-12');
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 339,
-      state: 'ID',
-    });
-    await seedCell({
-      product: bread,
-      geoLevel: 'S',
-      median: 100,
-      state: 'ID',
-    });
-    const dash = await buildCommunityDashboard(viewerId, budgetId);
-    expect(dash.comparisons.map((c) => c.prod)).toEqual([bread, prod('milk')]);
-    expect(dash.comparisons[0].yourCount).toBe(3);
-  });
-
-  test('suppressed area -> no comparison + a build-your-area percentage', async () => {
-    // No published cell for milk; the viewer's postal has 13 contributors.
-    await seedDensity('P', 13);
-    const dash = await buildCommunityDashboard(viewerId, budgetId);
-    expect(dash.comparisons).toHaveLength(0);
-    expect(dash.summary).toBeNull();
-    // 13 contributors -> 75% (nearest-25% bucket, spans 13..19). A coarse value,
-    // never a raw count or a fine percentage that could be inverted to one.
-    expect(dash.areaProgressPercent).toBe(75);
-  });
-
-  test('an empty local area does NOT borrow the national density figure', async () => {
-    // The viewer's postal has no density row, but a busy national row exists.
-    // Progress must reflect the viewer's FINEST level (postal -> empty), never
-    // fall through to national, or an empty neighborhood would read as 100%.
-    await seedDensity('N', 50, {});
-    const dash = await buildCommunityDashboard(viewerId, budgetId);
-    expect(dash.comparisons).toHaveLength(0);
-    expect(dash.areaProgressPercent).toBe(0);
-  });
-
-  test('product check returns the cell for an eligible viewer', async () => {
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 339,
-      state: 'ID',
-    });
-    const check = await buildCommunityProductCheck(
-      viewerId,
-      budgetId,
-      prod('milk'),
-    );
-    expect(check.eligible).toBe(true);
-    expect(check.cell!.level).toBe('S');
-    expect(check.cell!.median).toBe(339);
-    // Coarse flag only; no raw sample/contributor count on the wire (S1).
-    expect(check.cell!.meetsThreshold).toBe(true);
-    const rawCell = check.cell as unknown as {
-      contributorCount?: number;
-      sampleCount?: number;
-    };
-    expect(rawCell.contributorCount).toBeUndefined();
-    expect(rawCell.sampleCount).toBeUndefined();
-  });
-
-  test('product check hides the cell from a non-eligible viewer', async () => {
-    await setSharing(viewerId, false);
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 339,
-      state: 'ID',
-    });
-    const check = await buildCommunityProductCheck(
-      viewerId,
-      budgetId,
-      prod('milk'),
-    );
-    expect(check.eligible).toBe(false);
-    expect(check.cell).toBeNull();
-  });
-});
-
-describe('Community weekly series (chart 1)', () => {
-  beforeEach(async () => {
+  test('eligible with an area but no published cells -> building with coarse progress', async () => {
     await setSharing(viewerId, true);
     await setArea(viewerId, AREA);
-    // One recent legit receipt so the viewer passes the data-for-data gate.
     await seedReceipt(viewerId, budgetId, prod('milk'), 348, '2026-03-10');
+    await seedDensity('P', 10); // 10 of k=20 -> 50%
+    const report = await buildStoresReport(viewerId, budgetId, sql);
+    expect(report.communityStatus).toBe('building');
+    expect(report.communityProgressPct).toBe(50);
+    expect(report.rows.every((r) => r.areaMedian === null)).toBe(true);
   });
 
-  test('returns the published weeks for the finest level, sorted ascending', async () => {
-    const p = prod('milk');
-    // Three weekly state cells (a gentle trend), each published (>= k).
-    await seedCell({
-      product: p,
-      geoLevel: 'S',
-      median: 340,
-      state: 'ID',
-      week: recentWeek(3),
-    });
-    await seedCell({
-      product: p,
-      geoLevel: 'S',
-      median: 345,
-      state: 'ID',
-      week: recentWeek(2),
-    });
-    await seedCell({
-      product: p,
-      geoLevel: 'S',
-      median: 352,
-      state: 'ID',
-      week: recentWeek(1),
-    });
-
-    const series = await buildCommunityProductSeries(viewerId, budgetId, p);
-    expect(series.suppressed).toBe(false);
-    expect(series.level).toBe('S');
-    expect(series.weeks).toHaveLength(3);
-    // Ascending by week.
-    const weeks = series.weeks.map((w) => w.week);
-    expect([...weeks].sort()).toEqual(weeks);
-    expect(series.weeks[0].median).toBe(340);
-    expect(series.weeks[2].median).toBe(352);
-    expect(series.weeks[0].p25).not.toBeNull();
-    // Each week carries the coarse flag, not the raw contributor count (S1).
-    expect(series.weeks[0].meetsThreshold).toBe(true);
-    expect(
-      (series.weeks[0] as unknown as { contributorCount?: number })
-        .contributorCount,
-    ).toBeUndefined();
-  });
-
-  test('a requested geo level pins the series to that level', async () => {
-    const p = prod('milk');
-    await seedCell({
-      product: p,
-      geoLevel: 'S',
-      median: 345,
-      state: 'ID',
-      week: recentWeek(1),
-    });
-    await seedCell({
-      product: p,
-      geoLevel: 'P',
-      median: 360,
-      state: 'ID',
-      city: 'Boise',
-      postal: '83702',
-      week: recentWeek(1),
-    });
-    // Default resolves to the finest (postal); ?geo=S pins it to state.
-    const fallback = await buildCommunityProductSeries(viewerId, budgetId, p);
-    expect(fallback.level).toBe('P');
-    const pinned = await buildCommunityProductSeries(
-      viewerId,
-      budgetId,
-      p,
-      sql,
-      'S',
-    );
-    expect(pinned.level).toBe('S');
-    expect(pinned.weeks[0].median).toBe(345);
-  });
-
-  test('no published cell -> a suppressed series', async () => {
-    const series = await buildCommunityProductSeries(
-      viewerId,
-      budgetId,
-      prod('milk'),
-    );
-    expect(series.suppressed).toBe(true);
-    expect(series.weeks).toHaveLength(0);
-    expect(series.level).toBeNull();
-  });
-
-  test('a non-eligible viewer gets a suppressed series (no pooled data)', async () => {
-    await setSharing(viewerId, false);
-    await seedCell({
-      product: prod('milk'),
-      geoLevel: 'S',
-      median: 345,
-      state: 'ID',
-      week: recentWeek(1),
-    });
-    const series = await buildCommunityProductSeries(
-      viewerId,
-      budgetId,
-      prod('milk'),
-    );
-    expect(series.suppressed).toBe(true);
-    expect(series.weeks).toHaveLength(0);
-  });
-});
-
-describe('Store cheat-sheet (chart 3)', () => {
-  test('per-store averages + the area median, repeat products only', async () => {
+  test('published canonical cells surface as area medians in the display unit', async () => {
     await setSharing(viewerId, true);
     await setArea(viewerId, AREA);
     const milk = prod('milk');
-    // Milk bought twice each at two stores (a repeat product).
-    await seedReceipt(viewerId, budgetId, milk, 290, '2026-03-02', 'Kroger');
-    await seedReceipt(viewerId, budgetId, milk, 300, '2026-03-09', 'Kroger');
-    await seedReceipt(viewerId, budgetId, milk, 320, '2026-03-10', 'Safeway');
-    await seedReceipt(viewerId, budgetId, milk, 330, '2026-03-11', 'Safeway');
-    // A one-off product is below the repeat threshold -> excluded.
-    await seedReceipt(viewerId, budgetId, prod('truffle'), 4500, '2026-03-10');
+    // Two reliable Kroger purchases at $3.40 and $3.48/gal.
+    await seedReceipt(viewerId, budgetId, milk, 340, '2026-03-10');
+    await seedReceipt(viewerId, budgetId, milk, 348, '2026-04-10');
+    // Area median $3.00/gal, published at city level in canonical fl oz.
     await seedCell({
       product: milk,
-      geoLevel: 'P',
-      median: 310,
-      state: 'ID',
-      city: 'Boise',
-      postal: '83702',
+      geoLevel: 'C',
+      state: AREA.state,
+      city: AREA.city,
+      median: perFloz(300),
     });
-
-    const grid = await buildStoreGrid(viewerId, budgetId);
-    expect(grid.eligible).toBe(true);
-    expect(grid.stores).toContain('Kroger');
-    expect(grid.stores).toContain('Safeway');
-    const row = grid.rows.find((r) => r.prod === milk);
-    expect(row).toBeTruthy();
-    expect(row!.byStore['Kroger']).toBe(295); // avg(290, 300)
-    expect(row!.byStore['Safeway']).toBe(325); // avg(320, 330)
-    expect(row!.areaMedian).toBe(310);
-    // The single-purchase truffle is not a repeat product.
-    expect(grid.rows.some((r) => r.prod === prod('truffle'))).toBe(false);
+    const report = await buildStoresReport(viewerId, budgetId, sql);
+    expect(report.communityStatus).toBe('on');
+    expect(report.communityLevel).toBe('C');
+    const row = report.rows.find((r) => r.prod === milk)!;
+    expect(row.areaMedian).toBeCloseTo(300, 0); // converted back to per-gal
+    // The area is cheaper than the only reliable store -> best source.
+    expect(row.best!.source).toBe('area');
   });
 
-  test('a non-eligible viewer gets store data but no area median', async () => {
-    await setSharing(viewerId, false);
+  test('legacy raw-unit cells never match the canonical read', async () => {
+    await setSharing(viewerId, true);
+    await setArea(viewerId, AREA);
     const milk = prod('milk');
-    await seedReceipt(viewerId, budgetId, milk, 290, '2026-03-02', 'Kroger');
-    await seedReceipt(viewerId, budgetId, milk, 300, '2026-03-09', 'Kroger');
+    await seedReceipt(viewerId, budgetId, milk, 340, '2026-03-10');
+    await seedReceipt(viewerId, budgetId, milk, 348, '2026-04-10');
+    // A pre-108 cell keyed by the raw printed unit at a per-gal rate: if it
+    // matched, the "area median" would read as $3.20 per GALLON worth of
+    // fl-oz units (a 128x error).
     await seedCell({
       product: milk,
-      geoLevel: 'P',
-      median: 310,
-      state: 'ID',
-      city: 'Boise',
-      postal: '83702',
+      geoLevel: 'C',
+      state: AREA.state,
+      city: AREA.city,
+      unit: 'gal',
+      median: 320,
     });
-    const grid = await buildStoreGrid(viewerId, budgetId);
-    expect(grid.eligible).toBe(false);
-    const row = grid.rows.find((r) => r.prod === milk);
-    expect(row!.byStore['Kroger']).toBe(295);
-    // Pooled data is gated: no area median for a non-contributing viewer.
-    expect(row!.areaMedian).toBeNull();
+    const report = await buildStoresReport(viewerId, budgetId, sql);
+    expect(report.communityStatus).toBe('building'); // nothing matched
+    const row = report.rows.find((r) => r.prod === milk);
+    expect(row?.areaMedian ?? null).toBeNull();
+  });
+});
+
+describe('Area Prices report', () => {
+  test('lists taxonomy products at the served level with change and your-price', async () => {
+    await setSharing(viewerId, true);
+    await setArea(viewerId, AREA);
+    // The viewer buys milk (so their own typical joins the row) but NOT
+    // eggs; eggs must still appear (the low-receipt browse case).
+    await seedReceipt(viewerId, budgetId, 'milk', 340, '2026-03-10');
+    await seedReceipt(viewerId, budgetId, 'milk', 348, '2026-04-10');
+    // City-level weekly cells: milk drifting up over 4 weeks; eggs flat for
+    // 2 weeks (below the change floor); a synthetic product that must be
+    // FILTERED OUT of the browse surface.
+    for (const [i, perGal] of [300, 305, 310, 330].entries()) {
+      await seedCell({
+        product: 'milk',
+        geoLevel: 'C',
+        state: AREA.state,
+        city: AREA.city,
+        median: perFloz(perGal),
+        week: recentWeek(4 - i),
+      });
+    }
+    for (const i of [2, 1]) {
+      await seedCell({
+        product: 'eggs',
+        geoLevel: 'C',
+        state: AREA.state,
+        city: AREA.city,
+        unit: 'ea',
+        median: 30,
+        week: recentWeek(i),
+      });
+    }
+    await seedCell({
+      product: prod('milk'), // synthetic run-scoped key, not in the taxonomy
+      geoLevel: 'C',
+      state: AREA.state,
+      city: AREA.city,
+      median: perFloz(300),
+    });
+
+    const report = await buildAreaReport(viewerId, budgetId, sql);
+    expect(report.communityStatus).toBe('on');
+    expect(report.level).toBe('C');
+    expect(report.availableLevels).toContain('C');
+
+    const milk = report.products.find((p) => p.prod === 'milk')!;
+    expect(milk.name).toBe('Milk');
+    expect(milk.displayUnit).toBe('gal'); // borrowed from the viewer's buys
+    expect(milk.median).toBeCloseTo(330, 0); // latest week, per gallon
+    expect(milk.changePct).toBeCloseTo(10, 0);
+    expect(milk.yourTypical).toBeCloseTo(344, 0);
+
+    const eggs = report.products.find((p) => p.prod === 'eggs')!;
+    expect(eggs.displayUnit).toBe('each'); // class default, viewer never buys
+    expect(eggs.changePct).toBeNull(); // 2 weeks < the floor
+    expect(eggs.yourTypical).toBeNull();
+
+    // Synthetic keys never reach the browse surface.
+    expect(report.products.some((p) => p.prod === prod('milk'))).toBe(false);
+
+    // The series endpoint serves the same product with the reference line.
+    const series = await buildAreaSeries(viewerId, budgetId, 'milk', sql);
+    expect(series).not.toBeNull();
+    expect(series!.weeks).toHaveLength(4);
+    expect(series!.changePct).toBeCloseTo(10, 0);
+    expect(series!.yourTypical).toBeCloseTo(344, 0);
+    // Non-taxonomy products 404 (null) even when cells exist.
+    expect(
+      await buildAreaSeries(viewerId, budgetId, prod('milk'), sql),
+    ).toBeNull();
+  });
+
+  test('honors the requested level and falls back when unpublished', async () => {
+    await setSharing(viewerId, true);
+    await setArea(viewerId, AREA);
+    await seedReceipt(viewerId, budgetId, 'milk', 340, '2026-03-10');
+    await seedCell({
+      product: 'milk',
+      geoLevel: 'N',
+      median: perFloz(320),
+      week: recentWeek(1),
+    });
+    await seedCell({
+      product: 'milk',
+      geoLevel: 'S',
+      state: AREA.state,
+      median: perFloz(310),
+      week: recentWeek(1),
+    });
+
+    const national = await buildAreaReport(viewerId, budgetId, sql, 'N');
+    expect(national.level).toBe('N');
+    // ZIP has nothing published: fall back to the finest available (state).
+    const fallback = await buildAreaReport(viewerId, budgetId, sql, 'P');
+    expect(fallback.level).toBe('S');
+    expect(fallback.availableLevels).toEqual(['N', 'S']);
+  });
+
+  test('the gate ladder mirrors the stores report', async () => {
+    await setSharing(viewerId, false);
+    const off = await buildAreaReport(viewerId, budgetId, sql);
+    expect(off.communityStatus).toBe('off');
+    expect(off.products).toEqual([]);
+
+    await setSharing(viewerId, true);
+    const relock = await buildAreaReport(viewerId, budgetId, sql);
+    expect(relock.communityStatus).toBe('relock');
+
+    await seedReceipt(viewerId, budgetId, 'milk', 340, '2026-03-10');
+    const noarea = await buildAreaReport(viewerId, budgetId, sql);
+    expect(noarea.communityStatus).toBe('noarea');
+
+    await setArea(viewerId, AREA);
+    await seedDensity('P', 10);
+    const building = await buildAreaReport(viewerId, budgetId, sql);
+    expect(building.communityStatus).toBe('building');
+    expect(building.communityProgressPct).toBe(50);
+  });
+});
+
+describe('Price History detail community band', () => {
+  test('an eligible viewer gets the weekly band at the finest level, in the display unit', async () => {
+    await setSharing(viewerId, true);
+    await setArea(viewerId, AREA);
+    const milk = prod('milk');
+    await seedReceipt(viewerId, budgetId, milk, 348, '2026-03-10');
+    // Three recent weekly state-level cells around $3.00-$3.20/gal.
+    for (const [i, perGal] of [300, 310, 320].entries()) {
+      await seedCell({
+        product: milk,
+        geoLevel: 'S',
+        state: AREA.state,
+        median: perFloz(perGal),
+        week: recentWeek(3 - i),
+      });
+    }
+    const detail = await buildPriceDetailReport(viewerId, budgetId, milk, sql);
+    expect(detail!.community).not.toBeNull();
+    expect(detail!.community!.level).toBe('S');
+    expect(detail!.community!.weeks).toHaveLength(3);
+    const medians = detail!.community!.weeks.map((w) => Math.round(w.median));
+    expect(medians).toEqual([300, 310, 320]); // ascending weeks, per-gal
+  });
+
+  test('fewer than the minimum weeks -> no band', async () => {
+    await setSharing(viewerId, true);
+    await setArea(viewerId, AREA);
+    const milk = prod('milk');
+    await seedReceipt(viewerId, budgetId, milk, 348, '2026-03-10');
+    await seedCell({
+      product: milk,
+      geoLevel: 'S',
+      state: AREA.state,
+      median: perFloz(300),
+      week: recentWeek(1),
+    });
+    const detail = await buildPriceDetailReport(viewerId, budgetId, milk, sql);
+    expect(detail!.community).toBeNull();
+  });
+
+  test('a non-eligible viewer never gets a band', async () => {
+    await setSharing(viewerId, false);
+    const milk = prod('milk');
+    await seedReceipt(viewerId, budgetId, milk, 348, '2026-03-10');
+    for (const i of [1, 2, 3]) {
+      await seedCell({
+        product: milk,
+        geoLevel: 'S',
+        state: AREA.state,
+        median: perFloz(300),
+        week: recentWeek(i),
+      });
+    }
+    const detail = await buildPriceDetailReport(viewerId, budgetId, milk, sql);
+    expect(detail).not.toBeNull();
+    expect(detail!.community).toBeNull();
   });
 });

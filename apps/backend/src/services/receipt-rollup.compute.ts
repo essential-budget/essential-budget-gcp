@@ -112,16 +112,21 @@ export interface RollupOptions {
 
 // --- numeric helpers ---------------------------------------------------------
 
+/** Facts carry rates per CANONICAL unit (fractional cents, migration 108), so
+ * aggregates keep 4-decimal precision: rounding a 2.7 cents/fl-oz milk rate
+ * to whole cents would be a 10%+ error on the published median. */
+function rate4(n: number): number {
+  return Math.round(n * 10000) / 10000;
+}
+
 function medianSorted(sorted: number[]): number {
   const n = sorted.length;
   if (n === 0) return 0;
   const mid = Math.floor(n / 2);
-  return n % 2 === 0
-    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
-    : sorted[mid];
+  return n % 2 === 0 ? rate4((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
 }
 
-/** Linear-interpolation percentile over a sorted array (rounded to cents). */
+/** Linear-interpolation percentile over a sorted array (4-decimal rate). */
 function percentileSorted(sorted: number[], p: number): number {
   const n = sorted.length;
   if (n === 0) return 0;
@@ -131,7 +136,7 @@ function percentileSorted(sorted: number[], p: number): number {
   const hi = Math.ceil(rank);
   if (lo === hi) return sorted[lo];
   const frac = rank - lo;
-  return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * frac);
+  return rate4(sorted[lo] + (sorted[hi] - sorted[lo]) * frac);
 }
 
 // --- geo expansion -----------------------------------------------------------
