@@ -409,7 +409,9 @@ const RecipesPage: React.FC = () => {
                 )}
               </div>
             ) : (
-              <IonList>{shown.map((r) => recipeRow(r, !r.arch))}</IonList>
+              <IonList className="eb-lined-list">
+                {shown.map((r) => recipeRow(r, !r.arch))}
+              </IonList>
             )}
           </>
         )}

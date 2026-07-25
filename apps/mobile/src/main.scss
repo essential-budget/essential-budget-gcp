@@ -378,6 +378,29 @@ ion-content.eb-content-narrow::part(scroll) {
   --eb-icon-button-size: 2.5rem;
 }
 
+// Entity lists (receipts, shopping lists, recipes): the list carries no surface
+// color of its own - rows sit directly on the page background - and a themed
+// hairline separates the rows. The rows keep the page background rather than
+// `transparent` so swipe-to-manage options can never show through a row while
+// it slides. These custom properties outrank the rows' own `lines="none"`
+// classes (outer-document rules beat the component's :host defaults), and the
+// last row drops its line so the rule sits BETWEEN rows, never under the list.
+ion-list.eb-lined-list {
+  background: transparent;
+
+  ion-item {
+    --background: var(--ion-background-color);
+    --border-width: 0 0 1px 0;
+    --border-color: var(--ion-border-color);
+  }
+
+  > ion-item:last-child,
+  > ion-item-sliding:last-child ion-item,
+  > ion-reorder-group > ion-item-sliding:last-child ion-item {
+    --border-width: 0;
+  }
+}
+
 .grid-container {
   flex: 1 1 auto;
   width: 100%;

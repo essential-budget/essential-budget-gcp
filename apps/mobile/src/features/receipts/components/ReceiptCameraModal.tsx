@@ -2,24 +2,27 @@
  * Custom web receipt camera (browser/PWA path). Replaces the default
  * @ionic/pwa-elements camera, which grabs a soft, low-res canvas frame off the
  * live video and exposes no focus control. Here the sharp live preview frame is
- * captured (WYSIWYG), the user can tap to focus where the device exposes it, and
- * a capture-review step shows the photo in a pinch-zoom viewer so they can
- * confirm the text is in focus before it uploads. From review they can also open
- * an optional Crop step (ReceiptCropOverlay) to drag a box around the receipt and
- * trim the background out; cropping runs before the client downscale, so the
- * resolution budget is spent on the receipt rather than the table. The review +
- * crop live in `single` mode only. The manual Long Receipt (several photos) flow
- * opens this SAME single-mode camera once per part (useReceiptCapture loops
- * openCamera), so each part gets the same optional crop - keep the overlapping
- * edges inside the box, or the model may fail to stitch the parts. Native builds
- * capture through the system camera and do not reach this crop yet - that is
- * tracked in docs/plans/2026-07-08-native-receipt-crop-slice-plan.md.
+ * captured (WYSIWYG) and the user can tap to focus where the device exposes it.
+ * Taking the photo opens the Crop step (ReceiptCropOverlay) directly, with the
+ * box auto-placed around the detected receipt plus a little margin
+ * (receiptAutoCrop; a failed detection opens at the full frame, which uploads
+ * the original bytes untouched if accepted as-is). Cropping runs before the
+ * client downscale, so the resolution budget is spent on the receipt rather
+ * than the table. From the cropper a "Check focus" step shows the photo in a
+ * pinch-zoom viewer so the user can confirm the text is sharp before it
+ * uploads. The crop + focus check live in `single` mode only. The manual Long
+ * Receipt (several photos) flow opens this SAME single-mode camera once per
+ * part (useReceiptCapture loops openCamera), so each part gets the same crop -
+ * keep the overlapping edges inside the box, or the model may fail to stitch
+ * the parts. Native builds capture through the system camera and do not reach
+ * this crop yet - that is tracked in
+ * docs/plans/2026-07-08-native-receipt-crop-slice-plan.md.
  *
  * `mode='sweep'` is the long-receipt prototype: instead of one still, the user
  * pans the phone down the receipt and the camera auto-captures overlapping
  * segments (gated on sharpness + overlap + framing) that feed the same model
  * merge as the manual multi-photo flow. Sweep auto-captures straight to
- * onSweepResult and never enters the review/crop phase, so sweep segments are
+ * onSweepResult and never enters the crop/review phase, so sweep segments are
  * uploaded uncropped. Native builds keep the system camera.
  */
 
@@ -39,9 +42,9 @@ import {
   cropBlob,
   isFullCrop,
   FULL_CROP,
-  DEFAULT_CROP_RECT,
   type CropRect,
 } from '../utils/cropImage';
+import { initialCropRect } from '../utils/receiptAutoCrop';
 import {
   analyzeReceiptFraming,
   type FramingStatus,
@@ -112,9 +115,10 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   const [reviewUrl, setReviewUrl] = useState<string | null>(null);
   const [reticle, setReticle] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  // The manual crop box, only meaningful in the 'crop' phase. Reset each time the
-  // cropper opens so a prior crop never leaks into the next capture.
-  const [cropRect, setCropRect] = useState<CropRect>(DEFAULT_CROP_RECT);
+  // The crop box shown after a capture. Set fresh at each shutter press from
+  // the auto-detected receipt bounds (full frame when detection is not
+  // confident), so a prior crop never leaks into the next capture.
+  const [cropRect, setCropRect] = useState<CropRect>(FULL_CROP);
 
   // Sweep-mode state: the captured segments, the profile of the last snapped
   // frame (the reference the advance is measured from), a rolling sharpness peak
@@ -306,21 +310,28 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     if (!v || !streamRef.current) return;
     setBusy(true);
     try {
+      // Sample the small analysis frame at the shutter moment, off the same
+      // video element the still is captured from, so the auto-crop analyzes
+      // what was actually photographed.
+      const analysisFrame = readAnalysisFrame();
       const blob = await captureStill(v);
       const url = URL.createObjectURL(blob);
       reviewUrlRef.current = url;
       reviewBlobRef.current = blob;
       setReviewUrl(url);
-      setPhase('review');
+      // Straight into the cropper, corners pre-placed around the detected
+      // receipt (full frame when detection is not confident).
+      setCropRect(initialCropRect(analysisFrame));
+      setPhase('crop');
     } catch {
       // Capture failed; stay in preview so the user can retry.
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [readAnalysisFrame]);
 
   const handleUse = useCallback(
-    async (rect: CropRect = FULL_CROP) => {
+    async (rect: CropRect) => {
       const blob = reviewBlobRef.current;
       if (!blob) return;
       setBusy(true);
@@ -342,12 +353,11 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     [onResult, stopStream, clearReview],
   );
 
-  const handleStartCrop = useCallback(() => {
-    setCropRect(DEFAULT_CROP_RECT);
-    setPhase('crop');
-  }, []);
+  // The optional pinch-zoom focus check, reached from the cropper (and back).
+  // The crop box is kept as-is across the round trip.
+  const handleCheckFocus = useCallback(() => setPhase('review'), []);
 
-  const handleCancelCrop = useCallback(() => setPhase('review'), []);
+  const handleBackToCrop = useCallback(() => setPhase('crop'), []);
 
   const handleRetake = useCallback(() => {
     clearReview();
@@ -416,42 +426,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
             Close
           </IonButton>
         </div>
-      ) : phase === 'review' && reviewUrl ? (
-        <div className="receipt-camera__review" data-testid="camera-review">
-          <ZoomableImage
-            src={reviewUrl}
-            alt="Captured receipt"
-            testId="camera-review-image"
-          />
-          <div className="receipt-camera__hint">
-            Pinch to zoom in and check the text is sharp.
-          </div>
-          <div className="receipt-camera__actions">
-            <IonButton
-              fill="outline"
-              disabled={busy}
-              onClick={handleRetake}
-              data-testid="camera-retake"
-            >
-              Retake
-            </IonButton>
-            <IonButton
-              fill="outline"
-              disabled={busy}
-              onClick={handleStartCrop}
-              data-testid="camera-crop-btn"
-            >
-              Crop
-            </IonButton>
-            <IonButton
-              disabled={busy}
-              onClick={() => void handleUse()}
-              data-testid="camera-use"
-            >
-              Use photo
-            </IonButton>
-          </div>
-        </div>
       ) : phase === 'crop' && reviewUrl ? (
         <div className="receipt-camera__review" data-testid="camera-crop">
           <ReceiptCropOverlay
@@ -469,17 +443,53 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
             <IonButton
               fill="outline"
               disabled={busy}
-              onClick={handleCancelCrop}
-              data-testid="camera-crop-back"
+              onClick={handleRetake}
+              data-testid="camera-retake"
             >
-              Back
+              Retake
+            </IonButton>
+            <IonButton
+              fill="outline"
+              disabled={busy}
+              onClick={handleCheckFocus}
+              data-testid="camera-focus-btn"
+            >
+              Check focus
             </IonButton>
             <IonButton
               disabled={busy}
               onClick={() => void handleUse(cropRect)}
               data-testid="camera-crop-use"
             >
-              Use crop
+              Use photo
+            </IonButton>
+          </div>
+        </div>
+      ) : phase === 'review' && reviewUrl ? (
+        <div className="receipt-camera__review" data-testid="camera-review">
+          <ZoomableImage
+            src={reviewUrl}
+            alt="Captured receipt"
+            testId="camera-review-image"
+          />
+          <div className="receipt-camera__hint">
+            Pinch to zoom in and check the text is sharp.
+          </div>
+          <div className="receipt-camera__actions">
+            <IonButton
+              fill="outline"
+              disabled={busy}
+              onClick={handleBackToCrop}
+              data-testid="camera-review-back"
+            >
+              Back
+            </IonButton>
+            <IonButton
+              disabled={busy}
+              onClick={() => void handleUse(cropRect)}
+              data-testid="camera-use"
+            >
+              Use photo
             </IonButton>
           </div>
         </div>

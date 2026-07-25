@@ -26,18 +26,6 @@ export type CropCorner = 'nw' | 'ne' | 'sw' | 'se';
 /** The whole image: the default "no crop applied" region. */
 export const FULL_CROP: CropRect = { x: 0, y: 0, w: 1, h: 1 };
 
-/**
- * The crop box the cropper opens with: a modest inset so the handles are visible
- * inside the photo and it reads as "adjust me", without pre-trimming anything the
- * user did not ask to remove.
- */
-export const DEFAULT_CROP_RECT: CropRect = {
-  x: 0.06,
-  y: 0.04,
-  w: 0.88,
-  h: 0.92,
-};
-
 /** Smallest allowed crop side (normalized): keeps the selection from collapsing
  * to a degenerate sliver that would crop to a 1px image. */
 export const MIN_CROP_FRACTION = 0.1;

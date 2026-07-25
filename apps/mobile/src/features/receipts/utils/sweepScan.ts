@@ -21,7 +21,9 @@ export interface GrayFrame {
   height: number;
 }
 
-function luma(data: Uint8ClampedArray, i: number): number {
+/** Rec. 601 luminance of the RGBA pixel at byte offset `i`. Shared by the
+ * receipt frame-analysis utils (sweep gating, framing, auto-crop detection). */
+export function luma(data: Uint8ClampedArray, i: number): number {
   return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
 }
 

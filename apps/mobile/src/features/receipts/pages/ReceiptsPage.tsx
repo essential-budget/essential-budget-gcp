@@ -941,7 +941,7 @@ const ReceiptsPage: React.FC = () => {
             }
           />
         ) : (
-          <IonList data-testid="receipts-list">
+          <IonList className="eb-lined-list" data-testid="receipts-list">
             {/* Instant "Reading receipt…" placeholders (IP1-IP3), newest first,
                 rendered ABOVE the real rows. They carry no real receipt to open,
                 so their chevron is inert. */}

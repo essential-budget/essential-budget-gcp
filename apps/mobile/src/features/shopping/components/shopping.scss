@@ -3,9 +3,11 @@
  *
  * Layout + type only. Every color comes from the app's Ionic theme variables and
  * every font from the theme's heading/body families, so the feature inherits the
- * active budget theme (light or dark) with no hard-coded surfaces. No horizontal
- * rule lines anywhere: sections and rows separate by space and surface, matching
- * the rest of the app.
+ * active budget theme (light or dark) with no hard-coded surfaces. Sections and
+ * detail rows separate by space and surface, not rule lines; the one exception
+ * is the entity lists (shopping lists / recipes / receipts), which sit on the
+ * page background with a hairline between rows via the shared `eb-lined-list`
+ * class in main.scss.
  *
  * One type rhythm, shared across the feature (rem, scales with the user's font
  * preference): eyebrow 0.78 · sub 0.85 · body 0.95 · strong 1.05 · title 1.25.

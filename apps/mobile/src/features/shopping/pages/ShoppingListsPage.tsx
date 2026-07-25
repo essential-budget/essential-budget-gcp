@@ -228,7 +228,7 @@ const ShoppingListsPage: React.FC = () => {
                 )}
               </div>
             ) : segment === 'active' ? (
-              <IonList>
+              <IonList className="eb-lined-list">
                 <IonReorderGroup
                   disabled={false}
                   onIonItemReorder={handleReorder}
@@ -237,7 +237,9 @@ const ShoppingListsPage: React.FC = () => {
                 </IonReorderGroup>
               </IonList>
             ) : (
-              <IonList>{archived.map((list) => listRow(list, false))}</IonList>
+              <IonList className="eb-lined-list">
+                {archived.map((list) => listRow(list, false))}
+              </IonList>
             )}
           </>
         )}

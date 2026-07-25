@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   FULL_CROP,
-  DEFAULT_CROP_RECT,
   MIN_CROP_FRACTION,
   isFullCrop,
   clampCropRect,
@@ -19,7 +18,7 @@ describe('isFullCrop', () => {
   });
 
   it('treats any real inset as a crop', () => {
-    expect(isFullCrop(DEFAULT_CROP_RECT)).toBe(false);
+    expect(isFullCrop({ x: 0.06, y: 0.04, w: 0.88, h: 0.92 })).toBe(false);
     expect(isFullCrop({ x: 0.05, y: 0, w: 0.95, h: 1 })).toBe(false);
   });
 });

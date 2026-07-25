@@ -14,6 +14,8 @@
  * Pure and DOM-free so the logic is unit testable with small synthetic frames.
  */
 
+import { luma } from './sweepScan';
+
 export type FramingStatus = 'closer' | 'back' | 'good' | 'unknown';
 
 export interface FramingResult {
@@ -78,8 +80,7 @@ export function analyzeReceiptFraming(
     const row = new Array<number>(width);
     const base = y * width * 4;
     for (let x = 0; x < width; x++) {
-      const i = base + x * 4;
-      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const lum = luma(data, base + x * 4);
       row[x] = lum;
       if (lum < minL) minL = lum;
       if (lum > maxL) maxL = lum;
