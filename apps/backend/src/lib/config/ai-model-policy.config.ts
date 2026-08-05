@@ -24,6 +24,9 @@ export const STABLE_GEMINI_MODEL_IDS = [
   'gemini-3.5-flash',
   'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
+  // Benchmark candidate (owner request 2026-08-05): Google's current Pro
+  // tier. ID verified against ai.google.dev/gemini-api/docs/models.
+  'gemini-3.1-pro-preview',
 ] as const;
 
 export type StableGeminiModelId = (typeof STABLE_GEMINI_MODEL_IDS)[number];
@@ -47,9 +50,31 @@ interface FeatureModelSelection {
  * Each entry names the model, what the selector chose instead, and why.
  */
 export const AI_MODEL_POLICY_OVERRIDES = {
-  // No overrides are active. The 2026-07-24 artifact selects every route on
-  // merit; the prior receipt-parse override retired when the selector agreed
-  // with it (its reasoning is preserved in this file's git history).
+  'budget-create': {
+    model: 'gemini-3.1-pro-preview',
+    selectorChose: 'gemini-3.5-flash',
+    reason:
+      'Owner direction 2026-08-05 after production D-038: gemini-3.5-flash ' +
+      'collapsed multi-file uploads into one account in 3 of 5 real attempts. ' +
+      'Filtered run ai-models-20260805-budget-create (digest a976747a61e4f6f5, ' +
+      '3 models x 3 cases x 3 reps, incl. the new multi-file-family case) ' +
+      'reproduced the collapse on both flash tiers (critical transfer_integrity ' +
+      'failures) while 3.1-pro-preview scored 1.00 on every metric and sample; ' +
+      'its selector chose 3.1-pro-preview. Recorded as an override because ' +
+      'adding the pro model to the matrix means the accepted 3-model artifact ' +
+      'cannot be spliced; supersede this with a full 4-model acceptance run.',
+  },
+  'budget-analyze': {
+    model: 'gemini-3.1-pro-preview',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-05, same session as the budget-create override: ' +
+      'budget-analyze is the only other feature whose model reads uploaded bank ' +
+      'transaction files, and the owner wants pro-tier reasoning on both ' +
+      'file-ingestion surfaces. No pro-tier benchmark evidence exists yet for ' +
+      'this feature (the accepted artifact predates the model); supersede this ' +
+      'with a full 4-model acceptance run.',
+  },
 } as const satisfies Record<
   string,
   { model: StableGeminiModelId; selectorChose: string; reason: string }
@@ -58,16 +83,15 @@ export const AI_MODEL_POLICY_OVERRIDES = {
 export const AI_MODEL_POLICY = {
   artifactDigest: ACCEPTED_AI_BENCHMARK_DIGEST,
   featureModels: {
-    // flash-lite failed the transfer-integrity critical invariant on the
-    // multi-account Plaid case (1 of 6 rows here, 1 of 20 in the deep run),
-    // so the selector routes budget creation to the cheapest model with a
-    // clean invariant record.
+    // Overridden to the pro tier (see AI_MODEL_POLICY_OVERRIDES): both are
+    // the file-upload transaction-ingestion surfaces, and flash-tier models
+    // collapsed multi-file uploads in production (D-038).
     'budget-create': {
-      model: 'gemini-3.5-flash',
+      model: 'gemini-3.1-pro-preview',
       baselineFallback: false,
     },
     'budget-analyze': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.1-pro-preview',
       baselineFallback: false,
     },
     'receipt-parse': {

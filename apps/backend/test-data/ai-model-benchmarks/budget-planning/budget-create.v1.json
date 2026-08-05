@@ -1,7 +1,7 @@
 {
   "suite_version": "1.0.0",
-  "dataset_version": "budget-planning-1.0.0",
-  "expected_version": "1.0.0",
+  "dataset_version": "budget-planning-1.1.0",
+  "expected_version": "1.1.0",
   "feature_id": "budget-create",
   "benchmark_id": "budget-planning-objective-facts",
   "provenance": {
@@ -26,7 +26,10 @@
         "response": {
           "backupDate": "2026-07-01T00:00:00.000Z",
           "backupType": "complete",
-          "budget": { "nm": "Synthetic Household", "cur": "USD" },
+          "budget": {
+            "nm": "Synthetic Household",
+            "cur": "USD"
+          },
           "accounts": [
             {
               "nm": "Everyday Checking",
@@ -37,14 +40,22 @@
             }
           ],
           "categories": [
-            { "typ": "E", "nm": "Housing", "icn": "House" },
+            {
+              "typ": "E",
+              "nm": "Housing",
+              "icn": "House"
+            },
             {
               "typ": "E",
               "nm": "Rent Payments",
               "par": "Housing",
               "icn": "Building"
             },
-            { "typ": "E", "nm": "Food", "icn": "UtensilsCrossed" },
+            {
+              "typ": "E",
+              "nm": "Food",
+              "icn": "UtensilsCrossed"
+            },
             {
               "typ": "E",
               "nm": "Weekly Groceries",
@@ -161,7 +172,10 @@
         "response": {
           "backupDate": "2026-07-01T00:00:00.000Z",
           "backupType": "complete",
-          "budget": { "nm": "Synthetic Two Account Plan", "cur": "USD" },
+          "budget": {
+            "nm": "Synthetic Two Account Plan",
+            "cur": "USD"
+          },
           "accounts": [
             {
               "nm": "Primary Checking",
@@ -177,7 +191,11 @@
             }
           ],
           "categories": [
-            { "typ": "T", "nm": "Savings Transfer", "icn": "PiggyBank" }
+            {
+              "typ": "T",
+              "nm": "Savings Transfer",
+              "icn": "PiggyBank"
+            }
           ],
           "items": [
             {
@@ -236,6 +254,250 @@
           "all money remains integer minor units"
         ],
         "prompt_hash": "519d91702e617c68f5cfa4227c7e325e378770cf2dba48e19801cf98be696b54",
+        "schema_hash": "482fc73226725b3753ad989b5ad3cc4a630e469a06be3eb5ce08902ff95d05ee"
+      }
+    },
+    {
+      "case_id": "multi-file-family-two-accounts",
+      "input": {
+        "budgetName": "Synthetic Family Two Files",
+        "currency": "USD",
+        "fileSections": [
+          {
+            "accountName": "Family Checking",
+            "content": "Date,Description,Amount,Balance\n2026-05-01,NORTHGATE ENGINEERING PAYROLL,2850.00,5850.00\n2026-05-01,HOMEPOINT MORTGAGE PAYMENT,-2150.00,3700.00\n2026-05-02,TRANSFER TO FAMILY SAVINGS,-800.00,2900.00\n2026-05-02,GREENFIELD MARKET,-215.00,2685.00\n2026-05-09,GREENFIELD MARKET,-225.00,2460.00\n2026-05-15,NORTHGATE ENGINEERING PAYROLL,2850.00,5310.00\n2026-05-16,GREENFIELD MARKET,-220.00,5090.00\n2026-05-23,GREENFIELD MARKET,-215.00,4875.00\n2026-05-29,NORTHGATE ENGINEERING PAYROLL,2850.00,7725.00\n2026-05-30,GREENFIELD MARKET,-225.00,7500.00\n2026-06-01,HOMEPOINT MORTGAGE PAYMENT,-2150.00,5350.00\n2026-06-02,TRANSFER TO FAMILY SAVINGS,-800.00,4550.00\n2026-06-06,GREENFIELD MARKET,-220.00,4330.00\n2026-06-12,NORTHGATE ENGINEERING PAYROLL,2850.00,7180.00\n2026-06-20,ZOO DAY TICKETS,-84.00,7096.00\n2026-06-26,NORTHGATE ENGINEERING PAYROLL,2850.00,9946.00\n2026-07-01,HOMEPOINT MORTGAGE PAYMENT,-2150.00,7796.00\n2026-07-02,TRANSFER TO FAMILY SAVINGS,-800.00,6996.00\n2026-07-10,NORTHGATE ENGINEERING PAYROLL,2850.00,9846.00\n2026-07-24,NORTHGATE ENGINEERING PAYROLL,2850.00,12696.00"
+          },
+          {
+            "accountName": "Family Savings",
+            "content": "Date,Description,Amount,Balance\n2026-05-02,TRANSFER FROM CHECKING,800.00,5800.00\n2026-05-28,INTEREST PAYMENT,15.00,5815.00\n2026-06-02,TRANSFER FROM CHECKING,800.00,6615.00\n2026-06-28,INTEREST PAYMENT,15.00,6630.00\n2026-07-02,TRANSFER FROM CHECKING,800.00,7430.00\n2026-07-28,INTEREST PAYMENT,15.00,7445.00"
+          }
+        ]
+      },
+      "expected": {
+        "response": {
+          "backupDate": "2026-08-01T00:00:00.000Z",
+          "backupType": "complete",
+          "budget": {
+            "nm": "Synthetic Family Two Files",
+            "cur": "USD"
+          },
+          "accounts": [
+            {
+              "nm": "Family Checking",
+              "bal": 1269600,
+              "icn": "Wallet",
+              "typ": "checking"
+            },
+            {
+              "nm": "Family Savings",
+              "bal": 744500,
+              "icn": "PiggyBank",
+              "typ": "savings"
+            }
+          ],
+          "categories": [
+            {
+              "typ": "I",
+              "nm": "Salary",
+              "icn": "Briefcase"
+            },
+            {
+              "typ": "I",
+              "nm": "Interest Income",
+              "icn": "PiggyBank"
+            },
+            {
+              "typ": "E",
+              "nm": "Housing",
+              "icn": "House"
+            },
+            {
+              "typ": "E",
+              "nm": "Mortgage",
+              "par": "Housing",
+              "icn": "Building"
+            },
+            {
+              "typ": "E",
+              "nm": "Food",
+              "icn": "UtensilsCrossed"
+            },
+            {
+              "typ": "E",
+              "nm": "Weekly Groceries",
+              "par": "Food",
+              "icn": "ShoppingCart"
+            },
+            {
+              "typ": "T",
+              "nm": "Savings Transfer",
+              "icn": "PiggyBank"
+            }
+          ],
+          "items": [
+            {
+              "nm": "Primary Paycheck",
+              "act": "Family Checking",
+              "cat": "Salary",
+              "auto": true,
+              "trk": false,
+              "bnk": "NORTHGATE ENGINEERING PAYROLL",
+              "sch": [
+                {
+                  "amt": 285000,
+                  "rep": true,
+                  "weekly": true,
+                  "evy": 2,
+                  "dys": [6],
+                  "beg": "2026-08-07"
+                }
+              ]
+            },
+            {
+              "nm": "Mortgage Payment",
+              "act": "Family Checking",
+              "cat": "Mortgage",
+              "auto": true,
+              "trk": false,
+              "bnk": "HOMEPOINT MORTGAGE PAYMENT",
+              "sch": [
+                {
+                  "amt": 215000,
+                  "rep": true,
+                  "weekly": false,
+                  "evy": 1,
+                  "dts": [1],
+                  "beg": "2026-08-01"
+                }
+              ]
+            },
+            {
+              "nm": "Groceries",
+              "act": "Family Checking",
+              "cat": "Weekly Groceries",
+              "auto": false,
+              "trk": true,
+              "sch": [
+                {
+                  "amt": 22000,
+                  "rep": true,
+                  "weekly": true,
+                  "evy": 1,
+                  "dys": [7],
+                  "beg": "2026-08-01"
+                }
+              ]
+            },
+            {
+              "nm": "Move to Savings",
+              "act": "Family Checking",
+              "cat": "Savings Transfer",
+              "xfr": "Family Savings",
+              "auto": true,
+              "trk": false,
+              "bnk": "TRANSFER TO FAMILY SAVINGS",
+              "sch": [
+                {
+                  "amt": 80000,
+                  "rep": true,
+                  "weekly": false,
+                  "evy": 1,
+                  "dts": [2],
+                  "beg": "2026-08-02"
+                }
+              ]
+            },
+            {
+              "nm": "Savings Interest",
+              "act": "Family Savings",
+              "cat": "Interest Income",
+              "auto": true,
+              "trk": false,
+              "bnk": "INTEREST PAYMENT",
+              "sch": [
+                {
+                  "amt": 1500,
+                  "rep": true,
+                  "weekly": false,
+                  "evy": 1,
+                  "dts": [28],
+                  "beg": "2026-08-28"
+                }
+              ]
+            }
+          ]
+        },
+        "accounts": ["Family Checking", "Family Savings"],
+        "flows": [
+          {
+            "name": "Primary Paycheck",
+            "accountName": "Family Checking",
+            "categoryType": "I",
+            "amount": 285000,
+            "frequency": "biweekly",
+            "tracking": false,
+            "auto": true,
+            "bankMerchant": "NORTHGATE ENGINEERING PAYROLL",
+            "plaidStreamId": null,
+            "transferDestination": null
+          },
+          {
+            "name": "Mortgage Payment",
+            "accountName": "Family Checking",
+            "categoryType": "E",
+            "amount": 215000,
+            "frequency": "monthly",
+            "tracking": false,
+            "auto": true,
+            "bankMerchant": "HOMEPOINT MORTGAGE PAYMENT",
+            "plaidStreamId": null,
+            "transferDestination": null
+          },
+          {
+            "name": "Groceries",
+            "accountName": "Family Checking",
+            "categoryType": "E",
+            "amount": 22000,
+            "frequency": "weekly",
+            "tracking": true,
+            "auto": false,
+            "bankMerchant": null,
+            "plaidStreamId": null,
+            "transferDestination": null
+          },
+          {
+            "name": "Move to Savings",
+            "accountName": "Family Checking",
+            "categoryType": "T",
+            "amount": 80000,
+            "frequency": "monthly",
+            "tracking": false,
+            "auto": true,
+            "bankMerchant": "TRANSFER TO FAMILY SAVINGS",
+            "plaidStreamId": null,
+            "transferDestination": "Family Savings"
+          },
+          {
+            "name": "Savings Interest",
+            "accountName": "Family Savings",
+            "categoryType": "I",
+            "amount": 1500,
+            "frequency": "monthly",
+            "tracking": false,
+            "auto": true,
+            "bankMerchant": "INTEREST PAYMENT",
+            "plaidStreamId": null,
+            "transferDestination": null
+          }
+        ],
+        "forbiddenFlowNames": ["Zoo Day Tickets"],
+        "invariants": [
+          "two uploaded file sections produce two accounts",
+          "flows stay on the account whose file contains them",
+          "checking-to-savings transfer integrity",
+          "one-off suppression"
+        ],
+        "prompt_hash": "651b45199a4a58dd40d1bee9dc397dc97319d5e261723a28126d2f086cb89fd5",
         "schema_hash": "482fc73226725b3753ad989b5ad3cc4a630e469a06be3eb5ce08902ff95d05ee"
       }
     }

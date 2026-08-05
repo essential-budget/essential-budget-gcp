@@ -382,9 +382,10 @@ describe('AI benchmark CLI and matrix planning', () => {
 
   it('plans every registered workload and labels deterministic cases non-paid', async () => {
     const estimate = await estimateCompleteBenchmarkMatrix({ repetitions: 1 });
-    // 43 paid cases across 3 models. Theme colors contributes 4 of those
-    // cases; recipe photo review contributes 12.
-    expect(estimate.paidCallCount).toBe(129);
+    // 44 paid cases across 4 models. Theme colors contributes 4 of those
+    // cases; recipe photo review contributes 12; the multi-file budget-create
+    // case and the gemini-3.1-pro-preview candidate landed 2026-08-05.
+    expect(estimate.paidCallCount).toBe(176);
     expect(estimate.deterministicCaseCount).toBe(2);
     expect(estimate.featureIds).toContain('transaction-match-deterministic');
     // 9 AI features plus the deterministic one.
@@ -960,12 +961,12 @@ describe('private/public artifact integration', () => {
     });
     expect(result.complete).toBe(true);
     expect(result.publicArtifactWritten).toBe(true);
-    expect(result.completedCallCount).toBe(129);
-    expect(provider.calls).toHaveLength(129);
+    expect(result.completedCallCount).toBe(176);
+    expect(provider.calls).toHaveLength(176);
     expect(
       provider.calls.every((call) => call.retryTransientErrors === false),
     ).toBe(true);
-    expect(result.output?.artifact.runs).toHaveLength(131);
+    expect(result.output?.artifact.runs).toHaveLength(178);
     expect(
       result.output?.artifact.runs.filter(
         (run) => run.executor_type === 'deterministic',
@@ -990,7 +991,7 @@ describe('private/public artifact integration', () => {
     )
       .split('\n')
       .filter(Boolean);
-    expect(responseLines).toHaveLength(129);
+    expect(responseLines).toHaveLength(176);
     const responseAudits = responseLines.map(
       (line) =>
         JSON.parse(line) as {

@@ -244,6 +244,12 @@ export const ThemeListItemSchema = z.object({
   isLiked: z.boolean().optional(),
   /** Whether the current user has bookmarked this theme */
   isBookmarked: z.boolean().optional(),
+  /** Light-mode palette colors, for list previews (empty when the theme has none) */
+  palette: z.array(z.string()).optional(),
+  /** Light-mode heading font name, for list previews */
+  headingFont: z.string().nullable().optional(),
+  /** Light-mode body font name, for list previews */
+  bodyFont: z.string().nullable().optional(),
 });
 
 export type ThemeListItem = z.infer<typeof ThemeListItemSchema>;

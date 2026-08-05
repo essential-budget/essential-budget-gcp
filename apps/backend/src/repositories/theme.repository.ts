@@ -93,6 +93,37 @@ export class ThemeRepository extends BaseRepository<Theme> {
       crt: row.created_at.toISOString(),
       upd: row.updated_at.toISOString(),
       ...(row.is_revoked && { revoked: true }),
+      ...this.extractListPreview(row.theme_data),
+    };
+  }
+
+  /**
+   * Extract the light-mode palette and font names for list previews.
+   * Mirrors the SQL extraction in fn_search_public_themes and
+   * fn_get_top_themes; a malformed or missing branch yields an empty
+   * palette / null fonts and the mobile renderer falls back to defaults.
+   */
+  private extractListPreview(themeData: Record<string, unknown>): {
+    palette: string[];
+    headingFont: string | null;
+    bodyFont: string | null;
+  } {
+    const light = themeData?.light as
+      | {
+          colors?: { palette?: unknown };
+          typography?: { heading?: unknown; body?: unknown };
+        }
+      | undefined;
+    const palette = Array.isArray(light?.colors?.palette)
+      ? light.colors.palette.filter((c): c is string => typeof c === 'string')
+      : [];
+    const heading = light?.typography?.heading;
+    const body = light?.typography?.body;
+    return {
+      palette,
+      headingFont:
+        typeof heading === 'string' && heading !== '' ? heading : null,
+      bodyFont: typeof body === 'string' && body !== '' ? body : null,
     };
   }
 
@@ -437,6 +468,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
         created_at: Date;
         is_liked: boolean;
         is_bookmarked: boolean;
+        palette: string[] | null;
+        heading_font: string | null;
+        body_font: string | null;
         total_count: string;
       }>
     >`
@@ -472,6 +506,9 @@ export class ThemeRepository extends BaseRepository<Theme> {
       upd: row.created_at.toISOString(),
       isLiked: row.is_liked,
       isBookmarked: row.is_bookmarked,
+      palette: row.palette ?? [],
+      headingFont: row.heading_font,
+      bodyFont: row.body_font,
     }));
 
     return { themes, totalCount };

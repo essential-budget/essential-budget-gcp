@@ -50,6 +50,8 @@ export interface GeminiModelCapabilities {
 const LEVEL_CONTROLLED_MODELS = new Set([
   'gemini-3.6-flash',
   'gemini-3.5-flash-lite',
+  // thinking_level low/medium/high per ai.google.dev/gemini-api/docs/thinking
+  'gemini-3.1-pro-preview',
 ]);
 
 // The GenerateContent API accepts these documented wire values. Keep local

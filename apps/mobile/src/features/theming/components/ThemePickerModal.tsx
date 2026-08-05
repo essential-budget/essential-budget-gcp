@@ -28,10 +28,14 @@ import { bookmark, bookmarkOutline, filterOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useUGCConsent } from '@/core/hooks/useUGCConsent';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import type { ThemeListItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import { getFontFamily, loadGoogleFont } from '../utils/google-fonts-loader';
 import { LikeButton } from './LikeButton';
+import './ThemePickerModal.scss';
 
 interface ThemePickerModalProps {
   isOpen: boolean;
@@ -53,6 +57,7 @@ export function ThemePickerModal({
 }: ThemePickerModalProps) {
   const themeApi = useRef(ThemeApiService.getInstance());
   const { presentApiError } = useAppToast();
+  const { status: ugcConsentStatus, retry: retryUGCConsent } = useUGCConsent();
 
   const [segment, setSegment] = useState<Segment>('my');
   const [searchQuery, setSearchQuery] = useState('');
@@ -82,9 +87,12 @@ export function ThemePickerModal({
     loadMyThemes();
   }, [isOpen]);
 
-  // Load community themes when switching to community tab or searching
+  // Load community themes when switching to community tab or searching.
+  // Gated on UGC consent: without it the backend rejects the request, so we
+  // show the consent panel instead of fetching (see render below).
   useEffect(() => {
-    if (!isOpen || segment !== 'community') return;
+    if (!isOpen || segment !== 'community' || ugcConsentStatus !== 'accepted')
+      return;
 
     const loadCommunityThemes = async () => {
       setSearchLoading(true);
@@ -108,7 +116,7 @@ export function ThemePickerModal({
     // Debounce search
     const timeoutId = setTimeout(loadCommunityThemes, searchQuery ? 300 : 0);
     return () => clearTimeout(timeoutId);
-  }, [isOpen, segment, searchQuery, filters]);
+  }, [isOpen, segment, searchQuery, filters, ugcConsentStatus]);
 
   // Reset state when modal opens
   useEffect(() => {
@@ -194,8 +202,8 @@ export function ThemePickerModal({
           </IonSegmentButton>
         </IonSegment>
 
-        {/* Search Bar and Filters (Community only) */}
-        {segment === 'community' && (
+        {/* Search Bar and Filters (Community only, once consent is granted) */}
+        {segment === 'community' && ugcConsentStatus === 'accepted' && (
           <div
             style={{
               display: 'flex',
@@ -259,8 +267,13 @@ export function ThemePickerModal({
           </div>
         )}
 
-        {/* Theme List */}
-        {isLoading ? (
+        {/* Theme List (community requires UGC consent; accepting unlocks it in place) */}
+        {segment === 'community' && ugcConsentStatus !== 'accepted' ? (
+          <UGCConsentBoundary
+            status={ugcConsentStatus}
+            onRetry={retryUGCConsent}
+          />
+        ) : isLoading ? (
           <div
             style={{
               display: 'flex',
@@ -284,53 +297,94 @@ export function ThemePickerModal({
               </IonItem>
 
               {/* Theme Options */}
-              {currentThemes.map((theme) => (
-                <IonItem
-                  key={theme.id}
-                  button
-                  onClick={() => handleSelect(theme.id, theme.nm)}
-                >
-                  <IonRadio slot="start" value={theme.id} />
-                  <IonLabel>
-                    <h2>{theme.nm}</h2>
-                    {theme.desc && <p>{theme.desc}</p>}
-                  </IonLabel>
-                  {segment === 'community' && (
-                    <div
-                      slot="end"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'stretch',
-                        alignSelf: 'stretch',
-                      }}
-                    >
-                      {/* Bookmark toggle */}
-                      <IonButton
-                        fill="clear"
-                        onClick={(e) => handleToggleBookmark(e, theme)}
-                        style={{ width: '50px', margin: 0 }}
+              {currentThemes.map((theme) => {
+                // Preview the theme's actual look: name in its heading font,
+                // description in its body font, palette swatches beneath.
+                // loadGoogleFont is idempotent (dedupes by name) and async;
+                // getFontFamily supplies the fallback stack while it loads.
+                // Same approach as the Discover cards.
+                if (theme.headingFont) loadGoogleFont(theme.headingFont);
+                if (theme.bodyFont) loadGoogleFont(theme.bodyFont);
+                return (
+                  <IonItem
+                    key={theme.id}
+                    button
+                    onClick={() => handleSelect(theme.id, theme.nm)}
+                  >
+                    <IonRadio slot="start" value={theme.id} />
+                    <IonLabel>
+                      <h2
+                        style={
+                          theme.headingFont
+                            ? { fontFamily: getFontFamily(theme.headingFont) }
+                            : undefined
+                        }
                       >
-                        <Icon
-                          ionIcon={
-                            theme.isBookmarked ? bookmark : bookmarkOutline
+                        {theme.nm}
+                      </h2>
+                      {theme.desc && (
+                        <p
+                          style={
+                            theme.bodyFont
+                              ? { fontFamily: getFontFamily(theme.bodyFont) }
+                              : undefined
                           }
-                          color={
-                            theme.isBookmarked
-                              ? 'var(--ion-color-primary)'
-                              : 'var(--ion-color-medium)'
-                          }
-                          style={{ fontSize: '22px' }}
+                        >
+                          {theme.desc}
+                        </p>
+                      )}
+                      {theme.palette && theme.palette.length > 0 && (
+                        <div
+                          className="theme-picker__palette-row"
+                          aria-hidden="true"
+                        >
+                          {theme.palette.map((color, idx) => (
+                            <div
+                              key={`${color}-${idx}`}
+                              className="theme-picker__palette-swatch"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </IonLabel>
+                    {segment === 'community' && (
+                      <div
+                        slot="end"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'stretch',
+                          alignSelf: 'stretch',
+                        }}
+                      >
+                        {/* Bookmark toggle */}
+                        <IonButton
+                          fill="clear"
+                          onClick={(e) => handleToggleBookmark(e, theme)}
+                          style={{ width: '50px', margin: 0 }}
+                        >
+                          <Icon
+                            ionIcon={
+                              theme.isBookmarked ? bookmark : bookmarkOutline
+                            }
+                            color={
+                              theme.isBookmarked
+                                ? 'var(--ion-color-primary)'
+                                : 'var(--ion-color-medium)'
+                            }
+                            style={{ fontSize: '22px' }}
+                          />
+                        </IonButton>
+                        <LikeButton
+                          likeCount={theme.likeCnt || 0}
+                          isLiked={theme.isLiked || false}
+                          onClick={(e) => handleToggleLike(e, theme)}
                         />
-                      </IonButton>
-                      <LikeButton
-                        likeCount={theme.likeCnt || 0}
-                        isLiked={theme.isLiked || false}
-                        onClick={(e) => handleToggleLike(e, theme)}
-                      />
-                    </div>
-                  )}
-                </IonItem>
-              ))}
+                      </div>
+                    )}
+                  </IonItem>
+                );
+              })}
 
               {/* Empty State */}
               {currentThemes.length === 0 && (

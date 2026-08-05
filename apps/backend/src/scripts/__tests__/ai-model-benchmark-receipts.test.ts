@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { BENCHMARK_MODELS } from '../../benchmarks/ai-models/model-matrix';
 import { z } from 'zod';
 import type {
   AIMessage,
@@ -276,7 +277,9 @@ describe('receipt and shopping objective scoring', () => {
       runId: 'receipt-parse-fixture-run',
     });
 
-    expect(result.runs).toHaveLength(fixture.cases.length * 3);
+    expect(result.runs).toHaveLength(
+      fixture.cases.length * BENCHMARK_MODELS.length,
+    );
     expect(result.runs.every((run) => run.passed)).toBe(true);
     expect(result.metrics.every((metric) => metric.value === 1)).toBe(true);
     const damaged = completeReceiptParseResult(fixture.cases[0]);
@@ -370,7 +373,9 @@ describe('receipt and shopping objective scoring', () => {
       fixture: recipe,
       runId: 'recipe-scan-run',
     });
-    expect(recipeResult.runs).toHaveLength(recipe.cases.length * 3);
+    expect(recipeResult.runs).toHaveLength(
+      recipe.cases.length * BENCHMARK_MODELS.length,
+    );
     expect(recipeResult.runs.every((run) => run.passed)).toBe(true);
     expect(findBenchmarkMetric(recipeResult.metrics, 'recipe_decision')).toBe(
       1,

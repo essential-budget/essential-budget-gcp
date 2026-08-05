@@ -116,7 +116,30 @@ export const PublicBenchmarkArtifactPayloadSchema = z
     summary: z.array(BenchmarkSummaryRowSchema),
     selections: z.array(PublishedBenchmarkSelectionSchema),
   })
-  .strict();
+  .strict()
+  // Every selection must have weighed every model this artifact measured
+  // (metadata.models). Selections may list MORE models than were measured
+  // (a selector rebuilt under a larger registry records no-rows candidates),
+  // but never fewer: that would mean a measured model was ignored. Anchoring
+  // on the artifact's own model set, not the current registry, keeps an
+  // accepted artifact parseable when a new candidate model is registered.
+  .superRefine((payload, ctx) => {
+    payload.selections.forEach((selection, index) => {
+      const considered = new Set(
+        selection.models.map((model) => model.model_id),
+      );
+      const missing = payload.metadata.models.filter(
+        (modelId) => !considered.has(modelId),
+      );
+      if (missing.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['selections', index, 'models'],
+          message: `selection did not weigh measured model(s): ${missing.join(', ')}`,
+        });
+      }
+    });
+  });
 
 export interface PublicBenchmarkExport {
   artifact: z.infer<typeof PublicBenchmarkArtifactPayloadSchema> & {

@@ -47,6 +47,16 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
     outputTokenLimit: 65535,
   },
 
+  // Gemini 3.1 Pro Preview (Standard Paid Tier, prompts <= 200k tokens; the
+  // >200k 2x multiplier never applies to our prompt sizes)
+  // Verified against ai.google.dev/gemini-api/docs/pricing, 2026-08-05
+  'gemini-3.1-pro-preview': {
+    promptCentsPerMillion: 200, // $2.00 per 1M tokens (<=200k), $4.00 (>200k)
+    completionCentsPerMillion: 1200, // $12.00 per 1M tokens (<=200k), $18.00 (>200k)
+    contextWindow: 1048576,
+    outputTokenLimit: 65535,
+  },
+
   // Gemini 2.5 Pro (Standard Paid Tier)
   'gemini-2.5-pro': {
     promptCentsPerMillion: 125, // $1.25 per 1M tokens (≤200k), $2.50 (>200k)

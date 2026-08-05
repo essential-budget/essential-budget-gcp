@@ -26,6 +26,7 @@ import {
   meanObjectiveMetrics,
 } from '../../benchmarks/ai-models/objective-scoring';
 import { runDeterministicTransactionBenchmark } from '../../benchmarks/ai-models/transaction-match-deterministic';
+import { BENCHMARK_MODELS } from '../../benchmarks/ai-models/model-matrix';
 
 interface CapturedRequest {
   messages: AIMessage[];
@@ -88,6 +89,7 @@ describe('budget-planning benchmark fixtures', () => {
     ).toEqual([
       'single-account-recurring',
       'multi-account-transfer-plaid-stream',
+      'multi-file-family-two-accounts',
     ]);
     expect(analyzeFixture.cases[0].expected.response.updates).toHaveLength(1);
     expect(analyzeFixture.cases[0].expected.response.removals).toHaveLength(1);
@@ -140,7 +142,9 @@ describe('budget-create objective benchmark', () => {
       runId: 'budget-create-fixture-run',
     });
 
-    expect(result.runs).toHaveLength(fixture.cases.length * 3);
+    expect(result.runs).toHaveLength(
+      fixture.cases.length * BENCHMARK_MODELS.length,
+    );
     expect(result.runs.every((run) => run.passed)).toBe(true);
     expect(result.runs.every((run) => run.quality_score === 1)).toBe(true);
     expect(result.metrics.every((metric) => metric.value === 1)).toBe(true);
@@ -262,7 +266,9 @@ describe('budget-analyze objective benchmark', () => {
       runId: 'budget-analyze-fixture-run',
     });
 
-    expect(result.runs).toHaveLength(fixture.cases.length * 3);
+    expect(result.runs).toHaveLength(
+      fixture.cases.length * BENCHMARK_MODELS.length,
+    );
     expect(result.runs.every((run) => run.passed)).toBe(true);
     expect(result.metrics.every((metric) => metric.value === 1)).toBe(true);
     expect(

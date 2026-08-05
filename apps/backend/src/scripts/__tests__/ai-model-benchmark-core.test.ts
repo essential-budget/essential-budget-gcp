@@ -48,6 +48,9 @@ describe('benchmark model and SDK matrix', () => {
       'gemini-3.5-flash',
       'gemini-3.6-flash',
       'gemini-3.5-flash-lite',
+      // Pro-tier candidate added on owner direction 2026-08-05 after the
+      // production account-collapse incident (D-038).
+      'gemini-3.1-pro-preview',
     ]);
     expect(
       BENCHMARK_MODEL_IDS.every((model) => !model.endsWith('-latest')),

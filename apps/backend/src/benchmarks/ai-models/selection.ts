@@ -29,7 +29,13 @@ export const PublishedBenchmarkSelectionSchema = z
     highest_eligible_quality: z.number().nullable(),
     non_inferiority_cutoff: z.number().nullable(),
     explanation: z.string().min(1),
-    models: z.array(modelEligibilitySchema).length(BENCHMARK_MODEL_IDS.length),
+    // Bounded by the model set of the artifact's OWN era, not the current
+    // registry: pinning `.length(BENCHMARK_MODEL_IDS.length)` here made every
+    // historical artifact unparseable the moment a new candidate model was
+    // registered. The cross-field guarantee (each selection covers exactly
+    // the artifact's metadata.models) lives in
+    // PublicBenchmarkArtifactPayloadSchema's superRefine.
+    models: z.array(modelEligibilitySchema).min(1),
   })
   .strict();
 

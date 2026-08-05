@@ -33,6 +33,8 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
+import { useUGCConsent } from '@/core/hooks/useUGCConsent';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
 import type {
   IconSetListItem,
@@ -59,6 +61,7 @@ export function IconSetPickerModal({
   initialSegment = 'my',
 }: IconSetPickerModalProps) {
   const iconSetApi = useRef(IconSetApiService.getInstance());
+  const { status: ugcConsentStatus, retry: retryUGCConsent } = useUGCConsent();
 
   const [segment, setSegment] = useState<Segment>('my');
   const [searchQuery, setSearchQuery] = useState('');
@@ -107,9 +110,12 @@ export function IconSetPickerModal({
     loadMyIconSets();
   }, [isOpen, selectedId]);
 
-  // Load community icon sets when switching to community tab or searching
+  // Load community icon sets when switching to community tab or searching.
+  // Gated on UGC consent: without it the backend rejects the request, so we
+  // show the consent panel instead of fetching (see render below).
   useEffect(() => {
-    if (!isOpen || segment !== 'community') return;
+    if (!isOpen || segment !== 'community' || ugcConsentStatus !== 'accepted')
+      return;
 
     const loadCommunityIconSets = async () => {
       setSearchLoading(true);
@@ -132,7 +138,7 @@ export function IconSetPickerModal({
     // Debounce search
     const timeoutId = setTimeout(loadCommunityIconSets, searchQuery ? 300 : 0);
     return () => clearTimeout(timeoutId);
-  }, [isOpen, segment, searchQuery, filters]);
+  }, [isOpen, segment, searchQuery, filters, ugcConsentStatus]);
 
   // Reset state when modal opens
   useEffect(() => {
@@ -230,8 +236,8 @@ export function IconSetPickerModal({
           </IonSegmentButton>
         </IonSegment>
 
-        {/* Search Bar and Filters (Community only) */}
-        {segment === 'community' && (
+        {/* Search Bar and Filters (Community only, once consent is granted) */}
+        {segment === 'community' && ugcConsentStatus === 'accepted' && (
           <div
             style={{
               display: 'flex',
@@ -295,8 +301,13 @@ export function IconSetPickerModal({
           </div>
         )}
 
-        {/* Icon Set List */}
-        {isLoading ? (
+        {/* Icon Set List (community requires UGC consent; accepting unlocks it in place) */}
+        {segment === 'community' && ugcConsentStatus !== 'accepted' ? (
+          <UGCConsentBoundary
+            status={ugcConsentStatus}
+            onRetry={retryUGCConsent}
+          />
+        ) : isLoading ? (
           <div
             style={{
               display: 'flex',

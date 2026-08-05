@@ -17,4 +17,5 @@ export const BENCHMARK_MODELS: readonly BenchmarkModelConfig[] = [
   { modelId: 'gemini-3.5-flash', baseline: true },
   { modelId: 'gemini-3.6-flash', baseline: false },
   { modelId: 'gemini-3.5-flash-lite', baseline: false },
+  { modelId: 'gemini-3.1-pro-preview', baseline: false },
 ];

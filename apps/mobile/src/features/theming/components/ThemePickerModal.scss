@@ -1,0 +1,15 @@
+// Palette preview strip under each theme row's text in the theme picker.
+// Swatch colors are data (the theme's own palette) applied inline from the
+// component; only layout lives here.
+.theme-picker__palette-row {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+
+  .theme-picker__palette-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid var(--eb-theme-border);
+  }
+}
