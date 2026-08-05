@@ -110,6 +110,12 @@ function makeRepoStub(
   // Monthly usage counts ALL metered AI (general + receipt/recipe scans).
   const baseMonthlyUsage: UserMonthlyUsage = { ...defaults, ...monthlyUsage };
 
+  // The anniversary allowance window (D-002 fix): checks and usage sums all
+  // run over this window rather than the calendar month.
+  const windowStart = new Date('2026-07-15T00:00:00.000Z');
+  const resetsAt = new Date('2026-08-15T00:00:00.000Z');
+  const allowanceWindow = { anchor: windowStart, start: windowStart, resetsAt };
+
   // Unified dollar budget result. Defaults to "plenty left" so token-limit
   // tests exercise the token gate; set allowed:false to exercise the dollar gate.
   const allowed = budget.allowed ?? true;
@@ -122,23 +128,34 @@ function makeRepoStub(
     imageCostCents: 0,
     requestCount: 0,
     imageCount: 0,
+    windowStart,
+    resetsAt,
   };
 
   const recordUsage = mock(
     async (_entry: AIUsageEntry): Promise<void> => undefined,
   );
-  const getUserMonthlyUsage = mock(async (_userId: string) => baseMonthlyUsage);
+  const getUserMonthlyUsage = mock(
+    async (_userId: string, _windowStart?: Date) => baseMonthlyUsage,
+  );
   const checkMonthlyBudget = mock(
     async (_userId: string, _limitCents: number) => budgetResult,
+  );
+  const getAllowanceWindow = mock(
+    async (_userId: string, _now?: Date) => allowanceWindow,
   );
 
   const repo: Pick<
     AIUsageRepository,
-    'recordUsage' | 'getUserMonthlyUsage' | 'checkMonthlyBudget'
+    | 'recordUsage'
+    | 'getUserMonthlyUsage'
+    | 'checkMonthlyBudget'
+    | 'getAllowanceWindow'
   > = {
     recordUsage,
     getUserMonthlyUsage,
     checkMonthlyBudget,
+    getAllowanceWindow,
   };
 
   return {
@@ -146,6 +163,7 @@ function makeRepoStub(
     recordUsage,
     getUserMonthlyUsage,
     checkMonthlyBudget,
+    getAllowanceWindow,
   };
 }
 

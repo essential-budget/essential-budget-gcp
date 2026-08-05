@@ -63,7 +63,7 @@ import {
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, type DateFormatType } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { EntityHasher } from '@my-eb-app/shared';
@@ -427,7 +427,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       ) {
         return {
           canUndo: false,
-          reason: 'Only resolved and deleted events can be undone',
+          reason: 'Only resolved and deleted events can be undone.',
         };
       }
 
@@ -452,14 +452,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (historyItem.actId && !currentAccount) {
         return {
           canUndo: false,
-          reason: 'Original account no longer exists',
+          reason: 'The original account no longer exists.',
         };
       }
 
       if (!currentCategory) {
         return {
           canUndo: false,
-          reason: 'Original category no longer exists',
+          reason: 'The original category no longer exists.',
         };
       }
 
@@ -471,12 +471,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         };
       }
 
-      // For schedule-independent positions, we need the schedule ID to validate
+      // No schedule reference to validate against. Two causes reach here and
+      // the payload cannot tell them apart: the schedule was deleted (the
+      // delete trigger nulls history.schedule_id), or the row predates
+      // schedule-independent positions. The wording has to cover both, and
+      // must not name the internal concept: this string is shown to the user.
       if (!historyItem.schId) {
         return {
           canUndo: false,
-          reason:
-            'This event was created before schedule-independent positions were introduced.',
+          reason: 'The schedule this event came from is no longer available.',
         };
       }
 
@@ -507,7 +510,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       console.error('[canUndoHistoryItem] Error:', error);
       return {
         canUndo: false,
-        reason: 'Error validating undo eligibility',
+        reason: 'Undo eligibility could not be checked.',
       };
     }
   }
@@ -518,7 +521,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   /**
    * Gets the history service for direct access
-   * Used by charts to query resolved items without affecting the history grid
+   * Used by charts to query resolved history rows without affecting the history grid
    */
   public getHistoryRepository(): HistoryService {
     return this.historyRepository;
@@ -1599,7 +1602,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // First clear all changes for this item since positions are no longer valid
       await this.flowEventChangeRepository.deleteChangesForFlow(item.id);
 
-      // Then save the item (this will trigger event recalculation)
+      // Then save the flow (this will trigger event recalculation)
       await this.flowRepository.saveFlow(item, undefined, select, opts);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -1943,7 +1946,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   /**
    * Updates an account balance directly.
-   * Used when tracking transactions on tracked items.
+   * Used when tracking transactions on tracked flows.
    */
   async updateAccountBalanceDirectly(
     accountId: string,
@@ -1979,7 +1982,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     const events = this.flowEventState.getCurrentFlowEvents();
 
     // Must match item ID, position, AND schedule ID to uniquely identify the event
-    // An item can have multiple schedules with the same position number
+    // A flow can have multiple schedules with the same position number
     return (
       events.find(
         (event) =>
@@ -2070,22 +2073,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       try {
-        // For tracked items, pass the actual transaction sum so the history
-        // record reflects what was spent. With zero transactions, leave
-        // actualAmount undefined so the backend falls back to the budgeted
-        // amount — that's the manual mark-paid case where ±|budget| is the
-        // intended balance impact (createHistoryEntry uses `amount` both for
-        // the history row and for the no-tx balance update).
+        // When the event carries transactions, pass their sum so the history
+        // record reflects what was actually spent (any flow event can hold
+        // transactions now). With zero transactions, leave actualAmount
+        // undefined so the backend falls back to the budgeted amount - the
+        // manual mark-done case where the planned amount is the intended
+        // balance impact (createHistoryEntry uses `amount` both for the
+        // history row and for the no-tx balance update).
         let actualAmount: number | undefined;
-        if (flowEvent.item.trk) {
-          const txs = flowEvent.change?.txs;
-          if (txs && txs.length > 0) {
-            actualAmount = txs.reduce(
-              (sum: number, tx: { amount: number }) =>
-                sum + Math.abs(tx.amount),
-              0,
-            );
-          }
+        const txs = flowEvent.change?.txs;
+        if (txs && txs.length > 0) {
+          actualAmount = txs.reduce(
+            (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+            0,
+          );
         }
 
         // Use atomic endpoint to handle everything in a single ACID transaction:
@@ -2119,12 +2120,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Checks if a tracked item cannot be resolved due to no transactions
-   * Returns true if item is tracked and has no transactions
+   * Whether resolving should first confirm: a flow due over a date range is
+   * expected to accumulate transactions, so resolving one of its events with
+   * none recorded gets the No Transactions Recorded prompt. A dated bill
+   * resolves without ceremony.
    */
   needsBalanceConfirmation(flowEvent: FlowEvent): boolean {
-    if (!flowEvent.item.trk) {
-      return false; // Non-tracked items can always be resolved
+    if (!flowEvent.item.rng) {
+      return false; // dated flows resolve without the prompt
     }
 
     // Check if there's at least one transaction (expenses have negative amounts)
@@ -2141,9 +2144,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   /**
    * Resolves a flow event manually
-   * For tracked items: Only updates balance if transactions meet budget
-   * For non-tracked items: Always updates balance
-   * Note: UI prevents resolution of tracked items with insufficient transactions
+   * For tracked flows: Only updates balance if transactions meet budget
+   * For non-tracked flows: Always updates balance
+   * Note: UI prevents resolution of tracked flows with insufficient transactions
    */
   async resolveFlowEvent(opts?: ApiCallOptions): Promise<void> {
     // Prevent duplicate operations
@@ -2169,8 +2172,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Set operation in progress
       this.isOperationInProgress = true;
 
-      // For non-tracked items: always update balance
-      // For tracked items: balance already handled by transactions (safety check prevents update)
+      // For non-tracked flows: always update balance
+      // For tracked flows: balance already handled by transactions (safety check prevents update)
       // Use the shared resolution method (must include schId to uniquely identify the event)
       await this.resolveFlowByIdAndPosition(
         flowEvent.item.id,
@@ -2780,7 +2783,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Export Operations
    */
 
-  async getFlowEventsExportData(columns: ColDef[]): Promise<any[]> {
+  /**
+   * `dateFormat` is a parameter, not a hook: this is a service, so the caller
+   * reads the user's Date Format setting from `useDateFormatContext()` and
+   * passes it down. Omitting it falls back to `formatDate`'s 'medium' default,
+   * which is the behaviour that made the setting look ignored (D-014).
+   */
+  async getFlowEventsExportData(
+    columns: ColDef[],
+    dateFormat?: DateFormatType,
+  ): Promise<any[]> {
     // Use raw events for export data (no headers to filter)
     const events = this.flowEventState.getCurrentFlowEvents();
     const accounts = await firstValueFrom(this.accounts$);
@@ -2801,10 +2813,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
                 : flowEvent.effAmt;
             break;
           case 'dueOn':
-            row[name] = DateUtils.formatDate(flowEvent.dueOn);
+            row[name] = DateUtils.formatDate(flowEvent.dueOn, dateFormat);
             break;
           case 'payOn':
-            row[name] = DateUtils.formatDate(flowEvent.payOn);
+            row[name] = DateUtils.formatDate(flowEvent.payOn, dateFormat);
             break;
           case 'sts':
             row[name] = flowEvent.sts === formatFlowEventStatus(flowEvent.sts);

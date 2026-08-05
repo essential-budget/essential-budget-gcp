@@ -209,6 +209,17 @@ export class ApiUserRepository implements UserRepository {
     this.currentUserId = null;
   }
 
+  /**
+   * Budgets that will be deleted with the account (the user is their only
+   * owner). Shown by name in the Delete Account confirmation (D-019).
+   */
+  async getSoleOwnedBudgets(): Promise<Array<{ id: string; name: string }>> {
+    const result = await this.request<{
+      budgets: Array<{ id: string; name: string }>;
+    }>('GET', '/api/users/sole-owned-budgets');
+    return result.budgets;
+  }
+
   // ============= USERNAME METHODS =============
 
   /**
@@ -241,70 +252,6 @@ export class ApiUserRepository implements UserRepository {
     } catch (error) {
       console.error('Failed to check username availability:', error);
       return { available: false, error: 'Failed to check username' };
-    }
-  }
-
-  /**
-   * Set or update the user's username
-   * Returns { success: true } if successful
-   * Returns { success: false, error, code } if failed
-   */
-  async setUsername(
-    username: string,
-  ): Promise<{ success: boolean; error?: string; code?: string }> {
-    try {
-      const result = await this.request<{ username: string; success: boolean }>(
-        'PUT',
-        '/api/users/username',
-        { username },
-      );
-      return { success: result.success };
-    } catch (error) {
-      // Parse error message for code
-      let errorMessage =
-        error instanceof Error ? error.message : 'Failed to save username';
-
-      // Strip "API error: XXX - " prefix for cleaner user display
-      errorMessage = errorMessage.replace(/^API error: \d+ - /, '');
-
-      // Check for specific error codes in the message
-      if (errorMessage.includes('Too many requests')) {
-        return {
-          success: false,
-          error: 'Too many requests. Please wait a moment and try again.',
-          code: 'RATE_LIMITED',
-        };
-      }
-      if (
-        errorMessage.includes('USERNAME_TAKEN') ||
-        errorMessage.includes('already taken')
-      ) {
-        return {
-          success: false,
-          error: 'Username is already taken',
-          code: 'USERNAME_TAKEN',
-        };
-      }
-      if (
-        errorMessage.includes('USERNAME_INAPPROPRIATE') ||
-        errorMessage.includes('inappropriate')
-      ) {
-        return {
-          success: false,
-          error: 'Username contains inappropriate content',
-          code: 'USERNAME_INAPPROPRIATE',
-        };
-      }
-      if (errorMessage.includes('USERNAME_MONTHLY_LIMIT_EXCEEDED')) {
-        return {
-          success: false,
-          error:
-            'Monthly username change limit reached. Please try again next month.',
-          code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED',
-        };
-      }
-
-      return { success: false, error: errorMessage };
     }
   }
 

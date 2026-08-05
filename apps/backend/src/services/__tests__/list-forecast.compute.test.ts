@@ -74,10 +74,8 @@ describe('buildListForecast', () => {
       flowId: 'groceries',
       nm: 'Weekly groceries',
       typ: 'E',
-      trk: true,
       draw: 850,
     });
-    expect(f.flows[1].trk).toBe(false); // non-tracking Flow still shown (M6)
     expect(f.mappedCount).toBe(3);
     expect(f.unmappedCount).toBe(0);
     expect(f.unpricedCount).toBe(0);

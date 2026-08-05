@@ -56,7 +56,7 @@ The backend webServer gets its env from `BACKEND_ENV` in
 automatically with arbitrary local-only defaults:
 
 - `SYS_CHECK_API_KEY` - admin endpoints (`/api/admin/users/*` ban flow)
-- `CRON_AUTH_TOKEN` - cron job endpoints (`/cron/*`)
+- `CRON_AUTH_TOKEN` - the one remaining `/cron` endpoint, `register-app-version`. Scheduled jobs no longer have HTTP routes (D-022); a spec that needs one to have run calls `runScheduledJob` in `e2e/utils/scheduled-jobs.ts`, which runs the same entrypoint the deployed Cloud Run Job runs.
 
 Specs that exercise those endpoints import the same values from
 `e2e/fixtures/test-env.ts`, so backend and test always agree. Override by

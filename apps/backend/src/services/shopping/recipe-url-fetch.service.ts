@@ -196,7 +196,9 @@ function assertFetchable(target: URL): void {
   }
 }
 
-type DnsLookupFn = typeof dnsLookup;
+/** Exported because it is the parameter type of `makeSafeLookup`, so a
+ *  caller supplying a test double can name the contract it has to satisfy. */
+export type DnsLookupFn = typeof dnsLookup;
 
 /**
  * Build a `node:http` `lookup` that resolves a hostname ONCE, refuses if ANY

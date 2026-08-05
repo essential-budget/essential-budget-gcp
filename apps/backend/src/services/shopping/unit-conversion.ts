@@ -1,12 +1,17 @@
 /**
- * Same-dimension unit conversion (shopping-list + recipes plan, D13).
+ * Unit conversion (shopping-list + recipes plan, D13; density plan D.1).
  *
- * Receipt `unit` is raw free text and NOTHING converted it before this. This
- * utility converts WITHIN a dimension only - volume<->volume, weight<->weight,
- * count<->count. Cross-dimension (e.g. "1 cup flour" priced against flour
- * bought by the pound) needs per-ingredient density we do not have, so it
- * returns null and the caller coarsens to a typical-package estimate or shows
- * the item unpriced. This is why recipe "cost to make" is framed as an estimate.
+ * Receipt `unit` is raw free text and NOTHING converted it before this.
+ * `convertQuantity` converts WITHIN a dimension only - volume<->volume,
+ * weight<->weight, count<->count - and returns null across dimensions.
+ *
+ * `convertQuantityWithDensity` bridges volume<->weight for the products in
+ * `INGREDIENT_DENSITY_G_PER_ML`, which is what "1 cup flour" priced against
+ * flour bought by the pound needs. Coverage is deliberately partial: a product
+ * with no density entry still returns null and the caller coarsens to a
+ * typical-package estimate or shows the item unpriced. Count never bridges
+ * (that needs a per-item average weight, a different table with much wider
+ * variance). This is why recipe "cost to make" stays framed as an estimate.
  *
  * Pure and DB-free, so it is unit-tested directly against known factors.
  */
@@ -191,4 +196,84 @@ export function convertQuantity(
   if (!from || !to) return null;
   if (from.dimension !== to.dimension) return null;
   return (qty * from.toBase) / to.toBase;
+}
+
+/**
+ * Ingredient density in GRAMS PER MILLILITRE, keyed by canonical product
+ * (`PRODUCT_TAXONOMY` at taxonomy version 1 - the same key space every price
+ * lookup uses, so a product absent here keeps today's behaviour exactly).
+ *
+ * Grams per millilitre is the physical quantity, deliberately not
+ * grams-per-cup: cup is one of nine volume units `VOLUME_BASE_ML` already
+ * handles, and storing g/ml lets those factors do the rest without privileging
+ * a unit. The comment on each entry gives the familiar per-cup figure it
+ * encodes (1 US cup = 236.588 ml), which is what the tests pin.
+ *
+ * Coverage is deliberately partial: an entry is added only where the density
+ * is well established and low variance. Anything contested is left out, where
+ * the honest whole-package fallback already lives. Two table-driven tests
+ * guard the map - every value must sit in a plausible band, and every key must
+ * be a real taxonomy v1 key, so neither a typo'd number nor a drifted key can
+ * ship.
+ */
+export const INGREDIENT_DENSITY_G_PER_ML: Record<string, number> = {
+  // Liquids
+  water: 1.0, // 236.6 g per cup, by definition
+  milk: 1.031, // ~244 g per cup, whole
+  'cooking oil': 0.921, // ~218 g per cup, vegetable / canola
+  'olive oil': 0.915, // ~216 g per cup
+  honey: 1.437, // ~340 g per cup
+  // Dry staples measured by volume, bought by weight - the shape this exists for
+  flour: 0.528, // ~125 g per cup, all-purpose, spooned and levelled
+  sugar: 0.845, // ~200 g per cup, granulated white
+  rice: 0.782, // ~185 g per cup, uncooked long grain
+  // Solids
+  butter: 0.959, // ~227 g per cup, the US stick convention (2 sticks)
+  'ground beef': 0.95, // ~225 g per cup, raw
+};
+
+/**
+ * Convert `qty` from `fromRaw` to `toRaw`, bridging volume<->weight through the
+ * product's density when the units are cross-dimension.
+ *
+ * Same-dimension pairs are delegated to `convertQuantity` unchanged. Returns
+ * null - preserving the caller's existing coarsen-or-unpriced path - when
+ * either unit is unrecognized, when the product has no density entry, or when
+ * either side is a count (density cannot bridge "2 onions" to a price per
+ * pound; that needs a per-item average weight, which is out of scope).
+ */
+export function convertQuantityWithDensity(
+  qty: number,
+  fromRaw: string | null | undefined,
+  toRaw: string | null | undefined,
+  prod: string | null | undefined,
+): number | null {
+  const direct = convertQuantity(qty, fromRaw, toRaw);
+  if (direct !== null) return direct;
+
+  const from = parseUnit(fromRaw);
+  const to = parseUnit(toRaw);
+  if (!from || !to) return null;
+  if (from.dimension === to.dimension) return null; // unreachable: convertQuantity handled it
+  if (from.dimension === 'count' || to.dimension === 'count') return null;
+
+  const density = densityFor(prod);
+  if (density === null) return null;
+
+  return from.dimension === 'volume'
+    ? // ml * (g/ml) = g, then grams into the target weight unit.
+      (qty * from.toBase * density) / to.toBase
+    : // g / (g/ml) = ml, then millilitres into the target volume unit.
+      (qty * from.toBase) / density / to.toBase;
+}
+
+/** The product's density in g/ml, or null when it has no entry. */
+function densityFor(prod: string | null | undefined): number | null {
+  if (!prod) return null;
+  const key = prod.toLowerCase().trim();
+  // hasOwn, not a bare lookup: a product named 'constructor' must not inherit
+  // a value off Object.prototype.
+  if (!Object.hasOwn(INGREDIENT_DENSITY_G_PER_ML, key)) return null;
+  const density = INGREDIENT_DENSITY_G_PER_ML[key];
+  return density > 0 ? density : null;
 }

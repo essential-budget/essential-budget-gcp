@@ -234,7 +234,15 @@ export const SubscriptionManagement: React.FC = () => {
                   <IonItem>
                     <IonLabel>
                       <h3>Cancellation</h3>
-                      <p>Will cancel at period end</p>
+                      {/* D-011: name the stop date instead of making the
+                          user infer it from Next Billing Date. */}
+                      <p>
+                        {status?.billing?.nextBillingDate
+                          ? `Will cancel on ${new Date(
+                              status.billing.nextBillingDate,
+                            ).toLocaleDateString()}`
+                          : 'Will cancel at period end'}
+                      </p>
                     </IonLabel>
                     <Icon
                       ionIcon={closeCircleOutline}

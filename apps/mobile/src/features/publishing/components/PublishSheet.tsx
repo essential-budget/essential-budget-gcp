@@ -12,7 +12,9 @@
  *
  * It is generic over lists and recipes: the parent passes `onPublish` (which calls
  * the right `publishList`/`publishRecipe`) and `onShare`, so this component owns no
- * entity knowledge beyond `kind` (for wording). `onPublish` THROWS on failure and
+ * entity knowledge beyond `kind` (for wording) and `sourceId` (to detect an
+ * existing published snapshot for re-publish wording). `onPublish` THROWS on
+ * failure and
  * StandardModalLayout surfaces it and keeps the sheet open (CLAUDE.md modal rule);
  * no try/catch here.
  */
@@ -35,6 +37,7 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import InfoPopover from '@/core/components/InfoPopover';
+import { publishingApiService } from '../services/PublishingApiService';
 import '../publishing.scss';
 
 interface PublishSheetProps {
@@ -42,8 +45,8 @@ interface PublishSheetProps {
   onClose: () => void;
   /** 'list' or 'recipe' - wording only. */
   kind: 'list' | 'recipe';
-  /** True when this entity already has a published snapshot (re-publish wording). */
-  alreadyPublished?: boolean;
+  /** Source entity id in the owner's budget; used to detect an existing published snapshot (re-publish wording). */
+  sourceId: string;
   /** Publish with the chosen opt-ins. Throws on failure (layout shows it). */
   onPublish: (opts: PublishHeadline) => Promise<PublishedItemSet>;
   /** Share/copy the published artifact's public link. */
@@ -54,13 +57,14 @@ const PublishSheet: React.FC<PublishSheetProps> = ({
   isOpen,
   onClose,
   kind,
-  alreadyPublished = false,
+  sourceId,
   onPublish,
   onShare,
 }) => {
   const [discloseTotal, setDiscloseTotal] = useState(false);
   const [totalText, setTotalText] = useState('');
   const [published, setPublished] = useState<PublishedItemSet | null>(null);
+  const [alreadyPublished, setAlreadyPublished] = useState(false);
 
   // Reset to the configure step each time the sheet opens.
   useEffect(() => {
@@ -70,6 +74,32 @@ const PublishSheet: React.FC<PublishSheetProps> = ({
       setPublished(null);
     }
   }, [isOpen]);
+
+  // Detect an existing published snapshot of this entity so re-publishing says
+  // "Update" / "The link stays the same" instead of reading like a first
+  // publish. Detection failing (offline, server error) just keeps the
+  // first-publish wording; publishing itself is unaffected.
+  useEffect(() => {
+    if (!isOpen) return;
+    setAlreadyPublished(false);
+    let cancelled = false;
+    publishingApiService
+      .listOwnPublished()
+      .then((items) => {
+        if (cancelled) return;
+        setAlreadyPublished(
+          items.some((item) =>
+            kind === 'recipe'
+              ? item.srcRecipeId === sourceId
+              : item.srcListId === sourceId,
+          ),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, kind, sourceId]);
 
   // Parse the optional headline total (dollars typed) into integer cents; an
   // empty / non-numeric / negative value discloses nothing.

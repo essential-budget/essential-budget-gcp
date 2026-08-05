@@ -309,6 +309,14 @@ historyApp.post(
       return c.json(result);
     } catch (error) {
       console.error('Error undoing history item:', error);
+      // The repository's own refusals are written for the user ("Cannot undo:
+      // The original account no longer exists."). Pass those through so the
+      // dialog can say why; everything else stays a generic 500 so internal
+      // failures are not leaked.
+      const message = error instanceof Error ? error.message : '';
+      if (message.startsWith('Cannot undo:')) {
+        return c.json({ error: message }, 409);
+      }
       return c.json({ error: 'Failed to undo history item' }, 500);
     }
   },

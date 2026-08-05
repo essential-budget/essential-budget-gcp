@@ -81,8 +81,9 @@ vi.mock('@/core/hooks/useVisibilityGate', () => ({
 vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
   useAppHeaderConfig: () => ({ setConfig: vi.fn() }),
 }));
+let canEditContent = true;
 vi.mock('@/features/budget-tracker/hooks', () => ({
-  useBudgetPermission: () => ({ canEditContent: true }),
+  useBudgetPermission: () => ({ canEditContent }),
 }));
 vi.mock('@/features/plaid', () => ({
   usePlaidAccess: () => ({ canUsePlaid: false }),
@@ -181,11 +182,30 @@ vi.mock(
 // ---- toolbar: expose right-item onClicks as buttons ----
 vi.mock('../components/ChartToolbar', () => ({
   default: (p: {
-    rightItems?: { id: string; label: string; onClick: () => void }[];
+    rightItems?: {
+      id: string;
+      label: string;
+      onClick: () => void;
+      disabled?: boolean;
+    }[];
+    onReconcile?: () => void;
   }) => (
     <div data-testid="chart-toolbar">
+      {/* The real toolbar pushes Match Transactions only when onReconcile is
+          supplied, and applies no gate of its own, so the page's gate is what
+          decides whether it exists at all. */}
+      {p.onReconcile && (
+        <button data-testid="tb-reconcile" onClick={p.onReconcile}>
+          Match Transactions
+        </button>
+      )}
       {p.rightItems?.map((it) => (
-        <button key={it.id} data-testid={`tb-${it.id}`} onClick={it.onClick}>
+        <button
+          key={it.id}
+          data-testid={`tb-${it.id}`}
+          disabled={it.disabled}
+          onClick={it.onClick}
+        >
           {it.label}
         </button>
       ))}
@@ -229,6 +249,46 @@ vi.mock('../components/charts/CategoryBreakdown3LevelChart', () => ({
           }
         >
           sel-event
+        </button>
+        <button
+          data-testid="sun-select-category"
+          onClick={() =>
+            p.onSelectionChange?.({
+              type: 'category',
+              id: 'cat1',
+              nodeId: 'c1',
+              entity: { id: 'cat1', nm: 'Housing' },
+            })
+          }
+        >
+          sel-category
+        </button>
+        <button
+          data-testid="sun-select-subcategory"
+          onClick={() =>
+            p.onSelectionChange?.({
+              type: 'subcategory',
+              id: 'cat2',
+              nodeId: 'c2',
+              entity: { id: 'cat2', nm: 'Utilities' },
+            })
+          }
+        >
+          sel-subcategory
+        </button>
+        <button
+          data-testid="sun-select-resolved"
+          onClick={() =>
+            p.onSelectionChange?.({
+              type: 'event',
+              id: 'e10',
+              nodeId: 'e10',
+              entity: { ...TEST_EVENT, id: 'e10', fromHistory: true },
+              fromHistory: true,
+            })
+          }
+        >
+          sel-resolved
         </button>
       </div>
     ),
@@ -406,10 +466,10 @@ describe('ChartsPage toolbar flow actions (slice 2.1 Flow-named facade calls)', 
     await waitFor(() =>
       expect(screen.getByTestId('resolve-confirm')).toBeInTheDocument(),
     );
-    // Copy comes from the shared ResolveConfirmDialog and must say "flow",
-    // matching the planner's identical dialog (slice 2.2 parent-copy rename).
+    // Copy comes from the shared ResolveConfirmDialog, identical on the
+    // planner and Reports.
     expect(screen.getByTestId('resolve-confirm')).toHaveTextContent(
-      'This flow has transaction tracking enabled',
+      'This flow is due over a date range',
     );
     fireEvent.click(screen.getByText('Resolve Anyway'));
     await waitFor(() =>
@@ -434,5 +494,86 @@ describe('ChartsPage toolbar flow actions (slice 2.1 Flow-named facade calls)', 
     await waitFor(() =>
       expect(mockService.deleteFlowEvent).toHaveBeenCalledWith(TEST_EVENT, {}),
     );
+  });
+});
+
+/**
+ * The strings the Reports toolbar shows, and who gets the Match Transactions
+ * button. Both are documented on docs/user-documentation/reports.md, and both
+ * had drifted: 'subcategory' was missing from the label map, so selecting a
+ * sub-category ring printed the raw internal discriminator ("Edit
+ * subcategory"), and the Match Transactions gate lost its premium and Plaid
+ * clauses (fix/matching branch) without anything pinning the new rule.
+ */
+describe('ChartsPage toolbar labels and access', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    canEditContent = true;
+    needsBalanceConfirmation.mockReturnValue(true);
+    mockService = makeService();
+  });
+
+  it('names a category selection in the user vocabulary', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-category'));
+    expect(screen.getByTestId('tb-edit')).toHaveTextContent('Edit Category');
+    expect(screen.getByTestId('tb-delete')).toHaveTextContent(
+      'Delete Category',
+    );
+  });
+
+  it('names a sub-category selection without leaking the internal word', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-subcategory'));
+    expect(screen.getByTestId('tb-edit')).toHaveTextContent('Edit Subcategory');
+    expect(screen.getByTestId('tb-delete')).toHaveTextContent(
+      'Delete Subcategory',
+    );
+  });
+
+  it('labels all four event actions "Cannot modify resolved event" on a resolved event', async () => {
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-resolved'));
+    for (const id of ['tb-pay', 'tb-resolve', 'tb-edit', 'tb-delete']) {
+      expect(screen.getByTestId(id)).toHaveTextContent(
+        'Cannot modify resolved event',
+      );
+      expect(screen.getByTestId(id)).toBeDisabled();
+    }
+    // Add Flow is not a selection action and keeps its own label.
+    expect(screen.getByTestId('tb-add-item')).toHaveTextContent('Add Flow');
+    expect(screen.getByTestId('tb-add-item')).not.toBeDisabled();
+  });
+
+  it('offers Add Flow with nothing selected', async () => {
+    await renderPage('category');
+    expect(screen.getByTestId('tb-add-item')).not.toBeDisabled();
+    expect(screen.getByTestId('tb-edit')).toBeDisabled();
+  });
+
+  it('gives Match Transactions to anyone with edit access, on any plan', async () => {
+    await renderPage('category');
+    expect(screen.getByTestId('tb-reconcile')).toBeInTheDocument();
+  });
+
+  it('withholds Match Transactions from view-only access rather than disabling it', async () => {
+    canEditContent = false;
+    await renderPage('category');
+    expect(screen.queryByTestId('tb-reconcile')).toBeNull();
+  });
+
+  it('disables every selection action without edit access', async () => {
+    canEditContent = false;
+    await renderPage('category');
+    fireEvent.click(screen.getByTestId('sun-select-event'));
+    for (const id of [
+      'tb-add-item',
+      'tb-pay',
+      'tb-resolve',
+      'tb-edit',
+      'tb-delete',
+    ]) {
+      expect(screen.getByTestId(id)).toBeDisabled();
+    }
   });
 });

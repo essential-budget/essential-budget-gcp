@@ -590,7 +590,7 @@ describe('BudgetTrackerService flow (budget parent) delegation', () => {
     service.dispose();
   });
 
-  it('needsBalanceConfirmation flags tracked flows without transactions', async () => {
+  it('needsBalanceConfirmation flags range flows without transactions', async () => {
     const { service } = await makeSelectedService();
     const event = service.getCurrentFlowEvents()[0];
 
@@ -598,7 +598,7 @@ describe('BudgetTrackerService flow (budget parent) delegation', () => {
 
     const tracked = {
       ...event,
-      item: { ...event.item, trk: true },
+      item: { ...event.item, rng: true },
     } as typeof event;
     expect(service.needsBalanceConfirmation(tracked)).toBe(true);
 
@@ -653,7 +653,7 @@ describe('BudgetTrackerService flow (budget parent) delegation', () => {
 
   it('resolve on a TRACKED flow merges the latest change and sums its transactions', async () => {
     const harness = makeHarness();
-    const trackedFlow = { ...makeFlow(), trk: true } as Flow;
+    const trackedFlow = { ...makeFlow(), rng: true } as Flow;
     mockBootstrapLoad.mockResolvedValue({
       budget,
       accounts: [account],

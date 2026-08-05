@@ -858,14 +858,7 @@ const ProfilePage: React.FC = () => {
           title="Your Profile is Hidden"
           description="Your profile is currently hidden from other users."
           userInstructions={
-            <>
-              Tap the
-              <Icon
-                className="lucide-icon icon-sample"
-                src="/assets/icons/pencil.svg"
-              />
-              button above to change your visibility settings.
-            </>
+            <>Tap Edit above to change your visibility settings.</>
           }
         />
       );
@@ -879,14 +872,7 @@ const ProfilePage: React.FC = () => {
           title="All Sections Hidden"
           description="All profile sections are currently hidden."
           userInstructions={
-            <>
-              Tap the
-              <Icon
-                className="lucide-icon icon-sample"
-                src="/assets/icons/pencil.svg"
-              />
-              button above to change your visibility settings.
-            </>
+            <>Tap Edit above to change your visibility settings.</>
           }
         />
       );

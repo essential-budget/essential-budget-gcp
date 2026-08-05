@@ -510,6 +510,7 @@ export function getUpcomingBills(
   currency: string,
   period: PeriodType,
   offset: number = 0,
+  incomeDates?: Date[],
 ): {
   bills: Array<{
     name: string;
@@ -533,6 +534,7 @@ export function getUpcomingBills(
     itemEvents,
     categories,
     offset,
+    incomeDates,
   );
 
   const today = DateUtils.toDateAtNoon(new Date());

@@ -119,7 +119,7 @@ export function amountsAgree(
     {
       itemId: '',
       pos: 0,
-      trk: false,
+      rng: false,
       amount: receiptTotal,
       date: new Date(0),
       frequency: 'unknown',
@@ -335,7 +335,7 @@ export async function computeReceiptSuggestions(
       const due = toNoonUtc(event.dueOn).getTime();
       const inWindow = due >= eventWindowStart && due <= eventWindowEnd;
       // Tracking events also qualify when their period overlaps the date
-      if (!inWindow && event.item.trk && event.periodStart && event.periodEnd) {
+      if (!inWindow && event.item.rng && event.periodStart && event.periodEnd) {
         return (
           receiptDate.getTime() >=
             toNoonUtc(new Date(event.periodStart)).getTime() &&
@@ -439,7 +439,7 @@ export async function computeReceiptSuggestions(
             return {
               itemId: item.id,
               pos: event.pos,
-              trk: item.trk ?? false,
+              rng: item.rng ?? false,
               amount: Math.abs(event.effAmt ?? event.amt ?? 0),
               date: toNoonUtc(event.dueOn),
               bnk: item.bnk ?? null,

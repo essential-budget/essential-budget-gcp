@@ -68,12 +68,21 @@ export class TrackedAIProvider {
     return getMonthlyTokenLimit(await this.isPremiumLookup(userId));
   }
 
+  /** Whole days from now until the window resets, for user-facing copy. */
+  private daysUntilReset(resetsAt: Date): number {
+    return Math.max(
+      1,
+      Math.ceil((resetsAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24)),
+    );
+  }
+
   /**
    * Primary AI cap: block when the user has spent their unified monthly dollar
    * budget (MONTHLY_AI_BUDGET_CENTS). General AI, receipt scanning, and recipe
-   * scanning all draw from this one budget. Cost is known only after a call, so
-   * this admits at most one final over-budget request, bounded by a single
-   * call's cost.
+   * scanning all draw from this one budget. The window resets on the user's
+   * premium anniversary day (see AIUsageRepository.getAllowanceWindow). Cost
+   * is known only after a call, so this admits at most one final over-budget
+   * request, bounded by a single call's cost.
    */
   private async checkDollarBudget(userId: string): Promise<void> {
     const budget = await this.repository.checkMonthlyBudget(
@@ -81,14 +90,14 @@ export class TrackedAIProvider {
       MONTHLY_AI_BUDGET_CENTS,
     );
     if (!budget.allowed) {
-      const remainingDays = this.getDaysUntilMonthEnd();
+      const remainingDays = this.daysUntilReset(budget.resetsAt);
       throw new HTTPException(429, {
         message: `Monthly AI budget reached ($${(MONTHLY_AI_BUDGET_CENTS / 100).toFixed(2)}). Resets in ${remainingDays} days.`,
         cause: {
           limitCents: budget.limitCents,
           usedCents: budget.usedCents,
           remainingCents: budget.remainingCents,
-          resetDate: this.getMonthEndDate().toISOString(),
+          resetDate: budget.resetsAt.toISOString(),
         },
       });
     }
@@ -97,24 +106,28 @@ export class TrackedAIProvider {
   /**
    * Secondary backstop: the per-tier monthly token limit, which guards against
    * pathological single-request token bursts. All metered endpoints (including
-   * receipt scans) count here; the unified dollar budget is the primary cap.
-   * Returns the resolved limit so callers can reuse it without a second
-   * subscription lookup.
+   * receipt scans) count here over the same anniversary window as the dollar
+   * budget; the unified dollar budget is the primary cap. Returns the resolved
+   * limit so callers can reuse it without a second subscription lookup.
    */
   private async checkTokenLimit(userId: string): Promise<number> {
     const limit = await this.resolveTokenLimit(userId);
 
-    const usage = await this.repository.getUserMonthlyUsage(userId);
+    const window = await this.repository.getAllowanceWindow(userId);
+    const usage = await this.repository.getUserMonthlyUsage(
+      userId,
+      window.start,
+    );
 
     if (usage.totalTokens >= limit) {
-      const remainingDays = this.getDaysUntilMonthEnd();
+      const remainingDays = this.daysUntilReset(window.resetsAt);
       throw new HTTPException(429, {
         message: `Monthly AI token limit exceeded (${limit.toLocaleString()} tokens). Resets in ${remainingDays} days.`,
         cause: {
           limit,
           used: usage.totalTokens,
           remaining: 0,
-          resetDate: this.getMonthEndDate().toISOString(),
+          resetDate: window.resetsAt.toISOString(),
         },
       });
     }
@@ -280,7 +293,11 @@ export class TrackedAIProvider {
     requests: number;
   }> {
     const limit = await this.resolveTokenLimit(userId);
-    const usage = await this.repository.getUserMonthlyUsage(userId);
+    const window = await this.repository.getAllowanceWindow(userId);
+    const usage = await this.repository.getUserMonthlyUsage(
+      userId,
+      window.start,
+    );
     const remaining = Math.max(0, limit - usage.totalTokens);
     const percentUsed = Math.ceil((usage.totalTokens / limit) * 100);
 
@@ -294,7 +311,7 @@ export class TrackedAIProvider {
       costUSD: usage.totalCostCents / 100,
       costPromptUSD: usage.promptCostCents / 100,
       costCompletionUSD: usage.completionCostCents / 100,
-      resetDate: this.getMonthEndDate().toISOString(),
+      resetDate: window.resetsAt.toISOString(),
       requests: usage.totalRequests,
     };
   }
@@ -344,24 +361,6 @@ export class TrackedAIProvider {
    */
   private generateRequestId(): string {
     return `req_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
-  }
-
-  /**
-   * Get days until month end
-   */
-  private getDaysUntilMonthEnd(): number {
-    const now = new Date();
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    const msUntilEnd = endOfMonth.getTime() - now.getTime();
-    return Math.ceil(msUntilEnd / (1000 * 60 * 60 * 24));
-  }
-
-  /**
-   * Get month end date
-   */
-  private getMonthEndDate(): Date {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
   }
 }
 

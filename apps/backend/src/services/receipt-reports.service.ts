@@ -408,6 +408,7 @@ export async function buildPriceDetailReport(
   pgUserId: string,
   budgetId: string,
   productCanonical: string,
+  nameFilter: string | null = null,
   sql: Sql = defaultSql,
 ): Promise<ReceiptPriceDetail | null> {
   const raw = await fetchReportFacts(pgUserId, budgetId, sql, productCanonical);
@@ -432,7 +433,7 @@ export async function buildPriceDetailReport(
       }
     }
   }
-  return computePriceDetail(product, cur, band);
+  return computePriceDetail(product, cur, band, nameFilter);
 }
 
 export async function buildStoresReport(

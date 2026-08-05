@@ -47,6 +47,7 @@ import sseApp from './routes/sse';
 import ssePingApp from './routes/sse-ping';
 import aiUsageApp from './routes/ai-usage';
 import cronJobsApp from './routes/cron-jobs';
+import internalRoutes from './routes/internal.routes';
 import usersApp from './routes/users';
 import homeApp from './routes/home';
 import legalApp from './routes/legal';
@@ -192,6 +193,13 @@ app.route('/api/sse', sseApp); // Routes are /api/sse/stream, /api/sse/ack
 
 // Mount cron job routes (for Cloud Scheduler automated tasks)
 app.route('/cron', cronJobsApp); // Routes are /cron/*
+
+// Service-to-service routes for the scheduled-jobs project. Jobs run in their
+// own GCP project and can reach Cloud SQL, Secret Manager and Artifact
+// Registry cross-project on IAM alone, but NOT Memorystore, which is on a
+// private range inside this project's VPC. This is the one thing they ask the
+// API to do for them. Token-authenticated, not user-authenticated.
+app.route('/internal', internalRoutes); // Routes are /internal/*
 
 // Mount legal/compliance and backup routes
 app.route('/api/legal', legalApp); // Routes are /api/legal/*

@@ -34,7 +34,11 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     ref,
   ) => {
     const { budgetTrackerService } = useApp();
-    const { canEditContent } = useBudgetPermission();
+    const { canEditContent, permission } = useBudgetPermission();
+    const isOwner = permission === 'owner';
+    // Deleting a bank-linked account detaches its bank link, and unlinking is
+    // owner-only, so the delete has to be too.
+    const blockedByBankLink = !!selectedAccount?.plaidAccountId && !isOwner;
     const [presentAlert] = useIonAlert();
     const { presentWarning } = useAppToast();
     const { request, requestOrThrow } = useApiRequest();
@@ -167,11 +171,11 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           isLucideIcon: true,
           label: 'Delete Account',
           onClick: handleDelete,
-          disabled: !canEditContent || !selectedAccount,
+          disabled: !canEditContent || !selectedAccount || blockedByBankLink,
           testId: 'delete-account',
         },
       ],
-      [canEditContent, selectedAccount],
+      [canEditContent, selectedAccount, blockedByBankLink],
     );
 
     return (

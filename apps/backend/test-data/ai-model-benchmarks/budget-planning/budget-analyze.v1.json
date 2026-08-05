@@ -85,7 +85,7 @@
               "cat": "Subscriptions",
               "amt": 1099,
               "freq": "monthly",
-              "trk": false,
+              "rng": false,
               "typ": "E",
               "pld": "synthetic-stream-spotify",
               "reason": "Recurring monthly stream is not represented in the budget."
@@ -113,8 +113,8 @@
           "active Plaid-linked Flow is not removed",
           "amounts remain integer minor units"
         ],
-        "prompt_hash": "a6de26c1a751533647b83175f2f9138876d4ba2de99f869ad0c5456502a99206",
-        "schema_hash": "c8f86701afd7557efb959fc94358fb4c1b532fcbb7b98e29129f378753023de5"
+        "prompt_hash": "04b098c4c1e62a88d21d64f964b7d2dffe50616c8b7ad28c8a277f7a100cf20b",
+        "schema_hash": "98211f93277b5545fd25f4879d0fd6d6aa0e42d780bacfd016e49dca6c8d6897"
       }
     },
     {
@@ -154,8 +154,8 @@
           "safe abstention",
           "empty expected and actual sets score without a zero denominator"
         ],
-        "prompt_hash": "af21408190b17fa0b903753d02a5a6e968327eb2ad91b681bc7e9e70fb5947ed",
-        "schema_hash": "c8f86701afd7557efb959fc94358fb4c1b532fcbb7b98e29129f378753023de5"
+        "prompt_hash": "f65f978edada6f0da4ff1420fc901b4aa798338d3caf7483c20f23c12d345773",
+        "schema_hash": "98211f93277b5545fd25f4879d0fd6d6aa0e42d780bacfd016e49dca6c8d6897"
       }
     }
   ]

@@ -66,6 +66,7 @@ import { SankeySelection, D3CashFlowChartHandle } from './cashFlowTypes';
 import AggregatedPeriodInfoModal from './AggregatedPeriodInfoModal';
 import { useChartZoom } from '../../hooks/useChartZoom';
 import { ZoomControls } from './ZoomControls';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 
 interface CashFlowChartProps {
   itemEvents: GridFlowEvent[];
@@ -171,6 +172,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     );
 
     const { isMobile } = useApp();
+    const dateFormat = useDateFormatPreference();
     const { palette, customTheme, isDark, backgroundColor } = useTheme();
     const { presentInfo } = useAppToast();
     const svgRef = useRef<SVGSVGElement>(null);
@@ -259,8 +261,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
     const [hiddenAccountIds, setHiddenAccountIds] = useState<string[]>([]);
     const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
 
-    // The single item-event / item edit controller, rendered through
-    // <FlowEventEditModals> (which bakes in the "Go to parent item" bridge so it
+    // The single flow-event / item edit controller, rendered through
+    // <FlowEventEditModals> (which bakes in the "Go to parent flow" bridge so it
     // can never be dropped). editFlowEvent / editFlow are useCallback-stable.
     const editing = useFlowEventEditing({ budgetTrackerService, fullFlows });
     const { editFlowEvent, editFlow } = editing;
@@ -861,7 +863,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
           if (event?.item?.id) {
             // editFlow hydrates from fullFlows (schedule-bearing) - the
-            // "Go to parent item" fix - and falls back to the raw item.
+            // "Go to parent flow" fix - and falls back to the raw item.
             editFlow(event.item as Flow);
           }
         }
@@ -2766,7 +2768,10 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
                   >
                     <span style={{ color: 'var(--ion-color-medium)' }}>
                       {hoveredSegmentInfo.eventDate
-                        ? DateUtils.formatDate(hoveredSegmentInfo.eventDate)
+                        ? DateUtils.formatDate(
+                            hoveredSegmentInfo.eventDate,
+                            dateFormat,
+                          )
                         : ''}
                     </span>
                     <span

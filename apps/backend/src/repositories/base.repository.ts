@@ -295,7 +295,18 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
-   * Execute a stored procedure that returns data
+   * Execute a stored procedure that returns a SCALAR value.
+   *
+   * SCALAR ONLY. This builds `SELECT fn(...)`, which calls the function in the
+   * select list. For a function declared `RETURNS TABLE`, that yields a single
+   * composite column rather than the named columns, so destructuring the
+   * result gives `undefined` for every field, with no error raised anywhere.
+   * Four callers had this defect (`fn_theme_usage`, `fn_icon_set_usage`,
+   * `fn_get_theme_version`, `fn_get_theme_list_version`); the usage pair
+   * silently disabled the "in use" delete warnings for themes and icon sets.
+   *
+   * For a `RETURNS TABLE` function, query it directly instead:
+   *   this.sqlClient`SELECT * FROM fn_name(${a}, ${b})`
    *
    * SECURITY: Function names are validated to prevent SQL injection
    * since PostgreSQL doesn't support parameterized identifiers

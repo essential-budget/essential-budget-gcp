@@ -833,3 +833,119 @@ describe('ScheduleForm - res/del preservation', () => {
     });
   });
 });
+
+describe('ScheduleForm - Due Over a Date Range leaves the schedule alone', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('keeps every selected date when the range setting turns on', async () => {
+    const onChange = vi.fn();
+    const onValidationChange = vi.fn();
+    const schedule: ScheduleForFlowUpdate = {
+      amt: 20000,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [1, 15],
+      beg: new Date('2026-05-01'),
+    };
+
+    const { rerender } = render(
+      <ScheduleForm
+        schedule={schedule}
+        onChange={onChange}
+        onValidationChange={onValidationChange}
+        isTracking={false}
+      />,
+    );
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls[onChange.mock.calls.length - 1][0].dts).toEqual([
+      1, 15,
+    ]);
+
+    onChange.mockClear();
+    rerender(
+      <ScheduleForm
+        schedule={schedule}
+        onChange={onChange}
+        onValidationChange={onValidationChange}
+        isTracking={true}
+      />,
+    );
+
+    // The range is derived per event; the schedule itself is untouched.
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls[onChange.mock.calls.length - 1][0].dts).toEqual([
+      1, 15,
+    ]);
+  });
+
+  it('keeps every selected weekday when the range setting turns on', async () => {
+    const onChange = vi.fn();
+    const onValidationChange = vi.fn();
+    const schedule: ScheduleForFlowUpdate = {
+      amt: 5000,
+      rep: true,
+      weekly: true,
+      evy: 1,
+      dys: [2, 5],
+      beg: new Date('2026-05-04'),
+    };
+
+    const { rerender } = render(
+      <ScheduleForm
+        schedule={schedule}
+        onChange={onChange}
+        onValidationChange={onValidationChange}
+        isTracking={false}
+      />,
+    );
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+
+    onChange.mockClear();
+    rerender(
+      <ScheduleForm
+        schedule={schedule}
+        onChange={onChange}
+        onValidationChange={onValidationChange}
+        isTracking={true}
+      />,
+    );
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls[onChange.mock.calls.length - 1][0].dys).toEqual([
+      2, 5,
+    ]);
+  });
+
+  it('keeps the date picker multi-select while the range setting is on', async () => {
+    const onChange = vi.fn();
+    const schedule: ScheduleForFlowUpdate = {
+      amt: 20000,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [1, 15],
+      beg: new Date('2026-05-01'),
+    };
+
+    render(
+      <ScheduleForm
+        schedule={schedule}
+        onChange={onChange}
+        onValidationChange={vi.fn()}
+        isTracking={true}
+      />,
+    );
+
+    // Plural label, and a picker that still accepts more than one date.
+    expect(screen.getByText('On the dates')).toBeTruthy();
+    const multiSelects = screen
+      .getAllByTestId('ion-select')
+      .filter((el) => (el as HTMLSelectElement).multiple);
+    expect(multiSelects.length).toBe(1);
+  });
+});

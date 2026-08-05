@@ -59,7 +59,7 @@ describe('P1.1 — bulk-resolve idempotency on the unique constraint', () => {
 
     testItemId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
       VALUES (${testItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Walmart', true, false, 0)
     `;
 
@@ -104,7 +104,6 @@ describe('P1.1 — bulk-resolve idempotency on the unique constraint', () => {
           scheduleId: testScheduleId,
           eventPos: 1,
           eventDueDate: tomorrow.toISOString(),
-          isTracking: true,
           transaction: {
             amount: -10000,
             date: '2026-04-20',
@@ -135,7 +134,6 @@ describe('P1.1 — bulk-resolve idempotency on the unique constraint', () => {
           scheduleId: testScheduleId,
           eventPos: 1,
           eventDueDate: tomorrow.toISOString(),
-          isTracking: true,
           transaction: {
             amount: -10000,
             date: '2026-04-20',
@@ -180,7 +178,6 @@ describe('P1.1 — bulk-resolve idempotency on the unique constraint', () => {
           scheduleId: testScheduleId,
           eventPos: 1,
           eventDueDate: tomorrow.toISOString(),
-          isTracking: true,
           transaction: {
             amount: -7777,
             date: '2026-04-21',
@@ -205,7 +202,6 @@ describe('P1.1 — bulk-resolve idempotency on the unique constraint', () => {
           scheduleId: testScheduleId,
           eventPos: 1,
           eventDueDate: tomorrow.toISOString(),
-          isTracking: true,
           transaction: {
             amount: -7777,
             date: '2026-04-21',

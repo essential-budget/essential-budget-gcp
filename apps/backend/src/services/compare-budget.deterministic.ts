@@ -121,7 +121,7 @@ export interface CompareBudgetFlow {
   nm: string;
   act: string; // account UUID
   bnk?: string | null;
-  trk?: boolean | null;
+  rng?: boolean | null;
   plaidStreamId?: string | null;
   amt: number; // first-schedule cents
   freq: AnalysisFrequency | 'one_time' | null;
@@ -437,7 +437,7 @@ export function computeNewFlows(
       cat: streamCategoryHint(stream),
       amt: Math.round(Math.abs(stream.lastAmount)),
       freq: plaidFrequencyToAnalysisFrequency(stream.frequency),
-      trk: false,
+      rng: false,
       typ: stream.streamType === 'inflow' ? 'I' : 'E',
       pld: stream.streamId,
       reason: result
@@ -481,7 +481,7 @@ export function computeAmountChanges(
   const updates: AnalysisUpdate[] = [];
   const streamById = new Map(streams.map((s) => [s.streamId, s]));
   for (const flow of flows) {
-    if (flow.trk) continue;
+    if (flow.rng) continue;
     if (!flow.plaidStreamId) continue;
     const stream = streamById.get(flow.plaidStreamId);
     if (!stream) continue;
@@ -537,7 +537,7 @@ export function computeInactive(
   const removals: AnalysisRemoval[] = [];
 
   for (const flow of flows) {
-    if (flow.trk) continue;
+    if (flow.rng) continue;
     if (flow.plaidStreamId && activeStreamIds.has(flow.plaidStreamId)) continue;
 
     const signal = flowSignal(flow);
@@ -631,7 +631,7 @@ export function computeAmountChangesForFile(
 ): AnalysisUpdate[] {
   const updates: AnalysisUpdate[] = [];
   for (const flow of flows) {
-    if (flow.trk) continue;
+    if (flow.rng) continue;
     const matches = filterTransactionsByFlowSignal(
       flow,
       transactions,
@@ -670,7 +670,7 @@ export function computeInactiveForFile(
 
   const removals: AnalysisRemoval[] = [];
   for (const flow of flows) {
-    if (flow.trk) continue;
+    if (flow.rng) continue;
     const signal = flowSignal(flow);
     if (!meetsMinimumSignalLength(signal)) continue;
     const matches = filterTransactionsByFlowSignal(
@@ -716,7 +716,7 @@ export function toCompareBudgetFlow(flow: FlowPersisted): CompareBudgetFlow {
     nm: flow.nm,
     act: flow.act,
     bnk: flow.bnk ?? null,
-    trk: flow.trk ?? null,
+    rng: flow.rng ?? null,
     plaidStreamId: flow.plaidStreamId ?? null,
     amt,
     freq,

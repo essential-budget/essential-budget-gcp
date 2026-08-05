@@ -6,13 +6,19 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import type {
   ReceiptPricesReport,
   ReceiptPriceDetail,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
-const { mockService, mockOpenReceipt } = vi.hoisted(() => ({
+const { mockService, mockOpenReceipt, mockStorage } = vi.hoisted(() => ({
   // receiptsChanged$ is attached inside the async module factory below
   // (rxjs cannot be referenced from a hoisted block).
   mockService: {
@@ -24,7 +30,41 @@ const { mockService, mockOpenReceipt } = vi.hoisted(() => ({
     receiptsChanged$?: unknown;
   },
   mockOpenReceipt: vi.fn(),
+  mockStorage: {
+    getReceiptPricesSettings: vi.fn(),
+    saveReceiptPricesSettings: vi.fn(),
+  },
 }));
+
+vi.mock('@/core/utils/StorageUtils', () => ({
+  StorageUtils: mockStorage,
+}));
+vi.mock('@/core/components/StandardModalLayout', () => ({
+  default: ({ isOpen, children }: any) =>
+    isOpen ? <div data-testid="settings-modal">{children}</div> : null,
+}));
+vi.mock('@ionic/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ionic/react')>();
+  return {
+    ...actual,
+    // Radio group surfaces a click->onIonChange path keyed by the radio
+    // value; everything else stays real (the tree list and report notes
+    // pull in more Ionic components than are worth stubbing one by one).
+    IonRadioGroup: ({ children, onIonChange }: any) => (
+      <div
+        onClick={(e: any) => {
+          const v = e.target?.getAttribute?.('data-value');
+          if (v) onIonChange?.({ detail: { value: v } });
+        }}
+      >
+        {children}
+      </div>
+    ),
+    IonRadio: ({ value, ...rest }: any) => (
+      <button data-value={value} data-testid={rest['data-testid']} />
+    ),
+  };
+});
 
 vi.mock('../services/ReceiptApiService', async () => {
   const { Subject } = await import('rxjs');
@@ -108,7 +148,20 @@ const summary = (
         baselinePurchases: 0,
       },
   spendCents: 1200,
+  // Milk carries two receipt-name variants (drives the nested list); other
+  // products stay single-variant and flat.
+  names:
+    prod === 'milk'
+      ? [
+          { name, n: 3 },
+          { name: 'WHL MLK GAL', n: 1 },
+        ]
+      : [{ name, n: 4 }],
 });
+
+/** A rendered TreeLegend row (the nested product list has no testids). */
+const legendRow = (id: string): HTMLElement =>
+  document.querySelector(`[data-legend-id="${id}"]`) as HTMLElement;
 
 const REPORT: ReceiptPricesReport = {
   cur: 'USD',
@@ -117,12 +170,15 @@ const REPORT: ReceiptPricesReport = {
     firstDate: `${YEAR}-01-10`,
     lastDate: `${YEAR}-04-10`,
   },
-  products: [summary('milk', 'Milk', true), summary('eggs', 'Eggs', false)],
+  products: [
+    summary('milk', 'Whole Milk', true),
+    summary('eggs', 'Eggs', false),
+  ],
 };
 
 const DETAIL: ReceiptPriceDetail = {
   prod: 'milk',
-  name: 'Milk',
+  name: 'Whole Milk',
   cur: 'USD',
   basis: {
     kind: 'measure',
@@ -163,6 +219,10 @@ const DETAIL: ReceiptPriceDetail = {
 
 describe('PricesReport', () => {
   beforeEach(() => {
+    mockStorage.getReceiptPricesSettings.mockReset().mockResolvedValue(null);
+    mockStorage.saveReceiptPricesSettings
+      .mockReset()
+      .mockResolvedValue(undefined);
     mockService.getPricesReport.mockReset().mockResolvedValue(REPORT);
     mockService.getPriceDetail.mockReset().mockResolvedValue(DETAIL);
     mockOpenReceipt.mockReset();
@@ -170,17 +230,22 @@ describe('PricesReport', () => {
 
   it('lists products with unit-labeled typical rates and floored trends', async () => {
     render(<PricesReport budgetId="b1" currency="USD" />);
-    const milkRow = await screen.findByTestId('prices-row-milk');
+    await screen.findByText('Whole Milk');
+    const milkRow = legendRow('milk');
     expect(milkRow).toHaveTextContent('$3.05/gal');
     expect(milkRow).toHaveTextContent('+8.2%');
     // Below-floor trend renders a building marker, never a percentage.
-    expect(screen.getByTestId('prices-row-eggs')).toHaveTextContent('···');
+    expect(legendRow('eggs')).toHaveTextContent('···');
   });
 
   it('loads the largest-spend product by default and draws its band', async () => {
     render(<PricesReport budgetId="b1" currency="USD" />);
     await waitFor(() =>
-      expect(mockService.getPriceDetail).toHaveBeenCalledWith('b1', 'milk'),
+      expect(mockService.getPriceDetail).toHaveBeenCalledWith(
+        'b1',
+        'milk',
+        undefined,
+      ),
     );
     expect(
       await screen.findByTestId('price-community-band'),
@@ -197,9 +262,14 @@ describe('PricesReport', () => {
 
   it('selecting another product fetches its detail', async () => {
     render(<PricesReport budgetId="b1" currency="USD" />);
-    fireEvent.click(await screen.findByTestId('prices-row-eggs'));
+    await screen.findByText('Eggs');
+    fireEvent.click(legendRow('eggs'));
     await waitFor(() =>
-      expect(mockService.getPriceDetail).toHaveBeenCalledWith('b1', 'eggs'),
+      expect(mockService.getPriceDetail).toHaveBeenCalledWith(
+        'b1',
+        'eggs',
+        undefined,
+      ),
     );
   });
 
@@ -233,7 +303,7 @@ describe('PricesReport', () => {
         onNavigationStateChange={onNavigationStateChange}
       />,
     );
-    await screen.findByTestId('prices-row-milk');
+    await screen.findByText('Whole Milk');
     expect(onDateRangeChange).toHaveBeenCalledWith(String(YEAR));
     // Nothing predates the window (firstDate is inside it); offset 0 has no
     // forward arrow.
@@ -250,7 +320,7 @@ describe('PricesReport', () => {
       />,
     );
     expect(await screen.findByTestId('prices-window-empty')).toHaveTextContent(
-      'No purchases of Milk',
+      'No purchases of Whole Milk',
     );
   });
 
@@ -280,5 +350,89 @@ describe('PricesReport', () => {
     render(<PricesReport budgetId="b1" currency="USD" />);
     await screen.findAllByTestId('price-point');
     expect(screen.queryByTestId('prices-size-change')).toBeNull();
+  });
+
+  it('draws one connecting line per store, in the store color', async () => {
+    const { container } = render(<PricesReport budgetId="b1" currency="USD" />);
+    await screen.findAllByTestId('price-point');
+    const lines = container.querySelectorAll(
+      '[data-testid^="price-store-line-"]',
+    );
+    expect(lines).toHaveLength(2);
+    expect(
+      container.querySelector('[data-testid="price-store-line-Kroger"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="price-store-line-Walmart"]'),
+    ).not.toBeNull();
+  });
+
+  it('the gear modal relabels products by product name and persists', async () => {
+    let gearHandler: (() => void) | null = null;
+    render(
+      <PricesReport
+        budgetId="b1"
+        currency="USD"
+        onToolbarSettingsClick={(updater) => {
+          // ChartsPage stores this via setState(updater); emulate that.
+          gearHandler =
+            typeof updater === 'function'
+              ? (updater as () => () => void)()
+              : updater;
+        }}
+      />,
+    );
+    expect(await screen.findByText('Whole Milk')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-modal')).toBeNull();
+
+    expect(gearHandler).not.toBeNull();
+    act(() => gearHandler!());
+    fireEvent.click(await screen.findByTestId('prices-label-product'));
+    // Grouping is unchanged; only the label swaps to the canonical name.
+    expect(await screen.findByText('Milk')).toBeInTheDocument();
+    expect(screen.queryByText('Whole Milk')).toBeNull();
+    expect(mockStorage.saveReceiptPricesSettings).toHaveBeenCalledWith({
+      labelBy: 'product',
+    });
+  });
+
+  it('hydrates the persisted label choice on mount', async () => {
+    mockStorage.getReceiptPricesSettings.mockResolvedValue({
+      labelBy: 'product',
+    });
+    render(<PricesReport budgetId="b1" currency="USD" />);
+    expect(await screen.findByText('Milk')).toBeInTheDocument();
+    expect(screen.queryByText('Whole Milk')).toBeNull();
+  });
+
+  it('expands a product to its receipt-name variants and filters by one', async () => {
+    render(<PricesReport budgetId="b1" currency="USD" />);
+    await screen.findByText('Whole Milk');
+    // The chevron (the row's first cell) expands the variants without
+    // changing the selection.
+    // Wait for the chevron ITSELF rather than clicking the row's first child
+    // before it exists: that race made this test fail about one run in three
+    // (D-028).
+    fireEvent.click(await screen.findByTestId('legend-toggle-milk'));
+    const variant = await screen.findByText('WHL MLK GAL');
+    expect(variant.closest('[data-legend-id]')).toHaveTextContent('1 purchase');
+    fireEvent.click(variant);
+    await waitFor(() =>
+      expect(mockService.getPriceDetail).toHaveBeenCalledWith(
+        'b1',
+        'milk',
+        'WHL MLK GAL',
+      ),
+    );
+  });
+
+  it('single-variant products still expand to their one receipt name', async () => {
+    render(<PricesReport budgetId="b1" currency="USD" />);
+    await screen.findByText('Eggs');
+    // Every product carries the expand chevron, even with one variant.
+    const chevron = await screen.findByTestId('legend-toggle-eggs');
+    expect(chevron.children.length).toBeGreaterThan(0);
+    fireEvent.click(chevron);
+    expect(await screen.findByText('4 purchases')).toBeInTheDocument();
   });
 });

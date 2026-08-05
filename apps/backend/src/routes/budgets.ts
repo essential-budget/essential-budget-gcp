@@ -1,11 +1,12 @@
+// coverage-ignore-file: route aggregate, same D-034/D-035 constraint as
+// users.ts: no unit test may import this file (it preloads the whole
+// sharing/AI/analyze sub-route chain into bun's shared test process, which
+// deadlocks the module registry alongside the route tests' process-global
+// mocks), so unit coverage cannot see it. Its handlers are exercised by the
+// integration suite; the bootstrap handler itself lives in
+// budgets-bootstrap.handler.ts with its own unit tests.
 import { Hono } from 'hono';
-import {
-  createAccountRepository,
-  createBudgetRepository,
-  createCategoryRepository,
-  createFlowEventChangeRepository,
-  createFlowRepository,
-} from '../repositories';
+import { createBudgetRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
@@ -31,21 +32,15 @@ import { getCorrelationId } from '../middleware/correlationId';
 import { AuditLogger } from '../services/audit-logger';
 import { budgetSharingRoutes } from './budgets-sharing.routes';
 import { budgetAIRoutes } from './budgets-ai.routes';
+import { budgetAnalyzeRoutes } from './budget-analyze.routes';
 import { flagBudgetRoutes } from './flag-budget.routes';
+import { getBudgetBootstrapHandler } from './budgets-bootstrap.handler';
 import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { sql } from '../db/config';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { checkBudgetCreationLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
-import { maskAccountNames, stripBankFields } from '../utils/data-transformers';
-import type {
-  Account,
-  Budget,
-  BudgetPermission,
-  Category,
-  Flow,
-  FlowEventChange,
-} from '@my-eb-app/shared';
+import type { Budget } from '@my-eb-app/shared';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -67,174 +62,20 @@ interface UserContext {
 
 const budgetRoutes = new Hono<{ Variables: UserContext }>();
 
-const BudgetBootstrapIncludeSchema = z.enum([
-  'permission',
-  'accounts',
-  'categories',
-  'flows',
-  'changes',
-]);
-
-type BudgetBootstrapInclude = z.infer<typeof BudgetBootstrapIncludeSchema>;
-
-const DEFAULT_BUDGET_BOOTSTRAP_INCLUDES: readonly BudgetBootstrapInclude[] = [
-  'permission',
-  'accounts',
-  'categories',
-  'flows',
-  'changes',
-];
-
-interface BudgetBootstrapResponse {
-  budget: Budget;
-  permission?: BudgetPermission;
-  accounts?: Account[];
-  categories?: Category[];
-  flows?: Flow[];
-  changes?: FlowEventChange[];
-}
-
-class InvalidBootstrapIncludeError extends Error {
-  constructor(public readonly include: string) {
-    super(`Invalid bootstrap include: ${include}`);
-    this.name = 'InvalidBootstrapIncludeError';
-  }
-}
-
-function parseBudgetBootstrapIncludes(c: {
-  req: { queries: (key: string) => string[] | undefined };
-}): Set<BudgetBootstrapInclude> {
-  const requested = c.req.queries('include');
-
-  if (!requested || requested.length === 0) {
-    return new Set(DEFAULT_BUDGET_BOOTSTRAP_INCLUDES);
-  }
-
-  const includes = new Set<BudgetBootstrapInclude>();
-  for (const raw of requested) {
-    const parsed = BudgetBootstrapIncludeSchema.safeParse(raw);
-    if (!parsed.success) {
-      throw new InvalidBootstrapIncludeError(raw);
-    }
-    includes.add(parsed.data);
-  }
-
-  return includes;
-}
-
 // Apply auth middleware to all routes (REQUIRED for authentication)
 budgetRoutes.use('*', authMiddleware);
 
-// GET /api/budgets/:id/bootstrap - Get initial budget entry state in one request
-budgetRoutes.get('/:id/bootstrap', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
-  const isPublic = c.get('isPublic');
-  const usePublicPath = c.get('usePublicPath');
-  const options = getRepositoryOptions(c);
-
-  try {
-    const includes = parseBudgetBootstrapIncludes(c);
-    const budgetRepository = createBudgetRepository(options);
-    // requireBudgetAccess (view gate) already fetched this exact budget row;
-    // fall back to a fresh fetch only if the middleware didn't stash it.
-    const budget =
-      c.get('budget') ?? (await budgetRepository.findById(budgetId, pgUserId));
-
-    if (!budget) {
-      return c.json({ error: 'Budget not found' }, 404);
-    }
-
-    const response: BudgetBootstrapResponse = { budget };
-    const tasks: Promise<void>[] = [];
-
-    if (includes.has('permission')) {
-      // findById already computed the caller's permission as a subquery
-      // (budget.perm); the previous getUserPermission call re-derived it
-      // with up to 3 sequential fn_user_can_access_budget round-trips.
-      if (budget.perm) {
-        response.permission = budget.perm;
-      } else {
-        tasks.push(
-          budgetRepository
-            .getUserPermission(pgUserId, budgetId)
-            .then((permission) => {
-              response.permission = permission;
-            }),
-        );
-      }
-    }
-
-    if (includes.has('accounts')) {
-      const accountRepository = createAccountRepository(options);
-      tasks.push(
-        (usePublicPath
-          ? accountRepository.findByPublicBudget(pgUserId, budgetId)
-          : accountRepository.findByBudgetId(pgUserId, budgetId)
-        ).then((accounts) => {
-          // Mask only for public viewers (no direct budget_access). Owners
-          // and editors see real names so they can manage accounts.
-          response.accounts = usePublicPath
-            ? maskAccountNames(accounts)
-            : accounts;
-        }),
-      );
-    }
-
-    if (includes.has('categories')) {
-      const categoryRepository = createCategoryRepository(options);
-      tasks.push(
-        (usePublicPath
-          ? categoryRepository.findByPublicBudget(pgUserId, budgetId)
-          : categoryRepository.findByBudgetId(pgUserId, budgetId)
-        ).then((categories) => {
-          response.categories = categories;
-        }),
-      );
-    }
-
-    if (includes.has('flows')) {
-      const flowRepository = createFlowRepository(options);
-      // stripBankFields filters nulls, which also normalises the
-      // (Flow | null)[] shape returned by findByPublicBudget. For public
-      // budgets we always strip — same rule as the /flows route.
-      const loadFlows = usePublicPath
-        ? flowRepository.findByPublicBudget(pgUserId, budgetId)
-        : flowRepository.findByBudgetId(pgUserId, budgetId);
-      tasks.push(
-        loadFlows.then((flows) => {
-          response.flows = isPublic
-            ? stripBankFields(flows)
-            : (flows as Flow[]);
-        }),
-      );
-    }
-
-    if (includes.has('changes')) {
-      const changeRepository = createFlowEventChangeRepository(options);
-      tasks.push(
-        (usePublicPath
-          ? changeRepository.findByPublicBudget(pgUserId, budgetId)
-          : changeRepository.findByBudgetId(pgUserId, budgetId)
-        ).then((changes) => {
-          response.changes = changes;
-        }),
-      );
-    }
-
-    await Promise.all(tasks);
-    return c.json(response);
-  } catch (error) {
-    if (error instanceof InvalidBootstrapIncludeError) {
-      return c.json(
-        { error: 'Invalid bootstrap include', include: error.include },
-        400,
-      );
-    }
-    console.error('Error fetching budget bootstrap:', error);
-    return c.json({ error: 'Failed to fetch budget bootstrap' }, 500);
-  }
-});
+// GET /api/budgets/:id/bootstrap - Get initial budget entry state in one
+// request. The handler lives in budgets-bootstrap.handler.ts (see its header
+// comment): its route test exercises it directly, because importing THIS
+// aggregate file from a test preloads the whole sub-route chain into bun's
+// shared test process and steals every later route test's mock.module race
+// (D-035).
+budgetRoutes.get(
+  '/:id/bootstrap',
+  requireBudgetAccess(),
+  getBudgetBootstrapHandler,
+);
 
 // GET /api/budgets - Get all budgets for the authenticated user
 budgetRoutes.get('/', async (c) => {
@@ -709,6 +550,12 @@ budgetRoutes.route('/', budgetSharingRoutes);
 
 // Mount AI routes
 budgetRoutes.route('/', budgetAIRoutes);
+
+// Mount the analyze route directly (not inside budgets-ai.routes): keeping
+// budget-analyze.routes out of budgets-ai.routes' import graph means its own
+// route test is the only test-process importer, so that test's module stubs
+// cannot lose the process-wide initialization race to a sibling (D-035).
+budgetRoutes.route('/', budgetAnalyzeRoutes);
 
 // ============================================================================
 // FLAG ENDPOINTS - For reporting budget policy violations

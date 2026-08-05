@@ -620,7 +620,11 @@ describe('bill-due-digest job', () => {
     }
 
     function makeTrackedItem(): Flow {
-      return { ...makeItem('item-groc', 'Groceries', 10_000, 10), trk: true };
+      return {
+        ...makeItem('item-groc', 'Groceries', 10_000, 10),
+        prg: true,
+        rng: true,
+      };
     }
 
     it('reports actual spend for tracked flows whose transactions exceed budget', () => {

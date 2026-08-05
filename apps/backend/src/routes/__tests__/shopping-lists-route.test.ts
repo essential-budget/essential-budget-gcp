@@ -256,18 +256,22 @@ describe('shopping-lists route wiring', () => {
     expect(body.closeout?.matchedCount).toBe(2);
   });
 
-  it('GET store-comparison passes the unchecked-item canonicals as the basket', async () => {
+  it('GET store-comparison passes the unchecked items and their quantities as the basket', async () => {
     repo.getListById.mockResolvedValueOnce({ id: 'l1', nm: 'Groceries' });
     repo.getItems.mockResolvedValueOnce([
-      { id: 'i1', prod: 'milk', chk: false },
-      { id: 'i2', prod: 'eggs', chk: true }, // checked -> excluded from basket
-      { id: 'i3', prod: null, chk: false }, // unkeyed -> excluded
+      { id: 'i1', prod: 'milk', chk: false, qty: 3 },
+      { id: 'i2', prod: 'eggs', chk: true, qty: 1 }, // checked -> excluded
+      { id: 'i3', prod: null, chk: false, qty: 1 }, // unkeyed -> excluded
+      { id: 'i4', prod: 'bread', chk: false }, // no quantity -> defaults to 1
     ]);
     const res = await app.request(`${B}/l1/store-comparison`);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { state: string }).state).toBe('sparse');
     expect(storeComparison).toHaveBeenCalledTimes(1);
-    expect((storeComparison.mock.calls[0] as unknown[])[2]).toEqual(['milk']);
+    expect((storeComparison.mock.calls[0] as unknown[])[2]).toEqual([
+      { prod: 'milk', qty: 3 },
+      { prod: 'bread', qty: 1 },
+    ]);
   });
 
   it('GET store-comparison returns 404 when the list is absent', async () => {
@@ -307,8 +311,8 @@ describe('shopping-lists route wiring', () => {
       cur: 'USD',
       total: 10000,
       flows: [
-        { flowId: 'it1', nm: 'Groceries', typ: 'E', trk: true, draw: 8000 },
-        { flowId: 'it2', nm: 'Home', typ: 'E', trk: false, draw: 2000 },
+        { flowId: 'it1', nm: 'Groceries', typ: 'E', draw: 8000 },
+        { flowId: 'it2', nm: 'Home', typ: 'E', draw: 2000 },
       ],
       mappedCount: 5,
       unmappedCount: 1,

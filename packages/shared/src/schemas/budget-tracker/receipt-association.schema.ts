@@ -6,7 +6,7 @@
  * allocated proportionally as one labeled "Receipt taxes/fees" line per bucket.
  *
  * Terminology (flow rename slices 3.1/5.1): the budget parent is a Flow. The
- * wire speaks Flow keys only (`flowId`/`flowNm`/`flowsTracked`/
+ * wire speaks Flow keys only (`flowId`/`flowNm`/
  * `resolvedFlowIds`); the legacy `item*` twins from slice 3.1's transition
  * window were removed by slice 5.1 (complete-rename decision L5, no deployed
  * clients). Receipt LINE items keep their industry vocabulary (`ProposedLine`
@@ -55,8 +55,6 @@ export const ProposedBucketSchema = z.object({
   flowId: z.string(),
   /** The mapped Flow's display name. */
   flowNm: z.string(),
-  /** Current track_actuals on the Flow. When false, confirming turns it ON (Q-c). */
-  trk: z.boolean(),
   /** The date-derived open event, or null when no event covers the receipt date. */
   event: ProposedEventSchema.nullable(),
   /**
@@ -200,8 +198,6 @@ export const ConfirmAssociationResponseSchema = z.object({
   posted: z.number().int(),
   /** Events that filled (sum reached budgeted) during this commit. */
   resolved: z.number().int(),
-  /** Flow ids tracking was turned ON for by this confirm (D4). */
-  flowsTracked: z.array(z.string()),
 });
 export type ConfirmAssociationResponse = z.infer<
   typeof ConfirmAssociationResponseSchema

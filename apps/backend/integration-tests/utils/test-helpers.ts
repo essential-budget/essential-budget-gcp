@@ -39,22 +39,29 @@ export async function setUsernameForTestUser(
     testName: 'user-login-for-username',
   });
 
+  // The username is set through the profile endpoint, which takes the
+  // abbreviated Zod field `un`. There is no PUT /api/users/username: this
+  // helper aimed at one for a long time and got a 404 every call (D-032).
   const response = await apiRequest<{ success?: boolean; error?: string }>({
     method: 'PUT',
-    path: '/api/users/username',
+    path: '/api/users/profile/me',
     user,
-    body: { username: finalUsername },
+    body: { un: finalUsername },
     testName: 'set-username',
   });
 
+  // THROW rather than warn. A fixture that fails quietly and returns false is
+  // what let the 404 above go unnoticed: no test user had a username, and the
+  // damage surfaced in four unrelated suites as null `sharedBy`, a null
+  // bootstrap username, and USERNAME_REQUIRED on publish. A broken fixture
+  // must fail where it breaks.
   if (response.status !== 200) {
-    console.error(
-      `Failed to set username for ${user.email}: ${response.status}`,
-      response.data,
+    throw new Error(
+      `setUsernameForTestUser failed for ${user.email}: ${response.status} ${JSON.stringify(response.data)}`,
     );
   }
 
-  return response.status === 200;
+  return true;
 }
 
 export async function acceptUGCConsentForTestUser(
@@ -621,18 +628,19 @@ export const db = {
     id: string;
     firebase_uid: string;
     disabled_at: Date | null;
-    deletion_warning_sent_at: Date | null;
   } | null> {
     const sql = getTestDatabaseConnection();
+    // `deletion_warning_sent_at` used to be selected here. Migration 115
+    // dropped the column with the D-020 removal of automated inactive-account
+    // deletion, and every call has thrown since (D-032).
     const rows = await sql<
       Array<{
         id: string;
         firebase_uid: string;
         disabled_at: Date | null;
-        deletion_warning_sent_at: Date | null;
       }>
     >`
-      SELECT id, firebase_uid, disabled_at, deletion_warning_sent_at
+      SELECT id, firebase_uid, disabled_at
       FROM users
       WHERE LOWER(email) = LOWER(${email})
     `;
@@ -649,20 +657,6 @@ export const db = {
       SELECT * FROM fn_create_user(
         ${firebaseUid}, ${email}, 'google.com', 'en-US', 'UTC', NULL
       )
-    `;
-  },
-
-  /**
-   * Age a user's activity timestamps so the inactive-accounts cron would
-   * consider them deletable (12+ months inactive, warned 30+ days ago).
-   */
-  async makeUserInactiveByFirebaseUid(firebaseUid: string): Promise<void> {
-    const sql = getTestDatabaseConnection();
-    await sql`
-      UPDATE users
-      SET last_login = NOW() - INTERVAL '13 months',
-          deletion_warning_sent_at = NOW() - INTERVAL '31 days'
-      WHERE firebase_uid = ${firebaseUid}
     `;
   },
 

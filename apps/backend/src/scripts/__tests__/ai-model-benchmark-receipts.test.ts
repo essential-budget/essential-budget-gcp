@@ -13,10 +13,6 @@ import {
   stripBoundsForGemini,
   type ReceiptParseResult,
 } from '../../services/receipt-parse.schema';
-import {
-  buildClarifyMessages,
-  ClarifyMatchesResponseSchema,
-} from '../../services/receipt/product-clarify.core';
 import { SuggestModelResponseSchema } from '../../services/shopping/product-mapping-suggest.core';
 import { recipeScanResultSchema } from '../../services/shopping/recipe-scan.core';
 import {
@@ -29,11 +25,9 @@ import {
   runReceiptParseBenchmark,
   scoreReceiptParseContent,
 } from '../../benchmarks/ai-models/receipt-parse';
-import { runReceiptProductClarifySuiteBenchmark } from '../../benchmarks/ai-models/receipt-product-clarify';
 import {
   loadProductFlowMapFixture,
   loadReceiptParseBenchmarkFixture,
-  loadReceiptProductClarifyCases,
   loadRecipeScanFixture,
   renderRecipeScanBenchmarkSource,
   ReceiptParseBenchmarkFixtureSchema,
@@ -45,7 +39,10 @@ import {
   runRecipeScanBenchmark,
   scoreRecipeScanContent,
 } from '../../benchmarks/ai-models/recipe-scan';
-import { hashBenchmarkContract } from '../../benchmarks/ai-models/hash';
+import {
+  PIXEL_PINS_ENFORCED,
+  hashBenchmarkContract,
+} from '../../benchmarks/ai-models/hash';
 
 interface CapturedRequest {
   messages: AIMessage[];
@@ -144,9 +141,8 @@ function completeReceiptParseResult(
 
 describe('receipt and shopping benchmark fixtures', () => {
   it('loads only attributed or generated public-safe versioned inputs', async () => {
-    const [receipt, clarify, flowMap, recipe] = await Promise.all([
+    const [receipt, flowMap, recipe] = await Promise.all([
       loadReceiptParseBenchmarkFixture(),
-      loadReceiptProductClarifyCases(),
       loadProductFlowMapFixture(),
       loadRecipeScanFixture(),
     ]);
@@ -160,7 +156,6 @@ describe('receipt and shopping benchmark fixtures', () => {
         (value) => value.provenance.kind === 'public_attributed',
       ),
     ).toBe(true);
-    expect(clarify.provenance.public_safe).toBe(true);
     expect(flowMap.provenance.public_safe).toBe(true);
     expect(recipe.provenance).toMatchObject({
       kind: 'generated',
@@ -191,9 +186,8 @@ describe('receipt and shopping benchmark fixtures', () => {
   });
 
   it('locks every receipt, clarification, mapping, and recipe production contract', async () => {
-    const [receipt, clarify, flowMap, recipe] = await Promise.all([
+    const [receipt, flowMap, recipe] = await Promise.all([
       loadReceiptParseBenchmarkFixture(),
-      loadReceiptProductClarifyCases(),
       loadProductFlowMapFixture(),
       loadRecipeScanFixture(),
     ]);
@@ -206,17 +200,6 @@ describe('receipt and shopping benchmark fixtures', () => {
     expect(hashBenchmarkContract(receiptParseJsonSchema)).toBe(
       receipt.schema_hash,
     );
-
-    for (const fixtureCase of clarify.cases) {
-      expect(
-        hashBenchmarkContract(buildClarifyMessages(fixtureCase.input.products)),
-      ).toBe(fixtureCase.prompt_hash);
-    }
-    expect(
-      hashBenchmarkContract(
-        stripBoundsForGemini(z.toJSONSchema(ClarifyMatchesResponseSchema)),
-      ),
-    ).toBe(clarify.schema_hash);
 
     for (const fixtureCase of flowMap.cases) {
       const contract = buildProductFlowMapBenchmarkCase(flowMap, fixtureCase);
@@ -232,8 +215,13 @@ describe('receipt and shopping benchmark fixtures', () => {
     for (const fixtureCase of recipe.cases) {
       const rendered = await renderRecipeScanBenchmarkSource(fixtureCase);
       const contract = await buildRecipeScanBenchmarkCase(recipe, fixtureCase);
-      expect(rendered.sourceSha256).toBe(fixtureCase.source_sha256);
-      expect(contract.promptHash).toBe(fixtureCase.prompt_hash);
+      // The source and prompt hashes embed rasterized bytes, which differ by
+      // platform (see PIXEL_PINS_ENFORCED); the schema hash is byte-stable
+      // everywhere.
+      if (PIXEL_PINS_ENFORCED) {
+        expect(rendered.sourceSha256).toBe(fixtureCase.source_sha256);
+        expect(contract.promptHash).toBe(fixtureCase.prompt_hash);
+      }
       expect(contract.schemaHash).toBe(recipe.schema_hash);
     }
     expect(
@@ -304,33 +292,11 @@ describe('receipt and shopping objective scoring', () => {
     ).toBe(false);
   });
 
-  it('scores clarification, candidate-only Flow mapping, and recipe abstention', async () => {
-    const [clarify, flowMap, recipe] = await Promise.all([
-      loadReceiptProductClarifyCases(),
+  it('scores candidate-only Flow mapping and recipe abstention', async () => {
+    const [flowMap, recipe] = await Promise.all([
       loadProductFlowMapFixture(),
       loadRecipeScanFixture(),
     ]);
-    const clarifyProvider = createBenchmarkProvider((messages) => {
-      const prompt = messages.map((message) => message.content).join('\n');
-      const fixtureCase = clarify.cases.find((candidate) =>
-        candidate.input.products.some((product) => prompt.includes(product.nm)),
-      );
-      if (!fixtureCase) throw new Error('Unknown clarification fixture prompt');
-      return JSON.stringify({
-        matches: fixtureCase.expected.matches.map(({ id, canonical }) => ({
-          id,
-          canonical,
-        })),
-      });
-    });
-    const clarifyResult = await runReceiptProductClarifySuiteBenchmark({
-      provider: clarifyProvider,
-      fixture: clarify,
-      runId: 'clarify-suite-run',
-    });
-    expect(clarifyResult.runs).toHaveLength(clarify.cases.length * 3);
-    expect(clarifyResult.runs.every((run) => run.passed)).toBe(true);
-
     const flowProvider = createBenchmarkProvider((messages) => {
       const prompt = messages.map((message) => message.content).join('\n');
       const fixtureCase = flowMap.cases.find((candidate) =>

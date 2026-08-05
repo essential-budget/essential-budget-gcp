@@ -38,7 +38,6 @@ import {
   parseAiBudgetResponse,
   aiResponseSeemsTruncated,
 } from '../services/ai-budget-response.parser';
-import { budgetAnalyzeRoutes } from './budget-analyze.routes';
 import {
   calculateTokenCost,
   formatCost,
@@ -118,9 +117,6 @@ const CreateWithAIRequestSchema = z.object({
   plaidDataPresent: z.boolean().optional(),
 });
 
-// Zod schema for /ai-create request body
-const AICreateRequestSchema = aiBudgetDataSchema;
-
 /**
  * Budget AI Routes
  *
@@ -129,24 +125,23 @@ const AICreateRequestSchema = aiBudgetDataSchema;
  *
  * PLAID ACCESS CONTROL: Any endpoint that reads or writes Plaid budget data
  * MUST call rejectPlaidBudgetIfNotAuthorized(budgetId, pgUser.id) after
- * verifying budget access. This enforces premium + beta feature flag when
+ * verifying budget access. This enforces premium when
  * the budget has plaid_data_present = true. See the function definition above.
  */
 export const budgetAIRoutes = new Hono<{ Variables: UserContext }>();
-budgetAIRoutes.route('/', budgetAnalyzeRoutes);
 
 /**
  * POST /api/budgets/create-with-ai
  * Creates a budget using Gemini AI based on bank transaction CSV data
  *
  * This endpoint:
- * 1. Accepts a prompt containing transaction data and budget parameters
- * 2. Sends the prompt to Gemini AI expecting a JSON budget structure
+ * 1. Accepts the parsed transaction file sections and budget parameters
+ * 2. Builds the prompt SERVER-SIDE (PromptGenerationService; users cannot
+ *    send custom prompts) and sends it to the AI expecting a JSON budget
  * 3. Returns the AI-generated JSON or an error if validation fails
  *
  * The frontend is responsible for:
  * - Parsing CSV/TSV files locally
- * - Building the complete prompt with transactions
  * - Validating the response with Zod schemas
  * - Creating the budget via the restore mechanism
  */
@@ -704,82 +699,6 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     return c.json(
       {
         error: 'Failed to match transactions',
-        details: 'An internal error occurred',
-      },
-      500,
-    );
-  }
-});
-
-// POST /api/budgets/ai-create - Create budget from AI data
-budgetAIRoutes.post('/ai-create', async (c) => {
-  const user = c.get('user');
-  const correlationId = c.req.header('X-Correlation-ID') || 'unknown';
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const options = getRepositoryOptions(c);
-
-  try {
-    const body = await c.req.json();
-
-    // Validate the AI data structure with Zod schema
-    const validationResult = AICreateRequestSchema.safeParse(body);
-    if (!validationResult.success) {
-      return c.json(
-        {
-          error: 'Invalid AI data structure',
-          details: validationResult.error.issues.map(
-            (i) => `${i.path.join('.')}: ${i.message}`,
-          ),
-        },
-        400,
-      );
-    }
-
-    const pgUser = await getAuthenticatedPgUser(c, options);
-
-    // Rate limit: 20 budget imports per day per user
-    const aiCreateRateLimit = await checkRateLimit(
-      `budget-import:${pgUser.id}`,
-      RATE_LIMITS.BUDGET_IMPORT,
-    );
-    if (!aiCreateRateLimit.allowed) {
-      throw new HTTPException(429, {
-        message: `Too many requests. Please try again in ${Math.ceil(aiCreateRateLimit.resetInSeconds / 60)} minutes.`,
-      });
-    }
-
-    // Use atomic operation service for bulk restore (same as AI budget creation)
-    const { atomicOperations } = await import('../services/AtomicOperations');
-    const result = await atomicOperations.bulkRestore(
-      pgUser.id,
-      validationResult.data,
-      correlationId,
-      user.uid, // Firebase UID for SSE routing (connections keyed by Firebase UID)
-    );
-
-    if (!result.success) {
-      return c.json(
-        {
-          error: result.error || 'Failed to create budget from AI data',
-        },
-        400,
-      );
-    }
-
-    return c.json(
-      {
-        success: true,
-        budgetId: result.budgetId,
-        counts: result.counts,
-      },
-      201,
-    );
-  } catch (error) {
-    console.error(`[AI Create] [${correlationId}] Error:`, error);
-    return c.json(
-      {
-        error: 'Failed to create budget from AI data',
         details: 'An internal error occurred',
       },
       500,

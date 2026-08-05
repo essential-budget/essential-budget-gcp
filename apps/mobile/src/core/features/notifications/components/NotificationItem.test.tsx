@@ -51,8 +51,9 @@ describe('NotificationItem helpers', () => {
     it('renders a description that names the budget and the new permission', () => {
       const description = getNotificationDescription(notification);
       expect(description).toContain('Family Budget');
-      expect(description).toContain('owner');
-      expect(description).toContain('edit');
+      // Sharing-dialog labels, never the internal permission ids.
+      expect(description).toContain('Owner');
+      expect(description).toContain('Can Edit');
       expect(description).toContain('Premium');
     });
 

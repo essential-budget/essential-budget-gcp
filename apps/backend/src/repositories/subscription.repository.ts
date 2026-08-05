@@ -218,14 +218,15 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
       INSERT INTO subscriptions (
         user_id, customer_id, subscription_id, transaction_id,
         status, tier, source, current_period_start, current_period_end,
-        cancel_at, canceled_at, trial_start, trial_end
+        cancel_at, canceled_at, trial_start, trial_end, premium_lapsed_at
       ) VALUES (
         ${data.user_id}, ${data.customer_id || null},
         ${data.subscription_id || null}, ${data.transaction_id || null},
         ${data.status || 'free'}, ${data.tier || 'free'}, ${data.source || null},
         ${data.current_period_start || null}, ${data.current_period_end || null},
         ${data.cancel_at || null}, ${data.canceled_at || null},
-        ${data.trial_start || null}, ${data.trial_end || null}
+        ${data.trial_start || null}, ${data.trial_end || null},
+        CASE WHEN ${data.status || 'free'} = 'active' THEN NULL ELSE NOW() END
       )
       ON CONFLICT (user_id) DO UPDATE SET
         customer_id = COALESCE(EXCLUDED.customer_id, subscriptions.customer_id),
@@ -240,6 +241,25 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
         canceled_at = COALESCE(EXCLUDED.canceled_at, subscriptions.canceled_at),
         trial_start = COALESCE(EXCLUDED.trial_start, subscriptions.trial_start),
         trial_end = COALESCE(EXCLUDED.trial_end, subscriptions.trial_end),
+        -- Stamp the moment this subscription stops being active, and clear it
+        -- when it comes back. This is the clock the nightly Plaid reaper runs
+        -- on: updated_at cannot serve, because Paddle retries a failed
+        -- payment up to seven times across its 30-day dunning window and each
+        -- webhook would push the deadline out again. Written here rather than
+        -- in the webhook handlers so every path that changes status is
+        -- covered by one rule.
+        premium_lapsed_at = CASE
+          WHEN COALESCE(EXCLUDED.status, subscriptions.status) = 'active'
+            THEN NULL
+          WHEN subscriptions.premium_lapsed_at IS NOT NULL
+            THEN subscriptions.premium_lapsed_at
+          ELSE NOW()
+        END,
+        plaid_removal_warned_at = CASE
+          WHEN COALESCE(EXCLUDED.status, subscriptions.status) = 'active'
+            THEN NULL
+          ELSE subscriptions.plaid_removal_warned_at
+        END,
         updated_at = NOW()
       RETURNING *
     `;

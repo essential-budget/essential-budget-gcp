@@ -21,37 +21,33 @@ const PG_USER = '11111111-1111-4111-8111-111111111111';
 const BUDGET = '22222222-2222-4222-8222-222222222222';
 const GROCERIES = '3f2b8c1a-9e4d-4a7b-8c2e-1d5f6a7b9c0e';
 
-// Capture-then-delegate (see changes-route.test.ts): bun's mock.module is
-// process-global, so a bare permanent mock would starve later test files of
-// the real tracked provider. The flag flips off in afterAll.
-const realTrackedModule = await import(
-  '../../lib/services/ai-provider-tracked.service'
-);
-const realCreateTracked = realTrackedModule.createTrackedAIProvider;
-let trackedMockActive = true;
-afterAll(() => {
-  trackedMockActive = false;
-});
 const getCompletionMock = mock(async () => ({
   content: JSON.stringify({
     suggestions: [{ product: 1, flow: 1, confidence: 0.9 }],
   }),
 }));
-mock.module('../../lib/services/ai-provider-tracked.service', () => ({
-  ...realTrackedModule,
-  createTrackedAIProvider: (
-    ...args: Parameters<typeof realCreateTracked>
-  ): ReturnType<typeof realCreateTracked> =>
-    trackedMockActive
-      ? ({
-          getCompletion: getCompletionMock,
-        } as unknown as ReturnType<typeof realCreateTracked>)
-      : realCreateTracked(...args),
-}));
 
-const { suggestProductMappings, PRODUCT_MAPPING_SUGGEST_ENDPOINT } =
-  await import('../shopping/product-mapping-suggest.service');
+// The service reads its factories from productMappingSuggestDeps at CALL
+// time; stub them through the holder (restored in afterAll) instead of
+// mock.module-ing the modules, which is load-order dependent under bun's
+// process-global mocks (D-035). The Flow factory constructs a REAL
+// repository so the prototype spies below exercise the real query code.
+const {
+  suggestProductMappings,
+  PRODUCT_MAPPING_SUGGEST_ENDPOINT,
+  productMappingSuggestDeps,
+} = await import('../shopping/product-mapping-suggest.service');
 const { FlowRepository } = await import('../../repositories/flow.repository');
+
+const realSuggestDeps = { ...productMappingSuggestDeps };
+productMappingSuggestDeps.createFlowRepository = (options) =>
+  new FlowRepository(options);
+productMappingSuggestDeps.createTrackedAIProvider = (() => ({
+  getCompletion: getCompletionMock,
+})) as unknown as typeof realSuggestDeps.createTrackedAIProvider;
+afterAll(() => {
+  Object.assign(productMappingSuggestDeps, realSuggestDeps);
+});
 
 describe('suggestProductMappings service orchestration (slice 3.2)', () => {
   it('loads Flows via the Flow repository, prompts the tracked model in Flow language, and emits flowId', async () => {

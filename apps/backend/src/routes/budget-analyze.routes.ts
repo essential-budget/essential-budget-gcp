@@ -232,7 +232,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         items: validBudgetFlows
           .map(
             (i) =>
-              `${i.id}:${i.ver ?? 0}:${i.sch?.[0]?.amt ?? 0}:${i.bnk ?? ''}:${i.plaidStreamId ?? ''}:${i.trk ?? false}`,
+              `${i.id}:${i.ver ?? 0}:${i.sch?.[0]?.amt ?? 0}:${i.bnk ?? ''}:${i.plaidStreamId ?? ''}:${i.rng ?? false}`,
           )
           .sort(),
         streams: plaidData.analysisStreams
@@ -464,7 +464,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       frequency: getFrequencyLabel(flow),
       accountName: accountIdToName.get(flow.act) || 'Unknown',
       bnk: flow.bnk,
-      isTracking: flow.trk || false,
+      isTracking: flow.rng || false,
       plaidStreamId: flow.plaidStreamId,
     }));
 

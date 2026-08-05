@@ -19,7 +19,6 @@ export const BulkResolutionMatchSchema = z.object({
   scheduleId: z.uuid(), // Required: identifies which schedule's res/del array to update
   eventPos: z.number().int().min(0),
   eventDueDate: z.string(), // ISO date string of the scheduled due date
-  isTracking: z.boolean(), // Whether item has track_actuals enabled
   transaction: BulkTransactionDataSchema, // Full transaction data
   matchReason: z.enum([
     'exact_name',

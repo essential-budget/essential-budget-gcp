@@ -82,8 +82,10 @@ export const UsageWarningModal: React.FC<UsageWarningModalProps> = ({
     onDismiss();
   };
 
-  const capitalizedType =
-    resourceType.charAt(0).toUpperCase() + resourceType.slice(1);
+  // Title-case EVERY word, not just the first character: 'icon set' is two
+  // words, and capitalizing only its first letter rendered "Icon set In Use"
+  // in the dialog title (D-015).
+  const capitalizedType = resourceType.replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
     <StandardModalLayout

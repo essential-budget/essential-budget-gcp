@@ -46,7 +46,7 @@ function makeItem(
   return {
     act: ACCOUNT_A,
     bnk: null,
-    trk: null,
+    rng: null,
     plaidStreamId: null,
     amt: 1000,
     freq: 'monthly',
@@ -502,7 +502,7 @@ describe('computeNewFlows', () => {
 describe('computeAmountChanges', () => {
   it('excludes tracking items', () => {
     const items = [
-      makeItem({ id: 'i1', nm: 'Spotify', trk: true, plaidStreamId: 'sid' }),
+      makeItem({ id: 'i1', nm: 'Spotify', rng: true, plaidStreamId: 'sid' }),
     ];
     const streams = [makeStream({ streamId: 'sid', merchantName: 'SPOTIFY' })];
     const txs: CompareBudgetTransaction[] = [];
@@ -682,7 +682,7 @@ describe('computeCompareBudgetForPlaid', () => {
       nm: s.merchantName!.substring(0, 50),
       act: s.budgetAccountId,
       bnk: s.merchantName!.substring(0, 100),
-      trk: false,
+      rng: false,
       plaidStreamId: s.streamId,
       amt: Math.abs(s.lastAmount),
       freq: 'monthly',
@@ -741,7 +741,7 @@ describe('filterTransactionsForAIPrompt (file path)', () => {
 describe('computeAmountChangesForFile', () => {
   it('excludes tracking items', () => {
     const items = [
-      makeItem({ id: 'i1', nm: 'X', bnk: 'spotify', trk: true, amt: 1000 }),
+      makeItem({ id: 'i1', nm: 'X', bnk: 'spotify', rng: true, amt: 1000 }),
     ];
     const txs = [
       makeTx({ description: 'SPOTIFY', amount: 2000 }),

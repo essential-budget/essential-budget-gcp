@@ -8,38 +8,68 @@
  * cohort also buys milk and eggs).
  */
 
-import { expect, request, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { E2E_CRON_AUTH_TOKEN } from '../../fixtures/test-env';
 import { captureDocShot } from '../../utils/screenshots';
 import { waitForAppReady } from '../../utils/test-helpers';
+import { runCommunityPricePipeline } from '../../utils/scheduled-jobs';
 
-const BACKEND_URL = 'http://localhost:3000';
 const reportRoute = (chartName: string) =>
   `/tracker/budget/${TEST_BUDGET_ID}/reports/charts/${chartName}`;
-
-/** Publish the community pool (idempotent) so area prices render. */
-async function runCommunityPipeline(): Promise<void> {
-  const cron = await request.newContext({
-    baseURL: BACKEND_URL,
-    extraHTTPHeaders: { 'X-Cron-Auth': E2E_CRON_AUTH_TOKEN },
-  });
-  expect(
-    (await cron.post('/cron/receipt-price-contribution')).ok(),
-  ).toBeTruthy();
-  expect((await cron.post('/cron/receipt-price-rollup')).ok()).toBeTruthy();
-  await cron.dispose();
-}
 
 async function openReport(page: Page, chartName: string): Promise<void> {
   await page.goto(reportRoute(chartName));
   await waitForAppReady(page);
 }
 
+test.describe('Receipts page documentation screenshots', () => {
+  test('captures the receipts list showcase', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/receipts`);
+    await waitForAppReady(page);
+    await expect(
+      page.locator('[data-testid="receipt-row"]').first(),
+    ).toBeVisible({ timeout: 20000 });
+    await captureDocShot(page, page.locator('body'), 'receipts-showcase');
+  });
+
+  test('captures the line items card in edit mode', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto(`/tracker/budget/${TEST_BUDGET_ID}/receipts`);
+    await waitForAppReady(page);
+    // The newest Neighborhood Market run carries the seeded coupon line, so
+    // the capture shows the reduction row the doc describes.
+    await page
+      .getByRole('button', { name: 'Open Neighborhood Market' })
+      .first()
+      .click();
+    await expect(
+      page.locator('[data-testid="receipt-line-items-card"]:visible'),
+    ).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Edit receipt' }).click();
+    const reductionRow = page
+      .locator('[data-testid^="chip-reduction-"]:visible')
+      .first();
+    await expect(reductionRow).toBeVisible();
+    // The reduction row sits at the bottom of a long card. Wheel to the end
+    // like a user, then capture WITHOUT re-scrolling (preserveScroll), so the
+    // frame shows the reduction row above the Added to Budget footer.
+    await page.mouse.move(300, 400);
+    await page.mouse.wheel(0, 6000);
+    await page.waitForTimeout(400);
+    await captureDocShot(
+      page,
+      page.locator('[data-testid="receipt-line-items-card"]:visible'),
+      'receipts-line-items',
+      { preserveScroll: true },
+    );
+  });
+});
+
 test.describe('Receipt reports documentation screenshots', () => {
   test.beforeAll(async () => {
-    await runCommunityPipeline();
+    await runCommunityPricePipeline();
   });
 
   test('captures the Overview report', async ({ authedPage }) => {
@@ -77,7 +107,8 @@ test.describe('Receipt reports documentation screenshots', () => {
     await openReport(page, 'receipt-prices');
     // The placeholder shows milk; the default selection is the largest-spend
     // product (fuel, with a year of fill-ups), so select milk explicitly.
-    const milkRow = page.locator('[data-testid="prices-row-milk"]:visible');
+    // The product list is a TreeLegend; rows carry data-legend-id, not testids.
+    const milkRow = page.locator('[data-legend-id="milk"]:visible');
     await expect(milkRow).toBeVisible({ timeout: 20000 });
     await milkRow.click();
     await expect(
@@ -88,6 +119,14 @@ test.describe('Receipt reports documentation screenshots', () => {
     await expect(
       page.locator('[data-testid="price-community-band"]:visible'),
     ).toBeVisible({ timeout: 15000 });
+    // Show the variant tree in the shot: expand milk's receipt-name variants
+    // (the chevron is the row's first cell; expanding does not change the
+    // selection, so the chart still covers the whole product).
+    await milkRow.locator('div').first().click();
+    await expect(page.getByText('Milk Whole Gallon').first()).toBeVisible();
+    // Park the mouse: content can shift after selection, and a hover-styled
+    // row under the stranded pointer reads as a second selection in the shot.
+    await page.mouse.move(4, 4);
     await captureDocShot(
       page,
       page.locator('body'),
@@ -102,7 +141,26 @@ test.describe('Receipt reports documentation screenshots', () => {
     await openReport(page, 'receipt-stores');
     const milkRow = page.locator('[data-testid="stores-row-milk"]:visible');
     await expect(milkRow).toBeVisible({ timeout: 20000 });
-    await expect(milkRow).toContainText('Your area', { timeout: 15000 });
+    // Pin the capture to deterministic data: the newest cohort week's milk
+    // median is $3.78/gal (seed formula: 350 + 7 weeks * 4 cents). The
+    // contribution/rollup crons can race this capture and publish short of
+    // the newest week, which flips the row's savings basis between the
+    // light and dark variants; re-run the pipeline until the newest week
+    // is the one published.
+    for (let attempt = 0; ; attempt++) {
+      const published = await milkRow
+        .getByText('Your area $3.78/gal')
+        .isVisible()
+        .catch(() => false);
+      if (published) break;
+      if (attempt >= 4) {
+        await expect(milkRow).toContainText('Your area $3.78/gal');
+      }
+      await runCommunityPricePipeline();
+      await page.reload();
+      await waitForAppReady(page);
+      await expect(milkRow).toBeVisible({ timeout: 20000 });
+    }
     await captureDocShot(
       page,
       page.locator('body'),
@@ -127,6 +185,8 @@ test.describe('Receipt reports documentation screenshots', () => {
     await page
       .locator('[data-testid="area-summary"]:visible')
       .scrollIntoViewIfNeeded();
+    // Park the mouse so no row is hover-styled in the capture.
+    await page.mouse.move(4, 4);
     await page.waitForTimeout(300);
     await captureDocShot(page, page.locator('body'), 'receipts-area-report');
   });

@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { PIXEL_PINS_ENFORCED } from '../../benchmarks/ai-models/hash';
 import type {
   AIMessage,
   AIProvider,
@@ -155,15 +156,22 @@ describe('creative benchmark fixtures and production contracts', () => {
         },
       }),
     ).rejects.toThrow('Icon SVG provenance drifted');
-    await expect(
-      renderGeneratedIconFixture({
-        ...vision,
-        line_art: {
-          ...vision.line_art!,
-          png_sha256: '0'.repeat(64),
-        },
-      }),
-    ).rejects.toThrow('Generated icon pixels drifted');
+    const pixelPinAttempt = renderGeneratedIconFixture({
+      ...vision,
+      line_art: {
+        ...vision.line_art!,
+        png_sha256: '0'.repeat(64),
+      },
+    });
+    if (PIXEL_PINS_ENFORCED) {
+      await expect(pixelPinAttempt).rejects.toThrow(
+        'Generated icon pixels drifted',
+      );
+    } else {
+      // Off the pin's home platform the rasterized bytes differ by
+      // construction, so the pixel pin deliberately does not enforce.
+      await expect(pixelPinAttempt).resolves.toBeDefined();
+    }
   });
 
   it('locks theme and icon prompt, parser, schema, and generated-image hashes', async () => {

@@ -286,12 +286,25 @@ const ThemesPage: React.FC<ThemesPageProps> = ({
         case 'updated':
           // Update theme in list
           if (themeEvent.data) {
-            setThemes(
-              (prev) =>
-                prev?.map((theme) =>
-                  theme.id === themeEvent.entityId ? themeEvent.data! : theme,
-                ) ?? null,
-            );
+            setThemes((prev) => {
+              if (!prev) return null;
+              // Publishing moves a theme to Community. fetchThemes filters
+              // published themes out of this tab, so the SSE path has to agree:
+              // publishing on another device used to leave the theme sitting
+              // here with a disabled toolbar reading "Already published".
+              if (themeEvent.data!.pub) {
+                return prev.filter((theme) => theme.id !== themeEvent.entityId);
+              }
+              return prev.map((theme) =>
+                theme.id === themeEvent.entityId ? themeEvent.data! : theme,
+              );
+            });
+            if (themeEvent.data.pub) {
+              if (selectedThemeRef.current?.id === themeEvent.entityId) {
+                setSelectedTheme(null);
+              }
+              break;
+            }
             // Update selected theme if it was updated
             if (selectedThemeRef.current?.id === themeEvent.entityId) {
               setSelectedTheme(themeEvent.data);
@@ -667,12 +680,19 @@ const ThemesPage: React.FC<ThemesPageProps> = ({
     }
   }, [selectedTheme, themeApi, presentSuccess, presentApiError]);
 
-  // Revoke handlers
-  const handleRevoke = useCallback(() => {
-    if (selectedTheme && !selectedTheme.revoked) {
-      setShowRevokeModal(true);
+  // Revoke handlers. The dialog can report how many budgets keep using the
+  // theme after revoking, but only when it is given usage; without it that
+  // reassurance silently never rendered.
+  const handleRevoke = useCallback(async () => {
+    if (!selectedTheme || selectedTheme.revoked) return;
+    try {
+      setUsageData(await themeApi.getUsage(selectedTheme.id));
+    } catch (err) {
+      console.error('Error checking theme usage:', err);
+      setUsageData(null); // Revoking does not depend on the count
     }
-  }, [selectedTheme]);
+    setShowRevokeModal(true);
+  }, [selectedTheme, themeApi]);
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedTheme) return;
@@ -1148,9 +1168,13 @@ const ThemesPage: React.FC<ThemesPageProps> = ({
       {selectedTheme && (
         <RevokeConfirmationModal
           isOpen={showRevokeModal}
-          onDismiss={() => setShowRevokeModal(false)}
+          onDismiss={() => {
+            setShowRevokeModal(false);
+            setUsageData(null);
+          }}
           resourceType="theme"
           resourceName={selectedTheme.nm}
+          usage={usageData ?? undefined}
           onRevoke={handleRevokeConfirm}
         />
       )}

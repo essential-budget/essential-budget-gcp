@@ -233,14 +233,28 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
         case 'updated':
           // Update icon set in list
           if (iconSetEvent.data) {
-            setIconSets(
-              (prev) =>
-                prev?.map((iconSet) =>
-                  iconSet.id === iconSetEvent.entityId
-                    ? iconSetEvent.data!
-                    : iconSet,
-                ) ?? null,
-            );
+            setIconSets((prev) => {
+              if (!prev) return null;
+              // Publishing moves an icon set to Community, and fetchIconSets
+              // filters published sets out of this tab; the SSE path has to
+              // agree. See the matching note in ThemesPage.
+              if (iconSetEvent.data!.pub) {
+                return prev.filter(
+                  (iconSet) => iconSet.id !== iconSetEvent.entityId,
+                );
+              }
+              return prev.map((iconSet) =>
+                iconSet.id === iconSetEvent.entityId
+                  ? iconSetEvent.data!
+                  : iconSet,
+              );
+            });
+            if (iconSetEvent.data.pub) {
+              if (selectedIconSetRef.current?.id === iconSetEvent.entityId) {
+                setSelectedIconSet(null);
+              }
+              break;
+            }
             // Update selected icon set if it was updated
             if (selectedIconSetRef.current?.id === iconSetEvent.entityId) {
               setSelectedIconSet(iconSetEvent.data);
@@ -626,12 +640,18 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
     );
   }, [selectedIconSet, iconSetApi, request, fetchIconSets]);
 
-  // Revoke handlers
-  const handleRevoke = useCallback(() => {
-    if (selectedIconSet && !selectedIconSet.revoked) {
-      setShowRevokeModal(true);
+  // Revoke handlers. See the matching note in ThemesPage: the dialog only
+  // reports how many budgets keep using the icon set when it is given usage.
+  const handleRevoke = useCallback(async () => {
+    if (!selectedIconSet || selectedIconSet.revoked) return;
+    try {
+      setUsageData(await iconSetApi.getUsage(selectedIconSet.id));
+    } catch (err) {
+      console.error('Error checking icon set usage:', err);
+      setUsageData(null); // Revoking does not depend on the count
     }
-  }, [selectedIconSet]);
+    setShowRevokeModal(true);
+  }, [selectedIconSet, iconSetApi]);
 
   const handleRevokeConfirm = useCallback(async () => {
     if (!selectedIconSet) return;
@@ -1008,9 +1028,13 @@ const IconSetsPage: React.FC<IconSetsPageProps> = ({
       {selectedIconSet && (
         <RevokeConfirmationModal
           isOpen={showRevokeModal}
-          onDismiss={() => setShowRevokeModal(false)}
+          onDismiss={() => {
+            setShowRevokeModal(false);
+            setUsageData(null);
+          }}
           resourceType="icon set"
           resourceName={selectedIconSet.nm}
+          usage={usageData ?? undefined}
           onRevoke={handleRevokeConfirm}
         />
       )}

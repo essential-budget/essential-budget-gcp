@@ -15,3 +15,52 @@ export const E2E_SYS_CHECK_API_KEY =
 
 export const E2E_CRON_AUTH_TOKEN =
   process.env.CRON_AUTH_TOKEN || 'e2e-cron-auth-token';
+
+/**
+ * Port the e2e backend listens on, and the URL specs use to reach it directly.
+ *
+ * 3100, NOT 3000. The e2e stack used to share port 3000 with ordinary local
+ * dev, which meant any other process already holding 3000 was silently reused:
+ * `reuseExistingServer` is true outside CI, so Playwright adopts whatever
+ * answers there, then probes `/api/health`, gets nothing, and fails the whole
+ * run 60 seconds later with a webServer timeout that says nothing about the
+ * real cause. Moving the e2e backend to its own port makes that collision
+ * impossible.
+ *
+ * `bun run dev` still uses 3000. These are deliberately different: the e2e
+ * stack should not fight the dev stack for a port, and running both at once is
+ * normal.
+ *
+ * Defined here so the config, the multi-instance config and the specs that call
+ * the backend directly all read one value. Override with E2E_BACKEND_PORT.
+ */
+export const E2E_BACKEND_PORT = process.env.E2E_BACKEND_PORT || '3100';
+
+/**
+ * The e2e FRONTEND runs on its own port for the same reason the backend does:
+ * playwright's reuseExistingServer (on outside CI) silently adopts whatever
+ * process holds the port. On the shared :4000 that was the developer's own
+ * dev server, so e2e traffic ran through it and its HMR/full-reload churn hit
+ * the developer's open tabs. Override with E2E_FRONTEND_PORT.
+ */
+export const E2E_FRONTEND_PORT = process.env.E2E_FRONTEND_PORT || '4100';
+
+export const E2E_BACKEND_URL = `http://localhost:${E2E_BACKEND_PORT}`;
+
+/**
+ * Backend settings a SCHEDULED JOB needs when a spec runs one directly
+ * (`e2e/utils/scheduled-jobs.ts`).
+ *
+ * Defined here, and spread into the backend's own env in `playwright.config.ts`,
+ * so the job and the server can never disagree about which database they are
+ * talking to. A job that inherited an ambient `DATABASE_URL` would quietly
+ * operate on the developer's dev database instead of the e2e one.
+ */
+export const E2E_DATABASE_URL = `postgresql://${
+  process.env.USER || process.env.USERNAME || 'postgres'
+}@localhost:5432/my_eb_app_e2e`;
+
+/** Arbitrary fixed value: the e2e price pool is seeded and thrown away each run. */
+export const E2E_CONTRIBUTOR_KEY_SECRET = 'e2e-receipt-contributor-key-secret'; // pragma: allowlist secret
+
+export const E2E_RECEIPT_STORAGE_DIR = '/tmp/eb-e2e-receipt-storage';

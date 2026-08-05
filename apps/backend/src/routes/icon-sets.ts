@@ -123,6 +123,7 @@ iconSetRoutes.get('/public', requireUGCConsent, async (c) => {
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
     const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
+    const likedOnly = c.req.query('likedOnly') === 'true';
 
     const iconSetRepository = createIconSetRepository(options);
     // Single optimized query returns both icon sets and total count
@@ -133,6 +134,7 @@ iconSetRoutes.get('/public', requireUGCConsent, async (c) => {
       limit,
       offset,
       bookmarkedOnly,
+      likedOnly,
     );
 
     return c.json({ iconSets, totalCount });
@@ -802,7 +804,10 @@ const ICON_SET_PUBLISH_MONTHLY_LIMIT = 50;
 const MIN_ICONS_FOR_PUBLISH = 20;
 
 // POST /api/icon-sets/:id/publish - Publish a customized icon set
-// Requires premium subscription (AI moderation uses credits)
+// Requires premium: Community Publishing is a premium feature. The moderation
+// call below does NOT spend icon credits or the monthly AI budget; it is
+// logged with billingSource 'free' and the app absorbs the ~0.15 cents, which
+// is what ICON_SET_PUBLISH_MONTHLY_LIMIT is protecting.
 iconSetRoutes.post(
   '/:id/publish',
   jsonValidator(PublishIconSetSchema),
@@ -819,7 +824,7 @@ iconSetRoutes.post(
       const validated = c.req.valid('json');
       const pgUser = await getAuthenticatedPgUser(c, options);
 
-      // Check if user has premium subscription (required for AI moderation)
+      // Community Publishing is a premium feature (see PREMIUM_FEATURES)
       const subscriptionService = createSubscriptionService(options);
       const { isPremium } = await subscriptionService.getSubscriptionStatus(
         pgUser.id,

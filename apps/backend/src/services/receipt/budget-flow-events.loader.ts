@@ -15,14 +15,11 @@
 
 import {
   calculateFlowEvents,
-  calculatePeriodForTrackingEvent,
+  calculateEventDateRange,
 } from '@my-eb-app/shared';
 import type { Flow, FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import type { RepositoryOptions } from '../../repositories/base.repository';
-import { createFlowRepository } from '../../repositories/flow.repository';
-import { createFlowEventChangeRepository } from '../../repositories/flow-event-change.repository';
-import { createAccountRepository } from '../../repositories/account.repository';
-import { createCategoryRepository } from '../../repositories/category.repository';
+import { loadBudgetData } from '../budget-data.loader';
 
 /** Injectable seam (tests pass a fake `calc`; production uses the shared math). */
 export interface BudgetEventDeps {
@@ -50,17 +47,20 @@ export async function loadBudgetFlowEvents(
   repoOptions?: RepositoryOptions,
   deps: BudgetEventDeps = DEFAULT_DEPS,
 ): Promise<BudgetFlowEvents> {
-  const [flowsRaw, changes, accounts, categories] = await Promise.all([
-    createFlowRepository(repoOptions).findByBudgetId(pgUserId, budgetId),
-    createFlowEventChangeRepository(repoOptions).findByBudgetId(
-      pgUserId,
-      budgetId,
-    ),
-    createAccountRepository(repoOptions).findByBudgetId(pgUserId, budgetId),
-    createCategoryRepository(repoOptions).findByBudgetId(pgUserId, budgetId),
-  ]);
+  // The four-repository fan-out lives in the shared budget-data loader (and
+  // its budgetDataLoaderDeps seam); duplicating it here is what CLAUDE.md
+  // rule 2 exists to prevent, and the seam is what keeps this loader's tests
+  // independent of process-global module-mock state (D-035).
+  const {
+    flows: flowsRaw,
+    changes,
+    accounts,
+    categories,
+  } = await loadBudgetData(pgUserId, budgetId, repoOptions);
   // transformToFrontend can drop invalid rows to null; the calculator needs Flows.
-  const flows = flowsRaw.filter((f): f is Flow => f != null);
+  const flows = (flowsRaw as (Flow | null)[]).filter(
+    (f): f is Flow => f != null,
+  );
   const events = deps
     .calc({
       // The shared calculator keeps its legacy `items` input key until its
@@ -71,23 +71,20 @@ export async function loadBudgetFlowEvents(
       categories,
       forecastMonths: opts.forecastMonths,
     })
-    .map(withTrackingPeriod);
+    .map(withAssociationWindow);
   return { flows, events };
 }
 
 /**
- * The calculator computes period bounds ONLY for already-tracking flows, but the
- * association flow turns tracking ON at confirm (D4) and must select an event for
- * a Flow BEFORE it tracks. Fill the SAME schedule-derived period (reusing the
- * calculator's own math, never duplicating it) on any event missing it, so
- * receipt-date -> event selection works whether or not the Flow tracks yet.
+ * The calculator carries period bounds only on events of flows marked Due
+ * Over a Date Range (the display setting), but association needs a window on
+ * EVERY event: a receipt's purchase date must select the right occurrence of
+ * a dated bill too. Fill the same schedule-derived range (reusing the
+ * calculator's own math, never duplicating it) on any event missing it.
  */
-function withTrackingPeriod(event: FlowEvent): FlowEvent {
+function withAssociationWindow(event: FlowEvent): FlowEvent {
   if (event.periodStart || !event.schedule) return event;
-  const period = calculatePeriodForTrackingEvent(
-    event.schedule,
-    new Date(event.payOn),
-  );
+  const period = calculateEventDateRange(event.schedule, new Date(event.payOn));
   if (!period) return event;
   return { ...event, periodStart: period.start, periodEnd: period.end };
 }

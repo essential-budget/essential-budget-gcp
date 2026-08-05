@@ -138,6 +138,40 @@ export const BudgetAnalyzeFixtureCaseSchema = z
   })
   .strict();
 
+/**
+ * Recorded artifacts predate the trk -> rng wire rename (transaction-tracking
+ * retirement). Map the legacy key on each event so published benchmark
+ * history stays loadable without touching the production schema.
+ */
+const legacyTrkToRng = (value: unknown): unknown => {
+  if (!Array.isArray(value)) return value;
+  return value.map((account) => {
+    if (
+      account === null ||
+      typeof account !== 'object' ||
+      !Array.isArray((account as { events?: unknown }).events)
+    ) {
+      return account;
+    }
+    const acct = account as { events: unknown[] };
+    return {
+      ...acct,
+      events: acct.events.map((event) => {
+        if (
+          event !== null &&
+          typeof event === 'object' &&
+          !('rng' in event) &&
+          'trk' in event
+        ) {
+          const { trk, ...rest } = event as Record<string, unknown>;
+          return { ...rest, rng: trk };
+        }
+        return event;
+      }),
+    };
+  });
+};
+
 export const TransactionMatchFixtureCaseSchema = z
   .object({
     case_id: z.string().min(1),
@@ -149,7 +183,7 @@ export const TransactionMatchFixtureCaseSchema = z
       .strict(),
     expected: z
       .object({
-        response: aiTransactionMatchingRawSchema,
+        response: z.preprocess(legacyTrkToRng, aiTransactionMatchingRawSchema),
         filteredDuplicates: z.number().int().nonnegative(),
         invariants: z.array(z.string().min(1)).min(1),
       })

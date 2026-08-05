@@ -58,12 +58,12 @@ import {
   migrateReportId,
   isReceiptReport,
 } from '../constants/chartTypes';
+import { extractIncomeDatesFromEvents } from '../utils/chartDataMerger';
 import { usePlaidAccess } from '@/features/plaid';
 import {
   ReconciliationDialog,
   useReconciliationLauncher,
 } from '@/features/ai/transaction-analysis';
-import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import AccountEditModal from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
@@ -350,18 +350,26 @@ const ChartsPage: React.FC = () => {
     };
   }, [budgetTrackerService]);
 
-  // Select appropriate events based on chart type:
-  // - Account balance & upcoming expenses: use nonResolvedEvents (no resolved, has totals)
-  // - Cash flow & sunburst: use flowEvents (includes resolved for pay period boundaries)
+  // Account Balances is the only chart that reads event.totals, and
+  // calculateFlowRunningTotals computes those over the non-resolved set, so it
+  // is the only chart fed the filtered stream. Every other chart filters
+  // status at its own point of use (Unresolved Expenses via getUpcomingBills,
+  // the cash-flow charts and the sunburst by design: they merge resolved
+  // history back in).
   const filteredEvents = useMemo(() => {
-    if (
-      selectedChart === 'account-balance' ||
-      selectedChart === 'upcoming-expenses'
-    ) {
+    if (selectedChart === 'account-balance') {
       return nonResolvedEvents;
     }
     return flowEvents;
   }, [nonResolvedEvents, flowEvents, selectedChart]);
+
+  // Pay-period anchors from the FULL event list (resolved income included),
+  // so every chart computes identical period boundaries whichever event
+  // stream it receives (D12 of the retire-transaction-tracking plan).
+  const payPeriodIncomeDates = useMemo(
+    () => extractIncomeDatesFromEvents(flowEvents, categories),
+    [flowEvents, categories],
+  );
 
   const currentChartTitle = useMemo(() => {
     // Search in top-level charts
@@ -444,9 +452,9 @@ const ChartsPage: React.FC = () => {
         return (
           <>
             <p style={{ margin: '0 0 12px 0' }}>
-              <strong>What it shows:</strong> How your spending breaks down by
-              category. The inner ring shows main categories, and the outer
-              rings show more detail.
+              <strong>What it shows:</strong> How your spending breaks down.
+              Rings run outward from your accounts to categories,
+              sub-categories, flows, and individual events.
             </p>
             <p style={{ margin: '0 0 12px 0' }}>
               <strong>History:</strong> This chart includes transactions you've
@@ -571,7 +579,7 @@ const ChartsPage: React.FC = () => {
             </p>
             <p style={{ margin: 0 }}>
               <strong>Tip:</strong> Red bars are overdue, yellow bars are due
-              soon, and green bars are further out.
+              within 3 days, blue bars within 7, and green bars are further out.
             </p>
           </>
         );
@@ -993,6 +1001,7 @@ const ChartsPage: React.FC = () => {
       itemEvent: 'Flow Event',
       event: 'Event',
       category: 'Category',
+      subcategory: 'Subcategory',
       account: 'Account',
     })[type] ?? type;
 
@@ -1181,6 +1190,7 @@ const ChartsPage: React.FC = () => {
             budgetId={budgetId}
             currency={currency}
             legendHeader={legendHeader}
+            onToolbarSettingsClick={setToolbarSettingsClick}
             selectedPeriod={selectedPeriod}
             periodOffset={periodOffset}
             onDateRangeChange={setDateRangeText}
@@ -1302,6 +1312,7 @@ const ChartsPage: React.FC = () => {
             onNavigationStateChange={handleNavigationStateChange}
             onToolbarSettingsClick={setToolbarSettingsClick}
             legendHeader={legendHeader}
+            payPeriodIncomeDates={payPeriodIncomeDates}
           />
         );
       case 'unresolved-expenses':
@@ -1324,6 +1335,7 @@ const ChartsPage: React.FC = () => {
             onSelectionChange={handleUpcomingExpenseSelectionChange}
             onEventDoubleClick={handleUpcomingExpenseDoubleClick}
             onAccountDoubleClick={setEditingAccount}
+            payPeriodIncomeDates={payPeriodIncomeDates}
           />
         );
       case 'subscriptions':
@@ -1408,11 +1420,10 @@ const ChartsPage: React.FC = () => {
               !RECEIPT_RANGED_CHARTS[selectedChart])
           }
           onReconcile={
-            // Hide reconcile for Plaid budgets when user is no longer premium —
-            // Plaid budgets must not be updated via file upload, and Plaid sync requires premium.
-            selectedBudget?.plaid && !subscriptionService.isPremium()
-              ? undefined
-              : () => reconciliation.open()
+            // Same rule as the Planner toolbar: edit access, nothing else.
+            // ChartToolbar renders this item whenever the handler is present
+            // and applies no gate of its own, so the gate must live here.
+            canEditContent ? () => reconciliation.open() : undefined
           }
         />
         <div
@@ -1436,7 +1447,10 @@ const ChartsPage: React.FC = () => {
           budgetId={budgetId}
           budgetAccounts={accounts}
           plannerFlowEvents={nonResolvedEvents}
-          budgetHasPlaidData={isPlaidAvailable}
+          // The budget's own flag, not usePlaidAccess's premium-gated
+          // canUsePlaid: this drives the Bring Your Own AI refusal on
+          // bank-derived data. See the matching note on PlannerPage.
+          budgetHasPlaidData={selectedBudget?.plaid === true}
           accounts={accounts}
           categories={categories}
           flows={flows}

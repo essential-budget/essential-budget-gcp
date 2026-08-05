@@ -14,7 +14,15 @@
  * rejected -> 400-with-reason + bad-body -> 400 + no-op -> 200 paths.
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  mock,
+  afterAll,
+  spyOn,
+} from 'bun:test';
 import type { Context, Next } from 'hono';
 import type { BuildProposalInput } from '../../services/receipt/receipt-association.core';
 
@@ -136,18 +144,47 @@ function receiptRow() {
   };
 }
 
+// Every mock below spreads the real module and gates its overrides on this
+// flag (flipped in afterAll): bun's mock.module is process-global with no
+// unmock, so an un-gated replacement here becomes the module every later
+// file runs against (D-035).
+let routeMockActive = true;
+afterAll(() => {
+  routeMockActive = false;
+});
+
+const realAuth = { ...(await import('../../middleware/auth')) };
+const realAccessControl = { ...(await import('../../utils/access-control')) };
+const realDb = await import('../../db/config');
+const realRateLimiter = { ...(await import('../../utils/rate-limiter')) };
+const realSubscriptionModule = {
+  ...(await import('../../lib/services/subscription.service')),
+};
+const realRefundDetect = {
+  ...(await import('../../services/receipt-refund-detect.service')),
+};
+
 mock.module('../../middleware/auth', () => ({
+  ...realAuth,
   authMiddleware: async (c: Context, next: Next) => {
+    if (!routeMockActive) return realAuth.authMiddleware(c, next);
     c.set('user', { uid: 'fb-uid' });
     c.set('pgUserId', PG_USER_ID);
     await next();
   },
 }));
 mock.module('../../utils/access-control', () => ({
-  requireBudgetAccess: () => async (c: Context, next: Next) => {
-    c.set('pgUserId', PG_USER_ID);
-    c.set('budgetId', c.req.param('budgetId'));
-    await next();
+  ...realAccessControl,
+  requireBudgetAccess: (
+    ...gateArgs: Parameters<typeof realAccessControl.requireBudgetAccess>
+  ) => {
+    const realGate = realAccessControl.requireBudgetAccess(...gateArgs);
+    return async (c: Context, next: Next) => {
+      if (!routeMockActive) return realGate(c, next);
+      c.set('pgUserId', PG_USER_ID);
+      c.set('budgetId', c.req.param('budgetId'));
+      await next();
+    };
   },
 }));
 // Dispatching sql stub: the receipts read returns the toggled receipt rows, the
@@ -176,34 +213,85 @@ const txClient = (strings: TemplateStringsArray) => {
     );
   return Promise.resolve([]);
 };
+const stubSql = (strings: TemplateStringsArray) => {
+  const q = strings.join(' ');
+  if (/FROM receipts r/.test(q)) return Promise.resolve(receiptsResult.value);
+  if (/FROM receipt_line_items/.test(q))
+    return Promise.resolve(linesResult.value);
+  return Promise.resolve([]);
+};
 mock.module('../../db/config', () => ({
-  sql: (strings: TemplateStringsArray) => {
-    const q = strings.join(' ');
-    if (/FROM receipts r/.test(q)) return Promise.resolve(receiptsResult.value);
-    if (/FROM receipt_line_items/.test(q))
-      return Promise.resolve(linesResult.value);
-    return Promise.resolve([]);
-  },
-  transaction: async (cb: (tx: unknown) => unknown) => cb(txClient),
-  checkConnection: async () => true,
-  closeConnection: async () => {},
+  sql: new Proxy(realDb.sql, {
+    apply: (target, thisArg, args) =>
+      routeMockActive
+        ? stubSql(args[0] as TemplateStringsArray)
+        : Reflect.apply(target, thisArg, args as never[]),
+    get: (target, prop, receiver) =>
+      routeMockActive ? undefined : Reflect.get(target, prop, receiver),
+  }),
+  transaction: async (cb: (tx: unknown) => Promise<unknown>) =>
+    routeMockActive ? cb(txClient) : realDb.transaction(async (tx) => cb(tx)),
+  checkConnection: async () =>
+    routeMockActive ? true : realDb.checkConnection(),
+  closeConnection: async () =>
+    routeMockActive ? undefined : realDb.closeConnection(),
 }));
 mock.module('../../utils/rate-limiter', () => ({
-  checkRateLimit: async () => ({ allowed: true }),
-  RATE_LIMITS: new Proxy(
-    {},
-    { get: () => ({ windowMs: 1000, max: 1 }) },
-  ) as Record<string, unknown>,
+  ...realRateLimiter,
+  checkRateLimit: ((
+    ...args: Parameters<typeof realRateLimiter.checkRateLimit>
+  ) =>
+    routeMockActive
+      ? Promise.resolve({ allowed: true } as never)
+      : realRateLimiter.checkRateLimit(
+          ...args,
+        )) as typeof realRateLimiter.checkRateLimit,
+  RATE_LIMITS: new Proxy(realRateLimiter.RATE_LIMITS, {
+    get: (target, prop, receiver) =>
+      routeMockActive
+        ? { windowMs: 1000, max: 1 }
+        : Reflect.get(target, prop, receiver),
+  }) as typeof realRateLimiter.RATE_LIMITS,
 }));
 mock.module('../../lib/services/subscription.service', () => ({
-  createSubscriptionService: () => ({
-    getSubscriptionStatus: async () => ({ isPremium: true }),
-  }),
+  ...realSubscriptionModule,
+  createSubscriptionService: (
+    ...args: Parameters<typeof realSubscriptionModule.createSubscriptionService>
+  ) =>
+    routeMockActive
+      ? ({
+          getSubscriptionStatus: async () => ({ isPremium: true }),
+        } as unknown as ReturnType<
+          typeof realSubscriptionModule.createSubscriptionService
+        >)
+      : realSubscriptionModule.createSubscriptionService(...args),
 }));
 mock.module('../../services/receipt-refund-detect.service', () => ({
-  detectRefundProposalForReceipt: async () => null,
-  loadRefundDetectReceipts: async () => [],
-  buildUnlinkedRefundSurface: () => [],
+  ...realRefundDetect,
+  detectRefundProposalForReceipt: ((...args: never[]) =>
+    routeMockActive
+      ? Promise.resolve(null)
+      : (
+          realRefundDetect.detectRefundProposalForReceipt as (
+            ...a: never[]
+          ) => unknown
+        )(...args)) as typeof realRefundDetect.detectRefundProposalForReceipt,
+  loadRefundDetectReceipts: ((...args: never[]) =>
+    routeMockActive
+      ? Promise.resolve([])
+      : (
+          realRefundDetect.loadRefundDetectReceipts as (
+            ...a: never[]
+          ) => unknown
+        )(...args)) as typeof realRefundDetect.loadRefundDetectReceipts,
+  buildUnlinkedRefundSurface: ((...args: never[]) =>
+    routeMockActive
+      ? []
+      : (
+          realRefundDetect.buildUnlinkedRefundSurface as (
+            ...a: never[]
+          ) => unknown
+        )(...args)) as typeof realRefundDetect.buildUnlinkedRefundSurface,
 }));
 // Capture the events withTransaction flushes to Redis after commit, so the
 // confirm tests can assert on the queued composites (e.g. the vacated-event
@@ -211,22 +299,30 @@ mock.module('../../services/receipt-refund-detect.service', () => ({
 // non-running Redis; other files (atomic-operations-sse.test.ts) re-mock this
 // path the same way at their own load time.
 const publishedEvents: Array<{ channel: string; event: unknown }> = [];
-mock.module('../../services/redis', () => ({
-  RedisService: class {},
-  redisService: {
-    publish: async (channel: string, event: unknown) => {
-      publishedEvents.push({ channel, event });
-    },
-    getPublisher: () => ({
-      get: async () => null,
-      set: async () => 'OK',
-      setex: async () => 'OK',
-      del: async () => 1,
-      mget: async () => [],
-      eval: async () => null,
-    }),
-  },
-}));
+// redisService is a singleton OBJECT: spyOn patches the one instance every
+// importer holds, in any load order; the module itself is never mocked
+// (a naked replacement here gutted the singleton for later files, D-035).
+import { redisService } from '../../services/redis';
+const publishRecorderSpy = spyOn(redisService, 'publish').mockImplementation(
+  (async (channel: string, event: unknown) => {
+    publishedEvents.push({ channel, event });
+  }) as unknown as typeof redisService.publish,
+);
+const receiptsGetPublisherSpy = spyOn(
+  redisService,
+  'getPublisher',
+).mockReturnValue({
+  get: async () => null,
+  set: async () => 'OK',
+  setex: async () => 'OK',
+  del: async () => 1,
+  mget: async () => [],
+  eval: async () => null,
+} as unknown as ReturnType<typeof redisService.getPublisher>);
+afterAll(() => {
+  publishRecorderSpy.mockRestore();
+  receiptsGetPublisherSpy.mockRestore();
+});
 
 const { default: receiptsApp } = await import('../receipts');
 const { confirmAssociation, computeProposedAssociation } = await import(
@@ -347,7 +443,6 @@ describe('POST receipts/:receiptId/confirm-association (in-process)', () => {
     expect(await res.json()).toEqual({
       posted: 0,
       resolved: 0,
-      flowsTracked: [],
     });
   });
 
@@ -397,7 +492,7 @@ describe('confirmAssociation real commit path (over the stub)', () => {
     totals: { sub: 399, tax: 0, tip: null, tot: 399 },
     lines: [{ id: 'l1', prod: 'milk', taxonomyVer: 1, tot: 399, disc: false }],
     rules: [{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }],
-    flows: [{ id: 'A', nm: 'Groceries', trk: false }],
+    flows: [{ id: 'A', nm: 'Groceries' }],
     events: [
       {
         schId: 'sch-A',
@@ -437,7 +532,6 @@ describe('confirmAssociation real commit path (over the stub)', () => {
       response: {
         posted: 0,
         resolved: 0,
-        flowsTracked: ['A'],
       },
     });
   });
@@ -557,39 +651,6 @@ describe('confirmAssociation real commit path (over the stub)', () => {
       .map((p) => p.event as { context?: { action?: string } })
       .find((e) => e.context?.action === 'receipt-reverse');
     expect(composite).toBeUndefined();
-  });
-});
-
-// Clarify-products (post-scan dialog): the guard paths that run before any AI
-// call - schema validation and the no-matching-lines 404. The matcher itself
-// is covered in product-clarify.core.test.ts; the happy-path persistence is
-// integration territory (repo transaction over a real DB).
-describe('POST receipts/:receiptId/clarify-products guards (in-process)', () => {
-  const clarifyUrl = `/budgets/b1/receipts/${RECEIPT_ID}/clarify-products`;
-  const postClarify = (body: unknown) =>
-    receiptsApp.request(clarifyUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-
-  beforeEach(() => {
-    receiptsResult.value = [];
-    linesResult.value = [];
-  });
-
-  it('returns 400 when the body is malformed', async () => {
-    const res = await postClarify({ products: 'nope' });
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 404 when no submitted id belongs to the receipt (or it is inaccessible)', async () => {
-    // No line rows over the stub -> nothing the submitted ids can match.
-    const res = await postClarify({
-      products: [{ id: 'ghost', nm: 'shower curtain rings' }],
-      ver: 1,
-    });
-    expect(res.status).toBe(404);
   });
 });
 

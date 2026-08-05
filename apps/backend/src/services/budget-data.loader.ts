@@ -30,16 +30,38 @@ export interface LoadedBudgetData {
   categories: Category[];
 }
 
+/**
+ * Injectable repo factories (P.6a/P.9b deps-holder pattern, same as
+ * `assignableMembersDeps`). The loader reads factories from this holder at
+ * CALL time, so its unit test stubs them here instead of `mock.module`-ing
+ * the repository modules: bun's module mocks are process-global and whether
+ * one attaches depends on file load order (D-035).
+ */
+export const budgetDataLoaderDeps = {
+  createFlowRepository,
+  createFlowEventChangeRepository,
+  createAccountRepository,
+  createCategoryRepository,
+};
+
 export async function loadBudgetData(
   pgUserId: string,
   budgetId: string,
   options?: RepositoryOptions,
 ): Promise<LoadedBudgetData> {
   const [flows, changes, accounts, categories] = await Promise.all([
-    createFlowRepository(options).findByBudgetId(pgUserId, budgetId),
-    createFlowEventChangeRepository(options).findByBudgetId(pgUserId, budgetId),
-    createAccountRepository(options).findByBudgetId(pgUserId, budgetId),
-    createCategoryRepository(options).findByBudgetId(pgUserId, budgetId),
+    budgetDataLoaderDeps
+      .createFlowRepository(options)
+      .findByBudgetId(pgUserId, budgetId),
+    budgetDataLoaderDeps
+      .createFlowEventChangeRepository(options)
+      .findByBudgetId(pgUserId, budgetId),
+    budgetDataLoaderDeps
+      .createAccountRepository(options)
+      .findByBudgetId(pgUserId, budgetId),
+    budgetDataLoaderDeps
+      .createCategoryRepository(options)
+      .findByBudgetId(pgUserId, budgetId),
   ]);
   return { flows, changes, accounts, categories } as LoadedBudgetData;
 }

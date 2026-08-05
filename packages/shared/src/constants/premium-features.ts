@@ -19,6 +19,7 @@ export const FEATURE_IDS = {
   BUDGET_SHARING: 'BUDGET_SHARING',
   INCREASED_LIMITS: 'INCREASED_LIMITS',
   RECEIPT_SCANNING: 'RECEIPT_SCANNING',
+  RECIPE_PHOTOS: 'RECIPE_PHOTOS',
   // PLANNER: 'PLANNER', // Not a premium feature - always available
   // DASHBOARD: 'DASHBOARD',
 } as const;
@@ -42,6 +43,10 @@ export const RESOURCE_LIMITS = {
   ACCOUNTS_PER_BUDGET: 250,
   CATEGORIES_PER_BUDGET: 250,
   ITEMS_PER_BUDGET: 250,
+  /** Photos per recipe. Enforced server-side inside the insert's transaction,
+   *  under a row lock, so two concurrent uploads cannot both see room for one
+   *  more. Never enforced by a client-side count. */
+  IMAGES_PER_RECIPE: 10,
 } as const;
 
 /**
@@ -64,8 +69,11 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
   },
   {
     id: FEATURE_IDS.AI_AUTOMATION,
-    name: 'Integrated AI Budget Creation and Reconciliation',
-    title: 'Integrated AI Budget Creation and Reconciliation',
+    // "Reconciliation" is banned from user-facing surfaces (see the vocabulary
+    // table in docs/user-documentation/CLAUDE.md): in personal finance it means
+    // comparing app balance to bank balance, which is not what this does.
+    name: 'Integrated AI Budget Creation and Transaction Matching',
+    title: 'Integrated AI Budget Creation and Transaction Matching',
     description:
       'Use integrated AI to automatically create a complete budget and match transactions to events',
     icon: 'eb-pig', // App mascot SVG
@@ -114,6 +122,14 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     description:
       'Scan many more receipts a month, well beyond the free 5. With a linked bank, every receipt also matches to the right transaction automatically. Grocery insights, price tracking, and your shareable Year in Receipts are free for everyone, and more scans make them richer.',
     icon: 'receipt-outline',
+    isPremium: true,
+  },
+  {
+    id: FEATURE_IDS.RECIPE_PHOTOS,
+    name: 'Recipe Photos',
+    title: 'Recipe Photos',
+    description: `Add up to ${RESOURCE_LIMITS.IMAGES_PER_RECIPE} photos to any recipe, pick the one that represents it, and keep them with the recipe when you publish it. Viewing photos is free for everyone you share or publish to.`,
+    icon: 'images-outline',
     isPremium: true,
   },
 ];

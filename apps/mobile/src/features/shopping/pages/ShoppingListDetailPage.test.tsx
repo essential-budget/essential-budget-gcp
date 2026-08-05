@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
   useShoppingListDetail: vi.fn(),
   useProductMappings: vi.fn(),
   useAssignableMembers: vi.fn(),
+  useTripPlan: vi.fn(),
+  setPlan: vi.fn(),
   publishList: vi.fn(async () => ({ slug: 's', title: 't' })),
   sharePublished: vi.fn(),
 }));
@@ -60,12 +62,28 @@ vi.mock('../hooks/useProductMappings', () => ({
 vi.mock('../hooks/useAssignableMembers', () => ({
   useAssignableMembers: h.useAssignableMembers,
 }));
+vi.mock('../hooks/useTripPlan', () => ({
+  useTripPlan: h.useTripPlan,
+  basketSignature: (items: EnrichedShoppingListItem[]) =>
+    items.map((i) => i.id).join('|'),
+}));
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({ settings: { id: 'me' } }),
 }));
 vi.mock('../components/groupItems', () => ({
   groupItemsByAisle: (items: EnrichedShoppingListItem[]) =>
-    items.length ? [{ key: 'g', label: 'Aisle', items }] : [],
+    items.length ? [{ key: 'g', label: 'Aisle', title: 'Aisle', items }] : [],
+  groupItemsByStore: (items: EnrichedShoppingListItem[]) =>
+    items.length ? [{ key: 's', label: 'Store', title: 'Store', items }] : [],
+}));
+vi.mock('../components/TripPlanBar', () => ({
+  default: ({ plan, onChange }: any) => (
+    <div>
+      <div>trip-plan-{String(plan)}</div>
+      <button onClick={() => onChange('split')}>choose-split</button>
+    </div>
+  ),
+  splitStoreCount: () => 2,
 }));
 // Child components reduced to markers / minimal interactive stand-ins.
 vi.mock('../components/AisleSection', () => ({
@@ -99,7 +117,9 @@ vi.mock('../components/AddItemBar', () => ({
   ),
 }));
 vi.mock('../components/BasketTotalBar', () => ({
-  default: () => <div>basket-bar</div>,
+  default: ({ plan }: any) => (
+    <div>basket-bar-{plan ? `${plan.label}-${plan.total}` : 'estimate'}</div>
+  ),
 }));
 // ItemEditModal (product editor): expose the budget-flow mapping wiring so the
 // page's setBudgetFlow / editMappedFlowId paths are exercised (slice 3.2).
@@ -289,6 +309,27 @@ beforeEach(() => {
     labelFor: (id: string | undefined) => (id === 'u-sam' ? 'Sam' : undefined),
     reload: vi.fn(),
   });
+  h.useTripPlan.mockReturnValue({
+    comparison: null,
+    plan: null,
+    setPlan: h.setPlan,
+  });
+});
+
+/** A ready trip plan: Kroger covers the basket in one stop, or split for less. */
+const readyComparison = (over: Record<string, unknown> = {}) => ({
+  state: 'ready' as const,
+  cur: 'USD',
+  basketCount: 2,
+  pricedCount: 2,
+  cheapestStore: 'Kroger',
+  cheapestStoreTotal: 5840,
+  cheapestStoreCoverage: 2,
+  splitTotal: 5410,
+  savedBySplitting: 430,
+  perItem: [],
+  stores: [],
+  ...over,
 });
 
 describe('ShoppingListDetailPage', () => {
@@ -328,6 +369,62 @@ describe('ShoppingListDetailPage', () => {
     await waitFor(() => expect(hook.deleteItem).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByText('edit-milk'));
     expect(screen.getByText('edit-modal')).toBeInTheDocument();
+  });
+
+  it('hides the trip plan and keeps the plain estimate when no plan is available', () => {
+    mockHook();
+    render(<ShoppingListDetailPage />);
+    expect(screen.queryByText(/^trip-plan-/)).not.toBeInTheDocument();
+    expect(screen.getByText('basket-bar-estimate')).toBeInTheDocument();
+  });
+
+  it('offers the trip plan once a comparison is ready', () => {
+    h.useTripPlan.mockReturnValue({
+      comparison: readyComparison(),
+      plan: null,
+      setPlan: h.setPlan,
+    });
+    mockHook();
+    render(<ShoppingListDetailPage />);
+    expect(screen.getByText('trip-plan-null')).toBeInTheDocument();
+    // No plan chosen yet, so the bar still shows the plain estimate.
+    expect(screen.getByText('basket-bar-estimate')).toBeInTheDocument();
+  });
+
+  it('choosing a plan hands it to the hook', () => {
+    h.useTripPlan.mockReturnValue({
+      comparison: readyComparison(),
+      plan: null,
+      setPlan: h.setPlan,
+    });
+    mockHook();
+    render(<ShoppingListDetailPage />);
+    fireEvent.click(screen.getByText('choose-split'));
+    expect(h.setPlan).toHaveBeenCalledWith('split');
+  });
+
+  it('the one-stop plan shows that store total on the basket bar', () => {
+    h.useTripPlan.mockReturnValue({
+      comparison: readyComparison(),
+      plan: 'onestop',
+      setPlan: h.setPlan,
+    });
+    mockHook();
+    render(<ShoppingListDetailPage />);
+    expect(screen.getByText('basket-bar-At Kroger-5840')).toBeInTheDocument();
+  });
+
+  it('the split plan shows the split total on the basket bar', () => {
+    h.useTripPlan.mockReturnValue({
+      comparison: readyComparison(),
+      plan: 'split',
+      setPlan: h.setPlan,
+    });
+    mockHook();
+    render(<ShoppingListDetailPage />);
+    expect(
+      screen.getByText('basket-bar-Buying at 2 stores-5410'),
+    ).toBeInTheDocument();
   });
 
   it('maps the edited product to a budget flow, and unmaps via its saved rule (slice 3.2)', () => {
@@ -416,14 +513,17 @@ describe('ShoppingListDetailPage', () => {
   });
 
   describe('assignment (7.1b, D12 model C)', () => {
-    it('resolves "Mine" for the viewer\'s own items and a name for others', () => {
+    // The row renders this label as "For {label}", so the viewer's own items
+    // must resolve to "you" ("For you"). Returning "Mine" here read as
+    // "For Mine" on screen.
+    it('resolves "you" for the viewer\'s own items and a name for others', () => {
       mockHook({
         detail: detail({
           items: [anItem({ id: 'i1', nm: 'mine', asgn: 'me' })],
         }),
       });
       render(<ShoppingListDetailPage />);
-      expect(screen.getByText('label-mine-Mine')).toBeInTheDocument();
+      expect(screen.getByText('label-mine-you')).toBeInTheDocument();
 
       mockHook({
         detail: detail({

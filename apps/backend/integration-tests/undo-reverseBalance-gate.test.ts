@@ -67,7 +67,7 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
 
     itemId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
       VALUES (${itemId}, ${testBudgetId}, ${accountId}, ${categoryId}, 'Walmart', true, false, 0)
     `;
 
@@ -122,7 +122,6 @@ describe('undoHistoryItem ignores reverseBalance for resolved events with archiv
             scheduleId,
             eventPos: 1,
             eventDueDate: tomorrow.toISOString(),
-            isTracking: true,
             transaction: {
               amount: txMagnitude,
               date: '2026-04-20',
@@ -270,7 +269,7 @@ describe('undoHistoryItem still reverses balance for the no-transaction (manual 
 
     itemId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
       VALUES (${itemId}, ${testBudgetId}, ${accountId}, ${categoryId}, 'Apartment Rent', false, false, 0)
     `;
 
@@ -319,7 +318,6 @@ describe('undoHistoryItem still reverses balance for the no-transaction (manual 
           nm: 'Apartment Rent',
           act: accountId,
           cat: categoryId,
-          trk: false,
         },
       },
       FlowEventStatus.Resolved,
@@ -374,7 +372,6 @@ describe('undoHistoryItem still reverses balance for the no-transaction (manual 
           nm: 'Apartment Rent',
           act: accountId,
           cat: categoryId,
-          trk: false,
         },
       },
       FlowEventStatus.Resolved,

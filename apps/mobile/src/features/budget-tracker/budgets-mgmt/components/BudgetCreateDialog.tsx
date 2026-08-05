@@ -134,7 +134,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     null,
   );
 
-  // Plaid state — requires beta + premium (no budget check since budget doesn't exist yet)
+  // Plaid state — requires premium (no budget check since budget doesn't exist yet)
   const { canUsePlaid } = usePlaidAccess({ requireBudgetPlaid: false });
   type TransactionSource = 'file' | 'plaid';
   const [transactionSource, setTransactionSource] =
@@ -885,7 +885,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                       onScheduleStartDateChange={setScheduleStartDate}
                     />
 
-                    {/* Transaction source toggle (Plaid or file upload) — Plaid tab requires beta + premium */}
+                    {/* Transaction source toggle (Plaid or file upload) — Plaid tab requires premium + Integrated AI */}
                     {step === 'input' &&
                       effectiveUseIntegratedAI &&
                       canUsePlaid && (

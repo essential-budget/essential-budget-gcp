@@ -9,6 +9,8 @@ import {
   getDigestBills,
   groupBillsByBudget,
   formatCents,
+  getNotificationTitle,
+  getNotificationDescription,
 } from './notificationPresentation';
 import type {
   Notification,
@@ -70,5 +72,102 @@ describe('formatCents', () => {
   it('formats integer cents as USD major units', () => {
     expect(formatCents(131500)).toBe('$1,315.00');
     expect(formatCents(2412)).toBe('$24.12');
+  });
+});
+
+describe('plaid_reauth_required wording', () => {
+  const reauth = (reason: string): Notification =>
+    ({
+      type: 'plaid_reauth_required',
+      data: { itemId: 'i1', institutionName: 'Northgate Bank', reason },
+    }) as unknown as Notification;
+
+  it('tells a recoverable connection to sign in again', () => {
+    expect(getNotificationTitle(reauth('login_required'))).toBe(
+      'Bank Reconnection Needed',
+    );
+    expect(getNotificationDescription(reauth('login_required'))).toBe(
+      'Northgate Bank needs to be reconnected to keep your transactions in sync.',
+    );
+  });
+
+  it('tells a genuinely revoked connection to re-grant at the bank', () => {
+    expect(getNotificationTitle(reauth('permission_revoked'))).toBe(
+      'Bank Access Revoked',
+    );
+    expect(getNotificationDescription(reauth('permission_revoked'))).toContain(
+      'Re-grant permission there',
+    );
+  });
+
+  // A locked or unsupported item used to be reported as revoked, which sent
+  // the user to their bank looking for a permission they never withdrew.
+  it('does not tell an ended connection to re-grant permission', () => {
+    expect(getNotificationTitle(reauth('connection_ended'))).toBe(
+      'Bank Connection Ended',
+    );
+    const body = getNotificationDescription(reauth('connection_ended'));
+    expect(body).toContain('cannot be restored by signing in again');
+    expect(body).not.toContain('Re-grant permission');
+    expect(body).not.toContain('revoked');
+  });
+});
+
+describe('account_removal_notice wording', () => {
+  const notice = (data: Record<string, unknown>): Notification =>
+    ({ type: 'account_removal_notice', data }) as unknown as Notification;
+
+  it('names the inactivity window, the deadline, and the way out', () => {
+    expect(getNotificationTitle(notice({ graceDays: 30 }))).toBe(
+      'Account Removal Notice',
+    );
+    const body = getNotificationDescription(notice({ graceDays: 30 }));
+    expect(body).toContain('12 months');
+    expect(body).toContain('removed in 30 days');
+    expect(body).toContain('Signing in again');
+  });
+
+  it('falls back to the 30-day notice period when data is missing', () => {
+    expect(getNotificationDescription(notice({}))).toContain(
+      'removed in 30 days',
+    );
+  });
+});
+
+describe('permission wording in notification bodies', () => {
+  const makeNotification = (type: string, data: Record<string, unknown>) =>
+    ({ type, data }) as unknown as Notification;
+
+  it('renders the sharing dialog labels, never internal permission ids', () => {
+    expect(
+      getNotificationDescription(
+        makeNotification('budget_invite', {
+          inviterUsername: 'sam-patel',
+          budgetName: 'Weekend Projects',
+          permission: 'view',
+        }),
+      ),
+    ).toBe('sam-patel invited you to "Weekend Projects" with View Only access');
+
+    expect(
+      getNotificationDescription(
+        makeNotification('access_changed', {
+          budgetName: 'Family Budget',
+          oldPermission: 'view',
+          newPermission: 'edit',
+        }),
+      ),
+    ).toBe('Your access to "Family Budget" changed: View Only to Can Edit');
+
+    expect(
+      getNotificationDescription(
+        makeNotification('owner_demoted', {
+          budgetName: 'Family Budget',
+          newPermission: 'edit',
+        }),
+      ),
+    ).toBe(
+      'Your access to "Family Budget" changed from Owner to Can Edit because Premium ended.',
+    );
   });
 });

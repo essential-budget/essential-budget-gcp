@@ -86,6 +86,12 @@ interface UpcomingBillsChartProps {
   onEventDoubleClick?: (event: FlowEvent) => void;
   /** Callback when user double-clicks/taps to edit an account */
   onAccountDoubleClick?: (account: Account) => void;
+  /**
+   * Pay-period anchors computed by the page over the FULL event list
+   * (resolved income included), so period boundaries do not depend on which
+   * event stream this chart happens to receive.
+   */
+  payPeriodIncomeDates?: Date[];
 }
 
 interface ChartDataItem {
@@ -125,11 +131,12 @@ const D3UpcomingBillsChart = forwardRef<
       onSelectionChange,
       onEventDoubleClick,
       onAccountDoubleClick,
+      payPeriodIncomeDates,
     },
     ref,
   ) => {
     const { isMobile } = useApp();
-    const { customTheme, palette } = useTheme();
+    const { customTheme, palette, isDark } = useTheme();
     const svgRef = useRef<SVGSVGElement>(null);
     const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
     const [scrollContainerNode, setScrollContainerNode] =
@@ -157,7 +164,7 @@ const D3UpcomingBillsChart = forwardRef<
       data: ChartDataItem | null;
     }>({ visible: false, position: { x: 0, y: 0 }, data: null });
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const [showTransactionTracked, setShowTransactionTracked] = useState(false);
+    const [showDateRangeExpenses, setShowDateRangeExpenses] = useState(false);
     const [normalizeBarHeights, setNormalizeBarHeights] = useState(true);
     // Y-axis width: 0 when normalized (Y-axis hidden), 50 when showing actual values
     const yAxisWidth = normalizeBarHeights ? 0 : 50;
@@ -197,13 +204,15 @@ const D3UpcomingBillsChart = forwardRef<
       }
     });
 
-    // Filter out transaction tracked items and hidden accounts
-    // Note: Resolved events and headers are filtered centrally in FlowEventState
+    // Filter out date-range expenses and hidden accounts. Status filtering
+    // (resolved/deleted) is owned by getUpcomingBills, which this chart feeds
+    // every remaining event through.
     const filteredEvents = useMemo(
       () =>
         itemEvents.filter((e) => {
-          // Filter out transaction tracked items unless toggle is on
-          if (!showTransactionTracked && e.item?.trk) return false;
+          // A spending window (groceries across the month) cannot be "late",
+          // so it joins the urgency queue only when the toggle asks for it.
+          if (!showDateRangeExpenses && e.item?.rng) return false;
           // Filter out hidden accounts
           if (hiddenAccountIds.length > 0) {
             const accountId = e.item?.account?.id || e.item?.act;
@@ -211,7 +220,7 @@ const D3UpcomingBillsChart = forwardRef<
           }
           return true;
         }),
-      [itemEvents, showTransactionTracked, hiddenAccountIds],
+      [itemEvents, showDateRangeExpenses, hiddenAccountIds],
     );
 
     const { fontSize } = useFontSize(); // Triggers re-render when font size changes
@@ -281,9 +290,16 @@ const D3UpcomingBillsChart = forwardRef<
         filteredEvents,
         categories,
         periodOffset,
+        payPeriodIncomeDates,
       );
       return formatDateRange(startDate, endDate);
-    }, [selectedPeriod, filteredEvents, categories, periodOffset]);
+    }, [
+      selectedPeriod,
+      filteredEvents,
+      categories,
+      periodOffset,
+      payPeriodIncomeDates,
+    ]);
 
     // Update parent with date range text
     useEffect(() => {
@@ -306,8 +322,15 @@ const D3UpcomingBillsChart = forwardRef<
         periodOffset,
         categories,
         { dataType: 'unresolved-expenses', checkFutureData: true },
+        payPeriodIncomeDates,
       );
-    }, [filteredEvents, selectedPeriod, periodOffset, categories]);
+    }, [
+      filteredEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      payPeriodIncomeDates,
+    ]);
 
     // Update parent with navigation state
     useEffect(() => {
@@ -335,8 +358,8 @@ const D3UpcomingBillsChart = forwardRef<
           if (saved.hiddenAccountIds) {
             setHiddenAccountIds(saved.hiddenAccountIds);
           }
-          if (saved.showTransactionTracked !== undefined) {
-            setShowTransactionTracked(saved.showTransactionTracked);
+          if (saved.showDateRangeExpenses !== undefined) {
+            setShowDateRangeExpenses(saved.showDateRangeExpenses);
           }
           if (saved.normalizeBarHeights !== undefined) {
             setNormalizeBarHeights(saved.normalizeBarHeights);
@@ -352,12 +375,12 @@ const D3UpcomingBillsChart = forwardRef<
       if (!isSettingsLoaded) return;
       StorageUtils.saveUnpaidExpensesSettings({
         hiddenAccountIds,
-        showTransactionTracked,
+        showDateRangeExpenses,
         normalizeBarHeights,
       });
     }, [
       hiddenAccountIds,
-      showTransactionTracked,
+      showDateRangeExpenses,
       normalizeBarHeights,
       isSettingsLoaded,
     ]);
@@ -378,6 +401,7 @@ const D3UpcomingBillsChart = forwardRef<
         currency,
         selectedPeriod,
         periodOffset,
+        payPeriodIncomeDates,
       );
 
       const totalBills = allBills.length;
@@ -437,10 +461,15 @@ const D3UpcomingBillsChart = forwardRef<
       normalizeBarHeights,
     ]);
 
-    // Semantic colors for urgency - use theme colors if available, otherwise defaults
+    // Semantic colors for urgency - use theme colors if available, otherwise defaults.
+    // Resolve the variant from isDark, matching D3CashFlowChart: a `light ||
+    // dark` fallback would pin the bars to the light variant whenever it
+    // exists, so a theme that retunes danger/warning for dark mode never
+    // reached this chart.
     const urgencyColors = useMemo(() => {
-      const variant =
-        customTheme.themeData?.light || customTheme.themeData?.dark;
+      const variant = isDark
+        ? customTheme.themeData?.dark
+        : customTheme.themeData?.light;
       const colors = variant?.colors;
       return {
         overdue: colors?.danger || '#ef4444', // danger/red - overdue
@@ -448,7 +477,7 @@ const D3UpcomingBillsChart = forwardRef<
         warning: colors?.info || '#3b82f6', // info/blue - due within 7 days
         normal: colors?.success || '#22c55e', // success/green - due later
       };
-    }, [customTheme.themeData]);
+    }, [customTheme.themeData, isDark]);
 
     const getBarColor = (urgency: string) => {
       if (urgency === 'overdue') return urgencyColors.overdue;
@@ -578,7 +607,7 @@ const D3UpcomingBillsChart = forwardRef<
           return;
         }
 
-        // Handle item event nodes
+        // Handle flow event nodes
         if (item.metadata?.entity) {
           onEventDoubleClick?.(item.metadata.entity as FlowEvent);
         }
@@ -1254,6 +1283,7 @@ const D3UpcomingBillsChart = forwardRef<
       filteredEvents,
       categories,
       periodOffset,
+      payPeriodIncomeDates,
     );
     const isCurrentPeriod = today >= startDate && today < endDate;
 
@@ -1604,7 +1634,7 @@ const D3UpcomingBillsChart = forwardRef<
         <StandardModalLayout
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
-          title="Chart Settings - Unresolved expenses"
+          title="Chart Settings - Unresolved Expenses"
           hideSave
         >
           <IonList>
@@ -1625,12 +1655,12 @@ const D3UpcomingBillsChart = forwardRef<
             <IonItem
               button
               detail={false}
-              onClick={() => setShowTransactionTracked((prev) => !prev)}
+              onClick={() => setShowDateRangeExpenses((prev) => !prev)}
             >
               <IonLabel style={{ fontSize: '1rem' }}>
-                Show Transaction Tracked Events
+                Show Date Range Expenses
               </IonLabel>
-              <EBToggle slot="end" checked={showTransactionTracked} />
+              <EBToggle slot="end" checked={showDateRangeExpenses} />
             </IonItem>
             <IonItem
               button

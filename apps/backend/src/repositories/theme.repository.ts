@@ -367,12 +367,16 @@ export class ThemeRepository extends BaseRepository<Theme> {
     userId: string,
     themeId: string,
   ): Promise<ThemeVersion | null> {
-    const result = await this.callFunction<
-      {
+    // RETURNS TABLE: select FROM it, never through callFunction. See getUsage.
+    // row-security-ignore: fn_get_theme_version handles access control internally
+    const result = await this.sqlClient<
+      Array<{
         theme_version: number;
         cache_key: string;
-      }[]
-    >('fn_get_theme_version', [userId, themeId]);
+      }>
+    >`
+      SELECT * FROM fn_get_theme_version(${userId}, ${themeId})
+    `;
 
     if (!result || result.length === 0) return null;
 
@@ -387,12 +391,16 @@ export class ThemeRepository extends BaseRepository<Theme> {
    * Get theme list version for caching
    */
   async getListVersion(userId: string): Promise<ThemeListVersion> {
-    const result = await this.callFunction<
-      {
+    // RETURNS TABLE: select FROM it, never through callFunction. See getUsage.
+    // row-security-ignore: scoped to the caller's own user id
+    const result = await this.sqlClient<
+      Array<{
         list_version: number;
         cache_key: string;
-      }[]
-    >('fn_get_theme_list_version', [userId]);
+      }>
+    >`
+      SELECT * FROM fn_get_theme_list_version(${userId})
+    `;
 
     if (!result || result.length === 0) {
       return { listVer: 0, cacheKey: `${userId}:themes:0` };
@@ -415,6 +423,7 @@ export class ThemeRepository extends BaseRepository<Theme> {
     limit = 20,
     offset = 0,
     bookmarkedOnly?: boolean,
+    likedOnly?: boolean,
   ): Promise<{ themes: ThemeListItem[]; totalCount: number }> {
     const result = await this.sqlClient<
       Array<{
@@ -436,20 +445,20 @@ export class ThemeRepository extends BaseRepository<Theme> {
         ${query || null},
         ${sortBy},
         ${limit},
-        ${offset}
+        ${offset},
+        ${bookmarkedOnly ?? false},
+        ${likedOnly ?? false}
       )
     `;
 
-    // Filter by bookmarks if requested
-    const rowsToProcess = bookmarkedOnly
-      ? result.filter((row) => row.is_bookmarked)
-      : result;
-
-    // Total count is included in each row via window function
+    // Both filters are applied inside the function, ahead of its LIMIT and its
+    // window count, so this page is a real page and total_count is the total
+    // of matching rows. Filtering here instead used to return short pages
+    // against an unfiltered total.
     const totalCount =
       result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
 
-    const themes = rowsToProcess.map((row) => ({
+    const themes = result.map((row) => ({
       id: row.id,
       nm: row.name,
       desc: row.description || undefined,
@@ -601,13 +610,21 @@ export class ThemeRepository extends BaseRepository<Theme> {
     accessibleBudgets: Array<{ id: string; name: string }>;
     inaccessibleCount: number;
   }> {
-    const result = await this.callFunction<
-      {
+    // fn_theme_usage RETURNS TABLE, so it has to be selected FROM, not called
+    // in the select list. callFunction builds `SELECT fn(...)`, which yields a
+    // single composite column; `result[0].total_budgets` was then undefined,
+    // parseInt gave NaN, and NaN serialises to null. That is why the route
+    // answered `{"totalBudgets": null}` and the "in use" dialogs never opened.
+    // row-security-ignore: fn_theme_usage handles access control internally
+    const result = await this.sqlClient<
+      Array<{
         total_budgets: string;
         accessible_budgets: Array<{ id: string; name: string }> | null;
         inaccessible_count: string;
-      }[]
-    >('fn_theme_usage', [userId, themeId]);
+      }>
+    >`
+      SELECT * FROM fn_theme_usage(${userId}, ${themeId})
+    `;
 
     if (!result || result.length === 0) {
       return { totalBudgets: 0, accessibleBudgets: [], inaccessibleCount: 0 };

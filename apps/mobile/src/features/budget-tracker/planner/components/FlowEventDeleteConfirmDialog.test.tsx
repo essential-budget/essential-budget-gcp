@@ -57,7 +57,6 @@ function makeEvent(overrides: Partial<FlowEvent> = {}): FlowEvent {
     item: {
       id: 'item-1',
       nm: 'Groceries',
-      trk: false,
       act: 'a1',
       cat: 'c1',
       account: { id: 'a1', nm: 'Checking', bal: 0 },
@@ -91,7 +90,6 @@ describe('FlowEventDeleteConfirmDialog — manual-balance-fixup warning', () => 
           item: {
             id: 'item-1',
             nm: 'Groceries',
-            trk: true,
             act: 'a1',
             cat: 'c1',
             account: { id: 'a1', nm: 'Checking', bal: 0 },
@@ -114,7 +112,6 @@ describe('FlowEventDeleteConfirmDialog — manual-balance-fixup warning', () => 
           item: {
             id: 'item-1',
             nm: 'Groceries',
-            trk: true,
             act: 'a1',
             cat: 'c1',
             account: { id: 'a1', nm: 'Checking', bal: 0 },

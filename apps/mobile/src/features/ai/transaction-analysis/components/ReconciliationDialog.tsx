@@ -133,11 +133,17 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const isLinkedPlaidBudget =
     budgetHasPlaidData && linkedPlaidAccounts.length > 0;
 
+  // Pulling from the bank is the premium part, not matching. Without a
+  // subscription a bank-linked budget falls back to the file-upload path
+  // rather than losing the dialog, so every "can we use the bank?" decision
+  // below reads this rather than linkage alone.
+  const canPullFromBank = isLinkedPlaidBudget && userIsPremium;
+
   const reconciliation = useReconciliation({
     budgetId,
     availableModes,
     defaultMode,
-    isLinkedPlaidBudget,
+    isLinkedPlaidBudget: canPullFromBank,
   });
 
   const workflow = useWorkflowState();
@@ -161,8 +167,29 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<
     boolean | null
   >(null);
-  const useIntegratedAI = localUseIntegratedAI ?? aiMode.useIntegratedAI;
-  const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;
+
+  // SECURITY: Bring Your Own AI hands the user a prompt to paste into a
+  // third-party AI. That prompt carries flow and transaction detail, so it
+  // must never be offered on a budget holding bank-derived data. The gate is
+  // the budget's own monotonic Plaid flag, deliberately NOT the live
+  // `isLinkedPlaidBudget`: unlinking every account leaves all the imported
+  // data in place, so a live-linkage gate would hand the free path back the
+  // moment a user disconnects their bank.
+  const byoaiForbidden = budgetHasPlaidData;
+
+  // Only Compare Budget's integrated path calls an AI provider, so only it
+  // costs money to run and only it stays behind the subscription. Matching is
+  // deterministic and free to everyone with edit access.
+  const integratedRequiresPremium = reconciliation.mode === 'compare-budget';
+
+  const useIntegratedAI = byoaiForbidden
+    ? true
+    : (localUseIntegratedAI ?? aiMode.useIntegratedAI);
+  const effectiveUseIntegratedAI = byoaiForbidden
+    ? true
+    : integratedRequiresPremium
+      ? userIsPremium && useIntegratedAI
+      : useIntegratedAI;
 
   const fileHandling = useFileHandling(
     effectiveUseIntegratedAI ? 'Integrated' : 'CopyPrompt',
@@ -241,7 +268,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const isInputReady = getInputReady(
     reconciliation.mode,
     effectiveUseIntegratedAI,
-    isLinkedPlaidBudget,
+    canPullFromBank,
     fileHandling.transactionText,
     fileHandling.fileNames,
     fileHandling.accountNames,
@@ -373,7 +400,6 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
       transactionIndex: m.transactionIndex,
       confidence: m.confidence,
       matchReason: m.matchReason,
-      isTracking: m.isTracking,
       transaction: m.transaction,
     }));
     try {
@@ -418,9 +444,9 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
   const getInputContent = (): React.ReactNode => {
     if (step !== 'input') return null;
-    if (isCompareBudget && isLinkedPlaidBudget && effectiveUseIntegratedAI)
+    if (isCompareBudget && canPullFromBank && effectiveUseIntegratedAI)
       return null;
-    if (isAutoResolve && isLinkedPlaidBudget && effectiveUseIntegratedAI) {
+    if (isAutoResolve && canPullFromBank && effectiveUseIntegratedAI) {
       return (
         <PlaidAccountList
           accounts={linkedPlaidAccounts}
@@ -458,7 +484,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
         }
         onDragOver={fileHandling.handleDragOver}
         onDragLeave={fileHandling.handleDragLeave}
-        onDrop={fileHandling.handleDrop}
+        onDrop={(e) => fileHandling.handleDrop(e, 'planner', budgetAccounts)}
       />
     );
   };
@@ -480,6 +506,11 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
     transactionSource: reconciliation.transactionSource,
     onSourceChange: reconciliation.setTransactionSource,
     showSourceToggle: false,
+    // No toggle to offer when Bring Your Own AI is forbidden: the mode is
+    // forced to integrated above, so showing a switch would imply a choice
+    // that does not exist.
+    hideAIToggle: byoaiForbidden,
+    integratedRequiresPremium,
     generatedPrompt,
     copied,
     onCopy: () => handleCopyToClipboard(generatedPrompt, true),

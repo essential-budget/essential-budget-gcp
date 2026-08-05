@@ -25,7 +25,7 @@ describe('PromptGenerationService', () => {
        * - pos (position)
        * - item.id (the actual item ID)
        * - item.bnk (bank merchant pattern)
-       * - item.trk (tracking flag)
+       * - item.rng (tracking flag)
        */
       const createRawItemEvent = (overrides: Record<string, any> = {}) => ({
         header: false,
@@ -37,7 +37,7 @@ describe('PromptGenerationService', () => {
         item: {
           id: 'item-uuid-456',
           bnk: 'ACME CORP',
-          trk: false,
+          rng: false,
         },
         ...overrides,
       });
@@ -142,20 +142,20 @@ describe('PromptGenerationService', () => {
         expect(prompt).toContain('BNK:NETFLIX.COM');
       });
 
-      it('should extract trk from nested item.trk', () => {
+      it('should extract rng from nested item.rng', () => {
         const sections: PlannerFileSection[] = [
           {
             accountName: 'Checking',
             content: '',
             scheduledItemEvents: [
-              createRawItemEvent({ item: { id: 'id', trk: true } }),
+              createRawItemEvent({ item: { id: 'id', rng: true } }),
             ],
           },
         ];
 
         const prompt =
           PromptGenerationService.generatePlannerMatchingPrompt(sections);
-        expect(prompt).toContain('TRACKING');
+        expect(prompt).toContain('DATE-RANGE');
       });
 
       it('should not include BNK when item.bnk is undefined', () => {
@@ -199,7 +199,7 @@ describe('PromptGenerationService', () => {
        * - itemId (the item ID)
        * - pos (position)
        * - bnk (bank merchant pattern)
-       * - trk (tracking flag)
+       * - rng (tracking flag)
        * - periodStart, periodEnd (for tracking items)
        */
       const createTransformedEvent = (overrides: Record<string, any> = {}) => ({
@@ -211,7 +211,7 @@ describe('PromptGenerationService', () => {
         itemId: 'transformed-item-id',
         pos: 2,
         bnk: 'SPOTIFY',
-        trk: false,
+        rng: false,
         ...overrides,
       });
 
@@ -293,18 +293,18 @@ describe('PromptGenerationService', () => {
         expect(prompt).toContain('BNK:AMAZON PRIME');
       });
 
-      it('should use trk field directly', () => {
+      it('should use rng field directly', () => {
         const sections: PlannerFileSection[] = [
           {
             accountName: 'Checking',
             content: '',
-            scheduledItemEvents: [createTransformedEvent({ trk: true })],
+            scheduledItemEvents: [createTransformedEvent({ rng: true })],
           },
         ];
 
         const prompt =
           PromptGenerationService.generatePlannerMatchingPrompt(sections);
-        expect(prompt).toContain('TRACKING');
+        expect(prompt).toContain('DATE-RANGE');
       });
 
       it('should include period for tracking items', () => {
@@ -314,7 +314,7 @@ describe('PromptGenerationService', () => {
             content: '',
             scheduledItemEvents: [
               createTransformedEvent({
-                trk: true,
+                rng: true,
                 periodStart: '2025-01-01',
                 periodEnd: '2025-01-07',
               }),
@@ -492,7 +492,7 @@ describe('PromptGenerationService', () => {
             amt: 10000,
             pos: 1,
             dueOn: new Date('2025-01-15'),
-            item: { id: 'item-1', bnk: 'MERCHANT', trk: true },
+            item: { id: 'item-1', bnk: 'MERCHANT', rng: true },
             periodStart: '2025-01-01',
             periodEnd: '2025-01-07',
           },
@@ -520,7 +520,7 @@ describe('PromptGenerationService', () => {
             itemId: 'trans-1',
             pos: 1,
             bnk: 'BNK_PATTERN',
-            trk: false,
+            rng: false,
           },
           // Mixed - some fields from both formats
           {
@@ -798,14 +798,14 @@ describe('PromptGenerationService', () => {
       expect(prompt).toContain('Annually');
     });
 
-    it('should include tracking flag', () => {
+    it('should include the date-range flag', () => {
       const prompt = PromptGenerationService.generateBudgetAnalysisPrompt(
         sampleItems,
         sampleSections,
         sampleStreams,
         sampleCategories,
       );
-      expect(prompt).toContain('tracking');
+      expect(prompt).toContain('rng');
       expect(prompt).not.toContain('"auto"');
     });
 
@@ -942,8 +942,8 @@ describe('PromptGenerationService', () => {
       );
       expect(prompt).toContain('SCHEDULED FLOWS');
       expect(prompt).toContain('=== FLOW TYPES ===');
-      expect(prompt).toContain('FIXED FLOWS (no trk flag)');
-      expect(prompt).toContain('TRACKING FLOWS (trk=true)');
+      expect(prompt).toContain('FIXED FLOWS (no rng flag)');
+      expect(prompt).toContain('DATE-RANGE FLOWS (rng=true)');
       expect(prompt).toContain('flowId=flow ID');
       expect(prompt).toContain('"flowId": "flow_uuid_from_scheduled_flow"');
       expect(prompt).not.toContain('itmId');

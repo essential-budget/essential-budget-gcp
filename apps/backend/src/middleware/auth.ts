@@ -447,7 +447,30 @@ export const requireUGCConsent = createMiddleware<{
  * Must be used AFTER requirePremium or requireAuth (needs pgUserId in context).
  * Checks the user's beta_features array in the database.
  */
-export function requireBetaFeature(feature: string) {
+/**
+ * The one database call this middleware makes, injectable so a test does not
+ * have to reach for `mock.module`.
+ *
+ * Bun applies `mock.module` PROCESS-WIDE: a test that stubs the shared
+ * `db/config` replaces the real client for every later test file in the same
+ * run, which is what hung the entire backend suite (D-034). A trailing optional
+ * argument defaulting to the real implementation is the seam the rest of this
+ * codebase already uses for exactly this reason (`ObjectStorageDeps`, the
+ * scheduled-job definitions, `recipePhotoDeps`).
+ */
+export type BetaFeatureLookup = (
+  pgUserId: string,
+) => Promise<Array<{ beta_features: string[] | null }>>;
+
+const lookupBetaFeatures: BetaFeatureLookup = (pgUserId) =>
+  sql<Array<{ beta_features: string[] | null }>>`
+    SELECT beta_features FROM users WHERE id = ${pgUserId}::uuid
+  `;
+
+export function requireBetaFeature(
+  feature: string,
+  lookup: BetaFeatureLookup = lookupBetaFeatures,
+) {
   return createMiddleware<{
     Variables: { pgUserId: string };
   }>(async (c, next) => {
@@ -460,9 +483,7 @@ export function requireBetaFeature(feature: string) {
       throw new HTTPException(401, { message: 'Authentication required' });
     }
 
-    const [row] = await sql<Array<{ beta_features: string[] | null }>>`
-      SELECT beta_features FROM users WHERE id = ${pgUserId}::uuid
-    `;
+    const [row] = await lookup(pgUserId);
 
     if (!row?.beta_features?.includes(feature)) {
       throw new HTTPException(403, { message: 'Feature not available' });

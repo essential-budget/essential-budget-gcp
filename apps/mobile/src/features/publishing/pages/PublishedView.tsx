@@ -43,6 +43,7 @@ import { usePublishing } from '../hooks/usePublishing';
 import ImportSheet, {
   type ImportTargetBudget,
 } from '../components/ImportSheet';
+import { RecipeImageGallery } from '@/features/shopping/components/RecipeImageGallery';
 import '../publishing.scss';
 
 interface RouteParams {
@@ -178,6 +179,19 @@ const PublishedView: React.FC = () => {
             <span>{isRecipe ? 'Shared recipe' : 'Shared list'}</span>
           </div>
           <h1 className="published-view__title">{view.title}</h1>
+
+          {/* The publisher's photos, read-only (recipe photos plan, P.9c).
+              The same deck the owner sees - arrows, dots, counter, fullscreen -
+              with `canEdit` off, so there is no control a signed-out reader
+              could press and no mutation to authenticate. A recipe with no
+              photos renders nothing, exactly as before this slice. */}
+          <RecipeImageGallery
+            images={snapshot.images ?? []}
+            imageUrl={(imageId, variant) =>
+              publishingApiService.publicImageUrl(view.slug, imageId, variant)
+            }
+            canEdit={false}
+          />
 
           {isRecipe &&
           (snapshot.servings ||

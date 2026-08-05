@@ -112,7 +112,7 @@ beforeAll(async () => {
   await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${budgetId}, 'Groceries', 'E', 0)`;
   itemId = randomUUID();
   await sql`
-    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
     VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, 'Groceries Run', false, false, 0)
   `;
   scheduleId = randomUUID();

@@ -2,7 +2,6 @@ import { useState, useMemo } from 'react';
 import { IonButton, IonIcon, IonItem } from '@ionic/react';
 import { unlinkOutline } from 'ionicons/icons';
 import FieldLabel from '@/core/components/FieldLabel';
-import { usePlaidBalances } from '../hooks';
 import { usePlaidAccounts } from '../hooks';
 // Bank Balance / Reconciled card disabled — see comment in JSX below.
 // import { PlaidBalanceDisplay } from './PlaidBalanceDisplay';
@@ -46,22 +45,31 @@ export function AccountPlaidSection({
   isReadOnly = false,
 }: AccountPlaidSectionProps) {
   const { present: presentToast } = useAppToast();
-  const { balancesByBudgetAccount, refresh: refreshBalances } =
-    usePlaidBalances();
-  const { refresh: refreshAccounts } = usePlaidAccounts();
+  const { items: plaidItems, refresh: refreshAccounts } = usePlaidAccounts();
 
   // const [showUpdateDialog, setShowUpdateDialog] = useState(false);
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
 
-  // Get the Plaid balance for this budget account (if linked)
-  const plaidBalance = balancesByBudgetAccount.get(accountId);
-
-  // Find the linked Plaid account ID
+  /**
+   * The Plaid account tied to this budget account, or null when there is no
+   * bank behind it.
+   *
+   * Read from the connected-accounts list, which is a local lookup. This used
+   * to read `usePlaidBalances()`, whose endpoint calls Plaid's
+   * /accounts/balance/get: every open of this dialog fetched a live balance
+   * purely to answer "is this account linked?", and the balance itself was
+   * never shown, since the comparison card below is disabled. The bank balance
+   * is only ever meant to be fetched once, when the budget is created and the
+   * opening balance is seeded.
+   */
   const linkedPlaidAccountId = useMemo(() => {
-    if (!plaidBalance) return null;
-    return plaidBalance.accountId;
-  }, [plaidBalance]);
+    for (const item of plaidItems) {
+      const match = item.accounts.find((a) => a.budgetAccountId === accountId);
+      if (match) return match.id;
+    }
+    return null;
+  }, [plaidItems, accountId]);
 
   const handleUnlinkClick = () => {
     if (!linkedPlaidAccountId) return;
@@ -86,7 +94,6 @@ export function AccountPlaidSection({
       }
 
       await refreshAccounts();
-      await refreshBalances();
       presentToast({
         message: 'Account unlinked',
         color: 'success',
@@ -118,7 +125,7 @@ export function AccountPlaidSection({
   // };
 
   // Only show section if account is linked
-  if (!plaidBalance) return null;
+  if (!linkedPlaidAccountId) return null;
 
   return (
     <div className="account-plaid-section">

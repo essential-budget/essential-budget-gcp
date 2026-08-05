@@ -1,16 +1,17 @@
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://localhost:5432/test';
 
-import { describe, expect, it, mock } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import { Hono } from 'hono';
 import type { User } from '../../types/frontend-types';
 
-mock.module('../../db/config', () => ({
-  sql: () => Promise.resolve([]),
-  transaction: () => Promise.resolve(),
-}));
-
-const { requireUGCConsent } = await import('../auth');
+// NO `mock.module` here, deliberately. Bun applies it process-wide, so mocking
+// the shared `db/config` from a test file replaces the real client for every
+// later file in the same run; that is what hung the whole backend suite
+// (D-034). It is not needed either: `requireUGCConsent` reads `pgUser` off the
+// context and issues no query. The dummy DATABASE_URL above is enough, because
+// postgres.js builds its client lazily and never connects without a query.
+import { requireUGCConsent } from '../auth';
 
 function buildConsentApp(pgUser?: User) {
   const app = new Hono<{ Variables: { pgUser: User } }>();

@@ -9,7 +9,7 @@ import type { ChangeWithFlowData } from '../services/history-builder.service';
 /**
  * FlowEventChangeRepository - Backend repository for flow event change
  * operations (historically ItemEventChangeRepository; the old class/factory
- * names remain as deprecated aliases in `item-event-change.repository.ts`).
+ * names remain as deprecated aliases in `flow-event-change.repository.ts`).
  * Returns data in exact frontend format for compatibility.
  *
  * Item -> Flow rename status: the SSE event type renamed to 'flow-event' in
@@ -2030,7 +2030,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
       in_history: boolean;
       flow_name: string;
       flow_description: string | null;
-      track_actuals: boolean;
+      spans_period: boolean;
       account_name: string | null;
       category_name: string | null;
       category_type: string | null;
@@ -2060,7 +2060,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         i.account_id,
         i.category_id,
         i.transfer_to_account_id,
-        i.track_actuals,
+        i.spans_period,
         a.name as account_name,
         cat.name as category_name,
         cat.type as category_type,

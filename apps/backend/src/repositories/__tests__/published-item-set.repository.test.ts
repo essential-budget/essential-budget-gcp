@@ -42,6 +42,8 @@ interface MockOpts {
   selectRows?: Array<Record<string, unknown>>;
   /** Rows the unpublish DELETE returns ([] = nothing deleted). */
   deleteRows?: Array<Record<string, unknown>>;
+  /** Rows the source recipe's photo SELECT returns (P.9a, decision 4). */
+  sourcePhotos?: Array<Record<string, unknown>>;
 }
 
 function makeRepo(opts: MockOpts = {}) {
@@ -56,6 +58,10 @@ function makeRepo(opts: MockOpts = {}) {
   ) => {
     // Called as sql('source_list_id') -> a column-name fragment passthrough.
     if (typeof strings === 'string') return strings;
+    // Called as sql(rows, 'object_path') -> a VALUES-list fragment (the
+    // deletion-outbox insert). Pass the rows straight through so they land in
+    // the enclosing query's captured values and can be asserted on.
+    if (Array.isArray(strings) && !('raw' in strings)) return strings;
 
     const sql = strings.join(' ? ');
     calls.push({ sql, values });
@@ -68,6 +74,9 @@ function makeRepo(opts: MockOpts = {}) {
       /FROM recipe_ingredients/.test(sql)
     ) {
       return Promise.resolve(opts.sourceItems ?? []);
+    }
+    if (/FROM recipe_images/.test(sql)) {
+      return Promise.resolve(opts.sourcePhotos ?? []);
     }
     if (/UPDATE published_item_sets/.test(sql)) {
       return Promise.resolve(opts.updateRows ?? []);
@@ -141,9 +150,9 @@ describe('PublishedItemSetRepository.publishList', () => {
     });
     const result = await repo.publishList('u1', 'b1', 'l1');
     expect(result).not.toBeNull();
-    expect(result!.kind).toBe('list');
-    expect(result!.slug).toMatch(/^weekly-groceries-[a-z0-9]{6}$/);
-    expect(result!.srcListId).toBe('l1');
+    expect(result!.published.kind).toBe('list');
+    expect(result!.published.slug).toMatch(/^weekly-groceries-[a-z0-9]{6}$/);
+    expect(result!.published.srcListId).toBe('l1');
 
     // Source verified with the atomic budget_access edit clause + FOR UPDATE.
     const verify = find(/FROM shopping_lists sl/)[0].sql;
@@ -207,8 +216,8 @@ describe('PublishedItemSetRepository.publishList', () => {
       ],
     });
     const result = await repo.publishList('u1', 'b1', 'l1');
-    expect(result!.id).toBe('pub-existing');
-    expect(result!.slug).toBe('weekly-groceries-keep01');
+    expect(result!.published.id).toBe('pub-existing');
+    expect(result!.published.slug).toBe('weekly-groceries-keep01');
     expect(find(/INSERT INTO published_item_sets/)).toHaveLength(0);
   });
 
@@ -268,8 +277,8 @@ describe('PublishedItemSetRepository.publishRecipe', () => {
       sourceItems: recipeIngredients,
     });
     const result = await repo.publishRecipe('u1', 'b1', 'r1');
-    expect(result!.kind).toBe('recipe');
-    expect(result!.srcRecipeId).toBe('r1');
+    expect(result!.published.kind).toBe('recipe');
+    expect(result!.published.srcRecipeId).toBe('r1');
 
     const verify = find(/FROM recipes r/)[0].sql;
     expect(verify).toContain("permission IN ('edit', 'owner')");
@@ -363,7 +372,7 @@ describe('PublishedItemSetRepository.getPublicBySlug', () => {
   });
 });
 
-describe('PublishedItemSetRepository.getForImportBySlug', () => {
+describe('PublishedItemSetRepository.getBySlugWithId', () => {
   it('returns the publish id + parsed snapshot for a known slug', async () => {
     const { repo, find } = makeRepo({
       selectRows: [
@@ -373,7 +382,7 @@ describe('PublishedItemSetRepository.getForImportBySlug', () => {
         },
       ],
     });
-    const src = await repo.getForImportBySlug('weekly-abc123');
+    const src = await repo.getBySlugWithId('weekly-abc123');
     expect(src).not.toBeNull();
     expect(src!.id).toBe('pub-9');
     expect(src!.snapshot.items).toHaveLength(1);
@@ -396,14 +405,14 @@ describe('PublishedItemSetRepository.getForImportBySlug', () => {
         },
       ],
     });
-    const src = await repo.getForImportBySlug('pancakes-xyz');
+    const src = await repo.getBySlugWithId('pancakes-xyz');
     expect(src!.snapshot.kind).toBe('recipe');
     expect(src!.snapshot.title).toBe('Pancakes');
   });
 
   it('returns null for an unknown slug', async () => {
     const { repo } = makeRepo({ selectRows: [] });
-    expect(await repo.getForImportBySlug('nope')).toBeNull();
+    expect(await repo.getBySlugWithId('nope')).toBeNull();
   });
 });
 
@@ -414,6 +423,141 @@ describe('slugify edge cases (via publishList)', () => {
       sourceItems: [],
     });
     const result = await repo.publishList('u1', 'b1', 'l1');
-    expect(result!.slug).toMatch(/^item-[a-z0-9]{6}$/);
+    expect(result!.published.slug).toMatch(/^item-[a-z0-9]{6}$/);
+  });
+});
+
+describe('published photos (P.9a, decisions 4 and 8)', () => {
+  const recipeHeader = [
+    {
+      title: 'Stew',
+      instructions: null,
+      servings: null,
+      prep_minutes: null,
+      cook_minutes: null,
+      source_url: null,
+    },
+  ];
+  const IMG_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const IMG_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  it('maps the source photo rows into the snapshot, and nothing else', async () => {
+    const { repo } = makeRepo({
+      sourceHeader: recipeHeader,
+      sourcePhotos: [
+        {
+          id: IMG_A,
+          sort_order: 0,
+          is_primary: true,
+          width: 1200,
+          height: 900,
+        },
+        {
+          id: IMG_B,
+          sort_order: 1,
+          is_primary: false,
+          width: 800,
+          height: 600,
+        },
+      ],
+    });
+    const result = await repo.publishRecipe('u1', 'b1', 'r1');
+    expect(result!.published.snapshot.images).toEqual([
+      { id: IMG_A, sort: 0, prim: true, w: 1200, h: 900 },
+      { id: IMG_B, sort: 1, prim: false, w: 800, h: 600 },
+    ]);
+    // The copy plan is what the route acts on; it must name the source.
+    expect(result!.imagesToCopy.map((i) => i.id)).toEqual([IMG_A, IMG_B]);
+    expect(result!.sourceRecipeId).toBe('r1');
+    expect(result!.sourceBudgetId).toBe('b1');
+  });
+
+  it('reads the photos under the SAME transaction as the header lock', async () => {
+    // A concurrent upload or delete between the two reads would leave the
+    // snapshot describing photos that were never copied.
+    const { repo, find } = makeRepo({
+      sourceHeader: recipeHeader,
+      sourcePhotos: [
+        { id: IMG_A, sort_order: 0, is_primary: true, width: 1, height: 1 },
+      ],
+    });
+    await repo.publishRecipe('u1', 'b1', 'r1');
+    const photoReads = find(/FROM recipe_images/);
+    expect(photoReads).toHaveLength(1);
+    // Scoped to the recipe AND the budget, never the recipe alone.
+    expect(photoReads[0].sql).toContain('budget_id');
+  });
+
+  it('unpublish enqueues both variants of every published copy', async () => {
+    const { repo, find } = makeRepo({
+      deleteRows: [
+        {
+          id: 'pub-1',
+          snapshot: {
+            kind: 'recipe',
+            title: 'Stew',
+            items: [],
+            images: [
+              { id: IMG_A, sort: 0, prim: true, w: 1, h: 1 },
+              { id: IMG_B, sort: 1, prim: false, w: 1, h: 1 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(await repo.unpublish('u1', 'pub-1')).toBe(true);
+
+    const queued = find(/INSERT INTO pending_storage_deletions/);
+    expect(queued).toHaveLength(1);
+    // The rows are built by the caller and passed as one parameter object.
+    expect(JSON.stringify(queued[0].values)).toContain(
+      `published/pub-1/${IMG_A}.jpg`,
+    );
+    expect(JSON.stringify(queued[0].values)).toContain(
+      `published/pub-1/${IMG_A}_thumb.jpg`,
+    );
+    expect(JSON.stringify(queued[0].values)).toContain(
+      `published/pub-1/${IMG_B}_thumb.jpg`,
+    );
+  });
+
+  it('unpublish of a photo-free publish enqueues nothing at all', async () => {
+    const { repo, find } = makeRepo({
+      deleteRows: [
+        { id: 'pub-1', snapshot: { kind: 'list', title: 'L', items: [] } },
+      ],
+    });
+    await repo.unpublish('u1', 'pub-1');
+    expect(find(/INSERT INTO pending_storage_deletions/)).toHaveLength(0);
+  });
+
+  it('unpublish tolerates a legacy row whose snapshot predates photos', async () => {
+    // `images` is optional precisely because every row published before this
+    // feature has no such key. An unpublish must not fail over that.
+    const { repo, find } = makeRepo({
+      deleteRows: [{ id: 'pub-1' }],
+    });
+    expect(await repo.unpublish('u1', 'pub-1')).toBe(true);
+    expect(find(/INSERT INTO pending_storage_deletions/)).toHaveLength(0);
+  });
+
+  it('parses a snapshot that arrives from the driver as a JSON string', async () => {
+    const { repo, find } = makeRepo({
+      deleteRows: [
+        {
+          id: 'pub-1',
+          snapshot: JSON.stringify({
+            kind: 'recipe',
+            title: 'Stew',
+            items: [],
+            images: [{ id: IMG_A, sort: 0, prim: true, w: 1, h: 1 }],
+          }),
+        },
+      ],
+    });
+    await repo.unpublish('u1', 'pub-1');
+    expect(
+      JSON.stringify(find(/pending_storage_deletions/)[0].values),
+    ).toContain(`published/pub-1/${IMG_A}.jpg`);
   });
 });

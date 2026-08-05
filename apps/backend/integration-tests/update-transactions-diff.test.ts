@@ -105,13 +105,13 @@ describe('item-event-change repository: diff-based transaction updates', () => {
     incomeItemId = randomUUID();
     transferItemId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
       VALUES
         (${expenseItemId}, ${budgetId}, ${checkingAccountId}, ${expenseCategoryId}, 'Groceries', true,  false, 0),
         (${incomeItemId},  ${budgetId}, ${checkingAccountId}, ${incomeCategoryId},  'Salary',    true,  false, 1)
     `;
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, transfer_to_account_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, transfer_to_account_id, name, spans_period, auto_pay, sort_order)
       VALUES (${transferItemId}, ${budgetId}, ${checkingAccountId}, ${transferCategoryId}, ${savingsAccountId}, 'Move to Savings', false, false, 2)
     `;
 

@@ -80,7 +80,8 @@ const ResolveEventSchema = z.object({
       act: nullToUndefined(z.uuid()),
       cat: nullToUndefined(z.uuid()),
       xfr: nullToUndefined(z.uuid()),
-      trk: z.boolean().nullish(),
+      prg: z.boolean().nullish(),
+      rng: z.boolean().nullish(),
     }),
     change: nullToUndefined(
       z.object({
@@ -393,12 +394,13 @@ flowsApp.post(
               400,
             );
           }
-          // Transfer flows cannot have transaction tracking enabled
-          if (validated.trk) {
+          // Transfers are dated moves between accounts: no progress bar, no
+          // date range.
+          if (validated.prg || validated.rng) {
             return c.json(
               {
                 error:
-                  'Transfer flows cannot have transaction tracking enabled',
+                  'Transfer flows cannot use spending progress or a date range',
               },
               400,
             );
@@ -508,12 +510,13 @@ flowsApp.put(
               400,
             );
           }
-          // Transfer flows cannot have transaction tracking enabled
-          if (validated.trk) {
+          // Transfers are dated moves between accounts: no progress bar, no
+          // date range.
+          if (validated.prg || validated.rng) {
             return c.json(
               {
                 error:
-                  'Transfer flows cannot have transaction tracking enabled',
+                  'Transfer flows cannot use spending progress or a date range',
               },
               400,
             );
@@ -603,12 +606,13 @@ flowsApp.patch(
               400,
             );
           }
-          // Transfer flows cannot have transaction tracking enabled
-          if (validated.trk) {
+          // Transfers are dated moves between accounts: no progress bar, no
+          // date range.
+          if (validated.prg || validated.rng) {
             return c.json(
               {
                 error:
-                  'Transfer flows cannot have transaction tracking enabled',
+                  'Transfer flows cannot use spending progress or a date range',
               },
               400,
             );

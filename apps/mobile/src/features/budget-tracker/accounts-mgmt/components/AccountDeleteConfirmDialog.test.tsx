@@ -6,9 +6,9 @@ import type { Account, Flow } from '@my-eb-app/shared/types/budget-tracker';
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi
-    .fn()
-    .mockImplementation(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
@@ -59,12 +59,13 @@ const account: Account = {
   upd: '2026-05-01',
 } as Account;
 
-function makeFlow(id: string, act: string): Flow {
+function makeFlow(id: string, act: string, xfr?: string): Flow {
   return {
     id,
     bgt: 'budget-1',
     nm: `Flow ${id}`,
     act,
+    ...(xfr ? { xfr } : {}),
     cat: 'cat-1',
     auto: false,
     sort: 1,
@@ -101,6 +102,47 @@ describe('AccountDeleteConfirmDialog - impact analysis and copy', () => {
     expect(screen.getByText(/Scheduled events for those flows/i)).toBeTruthy();
     expect(
       screen.getByText(/Transaction history for those flows/i),
+    ).toBeTruthy();
+  });
+
+  // The backend deletes flows whose transfer DESTINATION is this account as
+  // well as flows that pay from it, so both have to be counted or the dialog
+  // under-reports what the confirm button destroys.
+  it('counts transfer flows whose destination is this account', async () => {
+    mockBudgetTrackerService.flows$ = of([
+      makeFlow('f1', 'acc-1'),
+      makeFlow('f2', 'other-account', 'acc-1'),
+      makeFlow('f3', 'other-account', 'third-account'),
+    ]);
+
+    render(
+      <AccountDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        account={account}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/2 budget flows and schedules/i),
+    ).toBeTruthy();
+  });
+
+  it('counts a flow once when it both pays from and transfers to the account', async () => {
+    mockBudgetTrackerService.flows$ = of([makeFlow('f1', 'acc-1', 'acc-1')]);
+
+    render(
+      <AccountDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        account={account}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/1 budget flow and schedules/i),
     ).toBeTruthy();
   });
 

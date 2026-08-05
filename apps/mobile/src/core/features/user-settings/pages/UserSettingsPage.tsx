@@ -62,11 +62,19 @@ export const UserSettingsPage: React.FC = () => {
   const { canUsePlaid: hasPlaidAccess } = usePlaidAccess({
     requireBudgetPlaid: false,
   });
+  // Always fetch: a subscription that lapses pauses the bank connections
+  // rather than removing them, and the user still has to be able to see and
+  // disconnect them. The list is scoped to the caller, so someone who never
+  // linked a bank gets an empty array and no card. One GET, on this page only.
   const {
     items: plaidItems,
     loading: plaidLoading,
     refresh: refreshPlaidAccounts,
-  } = usePlaidAccounts(hasPlaidAccess);
+  } = usePlaidAccounts(true);
+  // Connections survive the lapse but cannot pull, and no new bank can be
+  // added, so the card renders in a paused state instead of vanishing.
+  const hasPausedBanks = !hasPlaidAccess && plaidItems.length > 0;
+  const showsLinkedAccounts = hasPlaidAccess || hasPausedBanks;
   const { openLink: openPlaidLink, loading: plaidLinkLoading } = usePlaidLink({
     onSuccess: () => {
       void refreshPlaidAccounts();
@@ -276,8 +284,9 @@ export const UserSettingsPage: React.FC = () => {
     { id: 'timezone', label: 'Timezone', icon: timeOutline },
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
     { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
-    // Linked Accounts requires both premium AND plaid beta feature
-    ...(hasPlaidAccess
+    // Linked Accounts requires premium (usePlaidAccess, no budget check:
+    // this card is not scoped to one budget)
+    ...(showsLinkedAccounts
       ? [
           {
             id: 'connected-banks',
@@ -616,8 +625,9 @@ export const UserSettingsPage: React.FC = () => {
               </IonCardContent>
             </IonCard>
 
-            {/* Linked Accounts - only visible for premium users with plaid beta */}
-            {hasPlaidAccess && (
+            {/* Linked Accounts - premium users, plus lapsed subscribers whose
+                connections are paused rather than removed */}
+            {showsLinkedAccounts && (
               <IonCard id="connected-banks">
                 <IonCardHeader>
                   <div className="card-header-with-action">
@@ -627,7 +637,7 @@ export const UserSettingsPage: React.FC = () => {
                         <span>Linked Accounts</span>
                       </div>
                     </IonCardTitle>
-                    {plaidItems.length > 0 && (
+                    {plaidItems.length > 0 && hasPlaidAccess && (
                       <IconButton
                         ionIcon={addOutline}
                         onClick={openPlaidLink}
@@ -645,6 +655,7 @@ export const UserSettingsPage: React.FC = () => {
                     refresh={refreshPlaidAccounts}
                     onConnect={openPlaidLink}
                     connectLoading={plaidLinkLoading}
+                    paused={hasPausedBanks}
                   />
                 </IonCardContent>
               </IonCard>

@@ -27,7 +27,7 @@ const NUMBER_FIELDS = new Set(['amt', 'evy', 'bal', 'sort']);
 const OPTIONAL_STRING_FIELDS = new Set(['des', 'xfr', 'bnk', 'end']);
 
 // Fields that are booleans (null → false)
-const BOOLEAN_FIELDS = new Set(['auto', 'trk', 'hasEnd']);
+const BOOLEAN_FIELDS = new Set(['auto', 'trk', 'prg', 'rng', 'hasEnd']);
 
 // Array fields with numeric elements
 const NUMERIC_ARRAY_FIELDS = new Set(['dys', 'dts']);

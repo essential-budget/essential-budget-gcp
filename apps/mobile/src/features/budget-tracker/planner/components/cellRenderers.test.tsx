@@ -31,7 +31,7 @@ const flowEventRow = (over: Record<string, unknown> = {}) => ({
   item: {
     id: 'flow-1',
     nm: 'Groceries',
-    trk: true,
+    prg: true,
     category: { typ: 'E' },
   },
   ...over,
@@ -59,7 +59,7 @@ describe('AmountCellRenderer', () => {
     render(
       <AmountCellRenderer
         {...params(
-          flowEventRow({ item: { id: 'flow-1', trk: false }, txTotal: 0 }),
+          flowEventRow({ item: { id: 'flow-1', prg: false }, txTotal: 0 }),
           -50000,
         )}
       />,

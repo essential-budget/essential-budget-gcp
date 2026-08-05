@@ -145,12 +145,16 @@ export async function captureDocShot(
   page: Page,
   target: Locator,
   id: string,
-  options: { preserveState?: boolean } = {},
+  options: { preserveState?: boolean; preserveScroll?: boolean } = {},
 ): Promise<void> {
   if (page.isClosed()) throw new Error(`Cannot capture ${id}: page is closed`);
   await target.waitFor({ state: 'visible' });
   await waitForOverlayOpaque(target);
-  await target.scrollIntoViewIfNeeded();
+  // For a target taller than the viewport, scrollIntoViewIfNeeded re-anchors
+  // the frame and undoes any positioning the test set up (e.g. scrolling a
+  // long card so its last rows are in view). preserveScroll keeps the
+  // caller's scroll position.
+  if (!options.preserveScroll) await target.scrollIntoViewIfNeeded();
   await target.evaluate(
     (element) =>
       new Promise<void>((done) => {

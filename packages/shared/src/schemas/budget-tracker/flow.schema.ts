@@ -41,8 +41,13 @@ export const FlowBaseSchema = z.object({
   sort: sortOrderSchema,
   // Optional: How this flow appears on bank statements (Premium feature)
   bnk: z.string().nullish(),
-  // Optional: Transaction Tracking - allows AI to match transactions and track spending against budget
-  trk: z.boolean().nullish(),
+  // Optional: Show Spending Progress - render the transaction progress bar on
+  // planner rows for this flow.
+  prg: z.boolean().nullish(),
+  // Optional: Due Over a Date Range - each event covers the window from its
+  // occurrence to the day before the next occurrence (one-time schedules use
+  // their explicit End Date). Off = the event is due on a single date.
+  rng: z.boolean().nullish(),
   // Optional: Plaid recurring stream ID for deterministic budget sync
   plaidStreamId: z.string().nullish(),
   // Transaction hashes for idempotent processing

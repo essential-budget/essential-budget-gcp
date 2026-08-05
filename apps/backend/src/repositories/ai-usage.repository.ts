@@ -16,6 +16,12 @@ import { sql } from '../db/config';
 import { redisService } from '../services/redis';
 import { createAiQuotaChangeEvent } from '../types/events';
 import {
+  anniversaryWindowStart,
+  anniversaryWindowEnd,
+  monthStartUTC,
+  resolveAllowanceAnchor,
+} from '../utils/anniversary-window';
+import {
   AI_USAGE_TYPE,
   AI_BILLING_SOURCE,
   AI_REASONING_LEVEL,
@@ -106,6 +112,19 @@ export interface MonthlyBudgetCheck {
   imageCostCents: number;
   requestCount: number;
   imageCount: number;
+  /** First instant of the current allowance window (see getAllowanceWindow). */
+  windowStart: Date;
+  /** The moment the allowance resets: the next monthly anniversary. */
+  resetsAt: Date;
+}
+
+/** A user's current monthly allowance window (see getAllowanceWindow). */
+export interface AllowanceWindow {
+  /** The anchor date whose day-of-month the window turns on, or null when the
+   * user has neither a premium activation nor a readable signup date. */
+  anchor: Date | null;
+  start: Date;
+  resetsAt: Date;
 }
 
 export class AIUsageRepository {
@@ -283,12 +302,76 @@ export class AIUsageRepository {
   }
 
   /**
-   * Check if user is within monthly AI budget
+   * Resolve the user's current monthly allowance window.
+   *
+   * Owner rule (2026-07-29, defect log D-002/D-003): allowances reset on the
+   * day of month Premium was first activated (the billing anniversary; the
+   * earliest of the subscription row's creation and a manual premium grant),
+   * falling back to the account signup day for never-premium users, then to
+   * the calendar month if no date is readable at all. The AI dollar budget,
+   * the token backstop, and the free receipt scan window all use this.
+   */
+  async getAllowanceWindow(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<AllowanceWindow> {
+    // row-security-ignore: Query filtered by authenticated user_id
+    const [row] = await sql<
+      Array<{
+        signup_at: Date | null;
+        premium_at: Date | null;
+        manual_premium_set_at: Date | null;
+      }>
+    >`
+      SELECT u.created_at AS signup_at,
+             s.created_at AS premium_at,
+             u.manual_premium_set_at
+      FROM users u
+      LEFT JOIN subscriptions s ON s.user_id = u.id
+      WHERE u.id = ${userId}::UUID
+    `;
+
+    const anchor = resolveAllowanceAnchor({
+      signupAt: row?.signup_at ?? null,
+      premiumAt: row?.premium_at ?? null,
+      manualPremiumSetAt: row?.manual_premium_set_at ?? null,
+    });
+
+    if (!anchor) {
+      return {
+        anchor: null,
+        start: monthStartUTC(now),
+        resetsAt: new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+        ),
+      };
+    }
+    return {
+      anchor,
+      start: anniversaryWindowStart(anchor, now),
+      resetsAt: anniversaryWindowEnd(anchor, now),
+    };
+  }
+
+  /**
+   * Check if user is within their monthly AI budget. The window is the
+   * user's anniversary window (getAllowanceWindow), not the calendar month.
    */
   async checkMonthlyBudget(
     userId: string,
     limitCents: number,
   ): Promise<MonthlyBudgetCheck> {
+    const window = await this.getAllowanceWindow(userId).catch((error) => {
+      console.error('[AI Usage] Failed to resolve allowance window:', error);
+      const now = new Date();
+      return {
+        anchor: null,
+        start: monthStartUTC(now),
+        resetsAt: new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+        ),
+      } satisfies AllowanceWindow;
+    });
     try {
       const result = await sql<
         Array<{
@@ -302,7 +385,7 @@ export class AIUsageRepository {
           image_count: string;
         }>
       >`
-        SELECT * FROM fn_check_monthly_ai_budget(${userId}::UUID, ${limitCents})
+        SELECT * FROM fn_check_monthly_ai_budget(${userId}::UUID, ${limitCents}, ${window.start})
       `;
 
       if (result.length === 0) {
@@ -315,6 +398,8 @@ export class AIUsageRepository {
           imageCostCents: 0,
           requestCount: 0,
           imageCount: 0,
+          windowStart: window.start,
+          resetsAt: window.resetsAt,
         };
       }
 
@@ -329,6 +414,8 @@ export class AIUsageRepository {
         imageCostCents: parseFloat(row.image_cost_cents),
         requestCount: parseInt(row.request_count),
         imageCount: parseInt(row.image_count),
+        windowStart: window.start,
+        resetsAt: window.resetsAt,
       };
     } catch (error) {
       console.error('[AI Usage] Failed to check monthly budget:', error);
@@ -342,18 +429,25 @@ export class AIUsageRepository {
         imageCostCents: 0,
         requestCount: 0,
         imageCount: 0,
+        windowStart: window.start,
+        resetsAt: window.resetsAt,
       };
     }
   }
 
   /**
-   * Get current month's usage for a user. Counts ALL metered AI (general AI,
-   * receipt scans, recipe scans) - they share one unified dollar budget.
+   * Get the current allowance window's usage for a user. Counts ALL metered
+   * AI (general AI, receipt scans, recipe scans) - they share one unified
+   * dollar budget. The window is the user's anniversary window
+   * (getAllowanceWindow); pass `windowStart` to reuse one the caller already
+   * resolved.
    */
-  async getUserMonthlyUsage(userId: string): Promise<UserMonthlyUsage> {
-    const startOfMonth = new Date();
-    startOfMonth.setDate(1);
-    startOfMonth.setHours(0, 0, 0, 0);
+  async getUserMonthlyUsage(
+    userId: string,
+    windowStart?: Date,
+  ): Promise<UserMonthlyUsage> {
+    const startOfMonth =
+      windowStart ?? (await this.getAllowanceWindow(userId)).start;
 
     // toctou-ignore: Read-only analytics query, not an authorization check
     const result = await sql<AIUsageMonthlyRow[]>`

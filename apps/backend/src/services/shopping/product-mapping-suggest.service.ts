@@ -13,6 +13,16 @@
 import { z } from 'zod';
 import { createFlowRepository } from '../../repositories/flow.repository';
 import { createTrackedAIProvider } from '../../lib/services/ai-provider-tracked.service';
+
+/**
+ * Injectable factories (P.6a/P.9b deps-holder pattern): read at CALL time so
+ * the unit test stubs them here instead of mock.module-ing the modules,
+ * which is load-order dependent under bun's process-global mocks (D-035).
+ */
+export const productMappingSuggestDeps = {
+  createFlowRepository,
+  createTrackedAIProvider,
+};
 import { stripBoundsForGemini } from '../receipt-parse.schema';
 import { MONTHLY_AI_BUDGET_CENTS } from '../../lib/config/ai-pricing.config';
 import type {
@@ -49,7 +59,9 @@ export async function suggestProductMappings(opts: {
 
   // The budget's Flows are the candidate list (RLS via findByBudgetId).
   const flows = (
-    await createFlowRepository().findByBudgetId(pgUserId, budgetId)
+    await productMappingSuggestDeps
+      .createFlowRepository()
+      .findByBudgetId(pgUserId, budgetId)
   ).filter((f): f is Flow => f != null);
   // Nothing to map to -> no suggestions; skip the model (no spend).
   if (flows.length === 0) {
@@ -68,7 +80,7 @@ export async function suggestProductMappings(opts: {
   }));
   const messages = buildSuggestMessages(candidateFlows, products);
 
-  const tracked = createTrackedAIProvider(options);
+  const tracked = productMappingSuggestDeps.createTrackedAIProvider(options);
   const response = await tracked.getCompletion(
     pgUserId,
     PRODUCT_MAPPING_SUGGEST_ENDPOINT,

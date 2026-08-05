@@ -105,7 +105,9 @@ async function bestBudgetForYear(
 export async function runReceiptRecapAnnounceJob(
   deps: RecapAnnounceJobDeps = defaultDeps(),
 ): Promise<RecapAnnounceResult> {
-  const startedAt = Date.now();
+  // Read through the injected clock, like storage-deletion.job.ts, so the
+  // budget cutoff is testable rather than wall-clock only.
+  const startedAt = deps.now().getTime();
   const year = String(deps.now().getUTCFullYear() - 1);
   const result: RecapAnnounceResult = {
     processed: 0,
@@ -119,7 +121,7 @@ export async function runReceiptRecapAnnounceJob(
   let cursor = '00000000-0000-0000-0000-000000000000';
 
   for (;;) {
-    if (Date.now() - startedAt > TIME_BUDGET_MS) {
+    if (deps.now().getTime() - startedAt > TIME_BUDGET_MS) {
       result.hasMore = true;
       break;
     }
@@ -142,7 +144,7 @@ export async function runReceiptRecapAnnounceJob(
     cursor = candidates[candidates.length - 1].user_id;
 
     for (const candidate of candidates) {
-      if (Date.now() - startedAt > TIME_BUDGET_MS) {
+      if (deps.now().getTime() - startedAt > TIME_BUDGET_MS) {
         result.hasMore = true;
         break;
       }

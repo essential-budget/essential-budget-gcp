@@ -58,6 +58,13 @@ const ListInsights: React.FC<Props> = ({
   const money = (cents: number, cur: string) =>
     NumberUtils.formatCurrency(cents, cur);
 
+  // Both cards self-gate, so without this the wrapper's padding and gap leave a
+  // band of empty space between the trip plan and the first aisle.
+  const hasReplenish =
+    replenish?.state === 'ready' && replenish.items.length > 0;
+  const hasForecast = forecast?.state === 'ready';
+  if (!hasReplenish && !hasForecast) return null;
+
   return (
     <div className="shopping-insights">
       {replenish && <ReplenishCard result={replenish} onAdd={onAddReplenish} />}
@@ -80,15 +87,7 @@ const ListInsights: React.FC<Props> = ({
             {forecast.flows.map((it) => (
               <li key={it.flowId}>
                 <span>{it.nm}</span>
-                <span>
-                  {money(it.draw, forecast.cur)}
-                  {!it.trk && (
-                    <IonNote className="shopping-insight-card__info">
-                      {' '}
-                      (info only)
-                    </IonNote>
-                  )}
-                </span>
+                <span>{money(it.draw, forecast.cur)}</span>
               </li>
             ))}
           </ul>

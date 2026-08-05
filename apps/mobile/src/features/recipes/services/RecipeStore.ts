@@ -29,6 +29,12 @@ interface RecipeDetailPayload {
   recipeId: string;
   ingredients: RecipeDetail['ingredients'];
   cost: RecipeDetail['cost'];
+  /** Photos travel with the detail payload. This field is REQUIRED rather than
+   * optional on purpose: the store rebuilds detail by hand in four places, and
+   * an optional field is exactly how one of them silently drops it between the
+   * HTTP read and `detail$` (the bug closeout-hydration.test.ts documents one
+   * store over). Required means the compiler finds every site instead. */
+  images: RecipeDetail['images'];
 }
 
 /** Compose the open recipe's detail from the header cache + the detail payload:
@@ -42,7 +48,12 @@ function composeDetail(
   if (!payload) return null;
   const recipe = (recipes ?? []).find((r) => r.id === payload.recipeId);
   if (!recipe) return null;
-  return { recipe, ingredients: payload.ingredients, cost: payload.cost };
+  return {
+    recipe,
+    ingredients: payload.ingredients,
+    cost: payload.cost,
+    images: payload.images,
+  };
 }
 
 /** Two composed details are equal when their parts are the same references, so a
@@ -56,7 +67,8 @@ function sameComposedDetail(
   return (
     a.recipe === b.recipe &&
     a.ingredients === b.ingredients &&
-    a.cost === b.cost
+    a.cost === b.cost &&
+    a.images === b.images
   );
 }
 
@@ -224,6 +236,7 @@ export class RecipeStore {
       recipeId: detail.recipe.id,
       ingredients: detail.ingredients,
       cost: detail.cost,
+      images: detail.images,
     });
   }
 

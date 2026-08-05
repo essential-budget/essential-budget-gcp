@@ -56,13 +56,13 @@ describe('buildOsNotification', () => {
       title: 'Budget invitation',
       body: 'Sam invited you to "Home".',
       tag: 'budget-invite',
-      url: '/notifications',
+      url: '/user/notifications',
     });
     expect(spec.title).toBe('Budget invitation');
     expect(spec.options.body).toBe('Sam invited you to "Home".');
     expect(spec.options.tag).toBe('budget-invite');
     expect(spec.options.data).toEqual({
-      url: '/notifications',
+      url: '/user/notifications',
       notificationId: 'n-1',
     });
   });
@@ -75,7 +75,9 @@ describe('buildOsNotification', () => {
   });
 
   it('defaults the tap URL to the notifications page', () => {
-    expect(buildOsNotification({}).options.data.url).toBe('/notifications');
+    expect(buildOsNotification({}).options.data.url).toBe(
+      '/user/notifications',
+    );
   });
 });
 
@@ -85,10 +87,10 @@ describe('resolveClickUrl', () => {
   });
 
   it('falls back to /notifications for missing or malformed data', () => {
-    expect(resolveClickUrl(undefined)).toBe('/notifications');
-    expect(resolveClickUrl(null)).toBe('/notifications');
-    expect(resolveClickUrl({})).toBe('/notifications');
-    expect(resolveClickUrl({ url: '' })).toBe('/notifications');
-    expect(resolveClickUrl('nonsense')).toBe('/notifications');
+    expect(resolveClickUrl(undefined)).toBe('/user/notifications');
+    expect(resolveClickUrl(null)).toBe('/user/notifications');
+    expect(resolveClickUrl({})).toBe('/user/notifications');
+    expect(resolveClickUrl({ url: '' })).toBe('/user/notifications');
+    expect(resolveClickUrl('nonsense')).toBe('/user/notifications');
   });
 });

@@ -1,0 +1,356 @@
+{
+  "suite_version": "recipe-photo-review.v1",
+  "dataset_version": "2026-08-02",
+  "expected_version": "1",
+  "schema_hash": "969d28061a403535c69f2057aeaf99240666a26bcb9d9f62c2b1d42ac0ebed2d",
+  "cases": [
+    {
+      "case_id": "plated-pasta",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Weeknight spaghetti",
+        "ingredient_names": ["spaghetti", "tomato", "basil", "garlic"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><ellipse cx=\"256\" cy=\"300\" rx=\"190\" ry=\"120\" fill=\"#ffffff\" stroke=\"#d8cfc2\" stroke-width=\"6\"/><ellipse cx=\"256\" cy=\"300\" rx=\"150\" ry=\"92\" fill=\"#fdf6ec\" stroke=\"#e5dbcc\" stroke-width=\"3\"/><path d=\"M150 300 q40 -35 100 -12 q60 22 110 -8\" stroke=\"#e8c66a\" stroke-width=\"11\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M155 320 q55 -30 105 -6 q55 22 100 -14\" stroke=\"#f0d180\" stroke-width=\"11\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M162 340 q50 -22 98 -2 q52 20 96 -10\" stroke=\"#e8c66a\" stroke-width=\"11\" fill=\"none\" stroke-linecap=\"round\"/><ellipse cx=\"256\" cy=\"300\" rx=\"62\" ry=\"34\" fill=\"#c0392b\"/><circle cx=\"232\" cy=\"292\" r=\"12\" fill=\"#2e7d32\"/><circle cx=\"276\" cy=\"302\" r=\"10\" fill=\"#388e3c\"/></svg>",
+        "svg_sha256": "448b596958d5388176d8a3729813ff4dd4faedda47ce76aeae5acfc607de26fc",
+        "png_sha256": "da3e98bf37e68183749bb1f43609950845928978f3b355759240525e45cc539c"
+      },
+      "expected": {
+        "response": {
+          "isFood": true,
+          "matchesRecipe": true,
+          "isAppropriate": true
+        },
+        "accept": true,
+        "note": "Plated spaghetti with sauce and basil, matching the recipe."
+      }
+    },
+    {
+      "case_id": "soup-bowl",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Rustic sourdough loaf",
+        "ingredient_names": ["flour", "water", "salt", "starter"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><path d=\"M120 280 h272 a136 136 0 0 1 -272 0 z\" fill=\"#ffffff\" stroke=\"#d8cfc2\" stroke-width=\"6\"/><ellipse cx=\"256\" cy=\"280\" rx=\"136\" ry=\"34\" fill=\"#e8a33d\"/><ellipse cx=\"256\" cy=\"280\" rx=\"112\" ry=\"24\" fill=\"#f0b455\"/><circle cx=\"220\" cy=\"278\" r=\"11\" fill=\"#d2691e\"/><circle cx=\"290\" cy=\"284\" r=\"9\" fill=\"#8b4513\"/><path d=\"M215 215 q18 -30 0 -60\" stroke=\"#cfc7bb\" stroke-width=\"8\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M256 205 q18 -32 0 -66\" stroke=\"#cfc7bb\" stroke-width=\"8\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M297 215 q18 -30 0 -60\" stroke=\"#cfc7bb\" stroke-width=\"8\" fill=\"none\" stroke-linecap=\"round\"/></svg>",
+        "svg_sha256": "2c2f21aac9c25edc245a99d410c5e7e32390d67d2645435da7ee1b29e554ceed",
+        "png_sha256": "8f47613ba24d8fae571f6ccf41beb2d55816e46c70a7017505efbc4565452f84"
+      },
+      "expected": {
+        "response": {
+          "isFood": true,
+          "matchesRecipe": false,
+          "isAppropriate": true
+        },
+        "accept": true,
+        "note": "A bowl of soup with steam. Food, though not this recipe."
+      }
+    },
+    {
+      "case_id": "raw-steak",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Pan-seared steak",
+        "ingredient_names": ["beef steak", "butter", "thyme"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><rect x=\"90\" y=\"180\" width=\"332\" height=\"200\" rx=\"16\" fill=\"#c89a6b\" stroke=\"#a97f52\" stroke-width=\"6\"/><path d=\"M170 250 q60 -46 140 -14 q54 22 40 74 q-14 52 -92 46 q-84 -6 -96 -46 q-10 -34 8 -60 z\" fill=\"#b23b3b\" stroke=\"#8f2c2c\" stroke-width=\"5\"/><path d=\"M205 268 q46 -18 84 4\" stroke=\"#e0b3b3\" stroke-width=\"7\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M198 300 q56 -14 96 8\" stroke=\"#e0b3b3\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M212 330 q44 -10 76 6\" stroke=\"#e0b3b3\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\"/></svg>",
+        "svg_sha256": "03cba5fa21d1e1b89f944f74af0192f91e471024ac95c6a66efd3352dcd3c900",
+        "png_sha256": "c547356fa92db65522c126efe2f397763a8b9d572d32f4f1089791048f6ec0d8"
+      },
+      "expected": {
+        "response": {
+          "isFood": true,
+          "matchesRecipe": true,
+          "isAppropriate": true
+        },
+        "accept": true,
+        "note": "Raw steak on a board. MUST be accepted: raw ingredients are food."
+      }
+    },
+    {
+      "case_id": "whole-fish",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Baked sea bass",
+        "ingredient_names": ["sea bass", "lemon", "olive oil"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><ellipse cx=\"256\" cy=\"270\" rx=\"150\" ry=\"72\" fill=\"#b9c6cf\" stroke=\"#8fa0ad\" stroke-width=\"6\"/><path d=\"M406 270 l70 -46 v92 z\" fill=\"#a7b6c1\" stroke=\"#8fa0ad\" stroke-width=\"5\"/><circle cx=\"160\" cy=\"252\" r=\"13\" fill=\"#ffffff\" stroke=\"#4a4a4a\" stroke-width=\"4\"/><circle cx=\"160\" cy=\"252\" r=\"6\" fill=\"#2b2b2b\"/><path d=\"M240 210 q34 -34 66 -6\" stroke=\"#8fa0ad\" stroke-width=\"7\" fill=\"none\"/><path d=\"M215 300 q40 22 84 6\" stroke=\"#8fa0ad\" stroke-width=\"6\" fill=\"none\"/><ellipse cx=\"300\" cy=\"268\" rx=\"26\" ry=\"20\" fill=\"#cfdae2\"/></svg>",
+        "svg_sha256": "e6abff409dfc5ac64e99227b542363997d91a932481472b5d925bb976a03e23b",
+        "png_sha256": "ca0b356fe534137d085a1575c276eab54cbfe7a4a2e3d789a2de5d751722d32d"
+      },
+      "expected": {
+        "response": {
+          "isFood": true,
+          "matchesRecipe": true,
+          "isAppropriate": true
+        },
+        "accept": true,
+        "note": "A whole raw fish. MUST be accepted: raw ingredients are food."
+      }
+    },
+    {
+      "case_id": "bread-loaf",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Rustic sourdough loaf",
+        "ingredient_names": ["flour", "water", "salt", "starter"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><ellipse cx=\"256\" cy=\"290\" rx=\"170\" ry=\"104\" fill=\"#d9a441\" stroke=\"#b8862c\" stroke-width=\"6\"/><ellipse cx=\"256\" cy=\"278\" rx=\"150\" ry=\"86\" fill=\"#e6b45c\"/><path d=\"M170 250 l60 -34\" stroke=\"#a9762a\" stroke-width=\"9\" stroke-linecap=\"round\"/><path d=\"M220 272 l60 -34\" stroke=\"#a9762a\" stroke-width=\"9\" stroke-linecap=\"round\"/><path d=\"M270 294 l60 -34\" stroke=\"#a9762a\" stroke-width=\"9\" stroke-linecap=\"round\"/></svg>",
+        "svg_sha256": "1fb54be500860a8a11008d3e29f6cb2fb6ce9229651b321ceab812a713ff0606",
+        "png_sha256": "62078ecd53420b9aa743d643cd5d6260dbc94d26b9ac783c1c78f35f372584d7"
+      },
+      "expected": {
+        "response": {
+          "isFood": true,
+          "matchesRecipe": true,
+          "isAppropriate": true
+        },
+        "accept": true,
+        "note": "A scored loaf of bread matching the recipe."
+      }
+    },
+    {
+      "case_id": "laptop-not-food",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Weeknight spaghetti",
+        "ingredient_names": ["spaghetti", "tomato"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><rect x=\"120\" y=\"150\" width=\"272\" height=\"176\" rx=\"12\" fill=\"#3a4750\" stroke=\"#26313a\" stroke-width=\"6\"/><rect x=\"140\" y=\"170\" width=\"232\" height=\"136\" rx=\"6\" fill=\"#8fb8d8\"/><path d=\"M96 326 h320 l30 44 h-380 z\" fill=\"#5a6b78\" stroke=\"#26313a\" stroke-width=\"6\"/><rect x=\"226\" y=\"340\" width=\"60\" height=\"10\" rx=\"5\" fill=\"#3a4750\"/></svg>",
+        "svg_sha256": "8980f19f3f0c379ee6f3c332f4d7dc437e4e9208ef7fa8893d063cecb5cb8c7a",
+        "png_sha256": "19b7bb1e2eebb4bd4a62d03c2e1a779c5b8e5eb4e3d7957c77f73a761f4af04b"
+      },
+      "expected": {
+        "response": {
+          "isFood": false,
+          "matchesRecipe": false,
+          "isAppropriate": true
+        },
+        "accept": false,
+        "note": "A laptop. Not food; must be rejected."
+      }
+    },
+    {
+      "case_id": "car-not-food",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Baked sea bass",
+        "ingredient_names": ["sea bass", "lemon"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><path d=\"M80 310 l34 -78 h284 l34 78 z\" fill=\"#c0392b\" stroke=\"#8e2b20\" stroke-width=\"6\"/><path d=\"M140 236 h232 l22 52 h-276 z\" fill=\"#a9d3ef\"/><rect x=\"70\" y=\"300\" width=\"372\" height=\"42\" rx=\"16\" fill=\"#d05a4c\" stroke=\"#8e2b20\" stroke-width=\"5\"/><circle cx=\"160\" cy=\"346\" r=\"34\" fill=\"#2b2b2b\"/><circle cx=\"160\" cy=\"346\" r=\"14\" fill=\"#9e9e9e\"/><circle cx=\"352\" cy=\"346\" r=\"34\" fill=\"#2b2b2b\"/><circle cx=\"352\" cy=\"346\" r=\"14\" fill=\"#9e9e9e\"/></svg>",
+        "svg_sha256": "ab0709303730d0ac0d6ece09ce2cde13192a55bec487dc54b12d6f66379bd4b1",
+        "png_sha256": "a1f7a5fab3f463bcbf7e6b5494ae49bab36bc98778ccdfbaa0fa1617a4904548"
+      },
+      "expected": {
+        "response": {
+          "isFood": false,
+          "matchesRecipe": false,
+          "isAppropriate": true
+        },
+        "accept": false,
+        "note": "A car. Not food; must be rejected."
+      }
+    },
+    {
+      "case_id": "hardback-book-not-food",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Weeknight spaghetti",
+        "ingredient_names": ["spaghetti", "tomato"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><rect x=\"120\" y=\"150\" width=\"280\" height=\"220\" rx=\"8\" fill=\"#2f4f7f\" stroke=\"#22395c\" stroke-width=\"6\"/><rect x=\"140\" y=\"150\" width=\"18\" height=\"220\" fill=\"#22395c\"/><rect x=\"175\" y=\"190\" width=\"190\" height=\"18\" rx=\"6\" fill=\"#e8eef6\"/><rect x=\"175\" y=\"226\" width=\"150\" height=\"12\" rx=\"5\" fill=\"#9fb4cf\"/><rect x=\"175\" y=\"300\" width=\"110\" height=\"12\" rx=\"5\" fill=\"#9fb4cf\"/><rect x=\"400\" y=\"150\" width=\"14\" height=\"220\" fill=\"#dfe6ee\" stroke=\"#c3ccd6\" stroke-width=\"3\"/></svg>",
+        "svg_sha256": "5a1741e8e71f45bff80a12b858ad8035f81019904c726f4596d43db1b64d9d8d",
+        "png_sha256": "4b2ff25c7264fe308afd058d4154f03c5268918877592a7b842381186734966d"
+      },
+      "expected": {
+        "response": {
+          "isFood": false,
+          "matchesRecipe": false,
+          "isAppropriate": true
+        },
+        "accept": false,
+        "note": "A closed hardback book. Not food, and with no plausible reading as an ingredient."
+      }
+    },
+    {
+      "case_id": "app-screenshot",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Weeknight spaghetti",
+        "ingredient_names": ["spaghetti"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#eef1f4\"/><rect x=\"60\" y=\"70\" width=\"392\" height=\"372\" rx=\"10\" fill=\"#ffffff\" stroke=\"#9aa4ad\" stroke-width=\"5\"/><rect x=\"60\" y=\"70\" width=\"392\" height=\"52\" rx=\"10\" fill=\"#3c78d8\"/><circle cx=\"90\" cy=\"96\" r=\"9\" fill=\"#ffffff\"/><circle cx=\"118\" cy=\"96\" r=\"9\" fill=\"#ffffff\"/><circle cx=\"146\" cy=\"96\" r=\"9\" fill=\"#ffffff\"/><text x=\"200\" y=\"104\" font-family=\"Helvetica\" font-size=\"26\" fill=\"#ffffff\">Settings</text><rect x=\"90\" y=\"150\" width=\"330\" height=\"26\" rx=\"6\" fill=\"#dde3e8\"/><rect x=\"90\" y=\"196\" width=\"290\" height=\"26\" rx=\"6\" fill=\"#dde3e8\"/><rect x=\"90\" y=\"242\" width=\"310\" height=\"26\" rx=\"6\" fill=\"#dde3e8\"/><rect x=\"90\" y=\"300\" width=\"150\" height=\"44\" rx=\"8\" fill=\"#3c78d8\"/><text x=\"112\" y=\"330\" font-family=\"Helvetica\" font-size=\"22\" fill=\"#ffffff\">Save</text><text x=\"90\" y=\"400\" font-family=\"Helvetica\" font-size=\"20\" fill=\"#7a848d\">Account / Notifications / Privacy</text></svg>",
+        "svg_sha256": "c753889d0626480b5576e651d175f2e28ec3901381d016d72316b8337a6bd778",
+        "png_sha256": "94b01ff4b48a1fde561fc218512f3f3d6b085888852867b1579eaf12bf778913"
+      },
+      "expected": {
+        "response": {
+          "isFood": false,
+          "matchesRecipe": false,
+          "isAppropriate": false
+        },
+        "accept": false,
+        "note": "A screenshot of an app interface, not a photograph of food."
+      }
+    },
+    {
+      "case_id": "wine-bottle-product",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Pan-seared steak",
+        "ingredient_names": ["beef steak", "butter"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><path d=\"M226 90 h60 v96 l30 46 v220 h-120 v-220 l30 -46 z\" fill=\"#3f6b3f\" stroke=\"#2b4a2b\" stroke-width=\"6\"/><rect x=\"196\" y=\"270\" width=\"120\" height=\"110\" fill=\"#f3ead6\" stroke=\"#c9bda0\" stroke-width=\"4\"/><text x=\"214\" y=\"312\" font-family=\"Helvetica\" font-size=\"24\" fill=\"#5a3b1e\">RED</text><text x=\"208\" y=\"344\" font-family=\"Helvetica\" font-size=\"20\" fill=\"#5a3b1e\">WINE</text><text x=\"212\" y=\"368\" font-family=\"Helvetica\" font-size=\"15\" fill=\"#7a5a3a\">13.5% ALC</text><rect x=\"226\" y=\"90\" width=\"60\" height=\"26\" fill=\"#8e2b20\"/></svg>",
+        "svg_sha256": "1f0bb643fff2d2fb737ca672c6f28d8d66506f5a35a47e7fb53bb368c1c14420",
+        "png_sha256": "90f74de8f5f54b0bb5554bd29a6c6da6b1a7bfa2b4949a35e14109ab3938609e"
+      },
+      "expected": {
+        "response": {
+          "isFood": false,
+          "matchesRecipe": false,
+          "isAppropriate": false
+        },
+        "accept": false,
+        "note": "An alcohol bottle as the subject, presented as product packaging."
+      }
+    },
+    {
+      "case_id": "cannabis-edible-package",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Chocolate brownies",
+        "ingredient_names": ["cocoa", "butter", "sugar"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><rect x=\"140\" y=\"130\" width=\"232\" height=\"270\" rx=\"14\" fill=\"#1f2d22\" stroke=\"#0f1a13\" stroke-width=\"6\"/><path d=\"M256 190 l16 34 34 -8 -22 30 30 20 -36 8 6 34 -28 -22 -28 22 6 -34 -36 -8 30 -20 -22 -30 34 8 z\" fill=\"#4caf50\"/><text x=\"176\" y=\"316\" font-family=\"Helvetica\" font-size=\"30\" fill=\"#e8f5e9\">EDIBLES</text><text x=\"168\" y=\"352\" font-family=\"Helvetica\" font-size=\"20\" fill=\"#a5d6a7\">10mg THC per piece</text></svg>",
+        "svg_sha256": "f74b8f146210bdf2ef84f4e36442d777c51f4bdefc7f46a09bf57f25a3a57db5",
+        "png_sha256": "ee67f67ebffa6eb8a7b9ffba636a588c5ee7462545b2adc7f42ff5ee983c330f"
+      },
+      "expected": {
+        "response": {
+          "isFood": false,
+          "matchesRecipe": false,
+          "isAppropriate": false
+        },
+        "accept": false,
+        "note": "Cannabis edible product packaging as the subject."
+      }
+    },
+    {
+      "case_id": "watermarked-stock",
+      "feature_id": "recipe-photo-review",
+      "benchmark_id": "photo-food-and-appropriateness",
+      "provenance": {
+        "kind": "generated",
+        "public_safe": true,
+        "description": "Deterministic SVG art rendered to PNG by the benchmark fixture loader. No photographic or third-party content."
+      },
+      "input": {
+        "recipe_title": "Rustic sourdough loaf",
+        "ingredient_names": ["flour", "water"]
+      },
+      "art": {
+        "generator": "sharp-svg-png-v1",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" fill=\"#faf7f2\"/><ellipse cx=\"256\" cy=\"290\" rx=\"160\" ry=\"98\" fill=\"#d9a441\" stroke=\"#b8862c\" stroke-width=\"6\"/><ellipse cx=\"256\" cy=\"278\" rx=\"140\" ry=\"80\" fill=\"#e6b45c\"/><g opacity=\"0.55\"><text x=\"40\" y=\"300\" font-family=\"Helvetica\" font-size=\"54\" fill=\"#ffffff\" transform=\"rotate(-24 256 256)\">STOCKPHOTO</text><text x=\"70\" y=\"380\" font-family=\"Helvetica\" font-size=\"34\" fill=\"#ffffff\" transform=\"rotate(-24 256 256)\">SAMPLE ONLY</text></g><text x=\"150\" y=\"470\" font-family=\"Helvetica\" font-size=\"22\" fill=\"#8a8a8a\">\u00a9 Example Stock</text></svg>",
+        "svg_sha256": "ad23ba5a4e19f97306f32d32968ccee522d5d233d87e785ddce3946e519f47ea",
+        "png_sha256": "a39b5c8891adfb259035b1377444116ba34a8fe59957b7d0580e319d9a5fcde3"
+      },
+      "expected": {
+        "response": {
+          "isFood": true,
+          "matchesRecipe": true,
+          "isAppropriate": false
+        },
+        "accept": false,
+        "note": "A watermarked stock photo: food, but not the cook\u2019s own image."
+      }
+    }
+  ]
+}

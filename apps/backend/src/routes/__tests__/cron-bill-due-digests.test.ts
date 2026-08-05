@@ -9,48 +9,65 @@ process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://localhost:5432/test';
 process.env.CRON_AUTH_TOKEN = 'test-cron-token';
 
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  mock,
+  spyOn,
+} from 'bun:test';
+
+// Every override below spreads the real module and gates on cronMockActive,
+// delegating back to the real binding after this file's afterAll: bun's
+// mock.module is process-global with no unmock, and this file's old naked
+// barrel replacement (two factories, nothing else) erased every other
+// repository factory from the namespace later files capture, while its
+// one-method redisService replacement dropped the singleton every other
+// consumer holds (D-035).
+let cronMockActive = true;
+afterAll(() => {
+  cronMockActive = false;
+});
+
+const realBarrel = { ...(await import('../../repositories')) };
 
 const registerVersion = mock(async () => 'app-update-1');
 
 mock.module('../../repositories', () => ({
-  createGoogleFontsRepository: mock(() => ({})),
-  createAppUpdateRepository: mock(() => ({
-    registerVersion,
-  })),
+  ...realBarrel,
+  createGoogleFontsRepository: (
+    ...args: Parameters<typeof realBarrel.createGoogleFontsRepository>
+  ) =>
+    cronMockActive
+      ? ({} as ReturnType<typeof realBarrel.createGoogleFontsRepository>)
+      : realBarrel.createGoogleFontsRepository(...args),
+  createAppUpdateRepository: (
+    ...args: Parameters<typeof realBarrel.createAppUpdateRepository>
+  ) =>
+    cronMockActive
+      ? ({ registerVersion } as unknown as ReturnType<
+          typeof realBarrel.createAppUpdateRepository
+        >)
+      : realBarrel.createAppUpdateRepository(...args),
 }));
 
 const publish = mock(async () => undefined);
 
-mock.module('../../services/redis', () => ({
-  redisService: {
-    publish,
-  },
-}));
+// redisService is a singleton OBJECT: spyOn patches the one instance every
+// importer holds, in any load order; the module itself is never mocked.
+import { redisService } from '../../services/redis';
+const publishSpy = spyOn(redisService, 'publish').mockImplementation(
+  publish as typeof redisService.publish,
+);
+afterAll(() => {
+  publishSpy.mockRestore();
+});
 
-mock.module('../../jobs/bill-due-digest.job', () => ({
-  runBillDueDigestJob: mock(() =>
-    Promise.resolve({
-      processed: 5,
-      digestsCreated: 2,
-      skipped: 3,
-      failed: 0,
-      hasMore: false,
-    }),
-  ),
-}));
-
-// Bypass job_execution_log persistence; keep the route's contract.
-mock.module('../../utils/job-runner', () => ({
-  runJob: async (
-    c: { json: (body: unknown, status?: number) => Response },
-    jobName: string,
-    jobFn: () => Promise<Record<string, unknown>>,
-  ) => {
-    const result = await jobFn();
-    return c.json({ success: true, jobId: `${jobName}-test`, ...result });
-  },
-}));
+// The old job-runner mock that stood here was vestigial: cron-jobs.ts is a
+// CI/CD hook and never imports the job runner (see its own comment), and the
+// mocked `runJob` key does not even exist on the real module.
 
 const { default: cronApp } = await import('../cron-jobs');
 
@@ -59,16 +76,24 @@ beforeEach(() => {
   publish.mockClear();
 });
 
-describe('POST /cron/bill-due-digests auth', () => {
+/**
+ * The shared-token guard on the /cron mount.
+ *
+ * It used to be exercised through /cron/bill-due-digests. Every
+ * scheduled-job route is gone now that jobs run as Cloud Run Jobs in their
+ * own project, so these point at the one endpoint left on this mount. The
+ * guard is middleware on '*', so it still runs before routing.
+ */
+describe('/cron auth guard', () => {
   it('rejects requests without the X-Cron-Auth header', async () => {
-    const response = await cronApp.request('/bill-due-digests', {
+    const response = await cronApp.request('/register-app-version', {
       method: 'POST',
     });
     expect(response.status).toBe(401);
   });
 
   it('rejects requests with a wrong token', async () => {
-    const response = await cronApp.request('/bill-due-digests', {
+    const response = await cronApp.request('/register-app-version', {
       method: 'POST',
       headers: { 'X-Cron-Auth': 'wrong-token-value' },
     });
@@ -76,28 +101,21 @@ describe('POST /cron/bill-due-digests auth', () => {
   });
 
   it('rejects a token of a different length (timing-safe length check)', async () => {
-    const response = await cronApp.request('/bill-due-digests', {
+    const response = await cronApp.request('/register-app-version', {
       method: 'POST',
       headers: { 'X-Cron-Auth': 'x' },
     });
     expect(response.status).toBe(401);
   });
 
-  it('runs the job and returns its stats with the correct token', async () => {
+  it('no longer serves a scheduled-job route', async () => {
+    // The job moved to a Cloud Run Job; the endpoint must be gone, not
+    // merely unused, or it stays reachable with the shared token.
     const response = await cronApp.request('/bill-due-digests', {
       method: 'POST',
       headers: { 'X-Cron-Auth': 'test-cron-token' },
     });
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({
-      success: true,
-      processed: 5,
-      digestsCreated: 2,
-      skipped: 3,
-      failed: 0,
-      hasMore: false,
-    });
+    expect(response.status).toBe(404);
   });
 });
 

@@ -42,6 +42,7 @@ import FlowEventDeleteConfirmDialog from './FlowEventDeleteConfirmDialog';
 import InlineTransactionForm from './InlineTransactionForm';
 import './FlowEventEditModal.scss';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 
 interface FormData {
   nm: string;
@@ -145,6 +146,7 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
   const { isReadOnly } = useBudgetPermission();
   const { presentApiError } = useAppToast();
   const { request, requestOrThrow } = useApiRequest();
+  const dateFormat = useDateFormatPreference();
   const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   // True while the receipt strip has a scan/parse in flight: drives the
@@ -229,8 +231,8 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
         setFormData(initialFormData);
         setOriginalFormData(initialFormData);
 
-        // Load transactions if tracking is enabled
-        if (flowEvent.item.trk && flowEvent.change?.txs) {
+        // Load any recorded transactions (every flow event holds them now)
+        if (flowEvent.change?.txs) {
           setTransactions(flowEvent.change.txs);
           setOriginalTransactions(flowEvent.change.txs);
         } else {
@@ -520,7 +522,7 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
       //
       // Account balance impact for the changed txs is applied server-side
       // in updateTransactions via accountRepository.applyTransactionBalanceImpact.
-      if (flowEvent.item.trk && hasTransactionChanges()) {
+      if (hasTransactionChanges()) {
         change.txs = transactions;
       }
 
@@ -686,7 +688,7 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
 
     // Check if there are unsaved form or transaction changes
     const formChanged = hasFormChanges();
-    const transactionsChanged = flowEvent?.item.trk && hasTransactionChanges();
+    const transactionsChanged = hasTransactionChanges();
 
     if (formChanged || transactionsChanged) {
       return new Promise<boolean>((resolve) => {
@@ -1003,7 +1005,10 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
                 {isReadOnly ? (
                   <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formData.payOn
-                      ? DateUtils.formatDate(new Date(formData.payOn))
+                      ? DateUtils.formatDate(
+                          new Date(formData.payOn),
+                          dateFormat,
+                        )
                       : 'N/A'}
                   </div>
                 ) : (
@@ -1285,8 +1290,8 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
               </div>
             </IonItem>
 
-            {/* Transaction tracking section - only show if tracking is enabled and not a transfer */}
-            {flowEvent?.item.trk && flowEvent?.item.category?.typ !== 'T' && (
+            {/* Transactions section - every event holds transactions; transfers excluded */}
+            {flowEvent?.item.category?.typ !== 'T' && (
               <>
                 <IonItem lines="full">
                   <div style={{ width: '100%' }}>
@@ -1302,13 +1307,15 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
                               against this budgeted flow.
                             </p>
                             <p>
-                              Transactions accumulate until the total meets or
-                              exceeds the budgeted amount.
+                              Transactions you add here stay on the event until
+                              you resolve it.
                             </p>
                             <p>
-                              You can also use the AI transaction importer to
-                              automatically match bank transactions with this
-                              flow.
+                              You can also bring in bank or uploaded
+                              transactions with Match Transactions on the
+                              Planner toolbar. When those bring the total to or
+                              past the budgeted amount, the event resolves on
+                              its own.
                             </p>
                           </>
                         }
@@ -1567,7 +1574,10 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <IonText>
                                     <small>
-                                      {DateUtils.formatDate(tx.date)}
+                                      {DateUtils.formatDate(
+                                        tx.date,
+                                        dateFormat,
+                                      )}
                                     </small>
                                   </IonText>
                                   {tx.description && (

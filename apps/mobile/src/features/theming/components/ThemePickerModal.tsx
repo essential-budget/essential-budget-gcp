@@ -94,6 +94,7 @@ export function ThemePickerModal({
           sortBy: 'popular',
           limit: 50,
           bookmarkedOnly: filters.includes('bookmarked') || undefined,
+          likedOnly: filters.includes('liked') || undefined,
         });
         setCommunityThemes(response.themes);
       } catch (error) {

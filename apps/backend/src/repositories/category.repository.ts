@@ -336,9 +336,9 @@ export class CategoryRepository extends BaseRepository<Category> {
         if (updates.par !== undefined && updates.par !== null) {
           // Defense-in-depth: Lock with RLS check embedded
           const [category] = await this.sqlClient<
-            Array<{ id: string; budget_id: string }>
+            Array<{ id: string; budget_id: string; type: string }>
           >`
-            SELECT c.id, c.budget_id FROM categories c
+            SELECT c.id, c.budget_id, c.type FROM categories c
             WHERE c.id = ${categoryId}
               AND EXISTS (
                 SELECT 1 FROM budget_access ba
@@ -350,6 +350,27 @@ export class CategoryRepository extends BaseRepository<Category> {
             FOR UPDATE
           `;
           if (!category) return null;
+
+          // A subcategory must share its parent's type. The tree renders one
+          // section per type, so a mismatch is unreachable by drag there, but
+          // the search view flattens all three types into a single tree where
+          // a cross-type drop IS reachable. Nothing else downstream re-checks
+          // it, and the sign rule reads type off the category, so a mismatched
+          // pair silently files income under an expense parent.
+          const effectiveType = updates.typ ?? category.type;
+          const [parent] = await this.sqlClient<Array<{ type: string }>>`
+            SELECT c.type FROM categories c
+            WHERE c.id = ${updates.par}
+              AND c.budget_id = ${category.budget_id}
+          `;
+          if (!parent) {
+            throw new Error('Parent category not found in this budget.');
+          }
+          if (parent.type !== effectiveType) {
+            throw new Error(
+              'A category can only sit under a parent of the same type.',
+            );
+          }
 
           // Defense-in-depth: budget_id filter ensures we only check children within same budget
           // toctou-ignore: This is a business rule check (no deep nesting), not a security check.
@@ -684,48 +705,6 @@ export class CategoryRepository extends BaseRepository<Category> {
       visited.add(currentId);
       currentId = parentMap.get(currentId) || null;
     }
-  }
-
-  // ============================================================================
-  // BULK RESTORE METHODS (for AtomicOperations service - no SSE events)
-  // ============================================================================
-
-  /**
-   * Bulk create categories for restore operations
-   * Does not emit SSE events - caller handles event publishing
-   * @param pgUserId - PostgreSQL user ID for RLS verification
-   */
-  async bulkCreate(
-    pgUserId: string,
-    budgetId: string,
-    categories: Array<{
-      name: string;
-      type: string;
-      sortOrder: number;
-    }>,
-  ): Promise<void> {
-    if (categories.length === 0) return;
-
-    const names = categories.map((c) => c.name);
-    const types = categories.map((c) => c.type);
-    const sortOrders = categories.map((c) => c.sortOrder);
-
-    // Defense-in-depth: Bulk INSERT with RLS check
-    await this.sqlClient`
-      INSERT INTO categories (budget_id, name, type, sort_order)
-      SELECT
-        ${budgetId}::uuid,
-        unnest(${names}::text[]),
-        unnest(${types}::text[]),
-        unnest(${sortOrders}::int[])
-      WHERE EXISTS (
-        SELECT 1 FROM budget_access ba
-        WHERE ba.budget_id = ${budgetId}::uuid
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-          AND ba.permission IN ('edit', 'owner')
-      )
-    `;
   }
 
   /**

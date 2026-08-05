@@ -5,7 +5,7 @@
  *
  *   - confirming a fully-mapped receipt posts ONE transaction per mapped Item
  *     toward its open event, with the D2 allocation (each Item's product lines plus
- *     its proportional share of the non-product pool), and turns tracking ON for
+ *     its proportional share of the non-product pool), for
  *     every involved Item (D4);
  *   - a receipt with an unmapped real product line is REJECTED (D4b: nothing posts);
  *   - re-confirming reverses then reposts (no duplicate);
@@ -95,11 +95,11 @@ async function balanceFlags(): Promise<Array<boolean | null>> {
   return rows.map((r) => r.balance_applied);
 }
 
-async function trackingFor(itemId: string): Promise<boolean> {
+async function spansPeriodFor(itemId: string): Promise<boolean> {
   const [row] = (await sql`
-    SELECT track_actuals FROM flows WHERE id = ${itemId}::uuid
-  `) as unknown as Array<{ track_actuals: boolean }>;
-  return row?.track_actuals ?? false;
+    SELECT spans_period FROM flows WHERE id = ${itemId}::uuid
+  `) as unknown as Array<{ spans_period: boolean }>;
+  return row?.spans_period ?? false;
 }
 
 /** Checking-account balance in cents (D8 assertions). */
@@ -167,16 +167,17 @@ beforeAll(async () => {
   await sql`INSERT INTO accounts (id, budget_id, name, balance, sort_order) VALUES (${accountId}, ${budgetId}, 'Checking', 0, 0)`;
   await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${budgetId}, 'Groceries', 'E', 0)`;
 
-  // Both Items start NOT tracking (confirm must turn them on, D4); both have an
-  // open monthly event so confirm is allowed for both buckets.
+  // Both shared flows span their periods (accumulate below budget), so no
+  // shared event ever resolves and every test finds its open June events.
+  // The dated-flow resolve rule has its own isolated test below.
   await sql`
-    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
-    VALUES (${itemA}, ${budgetId}, ${accountId}, ${categoryId}, 'Groceries', false, 0)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
+    VALUES (${itemA}, ${budgetId}, ${accountId}, ${categoryId}, 'Groceries', true, 0)
   `;
   schA = await addMonthlySchedule(itemA, 20000);
   await sql`
-    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
-    VALUES (${itemB}, ${budgetId}, ${accountId}, ${categoryId}, 'Paper Goods', false, 1)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
+    VALUES (${itemB}, ${budgetId}, ${accountId}, ${categoryId}, 'Paper Goods', true, 1)
   `;
   await addMonthlySchedule(itemB, 5000);
 
@@ -221,7 +222,7 @@ afterEach(async () => {
   // not-bank-matched receipt (the D8 guard test sets matched_transaction_hash).
   await sql`DELETE FROM transactions WHERE budget_id = ${budgetId}`;
   await sql`DELETE FROM transaction_hashes th USING flows i WHERE th.flow_id = i.id AND i.budget_id = ${budgetId}`;
-  await sql`UPDATE flows SET track_actuals = false WHERE budget_id = ${budgetId}`;
+  await sql`UPDATE flows SET spans_period = true WHERE budget_id = ${budgetId}`;
   await sql`UPDATE accounts SET balance = 0 WHERE budget_id = ${budgetId}`;
   await sql`UPDATE receipts SET matched_transaction_hash = NULL WHERE budget_id = ${budgetId}`;
   // Slice 3d: the per-line composition snapshot (a raw transaction DELETE does not
@@ -279,15 +280,48 @@ function findAccountBalanceEvent(): AccountBalanceEvent | undefined {
 }
 
 describe('confirmAssociation - posting', () => {
-  test('posts an allocated transaction per Item and turns tracking ON (D2 + D4)', async () => {
+  test('a dated flow (spans_period false) resolves on its first posting', async () => {
+    // Isolated fixture: own flow, mapping rule, and receipt, so resolving its
+    // event cannot starve the shared tests of their open events.
+    const flowC = randomUUID();
+    const receiptC = randomUUID();
+    await sql`
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
+      VALUES (${flowC}, ${budgetId}, ${accountId}, ${categoryId}, 'Electric Bill', false, 9)
+    `;
+    await addMonthlySchedule(flowC, 9200);
+    await sql`
+      INSERT INTO product_budget_mappings (budget_id, product_canonical, taxonomy_version, flow_id, source)
+      VALUES (${budgetId}, 'electricity', 1, ${flowC}, 'M')
+    `;
+    await sql`INSERT INTO receipts (id, budget_id, receipt_date, merchant_raw, merchant_normalized, subtotal_amount, total_amount) VALUES (${receiptC}, ${budgetId}, ${RECEIPT_DATE}, 'City Power', 'CITY POWER', 9200, 9200)`;
+    await sql`
+      INSERT INTO receipt_line_items (receipt_id, budget_id, line_no, raw_text, product_canonical, taxonomy_version, total_price, is_discount)
+      VALUES (${receiptC}, ${budgetId}, 1, 'ELECTRIC SERVICE', 'electricity', 1, 9200, false)
+    `;
+
+    const result = await confirmAssociation(
+      { ...opts(), receiptId: receiptC },
+      repo(),
+    );
+    expect(result?.status).toBe('ok');
+    if (result?.status !== 'ok') throw new Error('expected ok');
+    expect(result.response.posted).toBe(1);
+    // Tracking retired: a dated bill resolves on its first posting, the same
+    // rule as a bank match on a dated bill. Its settings do not change.
+    expect(result.response.resolved).toBe(1);
+    expect(await spansPeriodFor(flowC)).toBe(false);
+  });
+
+  test('posts an allocated transaction per Item; range flows accumulate', async () => {
     const result = await confirmAssociation(opts(), repo());
     expect(result?.status).toBe('ok');
     if (result?.status !== 'ok') throw new Error('expected ok');
     expect(result.response.posted).toBe(2);
-    expect(result.response.resolved).toBe(0); // both below budget -> accumulate
-    // Flow wire key only (flow rename slice 5.1).
-    expect(result.response.flowsTracked.sort()).toEqual([itemA, itemB].sort());
-    expect(result.response).not.toHaveProperty('itemsTracked');
+    // Both flows span their periods and are below budget -> accumulate.
+    expect(result.response.resolved).toBe(0);
+    // Tracking retired: the confirm response carries no flowsTracked.
+    expect(result.response).not.toHaveProperty('flowsTracked');
 
     const txns = await txnsForReceipt();
     expect(txns).toHaveLength(2);
@@ -305,8 +339,9 @@ describe('confirmAssociation - posting', () => {
     });
     expect(txns[0].amount + txns[1].amount).toBe(1900);
 
-    expect(await trackingFor(itemA)).toBe(true);
-    expect(await trackingFor(itemB)).toBe(true);
+    // Confirming changes neither flow's settings (tracking retired).
+    expect(await spansPeriodFor(itemA)).toBe(true);
+    expect(await spansPeriodFor(itemB)).toBe(true);
 
     // D8: a cash/unsynced receipt moves the bank balance like a manual
     // transaction. Both Items are expenses on Checking, so it drops by the total.
@@ -354,9 +389,9 @@ describe('confirmAssociation - D8 bank-matched guard', () => {
     const result = await confirmAssociation(opts(), repo());
     expect(result?.status).toBe('ok');
 
-    // Items still post (the event is filled, tracking turns on)...
+    // Items still post (the event is filled)...
     expect(await txnsForReceipt()).toHaveLength(2);
-    expect(await trackingFor(itemA)).toBe(true);
+    expect(await spansPeriodFor(itemA)).toBe(true);
     // ...but the balance does NOT move (the bank feed owns it - no double-count).
     expect(await accountBalance()).toBe(0);
 

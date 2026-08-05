@@ -181,18 +181,22 @@ export type ShoppingSuggestionsResponse = z.infer<
 // --- Phase 3 intelligence read payloads (all computed, never stored) --------
 
 /**
- * "Where to buy this list" (plan section 7.2). Two views over the holder's own
- * per-store receipt history: the cheapest single store (one-stop) and a per-item
- * multi-store breakdown (each item where it is cheapest), with the optimized
- * split total. `state: 'sparse'` drives the cold-start locked-card preview until
- * there are at least two stores to compare.
+ * The list's trip plan (plan section 7.2). Two views over the holder's own
+ * per-store receipt history, priced at the quantities on the list: the cheapest
+ * single store (one stop) and a per-item multi-store breakdown (each item where
+ * it is cheapest), with the split total. `state: 'sparse'` means there are not
+ * yet two comparable stores, and the trip plan is simply not offered.
  */
 export const ListStorePerItemSchema = z.object({
   prod: z.string(),
   name: z.string(),
   unit: z.string().nullable(),
   store: z.string(), // cheapest store display name for this item
-  price: z.number().int(), // cents
+  qty: z.number(), // quantity on the list
+  price: z.number().int(), // cents, per unit at that store
+  lineTotal: z.number().int(), // cents, price x qty
+  /** Per-unit price at the one-stop store, null when it does not carry this. */
+  onestopPrice: z.number().int().nullable(),
 });
 export type ListStorePerItem = z.infer<typeof ListStorePerItemSchema>;
 
@@ -249,9 +253,9 @@ export type ReplenishResult = z.infer<typeof ReplenishResultSchema>;
  * the receipt at close-out, Step 3). Replaces the retired budget-comparison-by-
  * category card.
  *
- * `trk` flags whether that Flow tracks actuals: a tracked Flow's draw will post
- * toward its event when you scan the receipt; a non-tracking Flow's mapping is
- * forecast/info only (M6). `unmappedCount` is list products that carry a
+ * Every mapped Flow's draw posts toward its event when you scan the receipt
+ * (transaction tracking retired: all flow events hold transactions).
+ * `unmappedCount` is list products that carry a
  * canonical but have no Flow rule yet (the actionable "map these" count);
  * `unpricedCount` is mapped products with no price estimate (no draw added).
  *
@@ -262,7 +266,6 @@ export const ListForecastFlowSchema = z.object({
   flowId: z.string(),
   nm: z.string(), // budget Flow name
   typ: z.enum(['I', 'E', 'T']), // category type (income / expense / transfer)
-  trk: z.boolean(), // actuals will post toward this Flow's event (M5/M6)
   draw: z.number().int(), // cents, projected draw = sum of this Flow's mapped line totals
 });
 export type ListForecastFlow = z.infer<typeof ListForecastFlowSchema>;

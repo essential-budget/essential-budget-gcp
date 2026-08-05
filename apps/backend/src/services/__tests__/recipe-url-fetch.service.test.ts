@@ -15,6 +15,7 @@ import { describe, it, expect } from 'bun:test';
 import { Readable } from 'node:stream';
 import * as zlib from 'node:zlib';
 import type { LookupAddress } from 'node:dns';
+import type { DnsLookupFn } from '../shopping/recipe-url-fetch.service';
 import {
   isBlockedHostname,
   isBlockedAddress,
@@ -104,8 +105,8 @@ describe('isBlockedAddress - IPv6 (the BLOCKER-2 regression: real parsed forms)'
 });
 
 // ---- DNS-rebinding defense (BLOCKER-1 regression) --------------------------
-function fakeDns(byHost: Record<string, LookupAddress[]>): any {
-  return (
+function fakeDns(byHost: Record<string, LookupAddress[]>): DnsLookupFn {
+  const lookup = (
     host: string,
     _opts: unknown,
     cb: (e: Error | null, a?: LookupAddress[]) => void,
@@ -114,6 +115,11 @@ function fakeDns(byHost: Record<string, LookupAddress[]>): any {
     if (!entry) return cb(new Error('ENOTFOUND'));
     cb(null, entry);
   };
+  // `typeof dns.lookup` also carries a `__promisify__` property that a plain
+  // double cannot supply, and `makeSafeLookup` never calls it. The cast states
+  // that the double satisfies only the call signature, which is narrower and
+  // more honest than widening the parameter to `any`.
+  return lookup as unknown as DnsLookupFn;
 }
 function runLookup(
   lookup: ReturnType<typeof makeSafeLookup>,

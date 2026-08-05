@@ -159,6 +159,24 @@ export class PublishingApiService {
   }
 
   /**
+   * URL for a PUBLISHED photo's bytes (recipe photos plan, P.9c).
+   *
+   * Unauthenticated by design: these bytes are on a page the publisher chose to
+   * make public, and the reader may not be signed in at all. Built from the slug
+   * and the image id, never from anything the snapshot carries as a path - the
+   * snapshot has no path field precisely so a tampered payload cannot steer the
+   * reader at another object, and the server checks the id against that
+   * snapshot's own image list before it derives a path.
+   */
+  publicImageUrl(
+    slug: string,
+    imageId: string,
+    variant: 'image' | 'thumb',
+  ): string {
+    return `/api/published/${encodeURIComponent(slug)}/images/${imageId}/${variant}`;
+  }
+
+  /**
    * Clone/import a published snapshot (addressed by its public slug) into one of
    * the caller's budgets (plan section 8, D8). A published LIST clones into a new
    * shopping list; a published RECIPE imports into a new recipe. Prices resolve

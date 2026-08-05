@@ -21,9 +21,9 @@ vi.mock('firebase/auth', () => ({
     currentUser: null,
     onAuthStateChanged: vi.fn(),
   })),
-  GoogleAuthProvider: vi.fn(() => ({
-    setCustomParameters: vi.fn(),
-  })),
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
   connectAuthEmulator: vi.fn(),
 }));
 

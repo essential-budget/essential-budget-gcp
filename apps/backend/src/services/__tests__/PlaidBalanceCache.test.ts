@@ -8,7 +8,15 @@
  * - Error handling
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  mock,
+  afterAll,
+  spyOn,
+} from 'bun:test';
 
 // Mock Redis operations with explicit any typing for flexibility
 const mockRedis = {
@@ -27,12 +35,16 @@ const mockRedis = {
   })),
 };
 
-// Mock the redis service
-mock.module('../redis', () => ({
-  redisService: {
-    getPublisher: () => mockRedis,
-  },
-}));
+// redisService is a singleton OBJECT: spyOn patches the one instance every
+// importer holds, in any load order; the module itself is never mocked
+// (a naked replacement here gutted the singleton for later files, D-035).
+import { redisService } from '../redis';
+const getPublisherSpy = spyOn(redisService, 'getPublisher').mockImplementation(
+  () => mockRedis as unknown as ReturnType<typeof redisService.getPublisher>,
+);
+afterAll(() => {
+  getPublisherSpy.mockRestore();
+});
 
 // Import after mocks are set up
 import { PlaidBalanceCache, type CachedBalance } from '../PlaidBalanceCache';

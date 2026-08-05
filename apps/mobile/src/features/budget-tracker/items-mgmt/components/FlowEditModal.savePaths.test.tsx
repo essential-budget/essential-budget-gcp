@@ -15,6 +15,7 @@ import type {
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
+import { VersionConflictError } from '@eb-app/sse-client';
 
 const {
   mockData,
@@ -177,6 +178,57 @@ vi.mock('./FlowDeleteConfirmDialog', () => ({
       </div>
     ) : null,
 }));
+// The conflict modal is its own tested unit - expose its two choices.
+vi.mock('@/core/components/VersionConflictModal', () => ({
+  VersionConflictModal: ({
+    isOpen,
+    onRetry,
+    onUseServerVersion,
+    serverVersion,
+    entityType,
+    entityName,
+  }: any) =>
+    isOpen ? (
+      <div data-testid="version-conflict">
+        <span data-testid="vc-entity">{entityType}</span>
+        <span data-testid="vc-name">{entityName}</span>
+        <span data-testid="vc-version">{serverVersion}</span>
+        <button data-testid="vc-retry" onClick={() => onRetry(serverVersion)}>
+          retry
+        </button>
+        <button data-testid="vc-use-server" onClick={onUseServerVersion}>
+          use server
+        </button>
+      </div>
+    ) : null,
+}));
+// The schedule delete dialog is its own unit - expose confirm/close and the
+// counts it was handed, so the wiring is asserted rather than the copy.
+vi.mock('./ScheduleDeleteConfirmDialog', () => ({
+  default: ({
+    isOpen,
+    onConfirm,
+    onClose,
+    analysis,
+    scheduleIndex,
+    historyEventCount,
+  }: any) =>
+    isOpen ? (
+      <div data-testid="schedule-delete-dialog">
+        <span data-testid="sd-index">{scheduleIndex}</span>
+        <span data-testid="sd-changes">{analysis.affectedChanges.length}</span>
+        <span data-testid="sd-tx-count">{analysis.transactionCount}</span>
+        <span data-testid="sd-tx-total">{analysis.transactionTotal}</span>
+        <span data-testid="sd-history">{historyEventCount}</span>
+        <button data-testid="sd-confirm" onClick={onConfirm}>
+          confirm
+        </button>
+        <button data-testid="sd-close" onClick={onClose}>
+          close
+        </button>
+      </div>
+    ) : null,
+}));
 vi.mock('./ScheduleForm', () => ({
   default: ({ schedule, onChange, onValidationChange }: any) => (
     <span>
@@ -326,7 +378,8 @@ function makeFlow(overrides: Partial<Flow> = {}): Flow {
     act: 'acc-1',
     cat: 'cat-1',
     auto: false,
-    trk: false,
+    prg: false,
+    rng: false,
     sort: 100,
     sch: [],
     account: accounts[0],
@@ -604,7 +657,7 @@ describe('FlowEditModal - schedules and secondary fields', () => {
     );
   });
 
-  it('notes, merchant name, and the Auto Pay / tracking toggles feed the saved flow', async () => {
+  it('notes, merchant name, and the Auto Pay / progress / range toggles feed the saved flow', async () => {
     render(
       <FlowEditModal
         isOpen
@@ -624,7 +677,8 @@ describe('FlowEditModal - schedules and secondary fields', () => {
       { target: { value: 'CITY POWER' } },
     );
     fireEvent.click(screen.getByLabelText('Auto Pay'));
-    fireEvent.click(screen.getByLabelText('Transaction Tracking'));
+    fireEvent.click(screen.getByLabelText('Show Spending Progress'));
+    fireEvent.click(screen.getByLabelText('Due Over a Date Range'));
 
     const save = screen.getByTestId('save');
     await waitFor(() => expect(save.dataset.disabled).toBe('false'));
@@ -636,7 +690,8 @@ describe('FlowEditModal - schedules and secondary fields', () => {
       des: 'pay online',
       bnk: 'CITY POWER',
       auto: true,
-      trk: true,
+      prg: true,
+      rng: true,
     });
   });
 
@@ -966,8 +1021,10 @@ describe('FlowEditModal - guards, pickers, and timers', () => {
     fireEvent.click(screen.getAllByTestId('clear-schedule-error')[2]);
 
     // Deleting the schedule that carries the error reindexes and re-enables.
+    // These schedules carry customizations, so the delete confirms first.
     const deleteButtons = screen.getAllByLabelText('Delete schedule');
     fireEvent.click(deleteButtons[1]);
+    fireEvent.click(await screen.findByTestId('sd-confirm'));
     await waitFor(() =>
       expect(screen.getByTestId('save').dataset.disabled).toBe('false'),
     );
@@ -1049,5 +1106,310 @@ describe('FlowEditModal - guards, pickers, and timers', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('FlowEditModal - deleting a schedule', () => {
+  const savedSchedule = {
+    id: 'sch-1',
+    amt: 150000,
+    rep: true,
+    weekly: false,
+    evy: 1,
+    dts: [1],
+  };
+
+  it('removes an untouched schedule straight away, with no dialog', async () => {
+    const flow = makeFlow({ sch: [savedSchedule] } as Partial<Flow>);
+    mockService.getChangesForSchedule.mockReturnValue([]);
+
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={vi.fn()}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete schedule' }));
+
+    expect(screen.queryByTestId('schedule-delete-dialog')).toBeNull();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Delete schedule' }),
+      ).toBeNull(),
+    );
+  });
+
+  it('warns before removing a schedule that carries customizations, and reports the counts', async () => {
+    const flow = makeFlow({ sch: [savedSchedule] } as Partial<Flow>);
+    mockService.getChangesForSchedule.mockReturnValue([
+      { id: 'c1', schId: 'sch-1', pos: 1, txs: [{ id: 't1', amount: 4300 }] },
+      { id: 'c2', schId: 'sch-1', pos: 2, txs: [{ id: 't2', amount: -1200 }] },
+    ] as never);
+
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={vi.fn()}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete schedule' }));
+
+    const dialog = await screen.findByTestId('schedule-delete-dialog');
+    expect(dialog).toBeTruthy();
+    expect(screen.getByTestId('sd-index').textContent).toBe('0');
+    expect(screen.getByTestId('sd-changes').textContent).toBe('2');
+    expect(screen.getByTestId('sd-tx-count').textContent).toBe('2');
+    // Absolute values, so a legacy negative amount still adds.
+    expect(screen.getByTestId('sd-tx-total').textContent).toBe('5500');
+
+    // The schedule survives until the user confirms.
+    expect(
+      screen.getByRole('button', { name: 'Delete schedule' }),
+    ).toBeTruthy();
+  });
+
+  it('warns when the only thing at stake is undo on resolved events', async () => {
+    const flow = makeFlow({
+      sch: [{ ...savedSchedule, res: [1, 2], del: [3] }],
+    } as Partial<Flow>);
+    mockService.getChangesForSchedule.mockReturnValue([]);
+
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={vi.fn()}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete schedule' }));
+
+    await screen.findByTestId('schedule-delete-dialog');
+    expect(screen.getByTestId('sd-history').textContent).toBe('3');
+  });
+
+  it('removes the schedule on confirm and keeps it on cancel', async () => {
+    const flow = makeFlow({
+      sch: [{ ...savedSchedule, res: [1] }],
+    } as Partial<Flow>);
+    mockService.getChangesForSchedule.mockReturnValue([]);
+
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={vi.fn()}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete schedule' }));
+    fireEvent.click(await screen.findByTestId('sd-close'));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('schedule-delete-dialog')).toBeNull(),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Delete schedule' }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete schedule' }));
+    fireEvent.click(await screen.findByTestId('sd-confirm'));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Delete schedule' }),
+      ).toBeNull(),
+    );
+    expect(screen.queryByTestId('schedule-delete-dialog')).toBeNull();
+  });
+});
+
+describe('FlowEditModal - concurrent edits', () => {
+  it('sends the flow version so the backend can reject a stale save', async () => {
+    const flow = makeFlow({ ver: 7 } as Partial<Flow>);
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={vi.fn()}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Enter flow name'), {
+      target: { value: 'Rent Renamed' },
+    });
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(mockService.saveFlow).toHaveBeenCalledTimes(1));
+    expect(mockService.saveFlow.mock.calls[0][0]).toMatchObject({ ver: 7 });
+  });
+
+  it('omits a legacy zero version, which the schema would reject outright', async () => {
+    const flow = makeFlow({ ver: 0 } as Partial<Flow>);
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={vi.fn()}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Enter flow name'), {
+      target: { value: 'Rent Renamed' },
+    });
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(mockService.saveFlow).toHaveBeenCalledTimes(1));
+    expect(mockService.saveFlow.mock.calls[0][0]).not.toHaveProperty('ver');
+  });
+
+  it('sends no version when creating, since there is nothing to conflict with', async () => {
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={vi.fn()}
+        accounts={accounts}
+        categories={categories}
+        flows={[]}
+      />,
+    );
+
+    await fillNewFlow('Water Bill');
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(mockService.saveFlow).toHaveBeenCalledTimes(1));
+    expect(mockService.saveFlow.mock.calls[0][0]).not.toHaveProperty('ver');
+  });
+
+  it('offers the conflict choices instead of closing when a collaborator saved first', async () => {
+    const onClose = vi.fn();
+    const flow = makeFlow({ ver: 3 } as Partial<Flow>);
+    const serverFlow = makeFlow({ ver: 4, nm: 'Rent (theirs)' });
+    mockService.saveFlow.mockRejectedValueOnce(
+      new VersionConflictError('conflict', 4, serverFlow),
+    );
+
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={onClose}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Enter flow name'), {
+      target: { value: 'Rent (mine)' },
+    });
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    await screen.findByTestId('version-conflict');
+    expect(screen.getByTestId('vc-entity').textContent).toBe('flow');
+    expect(screen.getByTestId('vc-name').textContent).toBe('Rent (mine)');
+    expect(screen.getByTestId('vc-version').textContent).toBe('4');
+    // The user's edits survive: the form is still open and still theirs.
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      (screen.getByPlaceholderText('Enter flow name') as HTMLInputElement)
+        .value,
+    ).toBe('Rent (mine)');
+  });
+
+  it('retries against the server version and closes on success', async () => {
+    const onClose = vi.fn();
+    const flow = makeFlow({ ver: 3 } as Partial<Flow>);
+    mockService.saveFlow.mockRejectedValueOnce(
+      new VersionConflictError('conflict', 9, makeFlow({ ver: 9 })),
+    );
+
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={onClose}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Enter flow name'), {
+      target: { value: 'Rent (mine)' },
+    });
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    fireEvent.click(await screen.findByTestId('vc-retry'));
+
+    await waitFor(() => expect(mockService.saveFlow).toHaveBeenCalledTimes(2));
+    expect(mockService.saveFlow.mock.calls[1][0]).toMatchObject({
+      ver: 9,
+      nm: 'Rent (mine)',
+    });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('closes without saving when the user takes the server version', async () => {
+    const onClose = vi.fn();
+    const flow = makeFlow({ ver: 3 } as Partial<Flow>);
+    mockService.saveFlow.mockRejectedValueOnce(
+      new VersionConflictError('conflict', 9, makeFlow({ ver: 9 })),
+    );
+
+    render(
+      <FlowEditModal
+        isOpen
+        onClose={onClose}
+        flow={flow}
+        accounts={accounts}
+        categories={categories}
+        flows={[flow]}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Enter flow name'), {
+      target: { value: 'Rent (mine)' },
+    });
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    fireEvent.click(await screen.findByTestId('vc-use-server'));
+
+    expect(mockService.saveFlow).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });

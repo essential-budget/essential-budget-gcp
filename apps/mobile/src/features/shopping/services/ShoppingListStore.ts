@@ -24,6 +24,7 @@ import type {
   ShoppingListDetail,
   EnrichedShoppingListItem,
   BasketSummary,
+  CloseoutSummary,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { summarizeBasket } from '@my-eb-app/shared';
 import { OptimisticOpRegistry } from '@/services/api/OptimisticOpRegistry';
@@ -187,19 +188,32 @@ export class ShoppingListStore {
   // ============= DETAIL (items) =============
 
   /** Apply a server list-detail snapshot, reconciled against pending item ops.
-   * Ignored when it is not for the open list (the user navigated away). */
+   * Ignored when it is not for the open list (the user navigated away).
+   *
+   * `closeout` is the server's post-shop summary. It is rebuilt from the server
+   * snapshot on every hydrate rather than carried forward, because a later
+   * refetch that no longer carries one must clear the banner; passing it through
+   * is what makes the banner reachable at all (the detail is rebuilt here, so a
+   * field omitted here can never reach the page).
+   */
   hydrateDetail(
     budgetId: string,
     list: ShoppingList,
     serverItems: EnrichedShoppingListItem[],
     cur: string,
+    closeout?: CloseoutSummary,
   ): void {
     this.ensureBudget(budgetId);
     if (this.openListId !== null && list.id !== this.openListId) return;
     this.openListId = list.id;
     this.cur = cur;
     const items = this.itemOps.reconcile(serverItems);
-    this.detailSubject.next({ list, items, basket: deriveBasket(items, cur) });
+    this.detailSubject.next({
+      list,
+      items,
+      basket: deriveBasket(items, cur),
+      ...(closeout && { closeout }),
+    });
   }
 
   /** Set which list is open (clears the prior list's detail + item ops so they

@@ -124,7 +124,7 @@ interface HeaderInfo {
 export const getEffectiveAmount = (event: FlowEvent): number => {
   let amount = event.change?.amt ?? event.amt;
 
-  if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
+  if (event.change?.txs && event.change.txs.length > 0) {
     const transactionTotal = event.change.txs.reduce(
       (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
       0,
@@ -168,7 +168,7 @@ export const calculateFlowEvents = ({
   // below AFTER the position counter advances, so positions stay correct.
   const startFloor = startDate ? DateUtils.toDateAtNoon(startDate) : undefined;
 
-  // Process each item
+  // Process each flow
   // Use a shallow copy to avoid mutating the original array order
   [...flows]
     .sort((a, b) => a.nm.localeCompare(b.nm))
@@ -471,9 +471,9 @@ function createEvent(
     change,
   };
 
-  // Calculate period for tracking flows
-  if (item.trk) {
-    const period = calculatePeriodForTrackingEvent(schedule, dueDate);
+  // A flow marked Due Over a Date Range carries the range on each event
+  if (item.rng) {
+    const period = calculateEventDateRange(schedule, dueDate);
     if (period) {
       event.periodStart = period.start;
       event.periodEnd = period.end;
@@ -542,9 +542,9 @@ function createEvent(
   // exports, and the running-balance projection. Field semantics live on
   // FlowEventSchema; the rules are:
   //   txTotal = Σ|tx.amount|, unsigned (0 if no txs)
-  //   effAmt  = sign × max(|amt|, txTotal)         when tracking & has txs
+  //   effAmt  = sign × max(|amt|, txTotal)         when it has txs
   //           = amt                                otherwise
-  //   remAmt  = sign × max(0, |amt| − txTotal)     when tracking & has txs
+  //   remAmt  = sign × max(0, |amt| − txTotal)     when it has txs
   //           = amt                                otherwise
   //   actAmt  = remAmt                             (unresolved branch only;
   //                                                 resolved events get
@@ -562,13 +562,9 @@ function createEvent(
   const sign = Math.sign(event.amt) || 1;
   event.txTotal = txTotal;
   event.effAmt =
-    item.trk && txTotal > 0
-      ? sign * Math.max(budgetedMagnitude, txTotal)
-      : event.amt;
+    txTotal > 0 ? sign * Math.max(budgetedMagnitude, txTotal) : event.amt;
   event.remAmt =
-    item.trk && txTotal > 0
-      ? sign * Math.max(0, budgetedMagnitude - txTotal)
-      : event.amt;
+    txTotal > 0 ? sign * Math.max(0, budgetedMagnitude - txTotal) : event.amt;
   // Unresolved → actAmt = remAmt (the future expected impact).
   // Resolved events from history have actAmt overwritten in the merge
   // layer to the actual `history.amt`.
@@ -578,7 +574,7 @@ function createEvent(
 }
 
 /**
- * Generates event infos for an item based on its schedules
+ * Generates event infos for a flow based on its schedules
  */
 function generateEventInfos(item: Flow, endOfForecast: Date): FlowEventInfo[] {
   const flowEventInfos: FlowEventInfo[] = [];
@@ -914,13 +910,23 @@ function getHeaderInfo(
 }
 
 /**
- * Calculates the period (date range) for a tracking flow event
- * Period starts on the event date and ends the day before the next scheduled occurrence
+ * Calculates the date range an event covers: from the event date to the day
+ * before the next scheduled occurrence (a non-repeating schedule uses its
+ * explicit end date when set, otherwise a single day).
+ *
+ * Two consumers, two meanings:
+ *  - display: events of a flow marked Due Over a Date Range (`rng`) carry
+ *    this as periodStart/periodEnd, and the planner renders it as the due
+ *    range;
+ *  - receipt association: the loader backfills the same math onto events
+ *    without one, so a receipt's purchase date can select the right event
+ *    whatever the flow's display setting is.
+ *
  * @param schedule - The schedule configuration
- * @param dueDate - The due date of the event (start of period)
+ * @param dueDate - The due date of the event (start of the range)
  * @returns Object with start and end ISO date strings, or null if not applicable
  */
-export function calculatePeriodForTrackingEvent(
+export function calculateEventDateRange(
   schedule: Schedule,
   dueDate: Date,
 ): { start: string; end: string } | null {
@@ -930,7 +936,7 @@ export function calculatePeriodForTrackingEvent(
 
   // For non-repeating schedules, use the schedule's end date if set, otherwise the single day
   if (!schedule.rep) {
-    // If schedule has an explicit end date (for tracking), use it as the period end
+    // If schedule has an explicit end date (for a range), use it as the period end
     if (schedule.hasEnd && schedule.end) {
       const periodEndDate = DateUtils.toDateAtNoon(schedule.end);
       return {
@@ -945,89 +951,101 @@ export function calculatePeriodForTrackingEvent(
     };
   }
 
+  const nextOccurrence = schedule.weekly
+    ? nextWeeklyOccurrence(schedule, eventDate)
+    : nextMonthlyOccurrence(schedule, eventDate);
+
+  if (!nextOccurrence) return null;
+
+  // The period ends the day before the next occurrence.
+  const periodEndDate = DateUtils.addTime(nextOccurrence, -1, TimeUnit.Day);
+  return {
+    start: eventDateISO,
+    end: DateUtils.toISO(periodEndDate).split('T')[0],
+  };
+}
+
+/**
+ * The day of the month a schedule entry lands on in `reference`'s month,
+ * clamping a day the month is too short for (and resolving the "last day"
+ * sentinel). Mirrors `DateUtils.setDayOfMonth`, which is what the generator
+ * uses, so a range can never disagree with the events it describes.
+ */
+function resolveMonthDay(entry: number, reference: Date): number {
+  const lastDay = DateUtils.getLastDayOfMonthNumber(reference);
+  return DateUtils.isLastDayIndicator(entry)
+    ? lastDay
+    : Math.min(entry, lastDay);
+}
+
+/**
+ * The occurrence a monthly schedule produces after `eventDate`.
+ *
+ * `generateMonthlyEvents` emits every selected date within an active month,
+ * then steps `evy` months, so the next occurrence is the next selected date
+ * later in the same month when there is one, and otherwise the first selected
+ * date of the next active month.
+ */
+function nextMonthlyOccurrence(
+  schedule: Schedule,
+  eventDate: Date,
+): Date | null {
+  if (!schedule.dts?.length) return null;
+
   const evy = schedule.evy || 1;
+  const sortedDays = [...schedule.dts].sort((a, b) => a - b);
+  const eventDay = eventDate.getDate();
 
-  // Weekly schedules - period starts on event date and extends to day before next occurrence
-  if (schedule.weekly) {
-    const daysInPeriod = evy * 7;
-    // Period ends the day before the next occurrence
-    const periodEndDate = DateUtils.addTime(
-      eventDate,
-      daysInPeriod - 1,
-      TimeUnit.Day,
-    );
-    return {
-      start: eventDateISO,
-      end: DateUtils.toISO(periodEndDate).split('T')[0],
-    };
-  }
-
-  // Monthly schedules
-  if (!schedule.weekly) {
-    if (schedule.dts && schedule.dts.length === 1) {
-      // Single day per month schedule
-      const dayOfMonth = schedule.dts[0];
-
-      // Calculate next occurrence date
-      // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
-      // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
-      let nextOccurrence = new Date(eventDate);
-      nextOccurrence.setDate(1);
-      nextOccurrence.setMonth(nextOccurrence.getMonth() + evy);
-
-      // Handle last day of month (32)
-      if (DateUtils.isLastDayIndicator(dayOfMonth)) {
-        nextOccurrence = DateUtils.getLastDayOfMonth(nextOccurrence);
-      } else {
-        // Set to the specific day, adjusting for months with fewer days
-        const lastDayOfNextMonth =
-          DateUtils.getLastDayOfMonthNumber(nextOccurrence);
-        nextOccurrence.setDate(Math.min(dayOfMonth, lastDayOfNextMonth));
-      }
-
-      // Period ends the day before next occurrence
-      const periodEndDate = DateUtils.addTime(nextOccurrence, -1, TimeUnit.Day);
-      return {
-        start: eventDateISO,
-        end: DateUtils.toISO(periodEndDate).split('T')[0],
-      };
-    } else {
-      // Multiple days per month or no specific days - use month boundaries
-      // For simplicity, treat as full month periods
-      if (evy === 1) {
-        // Monthly - use calendar month
-        const monthRange = DateUtils.getMonthDateRange(eventDate);
-        return {
-          start: DateUtils.toISO(monthRange.start).split('T')[0],
-          end: DateUtils.toISO(monthRange.end).split('T')[0],
-        };
-      } else {
-        // Every N months - period extends N months minus 1 day
-        // Fix: Set to day 1 before incrementing month to avoid JavaScript Date
-        // behavior where setting month on day 31 can skip months, then clamp
-        // back to the original day for months with fewer days
-        const originalDay = eventDate.getDate();
-        const nextOccurrence = new Date(eventDate);
-        nextOccurrence.setDate(1);
-        nextOccurrence.setMonth(nextOccurrence.getMonth() + evy);
-        nextOccurrence.setDate(
-          Math.min(
-            originalDay,
-            DateUtils.getLastDayOfMonthNumber(nextOccurrence),
-          ),
-        );
-        const periodEndDate = DateUtils.addTime(
-          nextOccurrence,
-          -1,
-          TimeUnit.Day,
-        );
-        return {
-          start: eventDateISO,
-          end: DateUtils.toISO(periodEndDate).split('T')[0],
-        };
-      }
+  // Later the same month? Two entries can resolve to the same day in a short
+  // month (the 31st and "Last" in a 31-day month), and a strict comparison
+  // skips the duplicate rather than producing a zero-length period.
+  for (const entry of sortedDays) {
+    if (resolveMonthDay(entry, eventDate) > eventDay) {
+      return DateUtils.setDayOfMonth(eventDate, entry);
     }
   }
 
-  return null;
+  // Otherwise the first selected date of the next active month. Set the day to
+  // 1 before stepping the month, or JavaScript rolls e.g. Jan 31 into March.
+  const nextMonth = new Date(eventDate);
+  nextMonth.setDate(1);
+  nextMonth.setMonth(nextMonth.getMonth() + evy);
+  return DateUtils.setDayOfMonth(
+    DateUtils.toDateAtNoon(nextMonth),
+    sortedDays[0],
+  );
+}
+
+/**
+ * The occurrence a weekly schedule produces after `eventDate`.
+ *
+ * `generateWeeklyEvents` emits every selected weekday within an active week,
+ * then steps `evy` weeks, so the next occurrence is the next selected weekday
+ * later in the same week when there is one, and otherwise the first selected
+ * weekday of the next active week. Weekdays are 1-based (1 = Sunday).
+ */
+function nextWeeklyOccurrence(
+  schedule: Schedule,
+  eventDate: Date,
+): Date | null {
+  if (!schedule.dys?.length) {
+    // A weekly schedule with no weekdays produces no events; keep the old
+    // whole-interval span so a legacy row still yields a usable period.
+    const evy = schedule.evy || 1;
+    return DateUtils.addTime(eventDate, evy * DAYS_IN_WEEK, TimeUnit.Day);
+  }
+
+  const evy = schedule.evy || 1;
+  const sortedDays = [...schedule.dys].sort((a, b) => a - b);
+  const eventWeekday = eventDate.getDay() + 1; // JS 0-6 -> schema 1-7
+
+  for (const day of sortedDays) {
+    if (day > eventWeekday) {
+      return DateUtils.addTime(eventDate, day - eventWeekday, TimeUnit.Day);
+    }
+  }
+
+  // Wrap to the first selected weekday of the week `evy` weeks on.
+  const daysAhead = DAYS_IN_WEEK * evy - eventWeekday + sortedDays[0];
+  return DateUtils.addTime(eventDate, daysAhead, TimeUnit.Day);
 }

@@ -275,9 +275,7 @@ async function loadProposalInput(
       ...(l.nm && { nm: l.nm }),
     })),
     rules: overlayDraftRules(mappings, opts.draftRules),
-    flows: flows.map(
-      (f): ProposalFlow => ({ id: f.id, nm: f.nm, trk: f.trk ?? undefined }),
-    ),
+    flows: flows.map((f): ProposalFlow => ({ id: f.id, nm: f.nm })),
     events: events as ProposalEvent[],
   };
 
@@ -342,7 +340,6 @@ interface CommitArgs {
   budgetId: string;
   receiptId: string;
   matches: CommitMatch[];
-  flowsToTrack: string[];
   /** Slice 3d (Q-b'): per-line composition to snapshot for each posted transaction. */
   compositions: CommitLineComposition[];
   receiptDateIso: string;
@@ -389,14 +386,14 @@ async function defaultCommit(
   args: CommitArgs,
   repoOptions?: RepositoryOptions,
 ): Promise<{ posted: number; resolved: number }> {
-  const { pgUserId, budgetId, receiptId, matches, flowsToTrack } = args;
+  const { pgUserId, budgetId, receiptId, matches } = args;
   const correlationId = repoOptions?.correlationId;
   const firebaseUid = repoOptions?.firebaseUid;
 
-  // Phase 1: reverse prior postings (idempotent re-confirm) + enable tracking on
-  // every involved Flow (D4a). Re-targeting an event changes (schedule, position)
-  // but not the deterministic hash(receiptId, flowId), so reverse-first is what
-  // lets a re-confirm move the transaction instead of colliding on the old hash.
+  // Phase 1: reverse prior postings (idempotent re-confirm). Re-targeting an
+  // event changes (schedule, position) but not the deterministic
+  // hash(receiptId, flowId), so reverse-first is what lets a re-confirm move
+  // the transaction instead of colliding on the old hash.
   await BaseRepository.withTransaction(
     async (tx, txOptions) => {
       // Slice 7b-3 / D9: pass this transaction's SSE context so a re-confirm that
@@ -431,25 +428,6 @@ async function defaultCommit(
           (e) => !reposted.has(`${e.flowId}|${e.position}`),
         ),
       });
-
-      if (flowsToTrack.length > 0) {
-        // RLS-atomic: only flips Flows in this budget the user can edit; the
-        // track-already-on rows are no-ops via the `= false` guard.
-        await tx`
-          UPDATE flows i
-          SET track_actuals = true, version = i.version + 1, updated_at = now()
-          WHERE i.id = ANY(${flowsToTrack}::uuid[])
-            AND i.budget_id = ${budgetId}::uuid
-            AND i.track_actuals = false
-            AND EXISTS (
-              SELECT 1 FROM budget_access ba
-              WHERE ba.budget_id = i.budget_id
-                AND ba.shared_with_user_id = ${pgUserId}::uuid
-                AND ba.accepted_at IS NOT NULL
-                AND ba.permission IN ('edit', 'owner')
-            )
-        `;
-      }
     },
     { correlationId, firebaseUid },
   );
@@ -464,7 +442,6 @@ async function defaultCommit(
       scheduleId: m.schId,
       eventPos: m.pos,
       eventDueDate: m.dueDate,
-      isTracking: true,
       transaction: {
         amount: m.amountCents,
         date: args.receiptDateIso,
@@ -582,7 +559,6 @@ export async function confirmAssociation(
         response: {
           posted: 0,
           resolved: 0,
-          flowsTracked: [],
         },
       };
     }
@@ -595,7 +571,6 @@ export async function confirmAssociation(
       budgetId: opts.budgetId,
       receiptId: opts.receiptId,
       matches: plan.matches,
-      flowsToTrack: plan.flowsToTrack,
       compositions: plan.compositions, // slice 3d (Q-b')
       // valid plan => every bucket resolved an event => a receipt date exists.
       receiptDateIso: loaded.receiptDateIso as string,
@@ -610,7 +585,6 @@ export async function confirmAssociation(
     response: {
       posted,
       resolved,
-      flowsTracked: plan.flowsToTrack,
     },
   };
 }

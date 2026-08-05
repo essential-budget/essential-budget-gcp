@@ -103,17 +103,47 @@ export function buildBillDigestBody(data: Record<string, unknown>): string {
 export const PUSH_ELIGIBLE_TYPES: Partial<
   Record<NotificationType, PushContentBuilder>
 > = {
-  plaid_reauth_required: (data) => ({
-    title: 'Bank connection needs attention',
-    body: `${asString(data.institutionName) ?? 'Your bank'} needs to be reconnected to keep your accounts in sync.`,
-    tag: 'plaid-reauth',
-    url: '/notifications',
-  }),
+  plaid_reauth_required: (data) => {
+    const bank = asString(data.institutionName) ?? 'Your bank';
+    // Reconnecting only recovers a sign-in problem. For a revoked or ended
+    // connection it is the one thing that will not work, so the push must
+    // not ask for it.
+    const recoverable =
+      data.reason !== 'permission_revoked' &&
+      data.reason !== 'connection_ended';
+    return {
+      title: 'Bank connection needs attention',
+      body: recoverable
+        ? `${bank} needs to be reconnected to keep your transactions in sync.`
+        : `${bank} is no longer connected. Open Settings to sort it out.`,
+      tag: 'plaid-reauth',
+      url: '/user/notifications',
+    };
+  },
+  plaid_removal_scheduled: (data) => {
+    const count = Number(data.connectionCount ?? 0);
+    const banks = count === 1 ? 'bank connection' : 'bank connections';
+    return {
+      title: 'Bank connections ending',
+      body: `Your ${banks} stopped when your subscription ended. Renew to keep ${count === 1 ? 'it' : 'them'} rather than linking each bank again.`,
+      tag: 'plaid-removal',
+      url: '/user/notifications',
+    };
+  },
+  account_removal_notice: (data) => {
+    const days = Number(data.graceDays ?? 30);
+    return {
+      title: 'Your account is scheduled for removal',
+      body: `You have not signed in for 12 months, so your account and budgets will be removed in ${days} days. Signing in is all it takes to keep them.`,
+      tag: 'account-removal',
+      url: '/user/notifications',
+    };
+  },
   plaid_consent_expiring: (data) => ({
     title: 'Bank access expiring soon',
     body: `Your connection to ${asString(data.institutionName) ?? 'your bank'} is expiring. Renew it to keep syncing.`,
     tag: 'plaid-consent',
-    url: '/notifications',
+    url: '/user/notifications',
   }),
   budget_invite: (data) => {
     const inviter = asString(data.inviterName) ?? 'Someone';
@@ -124,7 +154,7 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
         ? `${inviter} invited you to "${budget}".`
         : `${inviter} invited you to a budget.`,
       tag: 'budget-invite',
-      url: '/notifications',
+      url: '/user/notifications',
     };
   },
   bill_due_digest: (data) => ({
@@ -133,7 +163,7 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
     // Constant tag: consecutive days replace yesterday's stale digest in
     // the OS tray instead of stacking.
     tag: 'bill-due-digest',
-    url: '/notifications',
+    url: '/user/notifications',
   }),
   receipt_price_low: (data) => {
     const name = asString(data.productName) ?? 'A grocery item';
@@ -161,7 +191,7 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
       tag: 'receipt-price-low',
       url: budgetId
         ? `/tracker/budget/${budgetId}/reports/charts/receipt-prices`
-        : '/notifications',
+        : '/user/notifications',
     };
   },
   receipt_recap_annual: (data) => {
@@ -175,7 +205,7 @@ export const PUSH_ELIGIBLE_TYPES: Partial<
       tag: 'receipt-recap-annual',
       url: budgetId
         ? `/tracker/budget/${budgetId}/reports/charts/receipt-recap`
-        : '/notifications',
+        : '/user/notifications',
     };
   },
 };

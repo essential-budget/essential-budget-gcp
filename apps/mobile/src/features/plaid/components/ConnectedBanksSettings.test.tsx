@@ -86,6 +86,9 @@ vi.mock('@ionic/react', () => ({
   IonLabel: ({ children, className }: any) => (
     <div className={className}>{children}</div>
   ),
+  IonNote: ({ children, className }: any) => (
+    <div className={className}>{children}</div>
+  ),
   IonList: ({ children }: any) => <div>{children}</div>,
   IonText: ({ children }: any) => <span>{children}</span>,
   IonSpinner: () => <span data-testid="spinner" />,
@@ -277,5 +280,59 @@ describe('ConnectedBanksSettings — per-row reauth affordance', () => {
     await expect(apiFn({ correlationId: 'corr-id' })).rejects.toThrow(
       /Failed to disconnect bank/i,
     );
+  });
+});
+
+describe('ConnectedBanksSettings — paused after a lapsed subscription', () => {
+  // A failed payment pauses the connections rather than removing them. The
+  // card used to be hidden outright, leaving a lapsed subscriber with live
+  // bank connections they could neither see nor disconnect.
+  it('explains that the banks are paused and nothing was deleted', () => {
+    render(
+      <ConnectedBanksSettings
+        items={[buildItem({ status: 'active' })]}
+        loading={false}
+        refresh={vi.fn()}
+        onConnect={vi.fn()}
+        connectLoading={false}
+        paused
+      />,
+    );
+
+    expect(screen.getByText(/these banks are paused/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing has been deleted/i)).toBeInTheDocument();
+  });
+
+  it('still offers disconnect while paused', () => {
+    render(
+      <ConnectedBanksSettings
+        items={[buildItem({ status: 'active' })]}
+        loading={false}
+        refresh={vi.fn()}
+        onConnect={vi.fn()}
+        connectLoading={false}
+        paused
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: /^Disconnect / }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no paused note for a subscriber in good standing', () => {
+    render(
+      <ConnectedBanksSettings
+        items={[buildItem({ status: 'active' })]}
+        loading={false}
+        refresh={vi.fn()}
+        onConnect={vi.fn()}
+        connectLoading={false}
+      />,
+    );
+
+    expect(
+      screen.queryByText(/these banks are paused/i),
+    ).not.toBeInTheDocument();
   });
 });

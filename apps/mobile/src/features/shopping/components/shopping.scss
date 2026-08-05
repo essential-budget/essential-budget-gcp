@@ -112,6 +112,119 @@
     @include shopping-eyebrow;
     margin: 0;
   }
+
+  // Store sections on the split plan carry their own subtotal.
+  .shopping-aisle__subtotal {
+    @include shopping-eyebrow;
+    font-family: var(--eb-theme-font-data, inherit);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+  }
+}
+
+/* Trip plan ------------------------------------------------------------- */
+// The list's focal point: two plans side by side, each stating its own total.
+// Depth comes from a surface step (never a rule line); the active plan lifts to
+// the elevated surface and takes the one accent as its edge.
+.shopping-trip {
+  padding: 10px 12px 4px;
+
+  &__eyebrow {
+    @include shopping-eyebrow;
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  &__plans {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  // Same card treatment as the insight cards (one depth strategy: a soft
+  // elevation shadow, never a rule line), so a plan reads as a tappable card
+  // rather than a column of text. The chosen one takes the accent as its edge.
+  &__plan {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: var(--ion-card-background, var(--ion-item-background));
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    color: var(--eb-theme-text, var(--ion-text-color));
+    font-family: inherit;
+    text-align: left;
+    min-height: 44px;
+    cursor: pointer;
+    transition:
+      transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+      border-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ion-color-primary);
+      outline-offset: 2px;
+    }
+
+    &--active {
+      border-color: var(--ion-color-primary);
+    }
+  }
+
+  &__plan-name {
+    @include shopping-heading;
+    font-size: 0.95rem;
+  }
+
+  // Reserve two lines on both cards so the totals sit on one baseline however
+  // the descriptions wrap.
+  &__plan-where {
+    font-size: 0.78rem;
+    line-height: 1.25;
+    min-height: 2.5em;
+    color: var(--eb-theme-text-muted, var(--ion-color-medium));
+    text-wrap: pretty;
+  }
+
+  &__plan-total {
+    font-family: var(--eb-theme-font-data, inherit);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  &__plan-note {
+    font-size: 0.78rem;
+    color: var(--ion-color-medium);
+
+    &--save {
+      color: var(--ion-color-success);
+      font-weight: 600;
+    }
+  }
+
+  &__coverage {
+    margin: 8px 0 0;
+    font-size: 0.78rem;
+    color: var(--ion-color-medium);
+    text-wrap: pretty;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shopping-trip__plan {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
+  }
 }
 
 /* Item rows ------------------------------------------------------------- */
@@ -505,4 +618,139 @@
 
 .add-to-list__sub {
   font-size: 0.78rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Recipe photo gallery (recipe photos plan, P.8b)
+
+   Theme CSS variables only: this surface has to repaint with whatever theme
+   the budget carries, so no literal colours.
+   --------------------------------------------------------------------------- */
+
+.recipe-gallery {
+  margin: 12px 0 4px;
+
+  &--empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  &__overlay {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--ion-color-primary-contrast);
+    background: var(--ion-color-primary);
+  }
+
+  &__action {
+    --background: rgba(0, 0, 0, 0.45);
+    color: var(--ion-color-light);
+  }
+}
+
+.recipe-gallery-deck {
+  position: relative;
+
+  &__track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__slide {
+    position: relative;
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+  }
+
+  &__arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    --background: rgba(0, 0, 0, 0.45);
+    color: var(--ion-color-light);
+    z-index: 2;
+
+    &--prev {
+      left: 8px;
+    }
+
+    &--next {
+      right: 8px;
+    }
+  }
+
+  &__nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 2px 0;
+  }
+
+  &__dots {
+    display: flex;
+    gap: 6px;
+  }
+
+  &__dot {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ion-color-medium);
+    opacity: 0.4;
+
+    &.is-active {
+      opacity: 1;
+      background: var(--ion-color-primary);
+    }
+  }
+
+  &__counter {
+    font-size: 0.78rem;
+    color: var(--ion-color-medium);
+  }
+}
+
+.recipe-gallery-image {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+/* The full-screen control sits OVER the photo's top corner. Without this it
+   renders as a normal element after the image, which makes the slide taller
+   than the picture and pushes the Primary badge and the delete control (both
+   anchored to the slide's bottom) off the image into the gap beneath it. */
+.eb-icon-button.recipe-gallery-image-expand {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 8px;
+  color: var(--ion-color-light);
+
+  &:hover:not(.disabled) {
+    background: rgba(0, 0, 0, 0.6);
+  }
 }

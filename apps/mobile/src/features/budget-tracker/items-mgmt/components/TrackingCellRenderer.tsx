@@ -8,19 +8,17 @@ const TrackingCellRenderer: React.FC<ICellRendererParams> = (props) => {
   // If no data or it's a header row, don't render anything special
   if (!data || data.header) return value;
 
-  // If trk is true, show tracking icon using CSS mask (inherits text color)
-  if (data.trk === true) {
+  // If the flow is due over a date range, show the icon using CSS mask
+  // (inherits text color)
+  if (data.rng === true) {
     return (
       <div className="eb-tracking-cell">
-        <span
-          className="eb-tracking-icon"
-          aria-label="Transaction tracking enabled"
-        />
+        <span className="eb-tracking-icon" aria-label="Due over a date range" />
       </div>
     );
   }
 
-  // If trk is false/undefined, show nothing
+  // Otherwise show nothing
   return <div className="eb-tracking-cell" />;
 };
 

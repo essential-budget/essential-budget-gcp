@@ -5,6 +5,7 @@ import {
   IonSelectOption,
   IonItem,
   IonLabel,
+  IonButton,
 } from '@ionic/react';
 import { firstValueFrom, timeout } from 'rxjs';
 import ConfirmDeleteDialog from '@/core/components/ConfirmDeleteDialog';
@@ -23,6 +24,10 @@ interface DeleteAnalysisResult {
   subcategoriesCount: number;
   canDeleteWithoutReplacement: boolean;
   isAnalyzing: boolean;
+  /** The flow or category list never arrived, so the impact is unknown.
+   * Falling back to zero did worse than under-report it: it also flipped
+   * canDeleteWithoutReplacement to true, dropping the subcategory guard. */
+  failed: boolean;
 }
 
 const CategoryDeleteConfirmDialog: React.FC<
@@ -34,7 +39,9 @@ const CategoryDeleteConfirmDialog: React.FC<
     subcategoriesCount: 0,
     canDeleteWithoutReplacement: true,
     isAnalyzing: true,
+    failed: false,
   });
+  const [retryCount, setRetryCount] = useState(0);
   const [availableCategories, setAvailableCategories] = useState<Category[]>(
     [],
   );
@@ -46,17 +53,15 @@ const CategoryDeleteConfirmDialog: React.FC<
     if (!isOpen || !category) return;
 
     const analyzeImpact = async () => {
-      setAnalysis((prev) => ({ ...prev, isAnalyzing: true }));
+      setAnalysis((prev) => ({ ...prev, isAnalyzing: true, failed: false }));
 
       try {
-        // Get current values from observables with a 2-second timeout
+        // Get current values from observables with a 2-second timeout. A
+        // timeout must reach the catch below rather than resolve to [], so the
+        // dialog reports "unknown" instead of "nothing will be removed".
         const [flows, categories] = await Promise.all([
-          firstValueFrom(budgetTrackerService.flows$.pipe(timeout(2000))).catch(
-            () => [],
-          ),
-          firstValueFrom(
-            budgetTrackerService.categories$.pipe(timeout(2000)),
-          ).catch(() => []),
+          firstValueFrom(budgetTrackerService.flows$.pipe(timeout(2000))),
+          firstValueFrom(budgetTrackerService.categories$.pipe(timeout(2000))),
         ]);
 
         // Calculate affected flows
@@ -92,20 +97,24 @@ const CategoryDeleteConfirmDialog: React.FC<
           subcategoriesCount,
           canDeleteWithoutReplacement,
           isAnalyzing: false,
+          failed: false,
         });
       } catch (error) {
+        // Timed out or errored. Surface it rather than reporting an impact of
+        // zero, which also would have cleared the subcategory guard.
         console.error('Error analyzing category deletion impact:', error);
         setAnalysis({
           affectedFlowsCount: 0,
           subcategoriesCount: 0,
-          canDeleteWithoutReplacement: true,
+          canDeleteWithoutReplacement: false,
           isAnalyzing: false,
+          failed: true,
         });
       }
     };
 
     analyzeImpact();
-  }, [isOpen, category, budgetTrackerService]);
+  }, [isOpen, category, budgetTrackerService, retryCount]);
 
   // Always allow proceeding unless subcategories exist (they block deletion)
   const canProceed = analysis.subcategoriesCount === 0;
@@ -126,6 +135,39 @@ const CategoryDeleteConfirmDialog: React.FC<
             Please wait while we analyze the impact of deleting this category...
           </p>
         </IonText>
+      </ConfirmDeleteDialog>
+    );
+  }
+
+  if (analysis.failed) {
+    return (
+      <ConfirmDeleteDialog
+        isOpen={isOpen}
+        onClose={onClose}
+        onConfirm={onConfirm}
+        title="Delete Category"
+        confirmLabel="Delete Category"
+        showConfirmButton={false}
+      >
+        <IonText>
+          <p style={{ marginBottom: '1rem' }}>
+            <strong>
+              We could not check what deleting &quot;{category.nm}&quot; would
+              affect.
+            </strong>
+          </p>
+          <p style={{ marginBottom: '1rem' }}>
+            Deleting a category can remove the budget flows filed under it, so
+            it is not safe to continue without that list. Check your connection
+            and try again.
+          </p>
+        </IonText>
+        <IonButton
+          fill="clear"
+          onClick={() => setRetryCount((count) => count + 1)}
+        >
+          Try Again
+        </IonButton>
       </ConfirmDeleteDialog>
     );
   }

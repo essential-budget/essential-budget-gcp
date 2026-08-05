@@ -458,3 +458,70 @@ describe('NotificationContext toast on arrival', () => {
     );
   });
 });
+
+describe('markAllAsRead keeps the app-update row unread (D-008)', () => {
+  const MarkAllProbe: React.FC = () => {
+    const { markAllAsRead } = useNotifications();
+    return (
+      <button data-testid="mark-all" onClick={() => void markAllAsRead()}>
+        mark all
+      </button>
+    );
+  };
+
+  const row = (id: string, type: string, readAt: string | null = null) => ({
+    id,
+    type,
+    data:
+      type === 'app_update'
+        ? { currentVersion: '1.0.0', newVersion: '2.0.0' }
+        : {},
+    readAt,
+    actionedAt: null,
+    responseAction: null,
+    createdAt: '2026-06-09T12:00:00.000Z',
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearSseHandlers();
+    mockGetPrefs.mockResolvedValue({
+      pushEnabled: false,
+      types: {},
+      digestFrequency: 'daily',
+      digestWeekday: 1,
+      includePastDue: false,
+      deliveryHour: 9,
+    });
+  });
+
+  it('sends every unread id except the synthesized app-update row', async () => {
+    mockGetNotifications.mockResolvedValue({
+      notifications: [
+        row('n-update', 'app_update'),
+        row('n-left', 'user_left'),
+        row('n-read', 'access_changed', '2026-06-09T13:00:00.000Z'),
+      ],
+      unreadCount: 2,
+    });
+    const { notificationApi } = await import(
+      '@/services/api/entities/NotificationApiService'
+    );
+    const { getByTestId } = render(
+      <NotificationProvider>
+        <MarkAllProbe />
+      </NotificationProvider>,
+    );
+    await act(async () => {
+      await flush();
+    });
+
+    await act(async () => {
+      getByTestId('mark-all').click();
+      await flush();
+    });
+
+    expect(notificationApi.markAsRead).toHaveBeenCalledTimes(1);
+    expect(notificationApi.markAsRead).toHaveBeenCalledWith(['n-left']);
+  });
+});

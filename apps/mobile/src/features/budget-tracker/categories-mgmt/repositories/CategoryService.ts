@@ -1,6 +1,6 @@
 /**
  * CategoryService interface defines operations for managing categories in the system.
- * Categories are used to organize budget items and support:
+ * Categories are used to organize budget flows and support:
  * - Hierarchical organization (parent/child relationships)
  * - Types (income/expense)
  * - Custom icons and colors

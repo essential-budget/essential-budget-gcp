@@ -26,6 +26,45 @@ const categoriesApp = new Hono<{
 // Apply auth middleware to all routes
 categoriesApp.use('*', authMiddleware);
 
+/**
+ * Categories are two levels deep: a top-level category and its subcategories.
+ * The UI enforces this (CategoriesView MAX_CATEGORY_LEVEL), but nothing did
+ * server-side, so any client could build a third level that no screen can
+ * render or edit back out. Rejects the two ways to reach depth 3:
+ * parenting under a subcategory, and parenting a category that already has
+ * children of its own.
+ *
+ * Returns an error message when the move is illegal, or null when it is fine.
+ */
+async function checkCategoryDepth(
+  categoryRepository: ReturnType<typeof createCategoryRepository>,
+  pgUserId: string,
+  budgetId: string,
+  parentId: string,
+  categoryId?: string,
+): Promise<string | null> {
+  const categories = await categoryRepository.findByBudgetId(
+    pgUserId,
+    budgetId,
+  );
+
+  const parent = categories.find((cat) => cat.id === parentId);
+  if (!parent) {
+    return 'Parent category not found.';
+  }
+  if (parent.par) {
+    return 'Categories can only be nested two levels deep.';
+  }
+  if (categoryId && categories.some((cat) => cat.par === categoryId)) {
+    return "Move or delete this category's subcategories before nesting it.";
+  }
+  if (categoryId && categoryId === parentId) {
+    return 'A category cannot be its own parent.';
+  }
+
+  return null;
+}
+
 // GET /api/budgets/:budgetId/categories - Get all categories for a budget (with hierarchy)
 categoriesApp.get(
   '/budgets/:budgetId/categories',
@@ -77,6 +116,18 @@ categoriesApp.post(
 
       const categoryRepository = createCategoryRepository(options);
 
+      if (validated.par) {
+        const depthError = await checkCategoryDepth(
+          categoryRepository,
+          pgUserId,
+          budgetId,
+          validated.par,
+        );
+        if (depthError) {
+          return c.json({ error: depthError }, 400);
+        }
+      }
+
       // Get current categories to determine sort order if not provided
       if (validated.sort === undefined) {
         const existingCategories = await categoryRepository.findByBudgetId(
@@ -120,12 +171,26 @@ categoriesApp.put(
   jsonValidator(UpdateCategorySchema),
   async (c) => {
     const categoryId = c.req.param('id');
+    const budgetId = c.get('budgetId');
     const pgUserId = c.get('pgUserId');
     const validated = c.req.valid('json');
 
     try {
       const options = getRepositoryOptions(c);
       const categoryRepository = createCategoryRepository(options);
+
+      if (validated.par) {
+        const depthError = await checkCategoryDepth(
+          categoryRepository,
+          pgUserId,
+          budgetId,
+          validated.par,
+          categoryId,
+        );
+        if (depthError) {
+          return c.json({ error: depthError }, 400);
+        }
+      }
 
       const category = await categoryRepository.update(
         pgUserId,

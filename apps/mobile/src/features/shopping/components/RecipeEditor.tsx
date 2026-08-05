@@ -8,11 +8,13 @@
  * the viewer's context, D8/D13).
  *
  * Ingredient entry is deliberately simple free text (like the list's add bar):
- * type a line ("2 cups flour"), the server parses qty/unit/name and maps it to a
- * canonical key. We keep the lines as the user typed them in `raw` + `nm` and let
- * the backend parse, so there is one canonicalizer (no client-side fork). Async
- * `onSave` throws on failure so StandardModalLayout surfaces it and keeps the
- * modal open (CLAUDE.md modal pattern).
+ * type a line ("2 cups flour") and the SERVER parses the amount, the unit and
+ * the product out of it with the same `parseIngredientLine` the URL import and
+ * the AI scan use, then clamps the product to the canonical taxonomy. One
+ * parser, one canonicalizer, no client-side fork. The line is sent as both `nm`
+ * and `raw`, and the editor re-renders from `raw`, so what the user typed comes
+ * back verbatim. Async `onSave` throws on failure so StandardModalLayout
+ * surfaces it and keeps the modal open (CLAUDE.md modal pattern).
  */
 
 import React, { useEffect, useState } from 'react';
@@ -182,7 +184,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
           <div style={{ width: '100%' }}>
             <FieldLabel
               label="Servings"
-              info="How many servings the recipe makes. When you add it to a list, we scale the ingredient amounts to the servings you want."
+              info="How many servings the recipe makes. The app divides the cost to make by this number to show a cost per serving."
             />
             <IonInput
               className="no-underline"
@@ -235,9 +237,9 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
         <div style={{ width: '100%' }}>
           <FieldLabel
             label="Ingredients"
-            info="List one ingredient per line, such as 2 cups flour. We read the amount, unit, and item so we can add them to your shopping list and total their cost."
+            info="List one ingredient per line, such as 2 cups flour. The app reads the amount, the unit and the product from the line, so it can price the portion the recipe uses against what you pay for that product."
           />
-          <IonNote>One per line, e.g. "2 cups flour"</IonNote>
+          <IonNote>One per line, e.g. &quot;2 cups flour&quot;</IonNote>
         </div>
       </IonItem>
       <IonList>

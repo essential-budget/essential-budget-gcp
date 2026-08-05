@@ -18,7 +18,9 @@ import type {
 
 export interface BackupOptions {
   budgetId: string;
-  includeAccountBalances: boolean;
+  /** Flow ids to include; omitted means every flow (a complete backup). The
+   * server marks the export partial when the selection is a proper subset.
+   * Balances are never exported (owner decision 2026-07-29, D-001). */
   selectedItemIds?: string[];
 }
 
@@ -103,13 +105,16 @@ export class BackupRestoreService {
   }
 
   async createBackup(options: BackupOptions): Promise<void> {
-    const { budgetId } = options;
+    const { budgetId, selectedItemIds } = options;
 
     try {
-      // Fetch backup data from backend API
+      // Fetch backup data from backend API. The flow selection travels in a
+      // POST body (up to 250 uuids never fits a query string reliably); the
+      // server decides complete vs partial from it.
       const backupData = await this.request<BackupData>(
-        'GET',
-        `/api/backup/budget/${budgetId}`,
+        'POST',
+        `/api/backup/budget/${budgetId}/export`,
+        selectedItemIds ? { flowIds: selectedItemIds } : {},
       );
 
       const json = JSON.stringify(backupData, null, 2);

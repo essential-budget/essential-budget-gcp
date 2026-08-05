@@ -15,6 +15,7 @@ vi.mock('@ionic/react', () => ({
   IonItemGroup: ({ children }: any) => <div>{children}</div>,
   IonItemDivider: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <span>{children}</span>,
+  IonNote: ({ children }: any) => <span>{children}</span>,
 }));
 
 // ItemRow reduced to a marker that surfaces the props AisleSection binds.
@@ -77,6 +78,19 @@ describe('AisleSection', () => {
     expect(screen.getByText('Dairy')).toBeInTheDocument();
     expect(screen.getByText('row-milk')).toBeInTheDocument();
     expect(screen.getByText('row-eggs')).toBeInTheDocument();
+  });
+
+  it('shows a store section subtotal when the trip plan supplies one', () => {
+    renderSection({
+      group: { ...group, key: 'Kroger', title: 'Kroger', subtotal: 5840 },
+    });
+    expect(screen.getByText('Kroger')).toBeInTheDocument();
+    expect(screen.getByText('$58.40')).toBeInTheDocument();
+  });
+
+  it('shows no subtotal on an aisle section', () => {
+    renderSection();
+    expect(screen.queryByText(/^\$/)).not.toBeInTheDocument();
   });
 
   it("resolves each row's assignee label via resolveAssignee", () => {

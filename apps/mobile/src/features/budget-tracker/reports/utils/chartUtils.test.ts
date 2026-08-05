@@ -1092,6 +1092,10 @@ describe('canNavigateToNextPeriod - deleted events do not count as future data',
   });
 
   it('checkFutureData: false checks strictly WITHIN the next period and skips deleted events', () => {
+    // Pin the clock: today + 35 days must land inside the NEXT month, which
+    // only holds early in a month (late-month runs drift two months out).
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2025-01-10T12:00:00'));
     const today = DateUtils.toDateAtNoon(new Date());
     const iso = DateUtils.addTime(today, 35, TimeUnit.Day)
       .toISOString()
@@ -1132,5 +1136,7 @@ describe('canNavigateToNextPeriod - deleted events do not count as future data',
         { checkFutureData: false },
       ),
     ).toBe(true);
+
+    vi.useRealTimers();
   });
 });

@@ -26,12 +26,39 @@ import {
   buildPublishSnapshot,
   type SnapshotMetadata,
 } from '../services/shopping/item-set.service';
+import { publishedImagePaths } from '../services/shopping/recipe-image.service';
+import { enqueueStorageDeletions } from './storage-deletion.repository';
 import type {
   ItemSetEntry,
   PublishedSnapshot,
+  PublishedSnapshotImage,
   PublishedItemSet,
   PublicSnapshotView,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+
+/**
+ * What a publish produced, plus the photo ids the CALLER still has to copy.
+ *
+ * The row and the object copies cannot both be transactional: the published id
+ * names the destination path, and on a first publish it does not exist until the
+ * insert commits. So the transaction owns everything reversible (the snapshot,
+ * and the enqueued deletion of copies this publish retired) and the route does
+ * the byte copying afterwards, the same split the receipt upload path uses.
+ *
+ * A copy that fails after the commit leaves a published recipe whose photos do
+ * not serve until the owner publishes again, which is idempotent and re-copies.
+ * That is the honest trade: the alternative orderings either hold a row lock
+ * across network I/O, or publish nothing when one photo fails to copy.
+ */
+export interface PublishOutcome {
+  published: PublishedItemSet;
+  /** Source photos to copy into the published prefix. Empty for a list. */
+  imagesToCopy: PublishedSnapshotImage[];
+  /** The source recipe id the photos are copied FROM (null for a list). */
+  sourceRecipeId: string | null;
+  /** The budget the source photos live under (for path derivation). */
+  sourceBudgetId: string;
+}
 
 interface PublishedRow {
   id: string;
@@ -70,6 +97,7 @@ interface RecipeSource {
   budgetId: string;
   entries: ItemSetEntry[];
   metadata: SnapshotMetadata;
+  images: PublishedSnapshotImage[];
 }
 
 function rowToPublished(row: PublishedRow): PublishedItemSet {
@@ -120,7 +148,7 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
     budgetId: string,
     listId: string,
     opts: { headlineTotal?: number } = {},
-  ): Promise<PublishedItemSet | null> {
+  ): Promise<PublishOutcome | null> {
     return this.executeInTransaction(async () => {
       const source = await this.readListSource(pgUserId, budgetId, listId);
       if (!source) return null;
@@ -134,13 +162,21 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
           }),
         },
       );
-      return this.upsertSnapshot(pgUserId, budgetId, {
+      const published = await this.upsertSnapshot(pgUserId, budgetId, {
         kind: 'list',
         listId,
         recipeId: null,
         title: source.title,
         snapshot,
       });
+      // A list has no photos, so nothing to copy - and nothing to retire, since
+      // it can never have published any.
+      return {
+        published,
+        imagesToCopy: [],
+        sourceRecipeId: null,
+        sourceBudgetId: budgetId,
+      };
     });
   }
 
@@ -154,7 +190,7 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
     budgetId: string,
     recipeId: string,
     opts: { headlineTotal?: number } = {},
-  ): Promise<PublishedItemSet | null> {
+  ): Promise<PublishOutcome | null> {
     return this.executeInTransaction(async () => {
       const source = await this.readRecipeSource(pgUserId, budgetId, recipeId);
       if (!source) return null;
@@ -167,15 +203,22 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
           ...(opts.headlineTotal !== undefined && {
             headlineTotal: opts.headlineTotal,
           }),
+          images: source.images,
         },
       );
-      return this.upsertSnapshot(pgUserId, budgetId, {
+      const published = await this.upsertSnapshot(pgUserId, budgetId, {
         kind: 'recipe',
         listId: null,
         recipeId,
         title: source.title,
         snapshot,
       });
+      return {
+        published,
+        imagesToCopy: source.images,
+        sourceRecipeId: recipeId,
+        sourceBudgetId: budgetId,
+      };
     });
   }
 
@@ -186,13 +229,23 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
    */
   async unpublish(pgUserId: string, publishedId: string): Promise<boolean> {
     return this.executeInTransaction(async () => {
-      const [row] = await this.sqlClient<Array<{ id: string }>>`
+      const [row] = await this.sqlClient<
+        Array<{ id: string; snapshot: PublishedSnapshot | string }>
+      >`
         DELETE FROM published_item_sets
         WHERE id = ${publishedId}::uuid
           AND owner_user_id = ${pgUserId}::uuid
-        RETURNING id
+        RETURNING id, snapshot
       `;
-      return !!row;
+      if (!row) return false;
+      // The published copies are this row's alone (decision 8: copies, never
+      // references), so removing the row makes every one of them garbage. This
+      // enqueues on the SAME transaction client as the delete, so an aborted
+      // unpublish never queues a deletion and a committed one always records it.
+      // Deleting inline instead would orphan the objects whenever Storage was
+      // briefly unavailable, with the row already gone to point at them.
+      await this.enqueuePublishedImages(row.id, imageIdsOf(row.snapshot));
+      return true;
     });
   }
 
@@ -232,15 +285,20 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
   }
 
   /**
-   * Read a snapshot by slug for the IMPORT/clone path. Like `getPublicBySlug`
-   * this is keyed by the public slug only (any user may import any published
-   * content), but it ALSO returns the published row's id so the importer can
-   * record `source_published_id` provenance (D8). It is still price/store-free
-   * (the snapshot carries no prices) and exposes no owner/budget identity beyond
-   * the publish id itself, which is the back-link provenance the import wants.
-   * Null when the slug does not exist.
+   * Read a snapshot by slug ALONG WITH the published row's id. Like
+   * `getPublicBySlug` this is keyed by the public slug only (published content
+   * is world-readable and world-importable), but it also returns the row id.
+   *
+   * Two callers need that id for different reasons, which is why it is one
+   * method and not two copies of the same query:
+   *  - import records `source_published_id` provenance (D8);
+   *  - the public photo serve route derives the object path from it, since the
+   *    published copies live under `published/{publishedId}/` (decision 8).
+   *
+   * Still price/store-free, and it exposes no owner/budget identity beyond the
+   * publish id itself. Null when the slug does not exist.
    */
-  async getForImportBySlug(
+  async getBySlugWithId(
     slug: string,
   ): Promise<{ id: string; snapshot: PublishedSnapshot } | null> {
     // row-security-ignore: published snapshots are world-importable by slug (plan
@@ -356,9 +414,35 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
       WHERE recipe_id = ${recipeId}::uuid AND budget_id = ${budgetId}::uuid
       ORDER BY sort_order, created_at
     `;
+    // Photos travel with the recipe (decision 4). Read inside the SAME
+    // transaction as the header lock, so the set that goes into the snapshot is
+    // the set that existed at publish time and a concurrent upload or delete
+    // cannot leave the snapshot describing photos that were never copied.
+    const photos = await this.sqlClient<
+      Array<{
+        id: string;
+        sort_order: number;
+        is_primary: boolean;
+        width: number;
+        height: number;
+      }>
+    >`
+      SELECT id, sort_order, is_primary, width, height
+      FROM recipe_images
+      WHERE recipe_id = ${recipeId}::uuid AND budget_id = ${budgetId}::uuid
+      ORDER BY sort_order, created_at
+    `;
+
     return {
       title: recipe.title,
       budgetId,
+      images: photos.map((p) => ({
+        id: p.id,
+        sort: p.sort_order,
+        prim: p.is_primary,
+        w: p.width,
+        h: p.height,
+      })),
       entries: ingredients.map((i) => ({
         ...(i.product_canonical && { prod: i.product_canonical }),
         nm: i.name,
@@ -417,6 +501,21 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
     // Re-publish in place: overwrite the owner's existing snapshot for this source.
     const sourceCol = s.kind === 'list' ? 'source_list_id' : 'source_recipe_id';
     const sourceId = s.kind === 'list' ? s.listId : s.recipeId;
+
+    // The PREVIOUS snapshot, read under a row lock in this same transaction, so
+    // the photo ids about to be overwritten are known before they are gone.
+    // Postgres cannot return the OLD row from an UPDATE, and reading it without
+    // the lock would be the check-then-act this project bans: two concurrent
+    // re-publishes could each miss the other's copies and strand them forever.
+    const [prior] = await this.sqlClient<
+      Array<{ id: string; snapshot: PublishedSnapshot | string }>
+    >`
+      SELECT id, snapshot FROM published_item_sets
+      WHERE owner_user_id = ${pgUserId}::uuid
+        AND ${this.sqlClient(sourceCol)} = ${sourceId}::uuid
+      FOR UPDATE
+    `;
+
     const [existing] = await this.sqlClient<PublishedRow[]>`
       UPDATE published_item_sets
       SET title = ${s.title}, snapshot = ${snap()},
@@ -425,7 +524,17 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
         AND ${this.sqlClient(sourceCol)} = ${sourceId}::uuid
       RETURNING *
     `;
-    if (existing) return rowToPublished(existing);
+    if (existing) {
+      // Republishing REPLACES the published object set (decision 8). A photo the
+      // publisher deleted since the last publish still has its published copy,
+      // and nothing else will ever reference it, so it is retired here rather
+      // than left for the sweep: the sweep keys on the published ROW existing,
+      // which it still does, so it would never collect these.
+      const kept = new Set(imageIdsOf(s.snapshot));
+      const retired = imageIdsOf(prior?.snapshot).filter((id) => !kept.has(id));
+      await this.enqueuePublishedImages(existing.id, retired);
+      return rowToPublished(existing);
+    }
 
     // First publish: insert with a fresh slug, retry a slug collision.
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -450,6 +559,41 @@ export class PublishedItemSetRepository extends BaseRepository<PublishedItemSet>
     // Unreachable: the loop returns or throws. Satisfies the type checker.
     throw new Error('Failed to allocate a unique slug');
   }
+
+  /**
+   * Enqueue the published copies of these photos for durable deletion, on the
+   * caller's transaction client so the queue row and the snapshot change commit
+   * together.
+   */
+  private async enqueuePublishedImages(
+    publishedId: string,
+    imageIds: string[],
+  ): Promise<void> {
+    if (imageIds.length === 0) return;
+    await enqueueStorageDeletions(
+      this.sqlClient,
+      imageIds.flatMap((id) => {
+        const paths = publishedImagePaths(publishedId, id);
+        return [paths.imagePath, paths.thumbnailPath];
+      }),
+    );
+  }
+}
+
+/**
+ * The photo ids a snapshot carries: none for a list, none for a snapshot
+ * published before photos existed, and none for an absent row.
+ *
+ * Tolerates a missing snapshot on purpose. Every caller is on a delete or
+ * overwrite path, where the question is only "what else has to be cleaned up",
+ * and throwing there would fail an unpublish over a row shape rather than over
+ * anything the user did.
+ */
+function imageIdsOf(
+  snapshot: PublishedSnapshot | string | null | undefined,
+): string[] {
+  if (snapshot == null) return [];
+  return (parseSnapshot(snapshot).images ?? []).map((i) => i.id);
 }
 
 /** A unique-violation on the slug index (Postgres 23505). */

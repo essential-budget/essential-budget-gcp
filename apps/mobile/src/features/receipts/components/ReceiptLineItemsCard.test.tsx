@@ -274,6 +274,13 @@ it('shows the amount on a single-member printed row (G1: KLX ML 4X)', () => {
   expect(member!.textContent).toContain('$4.48');
 });
 
+it('edit mode anchors a reduction row with its printed name beside the credit amount', () => {
+  renderCard({ edit: makeEdit() });
+  const row = screen.getByTestId('line-group-c1');
+  expect(screen.getByTestId('credit-label-c1').textContent).toBe('Coupon');
+  expect(row.textContent).toContain('-$0.50');
+});
+
 it('renders reductions as credits with a Reduction chip, never Unmapped', () => {
   renderCard();
   const row = screen.getByTestId('line-group-c1');

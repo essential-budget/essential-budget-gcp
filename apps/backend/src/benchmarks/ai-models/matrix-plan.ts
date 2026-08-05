@@ -28,9 +28,10 @@ const OUTPUT_TOKEN_ESTIMATES: Record<
   'budget-create': 5000,
   'budget-analyze': 3500,
   'receipt-parse': 4000,
-  'receipt-product-clarify': 1000,
   'product-flow-map': 1200,
   'recipe-scan': 3000,
+  // Three booleans and nothing else; the schema caps output at 256 tokens.
+  'recipe-photo-review': 120,
   'theme-colors': 2500,
   'icon-metadata-text': 1000,
   'icon-metadata-vision': 1200,

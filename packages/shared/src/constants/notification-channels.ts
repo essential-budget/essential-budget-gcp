@@ -30,6 +30,8 @@ export const NOTIFICATION_CHANNEL_DEFAULTS: Partial<
   bill_due_digest: { inApp: true, push: true },
   plaid_reauth_required: { inApp: true, push: true },
   plaid_consent_expiring: { inApp: true, push: true },
+  // Time-boxed and destructive: the user has a limited window to act.
+  plaid_removal_scheduled: { inApp: true, push: true },
   budget_invite: { inApp: true, push: true },
   // Good news can wait: toast only, never push.
   plaid_connection_restored: { inApp: true, push: false },
@@ -37,6 +39,10 @@ export const NOTIFICATION_CHANNEL_DEFAULTS: Partial<
   // in the creator. Default on; a user can mute either channel in prefs.
   receipt_price_low: { inApp: true, push: true },
   receipt_recap_annual: { inApp: true, push: true },
+  // Time-boxed and destructive: the account is removed after the notice
+  // period unless the user signs in. Push is the only channel that can
+  // reach someone who is not opening the app.
+  account_removal_notice: { inApp: true, push: true },
 };
 
 /** Types that can ever send a push in v1 (derived from the matrix). */

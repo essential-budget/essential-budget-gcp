@@ -36,6 +36,9 @@ concurrency:
 
 env:
   PROJECT_ID: your-firebase-app
+  # Scheduled jobs live in their own project so a job's execution never
+  # depends on the API and a compromised job cannot reach the API project.
+  JOBS_PROJECT_ID: your-jobs-project
   SERVICE: backend
   REGION: us-central1
   DEFAULT_BACKEND_SERVICE: backend-service
@@ -291,6 +294,168 @@ jobs:
 
           echo "✅ Migrations completed successfully"
 
+      - name: Deploy Scheduled Jobs (isolated jobs project)
+        run: |
+          set -euo pipefail
+
+          # Scheduled jobs run in their OWN project, as their own
+          # least-privilege identity, and are started by Cloud Scheduler
+          # through the Cloud Run Admin API. None of them is an HTTP endpoint
+          # on the API: a job's execution must not depend on the API being
+          # reachable, and a compromised job must not reach the API project
+          # (defect D-022).
+          #
+          # Everything they need crosses the project boundary on IAM alone:
+          # Cloud SQL through the Auth proxy (NOT the VPC), Secret Manager,
+          # and Artifact Registry for this same image. The one exception is
+          # Redis, which they reach through POST /internal/sse-publish.
+          #
+          # NAME|SCHEDULE. The name is the registry key, the Cloud Run Job
+          # name, the scheduler job id, and the job_name column, all at once;
+          # scheduled-job-registry.test.ts fails if this list and the registry
+          # disagree.
+          JOB_TABLE=$(cat <<'LIST'
+          ai-metadata|0 3 * * *
+          bill-due-digests|10 * * * *
+          budget-creation-log|30 1 * * *
+          cleanup-job-logs|0 1 * * *
+          frontend-errors|30 3 * * *
+          inactive-account-removal|0 2 * * *
+          paddle-reconciliation|30 * * * *
+          plaid-lapsed-reaper|30 2 * * *
+          plaid-partition-management|0 3 1 * *
+          receipt-orphan-sweep|0 4 * * 0
+          receipt-parse-reaper|*/5 * * * *
+          receipt-price-contribution|30 6 * * *
+          receipt-price-contribution-backstop|0 8 * * 0
+          receipt-price-rollup|0 7 * * *
+          receipt-recap-announce|0 17 2 1 *
+          revoked-resources|0 5 * * *
+          stats-aggregates|0 4 * * *
+          stats-daily|15 0 * * *
+          stats-hourly|5 * * * *
+          stats-monthly|0 2 1 * *
+          stats-weekly|0 1 * * 1
+          storage-deletion-drain|*/5 * * * *
+          sync-google-fonts|0 6 * * *
+          transaction-hashes|0 4 * * *
+          zip-code-sync|30 2 1 * *
+          LIST
+          )
+
+          IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}"
+          RUNNER="eb-jobs-runner@${{ env.JOBS_PROJECT_ID }}.iam.gserviceaccount.com"
+
+          while IFS='|' read -r NAME SCHEDULE; do
+            [ -z "${NAME// }" ] && continue
+            NAME="$(echo "$NAME" | xargs)"
+            SCHEDULE="$(echo "$SCHEDULE" | xargs)"
+            echo "::group::$NAME ($SCHEDULE)"
+
+            # --max-retries 0: every job re-reads its state on each run and
+            # picks up unfinished work next time, so a same-execution retry
+            # only duplicates side effects. A failure surfaces as a failed
+            # execution instead.
+            gcloud run jobs deploy "$NAME" \
+              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --region "${{ env.REGION }}" \
+              --image "$IMAGE" \
+              --service-account "$RUNNER" \
+              --set-cloudsql-instances "${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
+              --set-env-vars "SSE_PUBLISH_URL=https://api.eb.app/internal/sse-publish" \
+              --set-secrets "SSE_PUBLISH_TOKEN=projects/${{ env.PROJECT_ID }}/secrets/SSE_PUBLISH_TOKEN:latest,PLAID_CLIENT_ID=projects/${{ env.PROJECT_ID }}/secrets/PLAID_CLIENT_ID:latest,PLAID_SECRET=projects/${{ env.PROJECT_ID }}/secrets/PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=projects/${{ env.PROJECT_ID }}/secrets/PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=projects/${{ env.PROJECT_ID }}/secrets/RESEND_API_KEY:latest" \
+              --command "bun" \
+              --args "run,src/scripts/run-scheduled-job.ts,$NAME" \
+              --max-retries 0 \
+              --task-timeout 900 \
+              --quiet
+
+            gcloud run jobs add-iam-policy-binding "$NAME" \
+              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --region "${{ env.REGION }}" \
+              --member "serviceAccount:$RUNNER" \
+              --role roles/run.invoker \
+              --quiet
+
+            URI="https://${{ env.REGION }}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${{ env.JOBS_PROJECT_ID }}/jobs/$NAME:run"
+            if gcloud scheduler jobs describe "$NAME" \
+                 --location "${{ env.REGION }}" --project "${{ env.JOBS_PROJECT_ID }}" >/dev/null 2>&1; then
+              ACTION=update
+            else
+              ACTION=create
+            fi
+
+            gcloud scheduler jobs ${ACTION} http "$NAME" \
+              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --location "${{ env.REGION }}" \
+              --schedule "$SCHEDULE" \
+              --time-zone "Etc/UTC" \
+              --uri "$URI" \
+              --http-method POST \
+              --oauth-service-account-email "$RUNNER" \
+              --attempt-deadline 180s \
+              --quiet
+
+            # A paused trigger is an invisible outage, which is how D-022
+            # happened. Resuming is a no-op when it is already enabled.
+            gcloud scheduler jobs resume "$NAME" \
+              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --location "${{ env.REGION }}" --quiet || true
+
+            echo "::endgroup::"
+          done <<< "$JOB_TABLE"
+
+      - name: Retire the old /cron schedulers (app project)
+        run: |
+          set -euo pipefail
+
+          # The cutover. The new triggers in the jobs project were created by
+          # the step above, so leaving these in place would run every job
+          # TWICE, once against a Cloud Run Job and once against the API's
+          # /cron route, which this deploy also removes.
+          #
+          # Note the historical `delete-` prefix on some ids: the scheduler
+          # jobs were named after the HTTP verb of the route rather than the
+          # job. The new triggers use the registry name.
+          OLD_JOBS="
+          bill-due-digests
+          cleanup-job-logs
+          delete-ai-metadata
+          delete-budget-creation-log
+          delete-frontend-errors
+          delete-revoked-resources
+          delete-stats-aggregates
+          delete-transaction-hashes
+          paddle-reconciliation
+          plaid-lapsed-reaper
+          plaid-partition-management
+          receipt-orphan-sweep
+          receipt-parse-reaper
+          receipt-price-contribution
+          receipt-price-contribution-backstop
+          receipt-price-rollup
+          receipt-recap-announce
+          stats-daily
+          stats-hourly
+          stats-monthly
+          stats-weekly
+          storage-deletion-drain
+          sync-google-fonts
+          zip-code-sync
+          "
+
+          for NAME in $OLD_JOBS; do
+            [ -z "$NAME" ] && continue
+            if gcloud scheduler jobs describe "$NAME" \
+                 --location "${{ env.REGION }}" --project "${{ env.PROJECT_ID }}" >/dev/null 2>&1; then
+              echo "Deleting old trigger $NAME from ${{ env.PROJECT_ID }}"
+              gcloud scheduler jobs delete "$NAME" \
+                --location "${{ env.REGION }}" --project "${{ env.PROJECT_ID }}" --quiet
+            else
+              echo "Already gone: $NAME"
+            fi
+          done
+
       - name: Deploy to Cloud Run (Production Mode)
         run: |
           # Deploy with environment variables from backend.env.yaml
@@ -322,7 +487,7 @@ jobs:
             --subnet default \
             --vpc-egress private-ranges-only \
             --env-vars-file backend.env.yaml \
-            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest,CRON_AUTH_TOKEN=CRON_AUTH_TOKEN:latest,PLAID_CLIENT_ID=PLAID_CLIENT_ID:latest,PLAID_SECRET=PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=PLAID_ENCRYPTION_KEY:latest \
+            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest,CRON_AUTH_TOKEN=CRON_AUTH_TOKEN:latest,PLAID_CLIENT_ID=PLAID_CLIENT_ID:latest,PLAID_SECRET=PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=RESEND_API_KEY:latest,SSE_PUBLISH_TOKEN=SSE_PUBLISH_TOKEN:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 

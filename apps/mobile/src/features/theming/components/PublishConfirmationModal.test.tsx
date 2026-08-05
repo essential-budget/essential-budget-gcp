@@ -10,6 +10,8 @@ import { render, screen } from '@testing-library/react';
  * - Username is required before publishing
  */
 
+const { mockIsPremium } = vi.hoisted(() => ({ mockIsPremium: vi.fn() }));
+
 // Mock Firebase modules before any imports that might use it
 vi.mock('firebase/app', () => ({
   initializeApp: vi.fn(() => ({})),
@@ -20,9 +22,13 @@ vi.mock('firebase/auth', () => ({
     currentUser: null,
     onAuthStateChanged: vi.fn(),
   })),
-  GoogleAuthProvider: vi.fn(() => ({
-    setCustomParameters: vi.fn(),
-  })),
+  // firebase-config runs `new GoogleAuthProvider()`, and this file's import
+  // chain now reaches it (via SubscriptionView -> fetchWithAuth). Vitest
+  // constructs the implementation itself, so an arrow function throws "is not
+  // a constructor"; the mock has to be genuinely constructible.
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
   connectAuthEmulator: vi.fn(),
 }));
 
@@ -75,6 +81,15 @@ vi.mock('@/core/features/user-account/components/ProfileEditModal', () => ({
     isOpen ? <div data-testid="profile-edit-modal">Profile Edit</div> : null,
 }));
 
+// Community Publishing is premium-gated, and that branch comes first, so the
+// username and icon-count states are only reachable for a premium user.
+vi.mock('@/core/features/subscription/services/SubscriptionService', () => ({
+  subscriptionService: { isPremium: mockIsPremium },
+}));
+vi.mock('@/core/features/subscription/components/SubscriptionView', () => ({
+  SubscriptionView: () => <div>subscription-view</div>,
+}));
+
 vi.mock('@/core/features/user-account/hooks/useCurrentUserProfile', () => ({
   useCurrentUserProfile: vi.fn(() => ({
     profile: { username: 'testuser' },
@@ -99,6 +114,7 @@ describe('PublishConfirmationModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsPremium.mockReturnValue(true);
     // Reset the mock to return a username
     vi.mocked(useCurrentUserProfile).mockReturnValue({
       profile: { username: 'testuser' } as any,
@@ -107,6 +123,54 @@ describe('PublishConfirmationModal', () => {
       loading: false,
       error: null,
       refresh: vi.fn(),
+    });
+  });
+
+  describe('Premium gate', () => {
+    it('offers to upgrade instead of publishing when the user is not premium', () => {
+      mockIsPremium.mockReturnValue(false);
+
+      render(<PublishConfirmationModal {...defaultProps} iconCount={50} />);
+
+      expect(screen.getByText('subscription-view')).toBeInTheDocument();
+      expect(screen.queryByText('Publish Permanently')).not.toBeInTheDocument();
+    });
+
+    it('gates themes too, not just icon sets', () => {
+      mockIsPremium.mockReturnValue(false);
+
+      render(
+        <PublishConfirmationModal {...defaultProps} resourceType="theme" />,
+      );
+
+      expect(screen.getByText('subscription-view')).toBeInTheDocument();
+      expect(
+        screen.queryByText('This Cannot Be Undone'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('takes priority over the username prompt', () => {
+      mockIsPremium.mockReturnValue(false);
+      vi.mocked(useCurrentUserProfile).mockReturnValue({
+        profile: null,
+        hasUsername: false,
+        updateProfile: vi.fn(),
+        loading: false,
+        error: null,
+        refresh: vi.fn(),
+      });
+
+      render(<PublishConfirmationModal {...defaultProps} username={null} />);
+
+      expect(screen.getByText('subscription-view')).toBeInTheDocument();
+      expect(screen.queryByText('Username Required')).not.toBeInTheDocument();
+    });
+
+    it('shows the publish confirmation for a premium user', () => {
+      render(<PublishConfirmationModal {...defaultProps} iconCount={50} />);
+
+      expect(screen.queryByText('subscription-view')).not.toBeInTheDocument();
+      expect(screen.getByText('Publish Permanently')).toBeInTheDocument();
     });
   });
 

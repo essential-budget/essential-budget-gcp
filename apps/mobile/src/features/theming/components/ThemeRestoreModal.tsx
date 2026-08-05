@@ -42,6 +42,9 @@ interface FileInfo {
   validation: ThemeValidationResult;
 }
 
+/** Theme backups are tiny; anything larger is not one. */
+const MAX_BACKUP_BYTES = 20 * 1024;
+
 export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
   isOpen,
   onDismiss,
@@ -114,14 +117,34 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
     setIsDragging(false);
 
     const file = e.dataTransfer.files[0];
-    if (
-      file &&
-      (file.type === 'application/json' || file.name.endsWith('.json'))
-    ) {
-      await processFile(file);
-    } else {
-      presentWarning('Please drop a JSON theme backup file');
+    if (file) await acceptFile(file);
+  };
+
+  /**
+   * The one gate every incoming file passes, whatever route it arrived by.
+   *
+   * Drag-and-drop used to accept `.json` only and skip the size check
+   * entirely, while the browse button accepted `.zip` too and enforced the
+   * cap. Since Download Theme hands the user a ZIP, dropping the app's own
+   * backup was refused with "Please drop a JSON theme backup file" and no hint
+   * that browsing would have worked.
+   */
+  const acceptFile = async (file: File): Promise<void> => {
+    if (file.size > MAX_BACKUP_BYTES) {
+      presentWarning('File is too large. Maximum size is 20KB.');
+      return;
     }
+    const isValidFile =
+      file.type === 'application/json' ||
+      file.type === 'application/zip' ||
+      file.type === 'application/x-zip-compressed' ||
+      file.name.toLowerCase().endsWith('.json') ||
+      file.name.toLowerCase().endsWith('.zip');
+    if (!isValidFile) {
+      presentWarning('Please choose a .json or .zip theme backup file');
+      return;
+    }
+    await processFile(file);
   };
 
   const processFile = async (file: File) => {
@@ -265,7 +288,7 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
                 or click to browse
               </p>
               <IonNote style={{ fontSize: '14px' }}>
-                Accepts .json theme backup files only
+                Accepts .zip or .json theme backups, up to 20KB
               </IonNote>
             </>
           ) : (
@@ -304,30 +327,11 @@ export const ThemeRestoreModal: React.FC<ThemeRestoreModalProps> = ({
           accept="application/json,.json,application/zip,.zip"
           onChange={async (e) => {
             const file = e.target.files?.[0];
-            if (file) {
-              const MAX_FILE_SIZE = 20 * 1024; // 20KB
-              if (file.size > MAX_FILE_SIZE) {
-                presentWarning('File is too large. Maximum size is 20KB.');
-                if (fileInputRef.current) {
-                  fileInputRef.current.value = '';
-                }
-                return;
-              }
-              const isValidFile =
-                file.type === 'application/json' ||
-                file.type === 'application/zip' ||
-                file.type === 'application/x-zip-compressed' ||
-                file.name.endsWith('.json') ||
-                file.name.endsWith('.zip');
-              if (isValidFile) {
-                await processFile(file);
-              } else {
-                presentWarning('Please select a JSON or ZIP theme backup file');
-                if (fileInputRef.current) {
-                  fileInputRef.current.value = '';
-                }
-              }
-            }
+            if (!file) return;
+            await acceptFile(file);
+            // Clear the input either way, so re-picking the same file fires
+            // another change event.
+            if (fileInputRef.current) fileInputRef.current.value = '';
           }}
           style={{ display: 'none' }}
         />

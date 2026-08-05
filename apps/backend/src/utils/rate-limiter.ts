@@ -112,7 +112,8 @@ export const RATE_LIMITS = {
    * quota guard and failed parses release their quota slot, so the monthly
    * scan quota alone does not bound an upload loop; this daily cap plus the
    * per-user scan-cost cap (separate from the general-AI $3) bound the cost.
-   * The monthly scan quota (free 5, premium 50) bounds successful scans.
+   * The monthly scan allowance (free 5-count; premium bounded by the shared
+   * AI dollar budget) bounds successful scans.
    */
   RECEIPT_UPLOAD: {
     maxRequests: 60,
@@ -127,8 +128,9 @@ export const RATE_LIMITS = {
    * Bulk-backfill uploads (Plan 3): a separate, higher per-day counter so a
    * legitimate "200 photos from the last 8 months" backfill is not blocked
    * by the interactive 60/day cap. This bounds sharp CPU + storage writes
-   * only; actual AI spend is still capped by the monthly scan quota (200)
-   * and the $3 AI-budget gate, which are checked per upload.
+   * only; actual AI spend is still capped by the monthly scan allowance
+   * and the shared AI dollar budget gate (MONTHLY_AI_BUDGET_CENTS), which
+   * are checked per upload.
    */
   RECEIPT_BATCH_UPLOAD: {
     maxRequests: 400,
@@ -144,16 +146,6 @@ export const RATE_LIMITS = {
    * one Gemini call per picker-open or close-out batch. 100/day per user (the
    * dollar budget is the real cap; this bounds the request rate). */
   PRODUCT_MAPPING_SUGGEST: {
-    maxRequests: 100,
-    windowSeconds: 86400,
-  } as RateLimitConfig,
-  /**
-   * Post-scan product clarification (clarify dialog): ALL tiers - bundled with
-   * the scanned receipt for free users, drawing the unified AI budget for
-   * premium. One small text-only Gemini call per dialog save. 100/day per
-   * user, matching PRODUCT_MAPPING_SUGGEST.
-   */
-  RECEIPT_PRODUCT_CLARIFY: {
     maxRequests: 100,
     windowSeconds: 86400,
   } as RateLimitConfig,
@@ -175,6 +167,18 @@ export const RATE_LIMITS = {
    */
   RECIPE_SCAN: {
     maxRequests: 100,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /**
+   * Recipe photo uploads: 40 per day per user (four full galleries).
+   *
+   * This is LOAD-BEARING, not merely protective. Photo moderation is a platform
+   * cost that never touches the user's AI budget, so this limit is the ONLY
+   * thing bounding what the app spends on it. Rejected uploads count against it
+   * too, which is correct: a refused photo cost the same two calls to refuse.
+   */
+  RECIPE_PHOTO_UPLOAD: {
+    maxRequests: 40,
     windowSeconds: 86400,
   } as RateLimitConfig,
 } as const;

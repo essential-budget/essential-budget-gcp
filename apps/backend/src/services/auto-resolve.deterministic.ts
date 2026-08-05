@@ -68,7 +68,7 @@ export interface AutoResolveTransaction {
 export interface AutoResolveEvent {
   itemId: string;
   pos: number;
-  trk: boolean;
+  rng: boolean;
   amount: number; // cents
   date: Date;
   bnk?: string | null;
@@ -200,7 +200,7 @@ function matchFixedEvents(
   // a transaction matching a later event when an earlier event is still
   // open).
   const fixedEvents = account.events
-    .filter((e) => !e.trk)
+    .filter((e) => !e.rng)
     .slice()
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 
@@ -234,7 +234,7 @@ function matchTrackingEvents(
   // Tracking events: match all unmatched transactions in the period whose
   // bnk matches the event's bnk (or flow name fallback). Conservative when
   // signal is weak — no bnk and short itemName ⇒ no matches surface.
-  const trackingEvents = account.events.filter((e) => e.trk);
+  const trackingEvents = account.events.filter((e) => e.rng);
   const matches: Array<{
     event: AutoResolveEvent;
     tx: AutoResolveTransaction;
@@ -302,7 +302,7 @@ export function computeAutoResolveMatches(
       events.push({
         flowId: event.itemId,
         pos: event.pos,
-        trk: event.trk,
+        rng: event.rng,
         matches: txs.map((t) => ({ hash: t.hash })),
       });
     }

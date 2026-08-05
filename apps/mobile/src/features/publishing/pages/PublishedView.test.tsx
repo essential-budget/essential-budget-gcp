@@ -53,7 +53,35 @@ vi.mock('@/core/components/AppHeader/AppHeader', () => ({
   default: () => <div data-testid="app-header" />,
 }));
 vi.mock('../services/PublishingApiService', () => ({
-  publishingApiService: { getPublicSnapshot: h.getPublicSnapshot },
+  publishingApiService: {
+    getPublicSnapshot: h.getPublicSnapshot,
+    publicImageUrl: (slug: string, imageId: string, variant: string) =>
+      `/api/published/${slug}/images/${imageId}/${variant}`,
+  },
+}));
+// The gallery has its own suite; a stub here reports exactly what the page
+// handed it, which is what this page is responsible for.
+vi.mock('@/features/shopping/components/RecipeImageGallery', () => ({
+  RecipeImageGallery: ({
+    images,
+    imageUrl,
+    canEdit,
+  }: {
+    images: Array<{ id: string; prim: boolean }>;
+    imageUrl: (id: string, v: 'image' | 'thumb') => string;
+    canEdit?: boolean;
+  }) =>
+    images.length === 0 ? null : (
+      <div data-testid="published-gallery" data-can-edit={String(canEdit)}>
+        {images.map((i) => (
+          <img
+            key={i.id}
+            data-testid={`published-photo-${i.id}`}
+            src={imageUrl(i.id, 'image')}
+          />
+        ))}
+      </div>
+    ),
 }));
 vi.mock('../hooks/usePublishing', () => ({
   usePublishing: () => ({ importSnapshot: h.importSnapshot }),
@@ -230,5 +258,81 @@ describe('PublishedView', () => {
         '/tracker/budget/b1/recipes/rec-9',
       ),
     );
+  });
+});
+
+describe('the publisher photos on the public page (P.9c)', () => {
+  const IMG_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const IMG_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const WITH_PHOTOS: PublicSnapshotView = {
+    ...RECIPE_VIEW,
+    snapshot: {
+      ...RECIPE_VIEW.snapshot,
+      images: [
+        { id: IMG_A, sort: 0, prim: true, w: 1200, h: 900 },
+        { id: IMG_B, sort: 1, prim: false, w: 800, h: 600 },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.user = null; // the page must work SIGNED OUT
+  });
+
+  it('renders the gallery for a signed-out reader', async () => {
+    h.getPublicSnapshot.mockResolvedValue(WITH_PHOTOS);
+    render(<PublishedView />);
+    await waitFor(() =>
+      expect(screen.getByTestId('published-gallery')).toBeTruthy(),
+    );
+    expect(screen.getByTestId(`published-photo-${IMG_A}`)).toBeTruthy();
+    expect(screen.getByTestId(`published-photo-${IMG_B}`)).toBeTruthy();
+  });
+
+  it('renders it READ-ONLY: no control a reader could press', async () => {
+    // There is nothing to mutate here and nobody authenticated to do it, so the
+    // deck keeps its arrows, dots, counter and fullscreen and loses every
+    // control that writes.
+    h.getPublicSnapshot.mockResolvedValue(WITH_PHOTOS);
+    render(<PublishedView />);
+    await waitFor(() =>
+      expect(screen.getByTestId('published-gallery')).toBeTruthy(),
+    );
+    expect(
+      screen.getByTestId('published-gallery').getAttribute('data-can-edit'),
+    ).toBe('false');
+  });
+
+  it('addresses the bytes through the PUBLIC slug route, not a budget one', async () => {
+    // A budget-scoped URL would need a token the reader does not have, and
+    // would put a live budget id on a public page (D8).
+    h.getPublicSnapshot.mockResolvedValue(WITH_PHOTOS);
+    render(<PublishedView />);
+    await waitFor(() =>
+      expect(screen.getByTestId(`published-photo-${IMG_A}`)).toBeTruthy(),
+    );
+    const src = screen
+      .getByTestId(`published-photo-${IMG_A}`)
+      .getAttribute('src');
+    expect(src).toBe(`/api/published/soup-xyz/images/${IMG_A}/image`);
+    expect(src).not.toContain('/budgets/');
+  });
+
+  it('renders exactly as before for a recipe with no photos', async () => {
+    // The `images` key is absent on every snapshot published before this
+    // feature, so the page has to be unchanged for them.
+    h.getPublicSnapshot.mockResolvedValue(RECIPE_VIEW);
+    render(<PublishedView />);
+    await waitFor(() => expect(screen.getByText('Tomato soup')).toBeTruthy());
+    expect(screen.queryByTestId('published-gallery')).toBeNull();
+    expect(screen.getByText('Simmer everything.')).toBeTruthy();
+  });
+
+  it('renders no gallery for a published LIST', async () => {
+    h.getPublicSnapshot.mockResolvedValue(LIST_VIEW);
+    render(<PublishedView />);
+    await waitFor(() => expect(screen.getByText('Milk')).toBeTruthy());
+    expect(screen.queryByTestId('published-gallery')).toBeNull();
   });
 });

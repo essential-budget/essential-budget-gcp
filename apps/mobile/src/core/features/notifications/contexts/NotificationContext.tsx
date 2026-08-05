@@ -552,11 +552,16 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   /**
-   * Mark all notifications as read
+   * Mark all notifications as read. The app-update row is deliberately
+   * excluded (D-008): it is synthesized unread on every fetch until the
+   * update is applied, so marking it read here would only pretend to clear
+   * it until the next refetch. It stays visibly unread until you update.
    */
   const markAllAsRead = useCallback(async () => {
     if (!notifications) return;
-    const unreadIds = notifications.filter((n) => !n.readAt).map((n) => n.id);
+    const unreadIds = notifications
+      .filter((n) => !n.readAt && n.type !== 'app_update')
+      .map((n) => n.id);
 
     if (unreadIds.length > 0) {
       await markAsRead(unreadIds);

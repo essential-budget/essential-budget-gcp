@@ -38,7 +38,7 @@ export const ScheduledItemEventSchema = z
     itemId: z.string().max(100).optional(),
     id: z.string().max(100).optional(),
     pos: z.number().optional(),
-    trk: z.boolean().optional(),
+    rng: z.boolean().optional(),
     bnk: z.string().max(200).optional(),
     frequency: z.string().max(50).optional(),
     periodStart: z.string().max(30).optional(),
@@ -46,7 +46,7 @@ export const ScheduledItemEventSchema = z
     item: z
       .object({
         id: z.string().max(100).optional(),
-        trk: z.boolean().optional(),
+        rng: z.boolean().optional(),
         bnk: z.string().max(200).optional(),
       })
       .passthrough()
@@ -90,7 +90,7 @@ export function buildAutoResolveEvent(
   return {
     itemId: e.itemId || e.item?.id || e.id || '',
     pos: e.pos ?? 0,
-    trk: !!(e.trk || e.item?.trk),
+    rng: !!(e.rng || e.item?.rng),
     amount: e.amount || e.amt || 0,
     date: new Date(e.date || ''),
     bnk: e.bnk || e.item?.bnk || null,

@@ -1,27 +1,29 @@
 // db/config reads DATABASE_URL at module load. Set a placeholder before any
-// import that transitively pulls it in — the value isn't used because mock.module
-// replaces the sql export below.
+// import that transitively pulls it in. postgres.js builds its client lazily,
+// so a dummy value is enough: the lookup below is injected, so no query runs.
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://localhost:5432/test';
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { describe, it, expect, beforeEach } from 'bun:test';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
 let mockBetaFeatures: string[] | null = null;
 let sqlCalls = 0;
 
-mock.module('../../db/config', () => ({
-  sql: () => {
-    sqlCalls++;
-    return Promise.resolve(
-      mockBetaFeatures === null ? [] : [{ beta_features: mockBetaFeatures }],
-    );
-  },
-  transaction: () => Promise.resolve(),
-}));
+// The lookup is INJECTED, not `mock.module`'d. Bun applies mock.module
+// process-wide, so stubbing the shared `db/config` from here replaced the real
+// client for every later test file in the run and hung the whole backend suite
+// (D-034).
+import { requireBetaFeature } from '../auth';
 
-const { requireBetaFeature } = await import('../auth');
+const lookup = (pgUserId: string) => {
+  void pgUserId;
+  sqlCalls++;
+  return Promise.resolve(
+    mockBetaFeatures === null ? [] : [{ beta_features: mockBetaFeatures }],
+  );
+};
 
 function buildApp(pgUserId: string | null) {
   const app = new Hono<{ Variables: { pgUserId: string } }>();
@@ -29,7 +31,7 @@ function buildApp(pgUserId: string | null) {
     if (pgUserId) c.set('pgUserId', pgUserId);
     await next();
   });
-  app.use('*', requireBetaFeature('plaid'));
+  app.use('*', requireBetaFeature('plaid', lookup));
   app.get('/protected', (c) => c.json({ ok: true }));
   app.onError((err, c) => {
     if (err instanceof HTTPException) return err.getResponse();

@@ -44,10 +44,84 @@ describe('DeleteAccountConfirmDialog copy', () => {
 
     expect(
       screen.getByText(
-        'Budgets where you are the only owner (including all accounts, categories, flows, and history)',
+        'Budgets where you are the only owner (including all accounts, categories, flows, history, and scanned receipts)',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/categories, items, and history/)).toBeNull();
+  });
+
+  it('lists bank disconnection and the retained anonymized statistics (D-009)', () => {
+    render(
+      <DeleteAccountConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        isDeleting={false}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Your bank connections \(access is also removed/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Anonymized Community Prices statistics/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Audit logs (for legal compliance)'),
+    ).toBeInTheDocument();
+  });
+
+  it('lists the retained Community Content consent record (D-012)', () => {
+    render(
+      <DeleteAccountConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        isDeleting={false}
+      />,
+    );
+
+    // Consent records survive account deletion (owner decision on D-012):
+    // the retained row keeps only the acceptance, its date, and the email.
+    expect(
+      screen.getByText(
+        /The record that you accepted the Community Content notice \(kept with its date and your email address for legal compliance\)/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names the sole-owned budgets that will be deleted when provided (D-019)', () => {
+    render(
+      <DeleteAccountConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        isDeleting={false}
+        soleOwnedBudgetNames={['Family Budget', 'Vacation Fund']}
+      />,
+    );
+
+    expect(screen.getByText('Family Budget')).toBeInTheDocument();
+    expect(screen.getByText('Vacation Fund')).toBeInTheDocument();
+  });
+
+  it('renders only the generic bullet while the budget list is unknown', () => {
+    // null covers both "still loading" and "request failed": the dialog
+    // must stay complete and confirmable without the list.
+    const { container } = render(
+      <DeleteAccountConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        isDeleting={false}
+        soleOwnedBudgetNames={null}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Budgets where you are the only owner/),
+    ).toBeInTheDocument();
+    expect(container.querySelectorAll('ul ul')).toHaveLength(0);
   });
 
   it('confirms through the Delete My Account button', () => {

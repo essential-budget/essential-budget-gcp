@@ -110,7 +110,7 @@ describe('receipt push builders (Plan 2 2.0c)', () => {
       productName: 'Eggs',
     });
     expect(content.body).toContain('Eggs');
-    expect(content.url).toBe('/notifications');
+    expect(content.url).toBe('/user/notifications');
   });
 
   it('receipt_recap_annual: names the year and deep-links', () => {
@@ -324,15 +324,40 @@ describe('dispatchPushForNotification', () => {
       notificationId: notification.id,
       type: 'plaid_reauth_required',
       title: 'Bank connection needs attention',
-      body: 'Test Bank needs to be reconnected to keep your accounts in sync.',
+      body: 'Test Bank needs to be reconnected to keep your transactions in sync.',
       tag: 'plaid-reauth',
-      url: '/notifications',
+      url: '/user/notifications',
     });
     // Every value must be a string (FCM data message contract).
     for (const value of Object.values(sent[0].data)) {
       expect(typeof value).toBe('string');
     }
   });
+
+  // The push body used to ask for a reconnect whatever the reason, including
+  // the two cases where reconnecting is exactly what cannot work.
+  it.each(['permission_revoked', 'connection_ended'])(
+    'does not ask for a reconnect when the reason is %s',
+    async (reason) => {
+      const { deps, sent } = makeDeps();
+
+      await dispatchPushForNotification(
+        'user-1',
+        makeNotification('plaid_reauth_required', {
+          itemId: 'item-1',
+          institutionName: 'Test Bank',
+          reason,
+        }),
+        deps,
+      );
+
+      const body = (sent[0].data as Record<string, string>).body;
+      expect(body).toBe(
+        'Test Bank is no longer connected. Open Settings to sort it out.',
+      );
+      expect(body).not.toContain('reconnected');
+    },
+  );
 
   it('prunes stale tokens and touches successful ones', async () => {
     const { deps, deleted, touched } = makeDeps({

@@ -16,8 +16,9 @@ import { E2E_SYS_CHECK_API_KEY } from '../../fixtures/test-env';
 import { BAN_TARGET_USER as BAN_USER } from '../../fixtures/test-users';
 import { createApiClient, createBudget } from '../../utils/api-factory';
 import { request as playwrightRequest } from '@playwright/test';
+import { E2E_BACKEND_URL } from '../../fixtures/test-env';
 
-const BACKEND_URL = 'http://localhost:3000';
+const BACKEND_URL = E2E_BACKEND_URL;
 const EMULATOR = 'localhost:9099';
 
 /** Sign in via the emulator and return an ID token, or null if rejected. */

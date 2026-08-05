@@ -15,6 +15,7 @@
 import { resolve } from 'path';
 import { test, expect, getFirebaseAuthData } from '../../fixtures/auth.fixture';
 import { RECEIPTS_BUDGET_ID, TEST_USER } from '../../fixtures/test-users';
+import { E2E_BACKEND_URL } from '../../fixtures/test-env';
 
 const WALMART_ITEM_ID = 'd0000000-0000-4000-8000-00000000000c';
 
@@ -155,7 +156,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
       TEST_USER.PASSWORD,
     );
     const editResponse = await authedPage.request.put(
-      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/flows/${WALMART_ITEM_ID}`,
+      `${E2E_BACKEND_URL}/api/budgets/${RECEIPTS_BUDGET_ID}/flows/${WALMART_ITEM_ID}`,
       {
         headers: { Authorization: `Bearer ${idToken}` },
         data: {
@@ -213,7 +214,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
 
     // Read back which occurrence it linked to, then resolve that event
     const listResponse = await authedPage.request.get(
-      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/receipts`,
+      `${E2E_BACKEND_URL}/api/budgets/${RECEIPTS_BUDGET_ID}/receipts`,
       { headers: { Authorization: `Bearer ${idToken}` } },
     );
     expect(listResponse.ok()).toBe(true);
@@ -228,7 +229,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
       Date.UTC(2026, 5 + (attached!.pos! - 1), 10, 12),
     ).toISOString();
     const resolveResponse = await authedPage.request.post(
-      `http://localhost:3000/api/budgets/${RECEIPTS_BUDGET_ID}/flows/${WALMART_ITEM_ID}/resolve-event`,
+      `${E2E_BACKEND_URL}/api/budgets/${RECEIPTS_BUDGET_ID}/flows/${WALMART_ITEM_ID}/resolve-event`,
       {
         headers: { Authorization: `Bearer ${idToken}` },
         data: {

@@ -6,7 +6,6 @@ import { createAppUpdateRepository } from '../repositories/app-update.repository
 import { createNotificationPrefsRepository } from '../repositories/notification-prefs.repository';
 import {
   MarkNotificationsReadRequestSchema,
-  DismissAppUpdateRequestSchema,
   UpdateNotificationPrefsSchema,
   type Notification,
 } from '@my-eb-app/shared/schemas';
@@ -222,29 +221,6 @@ notificationRoutes.put('/prefs', async (c) => {
   } catch (error) {
     console.error('Error updating notification prefs:', error);
     return c.json({ error: 'Failed to update notification preferences' }, 500);
-  }
-});
-
-/**
- * POST /api/notifications/dismiss-app-update
- * Dismiss an app update notification for the current user
- */
-notificationRoutes.post('/dismiss-app-update', async (c) => {
-  const options = getRepositoryOptions(c);
-
-  try {
-    const body = await validateRequestBody(c, DismissAppUpdateRequestSchema);
-    if (!body) return;
-
-    const pgUser = await getAuthenticatedPgUser(c, options);
-    const appUpdateRepo = createAppUpdateRepository(options);
-
-    await appUpdateRepo.dismiss(pgUser.id, body.appUpdateId);
-
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error dismissing app update:', error);
-    return c.json({ error: 'Failed to dismiss app update' }, 500);
   }
 });
 

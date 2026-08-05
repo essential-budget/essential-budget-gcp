@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   sharePublicLink: vi.fn(),
   navigate: vi.fn(),
   request: vi.fn(),
+  presentSuccess: vi.fn(),
+  presentError: vi.fn(),
 }));
 
 vi.mock('@/core/hooks/useNavigation', () => ({
@@ -22,6 +24,12 @@ vi.mock('@/core/hooks/useNavigation', () => ({
 }));
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({ request: h.request }),
+}));
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({
+    presentSuccess: h.presentSuccess,
+    presentError: h.presentError,
+  }),
 }));
 vi.mock('@/core/features/app/Routes', () => ({
   ROUTES: { PUBLISHED_VIEW: '/published/:slug' },
@@ -112,6 +120,34 @@ describe('MyPublishedList', () => {
     render(<MyPublishedList />);
     fireEvent.click(await screen.findByLabelText('Share Title a'));
     expect(h.sharePublicLink).toHaveBeenCalledWith('Title a', 'a-slug');
+  });
+
+  it('toasts "Link copied" on the clipboard fallback and an error when sharing fails', async () => {
+    h.listOwnPublished.mockResolvedValue([item('a')]);
+    h.sharePublicLink.mockResolvedValueOnce('copied');
+    render(<MyPublishedList />);
+    fireEvent.click(await screen.findByLabelText('Share Title a'));
+    await waitFor(() =>
+      expect(h.presentSuccess).toHaveBeenCalledWith('Link copied'),
+    );
+
+    h.sharePublicLink.mockResolvedValueOnce('failed');
+    fireEvent.click(screen.getByLabelText('Share Title a'));
+    await waitFor(() =>
+      expect(h.presentError).toHaveBeenCalledWith(
+        'Could not share the link',
+        'share link',
+      ),
+    );
+
+    // A user-cancelled share stays silent.
+    h.presentSuccess.mockClear();
+    h.presentError.mockClear();
+    h.sharePublicLink.mockResolvedValueOnce('shared');
+    fireEvent.click(screen.getByLabelText('Share Title a'));
+    await waitFor(() => expect(h.sharePublicLink).toHaveBeenCalledTimes(3));
+    expect(h.presentSuccess).not.toHaveBeenCalled();
+    expect(h.presentError).not.toHaveBeenCalled();
   });
 
   it('unpublishes optimistically through the owner-scoped service', async () => {

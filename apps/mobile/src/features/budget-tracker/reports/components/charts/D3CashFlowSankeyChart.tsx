@@ -342,8 +342,8 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
       isSettingsLoaded,
     ]);
 
-    // The single item-event / item edit controller, rendered through
-    // <FlowEventEditModals> (which bakes in the "Go to parent item" bridge so it
+    // The single flow-event / item edit controller, rendered through
+    // <FlowEventEditModals> (which bakes in the "Go to parent flow" bridge so it
     // can never be dropped). editFlowEvent / editFlow are useCallback-stable.
     const editing = useFlowEventEditing({ budgetTrackerService, fullFlows });
     const { editFlowEvent, editFlow } = editing;
@@ -737,7 +737,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
           const event = events.find((e) => e.item?.nm === itemName);
           if (event?.item?.id) {
             // editFlow hydrates from fullFlows (schedule-bearing) - the
-            // "Go to parent item" fix - and falls back to the raw item.
+            // "Go to parent flow" fix - and falls back to the raw item.
             editFlow(event.item as Flow);
           }
         } else if (nodeId.startsWith('transfer__')) {
@@ -870,7 +870,7 @@ const D3CashFlowChart = forwardRef<D3CashFlowChartHandle, CashFlowChartProps>(
 
           if (event?.item?.id) {
             // editFlow hydrates from fullFlows (schedule-bearing) - the
-            // "Go to parent item" fix.
+            // "Go to parent flow" fix.
             editFlow(event.item as Flow);
           }
         }

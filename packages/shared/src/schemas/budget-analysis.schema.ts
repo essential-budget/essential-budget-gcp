@@ -35,7 +35,7 @@ export const AnalysisNewFlowSchema = z.object({
   cat: z.string().min(1).max(50).optional(), // Category name (matched against existing categories on the frontend)
   amt: z.number().int(), // Cents
   freq: AnalysisFrequencySchema,
-  trk: z.boolean().optional(),
+  rng: z.boolean().optional(),
   typ: z.enum(['I', 'E']),
   pld: z.string().max(100).optional(), // Plaid stream ID
   reason: z.string().max(200),

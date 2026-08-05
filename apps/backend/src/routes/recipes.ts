@@ -27,7 +27,25 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { createRecipeRepository } from '../repositories';
+import { randomUUID } from 'crypto';
+import { getCorrelationId } from '../middleware/correlationId';
 import { authMiddleware, requirePremium } from '../middleware/auth';
+import { createRecipeImageRepository } from '../repositories/recipe-image.repository';
+import { RecipeImageCapError } from '../repositories/recipe-image.repository';
+import {
+  processRecipePhoto,
+  recipeImagePaths,
+} from '../services/shopping/recipe-image.service';
+import {
+  moderateRecipePhoto,
+  RECIPE_PHOTO_REJECTED_MESSAGE,
+} from '../services/shopping/recipe-photo-moderation.service';
+import {
+  uploadObjectPair,
+  downloadObject,
+  deleteObjects,
+} from '../services/object-storage.service';
+import { UploadRecipeImageSchema } from '@my-eb-app/shared/schemas/budget-tracker';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -41,6 +59,7 @@ import {
   extractRecipeJsonLd,
   normalizeJsonLdRecipe,
   buildImportedRecipe,
+  parseAuthoredIngredients,
 } from '../services/shopping/recipe-import.service';
 import { scanRecipe } from '../services/shopping/recipe-scan.service';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
@@ -337,7 +356,10 @@ recipesApp.get(
         stored,
         { pgUserId, budgetId },
       );
-      const detail: RecipeDetail = { recipe, ingredients, cost };
+      const images = await createRecipeImageRepository(
+        getRepositoryOptions(c),
+      ).listByRecipe(pgUserId, budgetId, recipeId);
+      const detail: RecipeDetail = { recipe, ingredients, cost, images };
       return c.json(detail);
     } catch (error) {
       console.error('Error fetching recipe detail:', error);
@@ -396,6 +418,13 @@ recipesApp.delete(
 // PUT replace ALL ingredients of a recipe in one transaction (bumps the recipe
 // version, emits one recipe-update SSE). Returns the stored ingredients; the
 // client refetches the detail for the recomputed cost + new version.
+//
+// This is the hand-authoring path (the recipe editor); URL import and the AI
+// scan call the repository directly with entries they have already parsed. A
+// typed line arrives as free text, so it is parsed HERE with the same
+// `parseIngredientLine` those two paths use (D14): that is what gives a typed
+// ingredient a product key to match against receipts and an amount to take a
+// portion of, so "2 cups flour" costs two cups' worth instead of nothing.
 recipesApp.put(
   '/budgets/:budgetId/recipes/:recipeId/ingredients',
   requireBudgetAccess('edit'),
@@ -411,13 +440,231 @@ recipesApp.put(
         pgUserId,
         budgetId,
         recipeId,
-        input,
+        parseAuthoredIngredients(input),
       );
       if (!ingredients) return c.json({ error: 'Recipe not found' }, 404);
       return c.json({ ingredients });
     } catch (error) {
       console.error('Error replacing recipe ingredients:', error);
       return c.json({ error: 'Failed to replace ingredients' }, 500);
+    }
+  },
+);
+
+/**
+ * Photo collaborators, injected rather than `mock.module`'d.
+ *
+ * The route test overrides these directly. Mocking `object-storage.service`
+ * process-wide would strip the real module for its OWN unit test in the same
+ * run, which is the hazard the extraction slice already hit once. Same reasoning
+ * as `recipeImportDeps` above.
+ */
+export const recipePhotoDeps = {
+  processRecipePhoto,
+  moderate: moderateRecipePhoto,
+  uploadObjectPair,
+  downloadObject,
+  deleteObjects,
+};
+
+// ---------------------------------------------------------------------------
+// Recipe photos (recipe photos plan, slice P.6)
+//
+// PREMIUM GATES UPLOAD ONLY. Listing, the detail read and serving bytes need
+// budget access but not a subscription, so a free collaborator in a Premium
+// owner's budget still sees the gallery. Gating reads would hide a shared
+// budget's photos from the people it was shared with.
+// ---------------------------------------------------------------------------
+
+/** POST a photo. Order matters and is asserted by tests:
+ *  access -> premium -> validate -> rate limit -> process -> moderate -> store
+ *  -> insert. Moderation runs before ANY object is written, so a refused photo
+ *  leaves nothing behind. The rate limit precedes moderation because a refused
+ *  upload still costs two moderation calls. */
+recipesApp.post(
+  '/budgets/:budgetId/recipes/:recipeId/images',
+  requireBudgetAccess('edit'),
+  requirePremium,
+  jsonValidator(UploadRecipeImageSchema),
+  async (c) => {
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
+    const recipeId = c.req.param('recipeId');
+    const { imageBase64 } = c.req.valid('json');
+
+    const rl = await checkRateLimit(
+      `recipe-photo-upload:${pgUserId}`,
+      RATE_LIMITS.RECIPE_PHOTO_UPLOAD,
+    );
+    if (!rl.allowed) {
+      return c.json(
+        {
+          error: 'You have added a lot of photos today. Try again tomorrow.',
+          code: 'rate_limited',
+        },
+        429,
+      );
+    }
+
+    const repo = createRecipeImageRepository(getRepositoryOptions(c));
+    const recipe = await createRecipeRepository(
+      getRepositoryOptions(c),
+    ).getRecipeById(pgUserId, budgetId, recipeId);
+    if (!recipe) return c.json({ error: 'Recipe not found' }, 404);
+
+    let processed;
+    try {
+      processed = await recipePhotoDeps.processRecipePhoto(
+        Buffer.from(imageBase64, 'base64'),
+      );
+    } catch {
+      return c.json({ error: RECIPE_PHOTO_REJECTED_MESSAGE }, 400);
+    }
+
+    const ingredients = await createRecipeRepository(
+      getRepositoryOptions(c),
+    ).getIngredients(pgUserId, budgetId, recipeId);
+    const verdict = await recipePhotoDeps.moderate({
+      imageBase64,
+      recipeTitle: recipe.title,
+      ingredientNames: ingredients.map((i) => i.nm),
+      pgUserId,
+      correlationId: getCorrelationId(c),
+    });
+    if (!verdict.ok) {
+      console.warn(
+        `[RecipePhotos] refused (${verdict.cause}) recipe=${recipeId}`,
+      );
+      // 200, NOT an error status. The request was processed correctly and the
+      // answer was no. A 4xx makes every layer treat an ordinary moderation
+      // outcome as a failure: the browser logs a failed resource, the client's
+      // error path prefixes "Failed to...", and the user gets a red toast for
+      // choosing the wrong picture. `accepted` is what the client reads.
+      return c.json({ accepted: false, message: verdict.message });
+    }
+
+    // The row id names the object, so it is minted before the upload. Storage
+    // is written FIRST and compensated if the insert fails, matching receipts:
+    // an orphaned object is reclaimable by the sweep, whereas a row pointing at
+    // nothing renders as a permanently broken image.
+    const imageId = randomUUID();
+    const paths = recipeImagePaths(budgetId, recipeId, imageId);
+    await recipePhotoDeps.uploadObjectPair(
+      paths,
+      processed.imageBuffer,
+      processed.thumbnailBuffer,
+    );
+
+    try {
+      const image = await repo.insert(pgUserId, budgetId, recipeId, {
+        id: imageId,
+        sha256: processed.sha256,
+        width: processed.width,
+        height: processed.height,
+        bytes: processed.bytes,
+      });
+      if (!image) {
+        await recipePhotoDeps.deleteObjects([
+          paths.imagePath,
+          paths.thumbnailPath,
+        ]);
+        return c.json({ error: 'Recipe not found' }, 404);
+      }
+      return c.json({ accepted: true, image }, 201);
+    } catch (error) {
+      await recipePhotoDeps.deleteObjects([
+        paths.imagePath,
+        paths.thumbnailPath,
+      ]);
+      if (error instanceof RecipeImageCapError) {
+        return c.json({ error: error.message, code: 'cap_reached' }, 409);
+      }
+      throw error;
+    }
+  },
+);
+
+/** DELETE a photo. The objects are ENQUEUED, not deleted inline: the row is
+ *  gone either way, and a failed inline delete would orphan the object with
+ *  nothing left pointing at it.
+ *
+ *  The enqueue happens INSIDE the repository's transaction, alongside the row
+ *  delete, so the two cannot come apart. This route used to do it afterwards
+ *  with the global sql client, which meant a process death between the commit
+ *  and the enqueue orphaned the objects permanently. */
+recipesApp.delete(
+  '/budgets/:budgetId/recipes/:recipeId/images/:imageId',
+  requireBudgetAccess('edit'),
+  async (c) => {
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
+    const repo = createRecipeImageRepository(getRepositoryOptions(c));
+    await repo.remove(
+      pgUserId,
+      budgetId,
+      c.req.param('recipeId'),
+      c.req.param('imageId'),
+    );
+    // Idempotent: a repeat delete succeeds, so a retried request cannot fail.
+    return c.json({ success: true });
+  },
+);
+
+/** PUT the primary photo. */
+recipesApp.put(
+  '/budgets/:budgetId/recipes/:recipeId/images/:imageId/primary',
+  requireBudgetAccess('edit'),
+  async (c) => {
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
+    const repo = createRecipeImageRepository(getRepositoryOptions(c));
+    const ok = await repo.setPrimary(
+      pgUserId,
+      budgetId,
+      c.req.param('recipeId'),
+      c.req.param('imageId'),
+    );
+    if (!ok) return c.json({ error: 'Photo not found' }, 404);
+    return c.json({ success: true });
+  },
+);
+
+/** GET the bytes. No premium gate: viewing is free for anyone with access.
+ *
+ *  The object path is DERIVED from ids this request has already been authorized
+ *  for, never read from a row or a query parameter, so a crafted id cannot
+ *  address another budget's object. The listByRecipe check is what proves the
+ *  image belongs to this recipe. */
+recipesApp.get(
+  '/budgets/:budgetId/recipes/:recipeId/images/:imageId/:variant',
+  requireBudgetAccess(),
+  async (c) => {
+    const budgetId = c.get('budgetId')!;
+    const pgUserId = c.get('pgUserId')!;
+    const recipeId = c.req.param('recipeId');
+    const imageId = c.req.param('imageId');
+    const variant = c.req.param('variant');
+    if (variant !== 'image' && variant !== 'thumb') {
+      return c.json({ error: 'Unknown variant' }, 400);
+    }
+
+    const repo = createRecipeImageRepository(getRepositoryOptions(c));
+    const images = await repo.listByRecipe(pgUserId, budgetId, recipeId);
+    if (!images.some((i) => i.id === imageId)) {
+      return c.json({ error: 'Image unavailable' }, 404);
+    }
+
+    const paths = recipeImagePaths(budgetId, recipeId, imageId);
+    try {
+      const buffer = await recipePhotoDeps.downloadObject(
+        variant === 'image' ? paths.imagePath : paths.thumbnailPath,
+      );
+      return c.body(new Uint8Array(buffer), 200, {
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'private, max-age=86400, immutable',
+      });
+    } catch {
+      return c.json({ error: 'Image unavailable' }, 404);
     }
   },
 );

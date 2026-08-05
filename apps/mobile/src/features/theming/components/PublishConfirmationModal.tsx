@@ -31,6 +31,8 @@ import { Browser } from '@capacitor/browser';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { ProfileEditModal } from '@/core/features/user-account/components/ProfileEditModal';
 import { useCurrentUserProfile } from '@/core/features/user-account/hooks/useCurrentUserProfile';
+import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 
 /** Minimum number of icons required to publish an icon set */
 const MIN_ICONS_FOR_PUBLISH = 20;
@@ -65,6 +67,7 @@ export const PublishConfirmationModal: React.FC<
 }) => {
   const [isPublishing, setIsPublishing] = useState(false);
   const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
+  const userIsPremium = subscriptionService.isPremium();
   const {
     profile: userProfile,
     hasUsername,
@@ -100,6 +103,27 @@ export const PublishConfirmationModal: React.FC<
     resourceType !== 'icon set' ||
     iconCount === undefined ||
     iconCount >= MIN_ICONS_FOR_PUBLISH;
+
+  // Community Publishing is premium for both resource types. Both backends
+  // enforce it with a 403; without this branch that surfaces as a bare error
+  // toast, which is the one Premium surface in the app that never offered an
+  // upgrade path. Checked before the username and icon-count states, since
+  // neither is worth asking for until the user can actually publish.
+  if (!userIsPremium) {
+    return (
+      <StandardModalLayout
+        isOpen={isOpen}
+        onClose={onDismiss}
+        title={`Publish ${capitalizedType}`}
+        hideSave
+        useReadableFonts
+      >
+        <IonContent>
+          <SubscriptionView onClose={onDismiss} />
+        </IonContent>
+      </StandardModalLayout>
+    );
+  }
 
   // Username required - show message instead of publish confirmation
   if (!username) {

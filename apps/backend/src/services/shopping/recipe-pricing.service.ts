@@ -4,7 +4,8 @@
  * NEVER stored (D8); they are computed at read time for whoever holds the recipe
  * by feeding the stored ingredients through the shared `resolvePrices` primitive
  * in COOKING mode (ingredient quantities are in cooking terms, so units convert
- * within-dimension and coarsen cross-dimension to an `approx` estimate, D13),
+ * within-dimension, bridge cross-dimension by density where there is one, and
+ * otherwise coarsen to an `approx` estimate, D13 + density plan D.2),
  * folding the per-ingredient enrichment back onto each stored ingredient, and
  * summing into the "cost to make" estimate.
  *

@@ -92,12 +92,16 @@ SQL
 export DATABASE_URL="postgresql://$DATABASE_USER@localhost:5432/$DATABASE_NAME"
 
 echo "Running migrations..."
-cd "$(dirname "$0")/../../../apps/backend"
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+cd "$SCRIPT_DIR/../../../apps/backend"
 bun run db:migrate
 
 echo ""
 echo "Generating TypeScript types from schema..."
-bun run db:generate-types
+# Types are generated from a scratch database rebuilt from migrations/*.sql,
+# NOT from the dev database above: the dev database may carry prototype-branch
+# schema that must not leak into the committed types (D-021).
+"$SCRIPT_DIR/generate-types-from-migrations.sh"
 
 echo ""
 echo "✅ Migrations completed successfully!"

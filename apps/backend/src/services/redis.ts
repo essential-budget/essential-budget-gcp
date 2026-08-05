@@ -11,6 +11,7 @@
 import { RedisEventBus } from '@eb-app/sse-server';
 import type { DataChangeEvent } from '../types/events';
 import { buildRedisConfig } from './redis-config';
+import { isSsePublishProxyEnabled, publishViaProxy } from './sse-publish-proxy';
 
 // REDIS_DISABLED=1 (DB-only admin jobs) makes the pub/sub and lifecycle
 // methods below no-ops; see redis-config.ts for the rationale.
@@ -62,7 +63,25 @@ export class RedisService {
 
   // ── Pub/Sub (delegated) ───────────────────────────────────────
 
+  /**
+   * Three transports, checked in this order:
+   *
+   * 1. PROXY, when SSE_PUBLISH_URL + SSE_PUBLISH_TOKEN are set. Scheduled
+   *    jobs run in their own project and cannot reach Memorystore's private
+   *    address, so they ask the API to publish for them. Checked FIRST
+   *    because a job configured to proxy must never fall through to dialing a
+   *    Redis it cannot see.
+   * 2. NO-OP, when REDIS_DISABLED=1 (DB-only admin jobs).
+   * 3. Redis directly, which is what the API server itself always does.
+   *
+   * Only the transport changes; subscribe, the connection lifecycle and the
+   * heartbeat reaper are untouched. That separation is deliberate given how
+   * much of this layer is incident-hardened.
+   */
   public async publish(channel: string, event: DataChangeEvent): Promise<void> {
+    if (isSsePublishProxyEnabled()) {
+      return publishViaProxy(channel, event);
+    }
     if (REDIS_DISABLED) return;
     return this.eventBus.publish(
       channel,

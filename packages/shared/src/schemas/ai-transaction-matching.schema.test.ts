@@ -24,7 +24,7 @@ describe('AI Transaction Matching Schema', () => {
   const validItemEventMatch = {
     flowId: '550e8400-e29b-41d4-a716-446655440000',
     pos: 0,
-    trk: false,
+    rng: false,
     matches: [validTransactionMatch],
   };
 
@@ -110,7 +110,7 @@ describe('AI Transaction Matching Schema', () => {
         '550e8400-e29b-41d4-a716-446655440000',
       );
       expect(flowEventMatch.pos).toBe(0);
-      expect(flowEventMatch.trk).toBe(false);
+      expect(flowEventMatch.rng).toBe(false);
     });
 
     it('should coerce pos from string', () => {
@@ -132,48 +132,48 @@ describe('AI Transaction Matching Schema', () => {
       expect(Number.isInteger(pos)).toBe(true);
     });
 
-    it('should default trk to false when null', () => {
+    it('should default rng to false when null', () => {
       const response = aiTransactionMatchingResponseSchema.parse([
         {
           actId: 'uuid-1',
           events: [
             {
               ...validItemEventMatch,
-              trk: null,
+              rng: null,
             },
           ],
         },
       ]);
 
-      expect(response[0].events[0].trk).toBe(false);
+      expect(response[0].events[0].rng).toBe(false);
     });
 
-    it('should default trk to false when undefined', () => {
-      const { trk: _, ...withoutTrk } = validItemEventMatch;
+    it('should default rng to false when undefined', () => {
+      const { rng: _, ...withoutRng } = validItemEventMatch;
       const response = aiTransactionMatchingResponseSchema.parse([
         {
           actId: 'uuid-1',
-          events: [withoutTrk],
+          events: [withoutRng],
         },
       ]);
 
-      expect(response[0].events[0].trk).toBe(false);
+      expect(response[0].events[0].rng).toBe(false);
     });
 
-    it('should pass through trk: true', () => {
+    it('should pass through rng: true', () => {
       const response = aiTransactionMatchingResponseSchema.parse([
         {
           actId: 'uuid-1',
           events: [
             {
               ...validItemEventMatch,
-              trk: true,
+              rng: true,
             },
           ],
         },
       ]);
 
-      expect(response[0].events[0].trk).toBe(true);
+      expect(response[0].events[0].rng).toBe(true);
     });
 
     it('should trim flowId whitespace', () => {
@@ -335,7 +335,7 @@ describe('AI Transaction Matching Schema', () => {
             {
               flowId: '  uuid-item-1  ', // Whitespace
               pos: '0', // String instead of number
-              trk: null, // null instead of boolean
+              rng: null, // null instead of boolean
               itemName: 'Electricity', // Extra field
               period: '2025-01', // Extra field
               matches: [
@@ -363,8 +363,8 @@ describe('AI Transaction Matching Schema', () => {
       expect(result[0].events[0].flowId).toBe('uuid-item-1'); // Trimmed
       expect(result[0].events[0].pos).toBe(0); // String → number
       expect(typeof result[0].events[0].pos).toBe('number');
-      expect(result[0].events[0].trk).toBe(false); // null → false
-      expect(typeof result[0].events[0].trk).toBe('boolean');
+      expect(result[0].events[0].rng).toBe(false); // null → false
+      expect(typeof result[0].events[0].rng).toBe('boolean');
       expect(result[0].events[0].matches[0].hash).toBe('hash123'); // Trimmed
       expect(result[0].events[0].matches[1].hash).toBe('hash456');
     });
@@ -377,13 +377,13 @@ describe('AI Transaction Matching Schema', () => {
             {
               flowId: 'electricity-item-uuid',
               pos: '0',
-              trk: false,
+              rng: false,
               matches: [{ hash: 'tx-hash-1' }],
             },
             {
               flowId: 'groceries-item-uuid',
               pos: '1',
-              trk: true, // Tracking item
+              rng: true, // Tracking item
               matches: [
                 { hash: 'tx-hash-2' },
                 { hash: 'tx-hash-3' },
@@ -398,7 +398,7 @@ describe('AI Transaction Matching Schema', () => {
             {
               flowId: 'interest-item-uuid',
               pos: 0,
-              trk: false,
+              rng: false,
               matches: [{ hash: 'tx-hash-5' }],
             },
           ],
@@ -410,8 +410,8 @@ describe('AI Transaction Matching Schema', () => {
 
       expect(result).toHaveLength(2);
       expect(result[0].events).toHaveLength(2);
-      expect(result[0].events[0].trk).toBe(false);
-      expect(result[0].events[1].trk).toBe(true);
+      expect(result[0].events[0].rng).toBe(false);
+      expect(result[0].events[1].rng).toBe(true);
       expect(result[0].events[1].matches).toHaveLength(3);
       expect(result[1].events).toHaveLength(1);
     });
@@ -427,7 +427,7 @@ describe('AI Transaction Matching Schema', () => {
               {
                 flowId: 'uuid-2',
                 pos: '0',
-                trk: null,
+                rng: null,
                 matches: [{ hash: 'hash123' }],
               },
             ],
@@ -439,15 +439,15 @@ describe('AI Transaction Matching Schema', () => {
       const flowEventMatch: AIFlowEventMatch = accountEvents.events[0];
 
       // Verify boolean type (not boolean | undefined)
-      const trk: boolean = flowEventMatch.trk;
-      expect(typeof trk).toBe('boolean');
+      const rng: boolean = flowEventMatch.rng;
+      expect(typeof rng).toBe('boolean');
 
       // Verify number type (not string | number)
       const pos: number = flowEventMatch.pos;
       expect(typeof pos).toBe('number');
     });
 
-    it('trk is always boolean after parsing', () => {
+    it('rng is always boolean after parsing', () => {
       const testCases = [true, false, null, undefined];
 
       testCases.forEach((trkInput) => {
@@ -458,15 +458,15 @@ describe('AI Transaction Matching Schema', () => {
               {
                 flowId: 'uuid-2',
                 pos: 0,
-                trk: trkInput,
+                rng: trkInput,
                 matches: [{ hash: 'hash' }],
               },
             ],
           },
         ]);
 
-        const trk = response[0].events[0].trk;
-        expect(typeof trk).toBe('boolean');
+        const rng = response[0].events[0].rng;
+        expect(typeof rng).toBe('boolean');
       });
     });
 
@@ -481,7 +481,7 @@ describe('AI Transaction Matching Schema', () => {
               {
                 flowId: 'uuid-2',
                 pos: posInput,
-                trk: false,
+                rng: false,
                 matches: [{ hash: 'hash' }],
               },
             ],
@@ -523,11 +523,11 @@ describe('AI Transaction Matching Schema', () => {
       expect(eventItems.type).toBe('object');
       expect(eventItems.properties).toBeDefined();
 
-      // Event should have flowId, pos, trk, matches
+      // Event should have flowId, pos, rng, matches
       const eventProps = eventItems.properties as Record<string, unknown>;
       expect(eventProps.flowId).toBeDefined();
       expect(eventProps.pos).toBeDefined();
-      expect(eventProps.trk).toBeDefined();
+      expect(eventProps.rng).toBeDefined();
       expect(eventProps.matches).toBeDefined();
 
       // Matches should be an array with hash property
@@ -550,7 +550,9 @@ describe('AI Transaction Matching Schema', () => {
       // (Flow language per the Item -> Flow rename, slice 3.3)
       expect(schemaString).toContain('UUID of the account');
       expect(schemaString).toContain('UUID of the scheduled flow');
-      expect(schemaString).toContain('Whether this is a tracking flow');
+      expect(schemaString).toContain(
+        'Whether this flow is due over a date range',
+      );
       expect(schemaString).toContain('Event position');
       expect(schemaString).toContain('SHA-256 hash');
       expect(schemaString).not.toContain('scheduled item');

@@ -382,10 +382,12 @@ describe('AI benchmark CLI and matrix planning', () => {
 
   it('plans every registered workload and labels deterministic cases non-paid', async () => {
     const estimate = await estimateCompleteBenchmarkMatrix({ repetitions: 1 });
-    // 33 paid cases across 3 models. Theme colors contributes 4 of those cases.
-    expect(estimate.paidCallCount).toBe(99);
+    // 43 paid cases across 3 models. Theme colors contributes 4 of those
+    // cases; recipe photo review contributes 12.
+    expect(estimate.paidCallCount).toBe(129);
     expect(estimate.deterministicCaseCount).toBe(2);
     expect(estimate.featureIds).toContain('transaction-match-deterministic');
+    // 9 AI features plus the deterministic one.
     expect(estimate.featureIds).toHaveLength(10);
     expect(estimate.estimatedCostMicrousd).toBeGreaterThan(0);
   });
@@ -410,7 +412,7 @@ describe('AI benchmark CLI and matrix planning', () => {
       createBenchmarkMatrixPlan({ contracts: [], repetitions: 0, policy }),
     ).toThrow('Repetitions must be');
     const registry = await loadBenchmarkWorkloadRegistry(
-      new Set(['receipt-product-clarify']),
+      new Set(['product-flow-map']),
     );
     expect(() => assertCompleteBenchmarkRegistry(registry.contracts)).toThrow(
       'registry is incomplete',
@@ -429,7 +431,7 @@ describe('AI benchmark CLI and matrix planning', () => {
 
   it('rejects a complete schedule above its cap before provider execution', async () => {
     const registry = await loadBenchmarkWorkloadRegistry(
-      new Set(['receipt-product-clarify']),
+      new Set(['product-flow-map']),
     );
     const policy = loadBenchmarkSelectionPolicy();
     const plan = createBenchmarkMatrixPlan({
@@ -455,7 +457,7 @@ describe('AI benchmark CLI and matrix planning', () => {
 
   it('delegates provider model resolution through capture and replay wrappers', async () => {
     const registry = await loadBenchmarkWorkloadRegistry(
-      new Set(['receipt-product-clarify']),
+      new Set(['product-flow-map']),
     );
     const plan = createBenchmarkMatrixPlan({
       contracts: registry.contracts.slice(0, 1),
@@ -851,9 +853,9 @@ describe('private/public artifact integration', () => {
   it('returns a resumable incomplete result when actual spend reaches the cap', async () => {
     const root = await createTemporaryDirectory();
     const filters = {
-      featureIds: new Set(['receipt-product-clarify'] as const),
+      featureIds: new Set(['product-flow-map'] as const),
       modelIds: new Set(['gemini-3.5-flash', 'gemini-3.6-flash'] as const),
-      caseIds: new Set(['clear-household-products']),
+      caseIds: new Set(['expense-flow-placement']),
     };
     const estimate = await estimateCompleteBenchmarkMatrix({
       repetitions: 1,
@@ -886,9 +888,9 @@ describe('private/public artifact integration', () => {
     // artifact only through the offline splice.
     const root = await createTemporaryDirectory();
     const filters = {
-      featureIds: new Set(['receipt-product-clarify'] as const),
+      featureIds: new Set(['product-flow-map'] as const),
       modelIds: new Set(['gemini-3.5-flash'] as const),
-      caseIds: new Set(['clear-household-products'] as const),
+      caseIds: new Set(['expense-flow-placement'] as const),
     };
     const estimate = await estimateCompleteBenchmarkMatrix({
       repetitions: 1,
@@ -958,12 +960,12 @@ describe('private/public artifact integration', () => {
     });
     expect(result.complete).toBe(true);
     expect(result.publicArtifactWritten).toBe(true);
-    expect(result.completedCallCount).toBe(99);
-    expect(provider.calls).toHaveLength(99);
+    expect(result.completedCallCount).toBe(129);
+    expect(provider.calls).toHaveLength(129);
     expect(
       provider.calls.every((call) => call.retryTransientErrors === false),
     ).toBe(true);
-    expect(result.output?.artifact.runs).toHaveLength(101);
+    expect(result.output?.artifact.runs).toHaveLength(131);
     expect(
       result.output?.artifact.runs.filter(
         (run) => run.executor_type === 'deterministic',
@@ -988,7 +990,7 @@ describe('private/public artifact integration', () => {
     )
       .split('\n')
       .filter(Boolean);
-    expect(responseLines).toHaveLength(99);
+    expect(responseLines).toHaveLength(129);
     const responseAudits = responseLines.map(
       (line) =>
         JSON.parse(line) as {
@@ -1027,9 +1029,9 @@ describe('private/public artifact integration', () => {
     const root = await createTemporaryDirectory();
     const provider = new MatrixFakeProvider();
     const filters = {
-      featureIds: new Set(['receipt-product-clarify'] as const),
+      featureIds: new Set(['product-flow-map'] as const),
       modelIds: new Set(['gemini-3.5-flash'] as const),
-      caseIds: new Set(['clear-household-products'] as const),
+      caseIds: new Set(['expense-flow-placement'] as const),
     };
     const estimate = await estimateCompleteBenchmarkMatrix({
       repetitions: 1,

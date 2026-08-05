@@ -25,6 +25,7 @@ interface InfoPopoverProps {
 
 const InfoPopover: React.FC<InfoPopoverProps> = ({
   content,
+  triggerId,
   iconSize = 25,
   style = {},
 }) => {
@@ -85,6 +86,7 @@ const InfoPopover: React.FC<InfoPopoverProps> = ({
   return (
     <>
       <div
+        id={triggerId}
         ref={refs.setReference}
         {...getReferenceProps()}
         style={{ display: 'inline-block' }}

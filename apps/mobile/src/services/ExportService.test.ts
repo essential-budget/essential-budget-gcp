@@ -114,7 +114,7 @@ describe('ExportService.exportPlannerToCSV', () => {
       periodEnd: '2026-07-31',
       item: {
         ...(eventRow as unknown as { item: Record<string, unknown> }).item,
-        trk: true,
+        rng: true,
       },
     } as unknown as GridFlowEvent;
 
@@ -147,7 +147,7 @@ describe('ExportService.exportPlannerToCSV', () => {
       periodEnd: '2026-07-31',
       item: {
         ...(eventRow as unknown as { item: Record<string, unknown> }).item,
-        trk: true,
+        rng: true,
       },
     } as unknown as GridFlowEvent;
 

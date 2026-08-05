@@ -6,6 +6,7 @@ import { NOTIFICATION_CHANNEL_DEFAULTS } from '@my-eb-app/shared';
 const {
   mockUpdatePrefs,
   mockEnablePush,
+  mockSetDeviceEnabled,
   mockUseNotifications,
   mockUsePushToken,
   mockUsePWAInstall,
@@ -13,6 +14,7 @@ const {
 } = vi.hoisted(() => ({
   mockUpdatePrefs: vi.fn(),
   mockEnablePush: vi.fn(),
+  mockSetDeviceEnabled: vi.fn(),
   mockUseNotifications: vi.fn(),
   mockUsePushToken: vi.fn(),
   mockUsePWAInstall: vi.fn(),
@@ -102,6 +104,7 @@ function mockPushToken(
     permission: string;
     pushSupported: boolean | null;
     isEnabling: boolean;
+    deviceEnabled: boolean | null;
   }> = {},
 ) {
   mockUsePushToken.mockReturnValue({
@@ -110,6 +113,8 @@ function mockPushToken(
     isEnabling: false,
     enablePush: mockEnablePush,
     disablePushOnThisDevice: vi.fn(),
+    deviceEnabled: null,
+    setDeviceEnabled: mockSetDeviceEnabled,
     ...overrides,
   });
 }
@@ -150,8 +155,9 @@ describe('NotificationSettingsModal', () => {
     );
 
     expect(getByText('Budget invitations')).toBeInTheDocument();
-    expect(getByText('Bank reconnection needed')).toBeInTheDocument();
-    expect(getByText('Bank access expiring')).toBeInTheDocument();
+    expect(getByText('Bank connection needs attention')).toBeInTheDocument();
+    expect(getByText('Bank connection expiring')).toBeInTheDocument();
+    expect(getByText('Bank connections ending')).toBeInTheDocument();
     expect(getByText('Bank connection restored')).toBeInTheDocument();
 
     // Matrix defaults: in-app toggles on.
@@ -166,8 +172,9 @@ describe('NotificationSettingsModal', () => {
     const typeTitles = new Set([
       'Bill reminders',
       'Budget invitations',
-      'Bank reconnection needed',
-      'Bank access expiring',
+      'Bank connection needs attention',
+      'Bank connection expiring',
+      'Bank connections ending',
       'Bank connection restored',
     ]);
     const renderedTitles = getAllByRole('heading', { level: 3 })
@@ -177,8 +184,9 @@ describe('NotificationSettingsModal', () => {
     expect(renderedTitles).toEqual([
       'Bill reminders',
       'Budget invitations',
-      'Bank reconnection needed',
-      'Bank access expiring',
+      'Bank connection needs attention',
+      'Bank connection expiring',
+      'Bank connections ending',
       'Bank connection restored',
     ]);
   });
@@ -316,8 +324,11 @@ describe('NotificationSettingsModal', () => {
     fireEvent.click(getByTestId('save-button'));
 
     await waitFor(() => {
+      // `pushEnabled` is deliberately ABSENT (D-017). It is this device's
+      // switch now, written straight to the token endpoint by the toggle.
+      // Sending it here is exactly what let one device's Save silence push on
+      // every other device the user owned.
       expect(mockUpdatePrefs).toHaveBeenCalledWith({
-        pushEnabled: false,
         types: { budget_invite: { inApp: false } },
         digestFrequency: 'daily',
         digestWeekday: 1,
@@ -335,5 +346,103 @@ describe('NotificationSettingsModal', () => {
     expect(
       getByLabelText('Budget invitations: push notification'),
     ).toBeDisabled();
+  });
+
+  describe('"Enable on this device" is per device (D-017)', () => {
+    it('turning the toggle OFF writes this device only, not the account prefs', async () => {
+      mockPushToken({ permission: 'granted', deviceEnabled: true });
+      const { getByLabelText } = render(
+        <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+      );
+
+      fireEvent.click(getByLabelText('toggle'));
+
+      await waitFor(() =>
+        expect(mockSetDeviceEnabled).toHaveBeenCalledWith(false),
+      );
+      // The regression this defect is about: an account-level write here
+      // stopped push on every device the user owned.
+      expect(mockUpdatePrefs).not.toHaveBeenCalled();
+    });
+
+    it('turning the toggle ON registers this device and enables it', async () => {
+      mockPushToken({ permission: 'default', deviceEnabled: null });
+      mockEnablePush.mockResolvedValue('granted-and-registered');
+      const { getByLabelText } = render(
+        <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+      );
+
+      fireEvent.click(getByLabelText('toggle'));
+
+      await waitFor(() => expect(mockEnablePush).toHaveBeenCalled());
+      // Explicit, because a token that was switched off here keeps that state
+      // through re-registration; the default only applies to a brand new row.
+      await waitFor(() =>
+        expect(mockSetDeviceEnabled).toHaveBeenCalledWith(true),
+      );
+    });
+
+    it('seeds the toggle from THIS device, not the account flag', () => {
+      // Account says push is on (another device enabled it); this device is
+      // off. The toggle must show this device.
+      mockUseNotifications.mockReturnValue({
+        prefs: { ...defaultPrefs, pushEnabled: true },
+        updatePrefs: mockUpdatePrefs,
+      });
+      mockPushToken({ permission: 'granted', deviceEnabled: false });
+
+      const { getByLabelText } = render(
+        <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+      );
+      expect(getByLabelText('toggle')).not.toBeChecked();
+    });
+
+    it('falls back to the account flag only while the device state is unknown', () => {
+      // deviceEnabled === null means the token has not registered yet, which
+      // is not the same as off.
+      mockUseNotifications.mockReturnValue({
+        prefs: { ...defaultPrefs, pushEnabled: true },
+        updatePrefs: mockUpdatePrefs,
+      });
+      mockPushToken({ permission: 'granted', deviceEnabled: null });
+
+      const { getByLabelText } = render(
+        <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+      );
+      expect(getByLabelText('toggle')).toBeChecked();
+    });
+
+    it('reverts the toggle and warns when ENABLING the device fails', async () => {
+      // Permission was granted and the token registered, but the enable write
+      // did not land. The toggle must not claim push is on.
+      mockPushToken({ permission: 'default', deviceEnabled: null });
+      mockEnablePush.mockResolvedValue('granted-and-registered');
+      mockSetDeviceEnabled.mockRejectedValueOnce(new Error('offline'));
+      const { getByLabelText } = render(
+        <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+      );
+
+      fireEvent.click(getByLabelText('toggle'));
+
+      await waitFor(() =>
+        expect(mockPresentError).toHaveBeenCalledWith(
+          "Couldn't turn on notifications on this device",
+        ),
+      );
+      expect(getByLabelText('toggle')).not.toBeChecked();
+    });
+
+    it('reverts the toggle and warns when the device write fails', async () => {
+      mockPushToken({ permission: 'granted', deviceEnabled: true });
+      mockSetDeviceEnabled.mockRejectedValueOnce(new Error('offline'));
+      const { getByLabelText } = render(
+        <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+      );
+
+      fireEvent.click(getByLabelText('toggle'));
+
+      await waitFor(() => expect(mockPresentError).toHaveBeenCalled());
+      expect(getByLabelText('toggle')).toBeChecked();
+    });
   });
 });

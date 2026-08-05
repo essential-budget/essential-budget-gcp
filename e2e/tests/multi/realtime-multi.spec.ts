@@ -3,7 +3,7 @@
  *
  * Runs ONLY under playwright.multi.config.ts, which boots a second backend
  * process on :3001 sharing the primary's PostgreSQL and Redis. The browser
- * client's SSE stream connects (via the Vite proxy) to :3000; the mutation
+ * client's SSE stream connects (via the Vite proxy) to the primary; the mutation
  * is issued directly to :3001. Delivery proves the Redis backplane fans
  * events out across two distinct OS processes - the thing a single-instance
  * test cannot show.
@@ -34,7 +34,7 @@ test.describe('Cross-instance SSE (Redis backplane)', () => {
     });
 
     // The browser client's SSE stream connects (through the proxy) to the
-    // PRIMARY instance (:3000)
+    // PRIMARY instance
     await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
     const accountsGrid = authedPage.locator(
       '[data-testid="accounts-data-grid"]',
@@ -61,7 +61,7 @@ test.describe('Cross-instance SSE (Redis backplane)', () => {
     expect(putRes.ok(), await putRes.text()).toBe(true);
     await client.dispose();
 
-    // The browser (subscribed on :3000) receives the rename made on :3001
+    // The browser (subscribed on the primary) receives the rename made on the second
     await scrollGridUntilRowVisible(accountsGrid, renamed, 30000);
   });
 });

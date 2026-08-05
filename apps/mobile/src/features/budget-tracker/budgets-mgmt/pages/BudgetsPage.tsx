@@ -27,7 +27,6 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { EntityWithId } from '@/core/types';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useSearch } from '@/core/hooks/useSearch';
-import { BudgetEditModal } from '../components/BudgetEditModal';
 import { BudgetCreateDialog } from '../components/BudgetCreateDialog';
 import { AIErrorModal } from '@/features/ai/transaction-analysis/components/AIErrorModal';
 import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
@@ -56,10 +55,6 @@ const BudgetsPage: React.FC = () => {
   const { present: presentToast } = useAppToast();
   const isOnline = useOnlineStatus();
   const setConfig = useSetAppHeaderConfig();
-  const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
-  const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(
-    undefined,
-  );
   const [isCreateDialogOpen, setIsCreateDialogOpen] = React.useState(false);
 
   // AI budget creation hook
@@ -249,32 +244,6 @@ const BudgetsPage: React.FC = () => {
     [handleOpen],
   );
 
-  // Auto-close edit modal if the budget being edited is removed (e.g., access revoked via SSE)
-  useEffect(() => {
-    if (isEditModalOpen && budgetToEdit && budgets) {
-      const budgetStillExists = budgets.some((b) => b.id === budgetToEdit.id);
-      if (!budgetStillExists) {
-        setIsEditModalOpen(false);
-        setBudgetToEdit(undefined);
-      }
-    }
-  }, [isEditModalOpen, budgetToEdit, budgets]);
-
-  const handleEditModalClose = () => {
-    setIsEditModalOpen(false);
-    setBudgetToEdit(undefined);
-  };
-
-  const handleEditModalSave = async (budget: Budget) => {
-    try {
-      await budgetTrackerService.saveBudget(budget, true);
-      setIsEditModalOpen(false);
-      setBudgetToEdit(undefined);
-    } catch (error) {
-      console.error('Error saving budget:', error);
-    }
-  };
-
   const handleCreateDialogClose = () => {
     setIsCreateDialogOpen(false);
   };
@@ -376,15 +345,6 @@ const BudgetsPage: React.FC = () => {
           </>
         )}
       </div>
-
-      {isEditModalOpen && (
-        <BudgetEditModal
-          isOpen={isEditModalOpen}
-          onClose={handleEditModalClose}
-          onSave={handleEditModalSave}
-          budget={budgetToEdit}
-        />
-      )}
 
       <BudgetCreateDialog
         isOpen={isCreateDialogOpen || aiLoading}

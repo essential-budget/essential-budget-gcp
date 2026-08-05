@@ -1,17 +1,46 @@
 import { describe, it, expect } from 'vitest';
 import { getInputReady } from './reconciliationInputReady';
 
-describe('getInputReady — Plaid lineage vs active linkage', () => {
+describe('getInputReady — Plaid lineage vs a usable bank connection', () => {
   const text = 'a,b,c\n1,2,3';
   const fileNames = ['file1.csv'];
   const accountNames = { 'file1.csv': 'Checking' };
+
+  // `canPullFromBank` is lineage AND active linkage AND a subscription. All
+  // three false-cases fall through to the same file-upload path, which is what
+  // keeps a bank-created budget usable after the subscription lapses.
+  it('auto-resolve: a lapsed subscriber on a bank-linked budget proceeds via file upload', () => {
+    expect(
+      getInputReady(
+        'auto-resolve',
+        true,
+        /* canPullFromBank */ false,
+        text,
+        fileNames,
+        accountNames,
+      ),
+    ).toBe(true);
+  });
+
+  it('auto-resolve: that same user is not ready until they actually attach a file', () => {
+    expect(
+      getInputReady(
+        'auto-resolve',
+        true,
+        /* canPullFromBank */ false,
+        '',
+        [],
+        {},
+      ),
+    ).toBe(false);
+  });
 
   it('compare-budget: input is NOT ready solely because the budget had Plaid data; needs active linkage', () => {
     expect(
       getInputReady(
         'compare-budget',
         true,
-        /* isLinkedPlaidBudget */ false,
+        /* canPullFromBank */ false,
         '',
         [],
         {},
@@ -24,7 +53,7 @@ describe('getInputReady — Plaid lineage vs active linkage', () => {
       getInputReady(
         'compare-budget',
         true,
-        /* isLinkedPlaidBudget */ true,
+        /* canPullFromBank */ true,
         '',
         [],
         {},
@@ -37,7 +66,7 @@ describe('getInputReady — Plaid lineage vs active linkage', () => {
       getInputReady(
         'auto-resolve',
         true,
-        /* isLinkedPlaidBudget */ false,
+        /* canPullFromBank */ false,
         '',
         [],
         {},
@@ -50,7 +79,7 @@ describe('getInputReady — Plaid lineage vs active linkage', () => {
       getInputReady(
         'auto-resolve',
         true,
-        /* isLinkedPlaidBudget */ false,
+        /* canPullFromBank */ false,
         text,
         fileNames,
         accountNames,
@@ -63,7 +92,7 @@ describe('getInputReady — Plaid lineage vs active linkage', () => {
       getInputReady(
         'auto-resolve',
         true,
-        /* isLinkedPlaidBudget */ true,
+        /* canPullFromBank */ true,
         '',
         [],
         {},
@@ -76,7 +105,7 @@ describe('getInputReady — Plaid lineage vs active linkage', () => {
       getInputReady(
         'auto-resolve',
         false,
-        /* isLinkedPlaidBudget */ true,
+        /* canPullFromBank */ true,
         '',
         [],
         {},

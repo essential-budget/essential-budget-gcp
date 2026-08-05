@@ -495,7 +495,13 @@ describe('Price History detail community band', () => {
         week: recentWeek(3 - i),
       });
     }
-    const detail = await buildPriceDetailReport(viewerId, budgetId, milk, sql);
+    const detail = await buildPriceDetailReport(
+      viewerId,
+      budgetId,
+      milk,
+      null,
+      sql,
+    );
     expect(detail!.community).not.toBeNull();
     expect(detail!.community!.level).toBe('S');
     expect(detail!.community!.weeks).toHaveLength(3);
@@ -515,7 +521,13 @@ describe('Price History detail community band', () => {
       median: perFloz(300),
       week: recentWeek(1),
     });
-    const detail = await buildPriceDetailReport(viewerId, budgetId, milk, sql);
+    const detail = await buildPriceDetailReport(
+      viewerId,
+      budgetId,
+      milk,
+      null,
+      sql,
+    );
     expect(detail!.community).toBeNull();
   });
 
@@ -532,7 +544,13 @@ describe('Price History detail community band', () => {
         week: recentWeek(i),
       });
     }
-    const detail = await buildPriceDetailReport(viewerId, budgetId, milk, sql);
+    const detail = await buildPriceDetailReport(
+      viewerId,
+      budgetId,
+      milk,
+      null,
+      sql,
+    );
     expect(detail).not.toBeNull();
     expect(detail!.community).toBeNull();
   });

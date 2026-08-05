@@ -10,11 +10,24 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  IonItem,
+  IonLabel,
+  IonList,
+  IonListHeader,
+  IonRadio,
+  IonRadioGroup,
+} from '@ionic/react';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 import { scaleLinear, scaleTime } from 'd3-scale';
 import { line as d3Line, area as d3Area, curveStepAfter } from 'd3-shape';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import ChartLayout from '@/features/budget-tracker/reports/components/charts/ChartLayout';
+import TreeLegend, {
+  type TreeLegendItem,
+} from '@/features/budget-tracker/reports/components/charts/d3/TreeLegend';
 import D3Tooltip, {
   type TooltipPosition,
 } from '@/features/budget-tracker/reports/components/charts/d3/D3Tooltip';
@@ -43,6 +56,8 @@ interface PricesReportProps {
   budgetId: string;
   currency: string;
   legendHeader?: React.ReactNode;
+  /** Registers the toolbar gear handler (chart settings modal pattern). */
+  onToolbarSettingsClick?: (handler: (() => void) | null) => void;
   /** Zoom window from the toolbar period dropdown (default: the year). */
   selectedPeriod?: PeriodType;
   /** Toolbar arrow offset: 0 = the window containing today. */
@@ -51,8 +66,8 @@ interface PricesReportProps {
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
 
-/** Products listed before the "Show all" fold. */
-const LIST_PREVIEW = 10;
+/** Separates product and variant in nested list ids (never printable). */
+const TREE_SEP = '\u001F';
 /** Milliseconds from 'YYYY-MM-DD' at noon UTC (stable across zones). */
 const dateMs = (d: string) => Date.parse(`${d}T12:00:00Z`);
 /** Minimum package-size change (fraction) worth calling out. */
@@ -94,10 +109,13 @@ function detectSizeChange(
   };
 }
 
+type PriceLabelBy = 'receipt' | 'product';
+
 const PricesReport: React.FC<PricesReportProps> = ({
   budgetId,
   currency,
   legendHeader,
+  onToolbarSettingsClick,
   selectedPeriod = 'yearly',
   periodOffset = 0,
   onDateRangeChange,
@@ -112,8 +130,44 @@ const PricesReport: React.FC<PricesReportProps> = ({
     fetchPricesReport,
   );
 
-  const [selectedProd, setSelectedProd] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  // Atomic selection: the product AND (optionally) one receipt-name variant,
+  // set together so a product switch can never carry a stale variant.
+  const [selection, setSelection] = useState<{
+    prod: string;
+    name: string | null;
+  } | null>(null);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [labelBy, setLabelBy] = useState<PriceLabelBy>('receipt');
+
+  // Toolbar gear -> the chart settings modal (standard pattern; double-wrap
+  // so React's functional updates do not invoke the handler immediately).
+  useEffect(() => {
+    onToolbarSettingsClick?.(() => () => setIsSettingsOpen(true));
+    return () => onToolbarSettingsClick?.(() => null);
+  }, [onToolbarSettingsClick]);
+
+  // Load + persist the label choice like every other configurable chart.
+  useEffect(() => {
+    let cancelled = false;
+    StorageUtils.getReceiptPricesSettings().then((saved) => {
+      if (!cancelled && saved?.labelBy) setLabelBy(saved.labelBy);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const changeLabelBy = (next: PriceLabelBy) => {
+    setLabelBy(next);
+    void StorageUtils.saveReceiptPricesSettings({ labelBy: next });
+  };
+
+  // Grouping is always canonical; this only changes which NAME labels a
+  // product: how your receipts print it, or the clean product name (the
+  // taxonomy keys are plain words, so sentence case is the display form).
+  const labelName = (p: { prod: string; name: string }) =>
+    labelBy === 'product'
+      ? p.prod.charAt(0).toUpperCase() + p.prod.slice(1)
+      : p.name;
   const [detail, setDetail] = useState<ReceiptPriceDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [activePoint, setActivePoint] = useState<PricePoint | null>(null);
@@ -128,9 +182,12 @@ const PricesReport: React.FC<PricesReportProps> = ({
   // Default selection: the largest-spend product.
   const products = data?.products ?? [];
   const effectiveProd =
-    selectedProd && products.some((p) => p.prod === selectedProd)
-      ? selectedProd
+    selection && products.some((p) => p.prod === selection.prod)
+      ? selection.prod
       : (products[0]?.prod ?? null);
+  // The variant filter applies only while its product is the effective one.
+  const nameFilter =
+    selection && selection.prod === effectiveProd ? selection.name : null;
 
   useEffect(() => {
     if (!effectiveProd) {
@@ -141,7 +198,7 @@ const PricesReport: React.FC<PricesReportProps> = ({
     setDetailLoading(true);
     setActivePoint(null);
     receiptApiService
-      .getPriceDetail(budgetId, effectiveProd)
+      .getPriceDetail(budgetId, effectiveProd, nameFilter ?? undefined)
       .then((d) => {
         if (id !== detailReq.current) return;
         setDetail(d);
@@ -152,7 +209,50 @@ const PricesReport: React.FC<PricesReportProps> = ({
         setDetail(null);
         setDetailLoading(false);
       });
-  }, [budgetId, effectiveProd, data]);
+  }, [budgetId, effectiveProd, nameFilter, data]);
+
+  // The nested product list: parent rows carry the typical rate + trend, and
+  // a product with several receipt-name variants expands to them, each
+  // selectable to see that name's history alone.
+  const treeItems = useMemo<TreeLegendItem[]>(
+    () =>
+      products.map((p) => {
+        const ready = p.trend.state === 'ready' && p.trend.pct !== null;
+        return {
+          id: p.prod,
+          name: labelName(p),
+          value: p.typical,
+          color: 'transparent',
+          metadata: {
+            valueLabel: formatRate(p.typical, currency, p.basis.displayUnit),
+            deltaLabel: ready ? formatPct(p.trend.pct!) : '···',
+            deltaTone:
+              !ready || Math.abs(p.trend.pct!) < 0.05
+                ? 'muted'
+                : p.trend.pct! > 0
+                  ? 'up'
+                  : 'down',
+          },
+          // Every product expands to its receipt-name variants, even a single
+          // one: the affordance stays uniform, and under the Product names
+          // label the child still reveals how the receipts print it.
+          children:
+            p.names.length > 0
+              ? p.names.map((v) => ({
+                  id: `${p.prod}${TREE_SEP}${v.name}`,
+                  name: v.name,
+                  value: v.n,
+                  color: 'transparent',
+                  metadata: {
+                    valueLabel: `${v.n} purchase${v.n === 1 ? '' : 's'}`,
+                  },
+                }))
+              : undefined,
+        };
+      }),
+    // labelName reads labelBy; the memo must re-run when the setting flips.
+    [products, currency, labelBy],
+  );
 
   const selectedSummary: PriceProductSummary | undefined = products.find(
     (p) => p.prod === effectiveProd,
@@ -215,8 +315,8 @@ const PricesReport: React.FC<PricesReportProps> = ({
       return (
         <div className="rr-stores" style={{ height: dimensions.height }}>
           <p className="rr-basis" data-testid="prices-window-empty">
-            No purchases of {detail.name} in {window.label}. Use the arrows
-            above to move to another period.
+            No purchases of {labelName(detail)} in {window.label}. Use the
+            arrows above to move to another period.
           </p>
         </div>
       );
@@ -243,7 +343,33 @@ const PricesReport: React.FC<PricesReportProps> = ({
       .range([innerH, 0]);
 
     const ticksY = y.ticks(4);
-    const ticksX = x.ticks(Math.max(3, Math.min(7, Math.floor(innerW / 90))));
+    // The year view reads in months: every month start inside the domain
+    // (every other month on narrow screens), generated explicitly so January
+    // is never skipped and the next year's boundary tick never appears.
+    // Other zooms keep the width-driven count.
+    const monthTicks = (): Date[] => {
+      // The domain keys anchor at noon UTC (dateMs), so a boundary month
+      // start sits a few hours "outside" the domain. Compare with a one-day
+      // tolerance: only a genuinely mid-month domain start skips its month,
+      // and the exclusive end never re-admits the next year's January.
+      const DAY_MS = 36 * 3600 * 1000;
+      const [start, end] = x.domain() as [Date, Date];
+      const out: Date[] = [];
+      const d = new Date(start.getFullYear(), start.getMonth(), 1);
+      if (start.getTime() - d.getTime() > DAY_MS) d.setMonth(d.getMonth() + 1);
+      for (
+        ;
+        end.getTime() - d.getTime() > DAY_MS;
+        d.setMonth(d.getMonth() + 1)
+      ) {
+        out.push(new Date(d));
+      }
+      return out.filter((_, i) => innerW >= 640 || i % 2 === 0);
+    };
+    const ticksX =
+      zoom === 'yearly'
+        ? monthTicks()
+        : x.ticks(Math.max(3, Math.min(7, Math.floor(innerW / 90))));
 
     const lineGen = d3Line<PricePoint>()
       .x((p) => x(dateMs(p.date)))
@@ -270,7 +396,7 @@ const PricesReport: React.FC<PricesReportProps> = ({
           width={dimensions.width}
           height={dimensions.height}
           role="img"
-          aria-label={`${detail.name} price over time`}
+          aria-label={`${labelName(detail)} price over time`}
         >
           <g transform={`translate(${margin.left},${margin.top})`}>
             {ticksY.map((t) => (
@@ -297,11 +423,15 @@ const PricesReport: React.FC<PricesReportProps> = ({
                 key={t.getTime()}
                 x={x(t)}
                 y={innerH + 20}
-                textAnchor="middle"
+                textAnchor={
+                  x(t) < 14 ? 'start' : x(t) > innerW - 14 ? 'end' : 'middle'
+                }
                 fontSize={scaledFonts.xAxisTick}
                 fill="var(--ion-color-medium)"
               >
-                {formatDayKey(t.toISOString().slice(0, 10))}
+                {zoom === 'yearly'
+                  ? t.toLocaleDateString('en-US', { month: 'short' })
+                  : formatDayKey(t.toISOString().slice(0, 10))}
               </text>
             ))}
 
@@ -325,14 +455,28 @@ const PricesReport: React.FC<PricesReportProps> = ({
               </>
             )}
 
-            {/* Your purchases: a recessive straight line through the dots. */}
-            <path
-              d={lineGen(points) ?? undefined}
-              fill="none"
-              stroke="var(--ion-color-medium)"
-              strokeOpacity={0.45}
-              strokeWidth={2}
-            />
+            {/* Your purchases: one recessive line per store, in the store's
+                color, connecting that store's purchases. A single line across
+                stores would zigzag between price levels on every store switch
+                and read as noise (owner feedback 2026-07-25). */}
+            {[
+              ...points.reduce((m, p) => {
+                const arr = m.get(p.store);
+                if (arr) arr.push(p);
+                else m.set(p.store, [p]);
+                return m;
+              }, new Map<string, PricePoint[]>()),
+            ].map(([store, pts]) => (
+              <path
+                key={store}
+                d={lineGen(pts) ?? undefined}
+                fill="none"
+                stroke={storeColor.get(store) ?? seriesColors[0]}
+                strokeOpacity={0.5}
+                strokeWidth={2}
+                data-testid={`price-store-line-${store}`}
+              />
+            ))}
             {points.map((p) => {
               const isBest = p === best;
               const isActive = activePoint === p;
@@ -426,169 +570,184 @@ const PricesReport: React.FC<PricesReportProps> = ({
     );
   };
 
-  const listed = showAll ? products : products.slice(0, LIST_PREVIEW);
-
   return (
-    <ChartLayout
-      legendHeader={legendHeader}
-      isLoading={isLoading || (detailLoading && !detail)}
-      isEmpty={!isLoading && !error && products.length === 0}
-      emptyMessage="Buy a product twice on scanned receipts and its price history shows up here."
-      chart={renderChart}
-      legend={
-        <div className="rr-panel" data-testid="prices-legend">
-          {error && (
-            <p className="rr-basis" data-testid="prices-error">
-              We could not load this report.{' '}
-              <button type="button" className="rr-retry" onClick={reload}>
-                Try again
-              </button>
-            </p>
-          )}
-
-          {selectedSummary && detail && (
-            <div className="rr-stat-grid">
-              <div className="rr-stat">
-                <span className="rr-stat__label">Latest</span>
-                <span className="rr-stat__value">
-                  {formatRate(
-                    selectedSummary.latest,
-                    currency,
-                    selectedSummary.basis.displayUnit,
-                  )}
-                </span>
-                <span className="rr-stat__sub">
-                  {formatDayKey(selectedSummary.latestDate)}
-                </span>
-              </div>
-              <div className="rr-stat">
-                <span className="rr-stat__label">Best</span>
-                <span className="rr-stat__value">
-                  {formatRate(
-                    selectedSummary.best,
-                    currency,
-                    selectedSummary.basis.displayUnit,
-                  )}
-                </span>
-                <span className="rr-stat__sub">
-                  {selectedSummary.bestStore},{' '}
-                  {formatDayKey(selectedSummary.bestDate)}
-                </span>
-              </div>
-            </div>
-          )}
-          {selectedSummary && detail && (
-            <p className="rr-basis" data-testid="prices-ring-note">
-              Each dot is one purchase, colored by store; the star is your best
-              price.
-            </p>
-          )}
-          {activePoint && (
-            <button
-              type="button"
-              className="rr-row rr-row--button"
-              data-testid="detail-view-receipt"
-              onClick={() => openReceipt(activePoint.rcptId)}
-            >
-              <span className="rr-row__name">
-                View the {formatDayKey(activePoint.date)} receipt
-              </span>
-            </button>
-          )}
-          {detail && detail.stores.length > 0 && (
-            <ul className="rr-rows" data-testid="prices-stores">
-              {detail.stores.map((s) => (
-                <li key={s.store} className="rr-row">
-                  <span
-                    className="rr-swatch"
-                    style={{ background: storeColor.get(s.store) }}
-                  />
-                  <span className="rr-row__name">{s.store}</span>
-                  <span className="rr-row__sub">
-                    {s.purchases} purchase{s.purchases === 1 ? '' : 's'}
-                  </span>
-                  <span className="rr-row__value">
-                    {formatRate(s.median, currency, detail.basis.displayUnit)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {detail?.community && (
-            <p className="rr-basis" data-testid="prices-community-note">
-              The shaded band is the typical range in your area (anonymous, from
-              20 or more shoppers).
-            </p>
-          )}
-          {detail &&
-            (() => {
-              const sizeChange = detectSizeChange(detail.sizes);
-              if (!sizeChange) return null;
-              return (
-                <p className="rr-basis" data-testid="prices-size-change">
-                  Package size {sizeChange.shrank ? 'shrank' : 'grew'}:{' '}
-                  {sizeChange.from} to {sizeChange.to} since{' '}
-                  {formatDayKey(sizeChange.since)}. Per-unit prices above
-                  already account for it.
-                </p>
-              );
-            })()}
-          {selectedSummary && selectedSummary.basis.coveragePct < 100 && (
-            <p className="rr-basis">
-              Priced per {selectedSummary.basis.displayUnit} from{' '}
-              {selectedSummary.basis.coveragePct}% of purchases; the rest were
-              printed without a comparable size.
-            </p>
-          )}
-
-          <ul className="rr-rows" data-testid="prices-product-list">
-            {listed.map((p) => (
-              <li key={p.prod}>
-                <button
-                  type="button"
-                  className={`rr-row rr-row--button${
-                    p.prod === effectiveProd ? ' rr-row--selected' : ''
-                  }`}
-                  data-testid={`prices-row-${p.prod}`}
-                  onClick={() => setSelectedProd(p.prod)}
-                >
-                  <span className="rr-row__name">{p.name}</span>
-                  <span className="rr-row__value">
-                    {formatRate(p.typical, currency, p.basis.displayUnit)}
-                  </span>
-                  <span
-                    className={`rr-row__pct ${
-                      p.trend.state !== 'ready' ||
-                      p.trend.pct === null ||
-                      Math.abs(p.trend.pct) < 0.05
-                        ? 'rr-row__pct--muted'
-                        : p.trend.pct > 0
-                          ? 'rr-row__pct--up'
-                          : 'rr-row__pct--down'
-                    }`}
-                  >
-                    {p.trend.state === 'ready' && p.trend.pct !== null
-                      ? formatPct(p.trend.pct)
-                      : '···'}
-                  </span>
+    <>
+      <ChartLayout
+        legendHeader={legendHeader}
+        isLoading={isLoading || (detailLoading && !detail)}
+        isEmpty={!isLoading && !error && products.length === 0}
+        emptyMessage="Buy a product twice on scanned receipts and its price history shows up here."
+        chart={renderChart}
+        legend={
+          <div className="rr-panel" data-testid="prices-legend">
+            {error && (
+              <p className="rr-basis" data-testid="prices-error">
+                We could not load this report.{' '}
+                <button type="button" className="rr-retry" onClick={reload}>
+                  Try again
                 </button>
-              </li>
-            ))}
-          </ul>
-          {products.length > LIST_PREVIEW && (
-            <button
-              type="button"
-              className="rr-retry"
-              data-testid="prices-show-all"
-              onClick={() => setShowAll((v) => !v)}
-            >
-              {showAll ? 'Show fewer' : `Show all ${products.length} products`}
-            </button>
-          )}
-          {data && <BasisNote window={data.window} />}
-        </div>
-      }
-    />
+              </p>
+            )}
+
+            {selectedSummary && detail && (
+              <div className="rr-stat-grid">
+                <div className="rr-stat">
+                  <span className="rr-stat__label">Latest</span>
+                  <span className="rr-stat__value">
+                    {formatRate(
+                      selectedSummary.latest,
+                      currency,
+                      selectedSummary.basis.displayUnit,
+                    )}
+                  </span>
+                  <span className="rr-stat__sub">
+                    {formatDayKey(selectedSummary.latestDate)}
+                  </span>
+                </div>
+                <div className="rr-stat">
+                  <span className="rr-stat__label">Best</span>
+                  <span className="rr-stat__value">
+                    {formatRate(
+                      selectedSummary.best,
+                      currency,
+                      selectedSummary.basis.displayUnit,
+                    )}
+                  </span>
+                  <span className="rr-stat__sub">
+                    {selectedSummary.bestStore},{' '}
+                    {formatDayKey(selectedSummary.bestDate)}
+                  </span>
+                </div>
+              </div>
+            )}
+            {selectedSummary && detail && (
+              <p className="rr-basis" data-testid="prices-ring-note">
+                Each dot is one purchase, colored by store; the star is your
+                best price.
+              </p>
+            )}
+            {activePoint && (
+              <button
+                type="button"
+                className="rr-row rr-row--button"
+                data-testid="detail-view-receipt"
+                onClick={() => openReceipt(activePoint.rcptId)}
+              >
+                <span className="rr-row__name">
+                  View the {formatDayKey(activePoint.date)} receipt
+                </span>
+              </button>
+            )}
+            {detail && detail.stores.length > 0 && (
+              <ul className="rr-rows" data-testid="prices-stores">
+                {detail.stores.map((s) => (
+                  <li key={s.store} className="rr-row">
+                    <span
+                      className="rr-swatch"
+                      style={{ background: storeColor.get(s.store) }}
+                    />
+                    <span className="rr-row__name">{s.store}</span>
+                    <span className="rr-row__sub">
+                      {s.purchases} purchase{s.purchases === 1 ? '' : 's'}
+                    </span>
+                    <span className="rr-row__value">
+                      {formatRate(s.median, currency, detail.basis.displayUnit)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {detail?.community && (
+              <p className="rr-basis" data-testid="prices-community-note">
+                The shaded band is the typical range in your area (anonymous,
+                from 20 or more shoppers).
+              </p>
+            )}
+            {detail &&
+              (() => {
+                const sizeChange = detectSizeChange(detail.sizes);
+                if (!sizeChange) return null;
+                return (
+                  <p className="rr-basis" data-testid="prices-size-change">
+                    Package size {sizeChange.shrank ? 'shrank' : 'grew'}:{' '}
+                    {sizeChange.from} to {sizeChange.to} since{' '}
+                    {formatDayKey(sizeChange.since)}. Per-unit prices above
+                    already account for it.
+                  </p>
+                );
+              })()}
+            {selectedSummary && selectedSummary.basis.coveragePct < 100 && (
+              <p className="rr-basis">
+                Priced per {selectedSummary.basis.displayUnit} from{' '}
+                {selectedSummary.basis.coveragePct}% of purchases; the rest were
+                printed without a comparable size.
+              </p>
+            )}
+
+            <div data-testid="prices-product-list">
+              <TreeLegend
+                items={treeItems}
+                formatValue={(v) => String(v)}
+                onItemHover={() => {}}
+                onItemClick={(item) => {
+                  const sep = item.id.indexOf(TREE_SEP);
+                  if (sep === -1) {
+                    setSelection({ prod: item.id, name: null });
+                  } else {
+                    setSelection({
+                      prod: item.id.slice(0, sep),
+                      name: item.id.slice(sep + 1),
+                    });
+                  }
+                }}
+                selectedItemId={
+                  effectiveProd
+                    ? nameFilter
+                      ? `${effectiveProd}${TREE_SEP}${nameFilter}`
+                      : effectiveProd
+                    : null
+                }
+                isMobile={isMobile}
+                fontSize={scaledFonts.legend}
+                defaultExpandLevel={0}
+              />
+            </div>
+            {data && <BasisNote window={data.window} />}
+          </div>
+        }
+      />
+      <StandardModalLayout
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        title="Chart Settings - Price History"
+        hideSave
+      >
+        <IonList inset>
+          <IonListHeader>Label products by</IonListHeader>
+          <IonRadioGroup
+            value={labelBy}
+            onIonChange={(e) => changeLabelBy(e.detail.value as PriceLabelBy)}
+          >
+            <IonItem lines="none">
+              <IonLabel>Receipt names</IonLabel>
+              <IonRadio
+                slot="end"
+                value="receipt"
+                data-testid="prices-label-receipt"
+              />
+            </IonItem>
+            <IonItem lines="none">
+              <IonLabel>Product names</IonLabel>
+              <IonRadio
+                slot="end"
+                value="product"
+                data-testid="prices-label-product"
+              />
+            </IonItem>
+          </IonRadioGroup>
+        </IonList>
+      </StandardModalLayout>
+    </>
   );
 };
 

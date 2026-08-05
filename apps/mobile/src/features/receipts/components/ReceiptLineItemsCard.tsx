@@ -399,11 +399,18 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           ) : null}
         </div>
         {reduction ? (
-          // A reduction is display-only here: its credit amount sits under the
-          // Price column and the disabled Ded under the Ded column, so the grid
-          // header lines up over reduction and product rows alike.
+          // A reduction is display-only here: its printed name anchors the row
+          // in the Name column (an empty cell reads as an orphaned checkbox),
+          // the credit amount sits under the Price column, and the disabled
+          // Ded under the Ded column, so the grid lines up over reduction and
+          // product rows alike.
           <div className="receipt-line-items__editline receipt-line-items__editline--credit">
-            <span aria-hidden="true" />
+            <span
+              className="receipt-line-items__credit-label"
+              data-testid={`credit-label-${g.key}`}
+            >
+              {memberLines[0]?.nm ?? d.displayLabel}
+            </span>
             <span className="receipt-line-items__credit-amt">
               -{formatCents(g.total, cur)}
             </span>

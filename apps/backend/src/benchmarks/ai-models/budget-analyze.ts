@@ -80,7 +80,7 @@ function scoreBudgetAnalyzeFacts(
     const comparisons = [
       found?.amt === expectedFlow.amt,
       found?.freq === expectedFlow.freq,
-      (found?.trk ?? false) === (expectedFlow.trk ?? false),
+      (found?.rng ?? false) === (expectedFlow.rng ?? false),
       found?.typ === expectedFlow.typ,
       (found?.cat ?? null) === (expectedFlow.cat ?? null),
       (found?.pld ?? null) === (expectedFlow.pld ?? null),

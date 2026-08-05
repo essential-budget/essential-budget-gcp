@@ -22,32 +22,14 @@
  */
 export const RECEIPT_QUOTA_FREE_MONTHLY = 5;
 
-/** First instant (UTC) of the calendar month containing `now`. Premium uses
- * this to align its usage count with the shared monthly AI dollar budget. */
-export function monthStartUTC(now = new Date()): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-}
-
 /**
- * First instant of the FREE user's current monthly allowance window, anchored
- * to their SIGN-UP day-of-month rather than the calendar 1st (owner decision
- * 2026-06-13): the free scan allowance resets on the same day each month the
- * user signed up. Returns the most recent such anchor at or before `now`.
- *
- * The signup day is clamped to the target month's length, so a user who signed
- * up on the 31st resets on the 30th in a 30-day month and the 28th/29th in
- * February. All math is UTC, consistent with monthStartUTC.
+ * Window math lives in utils/anniversary-window.ts since the AI budget moved
+ * to the same anniversary windows (owner rule 2026-07-29): the anchor is the
+ * premium activation day, falling back to the signup day for never-premium
+ * users. Re-exported here for this module's original free-scan callers. The
+ * anchor day is clamped to short months (a 31st anchor resets on Feb 28/29).
  */
-export function anniversaryWindowStart(signupDate: Date, now: Date): Date {
-  const signupDay = signupDate.getUTCDate();
-  // Days in (year, month): day 0 of the next month is the last day of this one.
-  const clampedDay = (year: number, month: number): number =>
-    Math.min(signupDay, new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
-
-  const y = now.getUTCFullYear();
-  const m = now.getUTCMonth();
-  const thisMonthAnchor = new Date(Date.UTC(y, m, clampedDay(y, m)));
-  if (thisMonthAnchor.getTime() <= now.getTime()) return thisMonthAnchor;
-  // The reset day has not arrived yet this month; the window opened last month.
-  return new Date(Date.UTC(y, m - 1, clampedDay(y, m - 1)));
-}
+export {
+  anniversaryWindowStart,
+  monthStartUTC,
+} from '../utils/anniversary-window';

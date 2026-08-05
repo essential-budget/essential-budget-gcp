@@ -18,7 +18,7 @@ const PlannerAutoPayCellRenderer: React.FC<ICellRendererParams> = (props) => {
     height: '100%',
   };
 
-  // Check if the event's parent item has auto === true
+  // Check if the event's parent flow has auto === true
   if (data.item?.auto === true) {
     return (
       <div style={wrapperStyle}>

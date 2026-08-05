@@ -12,10 +12,8 @@ import { handlePremiumExpiration } from '../lib/services/premium-expiration.serv
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditsService } from '../services/credits.service';
 import { processTransactionCompleted } from '../services/transaction-processor';
-import { sql, transaction } from '../db/config';
-import { createPlaidRepository } from '../repositories/plaid.repository';
-import { PlaidService } from '../services/PlaidService';
-import { getPlaidRateLimiter } from '../services/PlaidRateLimiter';
+import { sql } from '../db/config';
+import { removePlaidConnectionsForUser } from '../services/plaid-teardown.service';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
@@ -457,60 +455,36 @@ app.post('/webhook', async (c) => {
           // Don't throw - subscription was canceled, revocation is secondary
         }
 
-        // Disconnect all Plaid connections (unlink accounts + remove items)
-        // Wrapped in transaction for atomicity of DB operations
+        // Disconnect all Plaid connections (unlink accounts + remove items).
+        // An item Plaid did not confirm as removed keeps its local row
+        // (D-013): the encrypted access token is the only way to stop
+        // Plaid's per-item billing, so deleting it during a Plaid outage
+        // would strand a billable Item forever. The nightly reaper retries
+        // canceled subscriptions' leftover rows immediately, without the
+        // lapse grace period.
         try {
-          const plaidRepo = createPlaidRepository();
-          const plaidItems = await plaidRepo.getItemsByUserId(user.id);
-
-          if (plaidItems.length > 0) {
-            // Best-effort remove each item from Plaid API (outside transaction - external call)
-            const rateLimiter = getPlaidRateLimiter();
-            const plaidService = new PlaidService(rateLimiter);
-            const accessTokens = new Map<string, string>();
-
-            for (const item of plaidItems) {
-              try {
-                const accessToken = await plaidRepo.getAccessToken(
-                  user.id,
-                  item.id,
-                );
-                if (accessToken) {
-                  accessTokens.set(item.id, accessToken);
-                  await plaidService.removeItem(accessToken);
-                }
-              } catch (plaidError) {
-                console.warn(
-                  `[${requestId}] ⚠️ Failed to remove Plaid item ${item.id} from API:`,
-                  plaidError,
-                );
-              }
-            }
-
-            // Atomically clear all DB links and delete items
-            await transaction(async (txClient) => {
-              await txClient`
-                UPDATE accounts a
-                SET plaid_account_id = NULL
-                FROM budget_access ba
-                WHERE a.budget_id = ba.budget_id
-                  AND ba.shared_with_user_id = ${user.id}::uuid
-                  AND a.plaid_account_id IS NOT NULL
-              `;
-
-              const txPlaidRepo = createPlaidRepository(txClient);
-              for (const item of plaidItems) {
-                await txPlaidRepo.deleteItem(user.id, item.id);
-              }
-            });
-
+          const teardown = await removePlaidConnectionsForUser(user.id, {
+            keepOnRemoteFailure: true,
+          });
+          if (teardown.removed > 0) {
             console.log(
-              `[${requestId}] ✅ Disconnected ${plaidItems.length} Plaid item(s) for user ${user.id}`,
+              `[${requestId}] ✅ Disconnected ${teardown.removed} Plaid item(s) for user ${user.id}`,
+            );
+          }
+          if (teardown.retained > 0) {
+            console.warn(
+              `[${requestId}] ⚠️ ${teardown.retained} Plaid item(s) kept for the reaper to retry`,
+            );
+          }
+          for (const failure of teardown.failures) {
+            console.warn(
+              `[${requestId}] ⚠️ Plaid did not confirm removal: ${failure}`,
             );
           }
         } catch (error) {
           console.error(`[${requestId}] ❌ Failed to disconnect Plaid:`, error);
-          // Don't throw - subscription cancellation is the primary action
+          // Don't throw - subscription cancellation is the primary action;
+          // the nightly reaper retries the rows this attempt left behind
         }
 
         break;

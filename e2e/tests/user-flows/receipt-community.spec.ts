@@ -15,42 +15,26 @@
  *   - asserts the weekly band reaches the Price History detail,
  *   - asserts the UI renders the area data and the honest empty state.
  *
- * Cron jobs need the CRON_AUTH_TOKEN the playwright config injects into the
- * backend; this spec sends the matching header.
+ * The community pool is staged and published by two scheduled jobs, which this
+ * spec runs through the same entrypoint the deployed Cloud Run Job uses.
  */
 
-import { request } from '@playwright/test';
 import { test, expect } from '../../fixtures/auth.fixture';
 import {
   COMMUNITY_BUDGET_ID,
   COMMUNITY_EMPTY_BUDGET_ID,
   TEST_USER,
 } from '../../fixtures/test-users';
-import { E2E_CRON_AUTH_TOKEN } from '../../fixtures/test-env';
 import { createApiClient } from '../../utils/api-factory';
 import { screenshotPath } from '../../utils/screenshots';
+import { runCommunityPricePipeline } from '../../utils/scheduled-jobs';
 
-const BACKEND_URL = 'http://localhost:3000';
 const chartRoute = (budgetId: string, chartName: string) =>
   `/tracker/budget/${budgetId}/reports/charts/${chartName}`;
 
-/** Run the community pipeline jobs (idempotent: rollup upserts, contribution
- * drains the queue), so the seeded facts are staged then published. */
-async function runCommunityPipeline(): Promise<void> {
-  const cron = await request.newContext({
-    baseURL: BACKEND_URL,
-    extraHTTPHeaders: { 'X-Cron-Auth': E2E_CRON_AUTH_TOKEN },
-  });
-  const contrib = await cron.post('/cron/receipt-price-contribution');
-  expect(contrib.ok()).toBeTruthy();
-  const rollup = await cron.post('/cron/receipt-price-rollup');
-  expect(rollup.ok()).toBeTruthy();
-  await cron.dispose();
-}
-
 test.describe.serial('Community prices pipeline', () => {
   test.beforeAll(async () => {
-    await runCommunityPipeline();
+    await runCommunityPricePipeline();
   });
 
   test('publishes a k-passing product and suppresses a below-k product', async () => {
@@ -118,12 +102,14 @@ test.describe.serial('Community prices pipeline', () => {
     authedPage,
   }, testInfo) => {
     await authedPage.goto(chartRoute(COMMUNITY_BUDGET_ID, 'receipt-prices'));
-    await expect(
-      authedPage.locator('[data-testid="prices-row-commmilk"]:visible'),
-    ).toBeVisible({ timeout: 15000 });
-    await authedPage
-      .locator('[data-testid="prices-row-commmilk"]:visible')
-      .click();
+    // `data-legend-id`, not a testid: TreeLegend's rows carry that attribute
+    // and never had a `prices-row-*` testid. The reports rebuild replaced the
+    // list this spec was written against, and the stale selector was masked
+    // because the removed cron endpoints failed `beforeAll` first, so every
+    // test in this group failed for that reason instead of this one.
+    const milkRow = authedPage.locator('[data-legend-id="commmilk"]:visible');
+    await expect(milkRow).toBeVisible({ timeout: 15000 });
+    await milkRow.click();
     await expect(
       authedPage.locator('[data-testid="price-community-band"]:visible'),
     ).toBeVisible({ timeout: 15000 });

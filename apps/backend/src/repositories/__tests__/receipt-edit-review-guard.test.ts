@@ -7,7 +7,7 @@
  *
  * The DB BEHAVIOUR is proven against a real database in
  * integration-tests/receipt-capture.test.ts (with a d585d0c6-shaped fixture);
- * this drives `updateReceiptFields` / `replaceLineItems` / `clarifyLineProducts`
+ * this drives `updateReceiptFields` / `replaceLineItems`
  * over a dispatching `sql` stub (a `transactionClient` makes
  * `executeInTransaction` run the body inline) so the new lines are exercised by
  * the unit suite that diff-coverage reads (the integration suite is not run
@@ -116,7 +116,7 @@ function stub(cfg: StubConfig): {
       return Promise.resolve([{ id: 'li-x' }]);
     // insertLineItems' denormalized-count UPDATE (no needs_review, no RETURNING).
     if (/UPDATE receipts r/.test(q)) return Promise.resolve([]);
-    // replaceLineItems' bulk DELETE, clarify's per-line UPDATE.
+    // replaceLineItems' bulk DELETE and per-line UPDATE.
     if (/DELETE FROM receipt_line_items/.test(q)) return Promise.resolve([]);
     if (/UPDATE receipt_line_items/.test(q)) return Promise.resolve([]);
     // The reconciliation line-items read.
@@ -222,19 +222,6 @@ describe('ReceiptRepository edit-path reconciliation guard (G4)', () => {
       { line: 3, raw: 'BANANAS', tot: 5783 }, // 15783 = subtotal; +108 tax = total
     ]);
     expect(out!.review).toBe(false);
-    expect(out!.corrected).toBe(true);
-  });
-
-  it('clarifyLineProducts: renaming an under-parse it cannot reconcile keeps review', async () => {
-    const { receipts, sawLineItemSelect } = repo({
-      current: UNDERPARSE,
-      lineRows: UNDERPARSE_LINES,
-    });
-    const out = await receipts.clarifyLineProducts(PG_USER, BUDGET, RECEIPT, [
-      { id: 'li-2', nm: 'Kleenex Ultra Soft', prod: 'facial tissue' },
-    ]);
-    expect(sawLineItemSelect()).toBe(true);
-    expect(out!.review).toBe(true);
     expect(out!.corrected).toBe(true);
   });
 });

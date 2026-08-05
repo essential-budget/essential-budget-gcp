@@ -59,14 +59,14 @@ beforeEach(() => {
 });
 
 describe('ListInsights', () => {
-  it('shows the budget-forecast card with per-Item draws + info-only flag', async () => {
+  it('shows the budget-forecast card with per-Item draws', async () => {
     getListBudgetForecast.mockResolvedValue({
       state: 'ready',
       cur: 'USD',
       total: 10000,
       flows: [
-        { flowId: 'it1', nm: 'Groceries', typ: 'E', trk: true, draw: 8000 },
-        { flowId: 'it2', nm: 'Home', typ: 'E', trk: false, draw: 2000 },
+        { flowId: 'it1', nm: 'Groceries', typ: 'E', draw: 8000 },
+        { flowId: 'it2', nm: 'Home', typ: 'E', draw: 2000 },
       ],
       mappedCount: 5,
       unmappedCount: 1,
@@ -78,7 +78,8 @@ describe('ListInsights', () => {
     expect(screen.getByText('Groceries')).toBeInTheDocument();
     expect(screen.getByText('Home')).toBeInTheDocument();
     // non-tracking Flow is shown but flagged as not auto-posting (M6)
-    expect(screen.getByText(/info only/i)).toBeInTheDocument();
+    // Tracking retired: every mapped flow posts, so no info-only note.
+    expect(screen.queryByText(/info only/i)).toBeNull();
     expect(
       screen.getByText(/not mapped to a budget flow yet/i),
     ).toBeInTheDocument();

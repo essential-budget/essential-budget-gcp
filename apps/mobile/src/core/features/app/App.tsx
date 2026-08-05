@@ -31,7 +31,7 @@ import HomePage from '@/core/features/home/pages/HomePage';
 import PublicBudgetView from '@/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView';
 import NavigationBridge from '@/core/components/NavigationBridge';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
-import { ROUTES } from '@/core/features/app/Routes';
+import { ROUTES, isPublicSharePath } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 import { IconService } from '@/core/services/IconService';
@@ -340,8 +340,14 @@ const AppContent: React.FC = () => {
         const hasRedirectConsent =
           sessionStorage.getItem('consentAccepted') === 'true';
 
-        // Only redirect to login if not in redirect flow and not already on login page
-        if (!hasRedirectConsent && history.location.pathname !== ROUTES.LOGIN) {
+        // Only redirect to login if not in redirect flow, not already on the
+        // login page, and not on a public share link (published snapshots and
+        // public-budget previews render their own signed-out states).
+        if (
+          !hasRedirectConsent &&
+          history.location.pathname !== ROUTES.LOGIN &&
+          !isPublicSharePath(history.location.pathname)
+        ) {
           const currentUrl =
             history.location.pathname +
             history.location.search +

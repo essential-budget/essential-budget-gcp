@@ -18,7 +18,9 @@ import { renderHook, act } from '@testing-library/react';
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({ currentUser: null, onAuthStateChanged: vi.fn() })),
-  GoogleAuthProvider: vi.fn(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));

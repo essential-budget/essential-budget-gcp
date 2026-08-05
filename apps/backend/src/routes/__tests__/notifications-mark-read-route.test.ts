@@ -39,7 +39,6 @@ mock.module('../../repositories/notification.repository', () => ({
 mock.module('../../repositories/app-update.repository', () => ({
   createAppUpdateRepository: () => ({
     getPendingUpdate: mock(async () => null),
-    dismiss: mock(async () => undefined),
   }),
 }));
 

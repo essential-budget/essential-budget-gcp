@@ -98,29 +98,37 @@ describe('Account disable enforcement (users.disabled_at)', () => {
     }
   });
 
-  it('inactive-accounts cron skips disabled users (ban must not evaporate)', async () => {
-    const cronToken = process.env.CRON_AUTH_TOKEN;
-    if (!cronToken) {
-      return; // Endpoint can't be exercised without the deploy-time token.
-    }
-
-    await db.setUserDisabledByFirebaseUid(user.uid, true);
-    await db.makeUserInactiveByFirebaseUid(user.uid);
-    try {
+  it('admin disable/enable endpoints reject without the sys-check key (401)', async () => {
+    // Real-server wiring pin for the requireSysCheckKey gate on
+    // /api/admin/users/*. This used to live in the unit suite by importing
+    // admin-users.routes, but any route-module import from the unit suite
+    // deadlocks bun's module registry alongside the route tests' process-wide
+    // mock.module calls (D-034), so the wiring is proven here and the gate
+    // middleware itself is unit-tested in
+    // src/middleware/__tests__/account-disabled.test.ts.
+    for (const path of [
+      '/api/admin/users/disable',
+      '/api/admin/users/enable',
+    ]) {
       const res = await apiRequest({
-        method: 'DELETE',
-        path: '/cron/inactive-accounts',
-        headers: { 'X-Cron-Auth': cronToken },
+        method: 'POST',
+        path,
+        body: {
+          email: 'gate-probe@example.com',
+          reason: 'integration gate probe',
+        },
       });
-      expect(res.status).toBe(200);
-
-      // The disabled user must still exist: deleting the row would erase the
-      // ban while the Firebase account survives.
-      const row = await db.getUserRowByEmail(user.email);
-      expect(row).not.toBeNull();
-      expect(row!.disabled_at).not.toBeNull();
-    } finally {
-      await db.setUserDisabledByFirebaseUid(user.uid, false);
+      expect(res.status).toBe(401);
     }
   });
+
+  // A test for `DELETE /cron/inactive-accounts` stood here: a banned user must
+  // survive the inactive-accounts sweep, because deleting the row erases the
+  // ban while the Firebase account lives on. It had stopped testing anything.
+  // The route was removed when every scheduled job moved off HTTP, the column
+  // it staged (`deletion_warning_sent_at`) was dropped by migration 115, and
+  // it early-returned whenever CRON_AUTH_TOKEN was unset, which is always
+  // locally. The guarantee itself is real and still enforced, by
+  // `disabled_at IS NULL` in inactive-account-removal.job.ts, so it moved to
+  // that job's unit suite where it can actually run (D-032).
 });

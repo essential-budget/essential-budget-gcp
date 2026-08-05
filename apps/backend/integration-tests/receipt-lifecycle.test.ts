@@ -87,7 +87,7 @@ async function seedBudget(suffix: string): Promise<SeededBudget> {
   `;
   const itemId = randomUUID();
   await sql`
-    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
     VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, 'Walmart', false, false, 0)
   `;
   const scheduleId = randomUUID();

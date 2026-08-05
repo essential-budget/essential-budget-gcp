@@ -6,9 +6,10 @@
  * the primitive:
  *   - enrichRecipeIngredients prices each stored ingredient in COOKING mode from
  *     the holder's own purchase history, converting within-dimension exactly
- *     (2 qt of milk priced per gallon -> half a gallon), coarsening cross-
- *     dimension to an `approx` estimate (1 cup of flour priced per pound), and
- *     leaving a never-bought ingredient unpriced;
+ *     (2 qt of milk priced per gallon -> half a gallon), bridging cross-
+ *     dimension through the product's density where there is one (1 cup of
+ *     flour priced per pound -> the cup, still labelled `approx`), and leaving
+ *     a never-bought ingredient unpriced;
  *   - the "cost to make" sums only what it could price, counts the approximate
  *     and unpriced separately, and divides per serving (D13);
  *   - an ingredient-less recipe yields a zeroed USD cost (cold start), never a
@@ -182,7 +183,7 @@ describe('enrichRecipeIngredients (recipe cost read model)', () => {
     });
     await recipeRepo().replaceIngredients(ownerId, budgetId, recipe!.id, [
       { nm: 'milk', prod: 'milk', qty: 2, unit: 'qt' }, // within-dim: 2qt = 0.5gal -> 175
-      { nm: 'flour', prod: 'flour', qty: 1, unit: 'cup' }, // cross-dim: vol vs weight -> approx 200
+      { nm: 'flour', prod: 'flour', qty: 1, unit: 'cup' }, // cross-dim: bridged by density -> approx 55
       { nm: 'saffron', qty: 1 }, // never bought -> unpriced
     ]);
 
@@ -207,9 +208,12 @@ describe('enrichRecipeIngredients (recipe cost read model)', () => {
     expect(milk.lineTotal).toBe(175);
     expect(milk.approx).toBeUndefined();
 
-    // Cross-dimension (volume vs weight) coarsens to a typical-package estimate.
+    // Cross-dimension (volume vs weight) bridged by the product's density
+    // (density plan D.2): 1 cup of flour is ~125 g = ~0.275 lb of a $2.00/lb
+    // price, so the line costs the cup rather than the whole pound. The
+    // `approx` flag stays set, because packing varies (locked decision 4).
     expect(flour.estSource).toBe('personal');
-    expect(flour.lineTotal).toBe(200);
+    expect(flour.lineTotal).toBe(55);
     expect(flour.approx).toBe(true);
 
     // Never bought -> unpriced, but still present.
@@ -217,11 +221,11 @@ describe('enrichRecipeIngredients (recipe cost read model)', () => {
     expect(saffron.lineTotal).toBeUndefined();
 
     expect(cost).toEqual({
-      total: 375, // 175 + 200
+      total: 230, // 175 + 55
       pricedCount: 1, // milk (confident)
-      approxCount: 1, // flour (cross-dimension)
+      approxCount: 1, // flour (density-bridged, still approximate)
       unpricedCount: 1, // saffron
-      perServing: 75, // 375 / 5
+      perServing: 46, // 230 / 5
       cur: 'USD',
     });
   });

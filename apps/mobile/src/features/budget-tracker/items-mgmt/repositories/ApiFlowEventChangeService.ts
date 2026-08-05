@@ -225,7 +225,7 @@ export class ApiFlowEventChangeService implements FlowEventChangeService {
       );
 
       // Create changes array for batch update
-      // Only include items that have a new sort value assigned (in newSorts map)
+      // Only include flows that have a new sort value assigned (in newSorts map)
       const changes: FlowEventChange[] = sameTypeEvents // Use sameTypeEvents here too
         .filter((event) => newSorts.has(event.id))
         .map(
@@ -509,9 +509,9 @@ export class ApiFlowEventChangeService implements FlowEventChangeService {
 
   /**
    * Compares a change against the original item values and sets matching fields to undefined
-   * Also compares against the item's original scheduled date for this position
+   * Also compares against the flow's original scheduled date for this position
    * @param change The change to clean up
-   * @param flowEvent The original item event with item data
+   * @param flowEvent The original flow event with item data
    * @param positionActuallyChanged Whether the sort change results in a different position
    * @returns The cleaned change, or null if the change should be deleted
    */
@@ -561,7 +561,7 @@ export class ApiFlowEventChangeService implements FlowEventChangeService {
 
     // Compare sts against default status
     // If no change exists on the original event, the default status is implied (usually 'U' for unpaid)
-    // If sts matches the item's default, clear it
+    // If sts matches the flow's default, clear it
     if (cleanedChange.sts !== undefined) {
       // If the original event has no change, we assume default status
       // For now, keep sts if it's defined (more complex logic needed to determine true default)

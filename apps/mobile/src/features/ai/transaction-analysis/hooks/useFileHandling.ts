@@ -33,12 +33,18 @@ export function useFileHandling(
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
 
-  const validateDelimitedFile = (content: string): boolean => {
+  /**
+   * Returns null when the content looks like a transaction file, otherwise a
+   * reason phrased to follow the file name ("statement.csv appears to be
+   * empty"). It must not set the error itself: the caller is the only place
+   * that knows which file is being read, and an earlier version set a
+   * specific reason here that the caller then overwrote with a generic one.
+   */
+  const describeInvalidFile = (content: string): string | null => {
     const lines = content.split('\n').filter((line) => line.trim());
 
     if (lines.length < 1) {
-      setError('File appears to be empty');
-      return false;
+      return 'appears to be empty';
     }
 
     const delimiters = [',', '\t', '|', ';'];
@@ -68,10 +74,7 @@ export function useFileHandling(
     }
 
     if (!detectedDelimiter) {
-      setError(
-        'File does not appear to be a valid delimited file (CSV, TSV, etc.). Please export from your bank in CSV format.',
-      );
-      return false;
+      return 'does not look like a delimited file. Export it from your bank as CSV and try again.';
     }
 
     const hasDatePattern = lines.some((line) =>
@@ -85,13 +88,10 @@ export function useFileHandling(
     );
 
     if (!hasDatePattern || !hasAmountPattern) {
-      setError(
-        'File does not appear to contain transaction data (missing dates or amounts). Please ensure you exported transaction history from your bank.',
-      );
-      return false;
+      return 'does not appear to contain transaction data (no dates or amounts found). Check that you exported transaction history rather than a summary.';
     }
 
-    return true;
+    return null;
   };
 
   const handleFileSelect = async (
@@ -190,17 +190,23 @@ export function useFileHandling(
           reader.readAsText(file);
         });
 
-        if (!content || !validateDelimitedFile(content)) {
-          setError(`${file.name} does not contain valid transaction data`);
+        const invalidReason = !content
+          ? 'appears to be empty'
+          : describeInvalidFile(content);
+        if (invalidReason) {
+          setError(`${file.name} ${invalidReason}`);
           return;
         }
 
-        // Parse and normalize the file content
+        // Parse and normalize the file content. The parser explains what it
+        // could not find but does not know the file name, so name it here:
+        // with several files loaded, the reason alone does not say which one.
         const parseResult = await IntelligentTransactionParser.parse(content);
         if (!parseResult.success || !parseResult.transactions) {
           setError(
-            parseResult.error ||
-              `${file.name} could not be parsed. Please check the file format.`,
+            parseResult.error
+              ? `${file.name}: ${parseResult.error}`
+              : `${file.name} could not be read. Please check the file format.`,
           );
           return;
         }
@@ -313,7 +319,19 @@ export function useFileHandling(
     setIsDragging(false);
   };
 
-  const handleDrop = (e: React.DragEvent) => {
+  /**
+   * Drag-and-drop entry point. It takes the same mode and account list as
+   * `handleFileSelect`, because a dropped file has to be assigned an account
+   * the same way a picked one is: without the mode, a file dropped into
+   * Match Transactions was pre-filled with the literal name "Account 1"
+   * where an account id belongs, leaving the account picker blank and the
+   * run matching nothing.
+   */
+  const handleDrop = (
+    e: React.DragEvent,
+    mode: 'budget' | 'accounts' | 'planner' = 'budget',
+    budgetAccounts?: any[],
+  ) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
@@ -321,7 +339,7 @@ export function useFileHandling(
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
       const shouldAppend = fileNames.length > 0;
-      handleFileSelect(files, shouldAppend);
+      handleFileSelect(files, shouldAppend, mode, budgetAccounts);
     }
   };
 

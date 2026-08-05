@@ -53,8 +53,6 @@ import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPe
 import { useHistory, useLocation, useParams } from 'react-router-dom';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { ROUTES } from '@/core/features/app/Routes';
-import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
-import { usePlaidAccess } from '@/features/plaid';
 
 // Type guard to check if an item is a header
 const isFlowEventHeader = (event: GridFlowEvent): event is FlowEventHeader => {
@@ -106,10 +104,8 @@ interface RouteParams {
 const DEFAULT_VIEW_MODE = 'grid';
 
 const PlannerPage: React.FC = () => {
-  const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
-    useApp();
-  const { permission, canEditContent } = useBudgetPermission();
-  const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
+  const { currency, settings, refreshSettings } = useApp();
+  const { canEditContent } = useBudgetPermission();
   const setConfig = useSetAppHeaderConfig();
   const history = useHistory();
   const location = useLocation();
@@ -630,9 +626,9 @@ const PlannerPage: React.FC = () => {
     history.replace(route);
   };
 
-  // Transaction reconciliation (owners or premium editors)
-  const canReconcile =
-    permission === 'owner' || (canEditContent && canAccessPremiumFeatures);
+  // Matching is deterministic (no AI provider), so it needs no subscription:
+  // edit access is the whole entitlement.
+  const canReconcile = canEditContent;
   const handleReconcile = () => {
     if (canReconcile) reconciliation.open('auto-resolve');
   };
@@ -732,11 +728,10 @@ const PlannerPage: React.FC = () => {
             maxEventsPerDay={maxEventsPerDay}
             onMaxEventsPerDayChange={handleMaxEventsPerDayChange}
             onImportTransactions={
-              // Hide reconcile for Plaid budgets when user is no longer premium —
-              // Plaid budgets must not be updated via file upload, and Plaid sync requires premium.
-              selectedBudget?.plaid && !subscriptionService.isPremium()
-                ? undefined
-                : handleReconcile
+              // Edit access is the only requirement. Matching is free, and a
+              // budget whose bank data predates a lapsed subscription keeps
+              // working through file upload.
+              canReconcile ? handleReconcile : undefined
             }
             onOpenGridSettings={openGridSettings ?? undefined}
           />
@@ -866,7 +861,11 @@ const PlannerPage: React.FC = () => {
           budgetId={selectedBudgetId || ''}
           budgetAccounts={accounts}
           plannerFlowEvents={filteredPlannerEvents}
-          budgetHasPlaidData={isPlaidAvailable}
+          // Must be the budget's own Plaid-data flag, NOT usePlaidAccess's
+          // canUsePlaid (which is premium AND plaid): the dialog uses this to
+          // refuse Bring Your Own AI on bank-derived data, and a premium-gated
+          // signal would switch that refusal off for free users.
+          budgetHasPlaidData={selectedBudget?.plaid === true}
           accounts={accounts}
           categories={categories}
           flows={flows}

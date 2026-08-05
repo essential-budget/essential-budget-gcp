@@ -14,7 +14,7 @@ describe('BudgetAnalysisResponseSchema', () => {
           act: 'Checking',
           amt: 2499,
           freq: 'monthly',
-          trk: false,
+          rng: false,
           typ: 'E',
           pld: 'stream-gym-123',
           reason: 'Detected 3 monthly charges of $24.99',
@@ -137,7 +137,7 @@ describe('BudgetAnalysisResponseSchema', () => {
           freq: 'monthly',
           typ: 'E',
           reason: 'Test',
-          // bnk, trk, pld, cat are all optional
+          // bnk, rng, pld, cat are all optional
         },
       ],
       updates: [],
@@ -294,7 +294,7 @@ describe('BudgetAnalysisAIResponseSchema', () => {
     }
   });
 
-  it('should strip null on optional pld and trk fields', () => {
+  it('should strip null on optional pld and rng fields', () => {
     const data = {
       newFlows: [
         {
@@ -303,7 +303,7 @@ describe('BudgetAnalysisAIResponseSchema', () => {
           act: 'Checking',
           amt: 1000,
           freq: 'monthly',
-          trk: null,
+          rng: null,
           typ: 'E',
           pld: null,
           reason: 'Test',
@@ -379,7 +379,7 @@ describe('BudgetAnalysisAIResponseSchema', () => {
           act: 'Checking',
           amt: 2499,
           freq: 'monthly',
-          trk: false,
+          rng: false,
           typ: 'E',
           pld: 'stream-123',
           reason: 'Detected 3 monthly charges',
@@ -395,7 +395,7 @@ describe('BudgetAnalysisAIResponseSchema', () => {
     if (result.success) {
       expect(result.data.newFlows[0].bnk).toBe('PLANET FITNESS');
       expect(result.data.newFlows[0].pld).toBe('stream-123');
-      expect(result.data.newFlows[0].trk).toBe(false);
+      expect(result.data.newFlows[0].rng).toBe(false);
     }
   });
 });

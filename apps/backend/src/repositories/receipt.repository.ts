@@ -728,20 +728,6 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   }
 
   /**
-   * The scanner's account creation date, used to anchor the FREE monthly scan
-   * allowance window to their sign-up day (owner decision 2026-06-13). Returns
-   * null if the user row is missing, in which case the caller falls back to a
-   * calendar-month window.
-   * row-security-ignore: reads only the caller's own account creation date.
-   */
-  async getScannerSignupDate(scannerPgUserId: string): Promise<Date | null> {
-    const [row] = await this.sqlClient<Array<{ created_at: Date }>>`
-      SELECT created_at FROM users WHERE id = ${scannerPgUserId}::uuid
-    `;
-    return row?.created_at ? new Date(row.created_at) : null;
-  }
-
-  /**
    * Pre-parse duplicate candidates (D8: caught before any AI spend):
    * exact file hash matches plus all phashes in the budget for a hamming
    * comparison in the service layer. Bounded payload: ids + hashes only.
@@ -1605,86 +1591,6 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
               SELECT COUNT(*) FROM receipt_line_items rli
               WHERE rli.receipt_id = r.id
             )
-        WHERE r.id = ${receiptId}::uuid AND r.budget_id = ${budgetId}::uuid
-        RETURNING r.*
-      `;
-      await this.publishReceiptUpdates(pgUserId, budgetId, [row]);
-      return this.transformToFrontend(row);
-    });
-  }
-
-  /**
-   * Post-scan product clarification (the clarify dialog): update the given
-   * lines' display names, and re-point canonicals where the AI matched one
-   * (COALESCE keeps the existing canonical when there is no match). Atomic +
-   * RLS + optimistic concurrency exactly like replaceLineItems; marks the
-   * receipt user-corrected - which also keeps it out of community
-   * contribution (user-entered names must never feed community pricing) - and
-   * bumps the version.
-   */
-  async clarifyLineProducts(
-    pgUserId: string,
-    budgetId: string,
-    receiptId: string,
-    updates: Array<{ id: string; nm: string; prod?: string }>,
-    expectedVersion?: number,
-  ): Promise<Receipt | null> {
-    return this.executeInTransaction(async () => {
-      const [current] = await this.sqlClient<ReceiptRow[]>`
-        SELECT r.* FROM receipts r
-        INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
-        WHERE r.id = ${receiptId}::uuid
-          AND r.budget_id = ${budgetId}::uuid
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-          AND ba.permission IN ('edit', 'owner')
-        FOR UPDATE OF r
-      `;
-      if (!current) return null;
-      if (
-        expectedVersion !== undefined &&
-        current.version !== expectedVersion
-      ) {
-        throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
-          current.version,
-          this.transformToFrontend(current),
-        );
-      }
-
-      for (const u of updates) {
-        // row-security-ignore: receipt locked above with RLS in this transaction
-        await this.sqlClient`
-          UPDATE receipt_line_items
-          SET name_normalized = ${u.nm},
-              product_canonical = COALESCE(${u.prod ?? null}, product_canonical)
-          WHERE id = ${u.id}::uuid AND receipt_id = ${receiptId}::uuid
-        `;
-      }
-
-      // Clarify renames lines but never changes their amounts; still re-run the
-      // reconciliation guard on the resulting rows + totals so clarifying an
-      // under-parse (money still broken) does not clear its review flag.
-      // row-security-ignore: receipt locked above with RLS in this transaction
-      const lineRows = await this.sqlClient<
-        { total_price: number; is_discount: boolean }[]
-      >`
-        SELECT total_price, is_discount FROM receipt_line_items
-        WHERE receipt_id = ${receiptId}::uuid
-      `;
-      const needsReview = this.editLeavesReviewNeeded(
-        current,
-        lineRows.map((r) => ({
-          totalPriceCents: Number(r.total_price),
-          isDiscount: r.is_discount,
-        })),
-      );
-
-      // toctou-ignore: row locked above in the same transaction
-      const [row] = await this.sqlClient<ReceiptRow[]>`
-        UPDATE receipts r
-        SET user_corrected = true, needs_review = ${needsReview},
-            version = r.version + 1
         WHERE r.id = ${receiptId}::uuid AND r.budget_id = ${budgetId}::uuid
         RETURNING r.*
       `;

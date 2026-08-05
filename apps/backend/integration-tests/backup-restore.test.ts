@@ -3,7 +3,7 @@
  * Backup & Restore Integration Tests
  *
  * Tests for budget export and import functionality:
- * - GET /api/backup/budget/:budgetId - Export budget
+ * - POST /api/backup/budget/:budgetId/export - Export budget
  * - POST /api/backup/budget - Import/restore budget
  * - Round-trip validation (export → import → verify)
  */
@@ -183,12 +183,13 @@ describe('Backup & Restore', () => {
     await cleanupTestUsers([testUser, testUser2]);
   });
 
-  describe('GET /api/backup/budget/:budgetId', () => {
+  describe('POST /api/backup/budget/:budgetId/export', () => {
     it('should export budget with all accounts', async () => {
       await createTestBudget();
       const response = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -202,8 +203,9 @@ describe('Backup & Restore', () => {
     it('should export budget with all categories including hierarchy', async () => {
       await createTestBudget();
       const response = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -222,8 +224,9 @@ describe('Backup & Restore', () => {
     it('should export budget with all items and schedules', async () => {
       await createTestBudget();
       const response = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -240,8 +243,9 @@ describe('Backup & Restore', () => {
       await createTestBudget();
       // testUser2 should not be able to export testUser's budget
       const response = await apiRequest({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser2,
       });
 
@@ -251,8 +255,9 @@ describe('Backup & Restore', () => {
 
     it('should return 404 for non-existent budget', async () => {
       const response = await apiRequest({
-        method: 'GET',
-        path: '/api/backup/budget/00000000-0000-0000-0000-000000000000',
+        method: 'POST',
+        path: '/api/backup/budget/00000000-0000-0000-0000-000000000000/export',
+        body: {},
         user: testUser,
       });
 
@@ -263,8 +268,9 @@ describe('Backup & Restore', () => {
     it('should require authentication', async () => {
       await createTestBudget();
       const response = await apiRequest({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
       });
 
       expect(response.status).toBe(401);
@@ -276,8 +282,9 @@ describe('Backup & Restore', () => {
       await createTestBudget();
       // First export to get valid backup data
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -309,8 +316,9 @@ describe('Backup & Restore', () => {
     it('should create new budget with specified name', async () => {
       await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -343,8 +351,9 @@ describe('Backup & Restore', () => {
     it('should remap all entity IDs correctly', async () => {
       await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -398,8 +407,9 @@ describe('Backup & Restore', () => {
     it('should preserve category hierarchy', async () => {
       await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -496,8 +506,9 @@ describe('Backup & Restore', () => {
       await createTestBudget();
       // Export original budget
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -524,8 +535,9 @@ describe('Backup & Restore', () => {
 
       // Export the imported budget
       const reExportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${importResponse.data.budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${importResponse.data.budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -574,8 +586,9 @@ describe('Backup & Restore', () => {
       await createTestBudget();
       // Export
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -620,8 +633,9 @@ describe('Backup & Restore', () => {
     it('should handle missing newBudgetName gracefully', async () => {
       await createTestBudget();
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
 
@@ -1059,8 +1073,9 @@ describe('Backup & Restore', () => {
 
       // Export a valid budget to get properly-formed backup data
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
       expect(exportResponse.status).toBe(200);
@@ -1113,8 +1128,9 @@ describe('Backup & Restore', () => {
 
       // Export
       const exportResponse = await apiRequest<BudgetBackupData>({
-        method: 'GET',
-        path: `/api/backup/budget/${budgetId}`,
+        method: 'POST',
+        path: `/api/backup/budget/${budgetId}/export`,
+        body: {},
         user: testUser,
       });
       expect(exportResponse.status).toBe(200);
@@ -1149,7 +1165,7 @@ describe('Backup & Restore', () => {
       expect(itemsResponse.status).toBe(200);
       const importedNames = itemsResponse.data.flows.map((i) => i.nm).sort();
 
-      // Names should be identical — no dedup happened
+      // Names should be identical: no dedup happened
       expect(importedNames).toEqual(originalNames);
     });
   });

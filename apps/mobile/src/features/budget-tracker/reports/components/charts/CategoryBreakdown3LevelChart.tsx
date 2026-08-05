@@ -279,8 +279,8 @@ const CategoryBreakdown3LevelChart = forwardRef<
       isSettingsLoaded,
     ]);
 
-    // The single item-event / item edit controller, rendered through
-    // <FlowEventEditModals> (which bakes in the "Go to parent item" bridge so it
+    // The single flow-event / item edit controller, rendered through
+    // <FlowEventEditModals> (which bakes in the "Go to parent flow" bridge so it
     // can never be dropped). editFlowEvent / editFlow are useCallback-stable.
     const editing = useFlowEventEditing({
       budgetTrackerService,
@@ -1031,7 +1031,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
           case 'item':
             if (node.entity) {
               // editFlow hydrates from fullFlows (schedule-bearing) - the
-              // "Go to parent item" fix.
+              // "Go to parent flow" fix.
               editFlow(node.entity as Flow);
             }
             break;
@@ -1116,7 +1116,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
           case 'item':
             if (item.metadata.entity) {
               // editFlow hydrates from fullFlows (schedule-bearing) - the
-              // "Go to parent item" fix.
+              // "Go to parent flow" fix.
               editFlow(item.metadata.entity as Flow);
             }
             break;
@@ -1171,7 +1171,7 @@ const CategoryBreakdown3LevelChart = forwardRef<
         <StandardModalLayout
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
-          title="Chart Settings - Category Breakdown"
+          title="Chart Settings - All Expenses by Category"
           hideSave
           className="sunburst-settings-modal"
         >

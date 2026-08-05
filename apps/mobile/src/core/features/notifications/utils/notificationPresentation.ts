@@ -38,6 +38,8 @@ import type {
   PlaidReauthRequiredData,
   PlaidConsentExpiringData,
   PlaidConnectionRestoredData,
+  PlaidRemovalScheduledData,
+  AccountRemovalNoticeData,
   BillDueDigestData,
   ReceiptPriceLowData,
   ReceiptRecapAnnualData,
@@ -81,6 +83,10 @@ export function getNotificationIcon(
       return { ionIcon: hourglassOutline };
     case 'plaid_connection_restored':
       return { ionIcon: checkmarkCircleOutline };
+    case 'plaid_removal_scheduled':
+      return { ionIcon: hourglassOutline };
+    case 'account_removal_notice':
+      return { ionIcon: warningOutline };
     case 'bill_due_digest':
       return { ionIcon: calendarOutline };
     case 'receipt_price_low':
@@ -126,14 +132,20 @@ export function getNotificationTitle(notification: Notification): string {
       return `Owner Access Ended`;
     case 'plaid_reauth_required': {
       const plaidData = data as Partial<PlaidReauthRequiredData>;
-      return plaidData.reason === 'permission_revoked'
-        ? `Bank Access Revoked`
-        : `Bank Reconnection Needed`;
+      if (plaidData.reason === 'permission_revoked')
+        return `Bank Access Revoked`;
+      if (plaidData.reason === 'connection_ended')
+        return `Bank Connection Ended`;
+      return `Bank Reconnection Needed`;
     }
     case 'plaid_consent_expiring':
       return `Bank Connection Expiring`;
     case 'plaid_connection_restored':
       return `Bank Connection Restored`;
+    case 'plaid_removal_scheduled':
+      return `Bank Connections Ending`;
+    case 'account_removal_notice':
+      return `Account Removal Notice`;
     case 'bill_due_digest':
       return `Bills Due Soon`;
     case 'receipt_price_low':
@@ -157,6 +169,23 @@ export function getNotificationTitle(notification: Notification): string {
 }
 
 /**
+ * The permission words the sharing dialog shows; internal permission ids
+ * must never leak into notification copy.
+ */
+function permissionLabel(permission: string): string {
+  switch (permission) {
+    case 'owner':
+      return 'Owner';
+    case 'edit':
+      return 'Can Edit';
+    case 'view':
+      return 'View Only';
+    default:
+      return permission;
+  }
+}
+
+/**
  * Get description for notification
  * Uses fallback values for any missing data to handle legacy notifications
  */
@@ -170,7 +199,7 @@ export function getNotificationDescription(notification: Notification): string {
       const inviteData = data as BudgetInviteData;
       const inviter = inviteData.inviterUsername || unknownUser;
       const budget = inviteData.budgetName || unknownBudget;
-      const perm = inviteData.permission || 'view';
+      const perm = permissionLabel(inviteData.permission || 'view');
       return `${inviter} invited you to "${budget}" with ${perm} access`;
     }
     case 'budget_updated': {
@@ -180,8 +209,10 @@ export function getNotificationDescription(notification: Notification): string {
     }
     case 'access_changed': {
       const budget = (data.budgetName as string) || unknownBudget;
-      const oldPerm = data.oldPermission ? `${data.oldPermission} → ` : '';
-      const newPerm = (data.newPermission as string) || 'view';
+      const oldPerm = data.oldPermission
+        ? `${permissionLabel(data.oldPermission as string)} to `
+        : '';
+      const newPerm = permissionLabel((data.newPermission as string) || 'view');
       return `Your access to "${budget}" changed: ${oldPerm}${newPerm}`;
     }
     case 'access_revoked': {
@@ -202,14 +233,17 @@ export function getNotificationDescription(notification: Notification): string {
     case 'owner_demoted': {
       const ownerData = data as Partial<OwnerDemotedData>;
       const budget = ownerData.budgetName || unknownBudget;
-      const newPerm = ownerData.newPermission || 'edit';
-      return `Your access to "${budget}" changed from owner to ${newPerm} because Premium ended.`;
+      const newPerm = permissionLabel(ownerData.newPermission || 'edit');
+      return `Your access to "${budget}" changed from Owner to ${newPerm} because Premium ended.`;
     }
     case 'plaid_reauth_required': {
       const plaidData = data as Partial<PlaidReauthRequiredData>;
       const institution = plaidData.institutionName || 'your bank';
       if (plaidData.reason === 'permission_revoked') {
         return `Access to ${institution} was revoked at your bank. Re-grant permission there, then reconnect to resume syncing.`;
+      }
+      if (plaidData.reason === 'connection_ended') {
+        return `Your connection to ${institution} has ended and cannot be restored by signing in again. Disconnect it in Settings, then add it again.`;
       }
       return `${institution} needs to be reconnected to keep your transactions in sync.`;
     }
@@ -222,6 +256,19 @@ export function getNotificationDescription(notification: Notification): string {
       const plaidData = data as Partial<PlaidConnectionRestoredData>;
       const institution = plaidData.institutionName || 'your bank';
       return `${institution} reconnected automatically. No action needed.`;
+    }
+    case 'plaid_removal_scheduled': {
+      const removal = data as Partial<PlaidRemovalScheduledData>;
+      const count = removal.connectionCount ?? 0;
+      if (count === 1) {
+        return `Your bank connection stopped when your subscription ended. Renew to keep it, or it will be removed and the bank will need linking again.`;
+      }
+      return `Your ${count} bank connections stopped when your subscription ended. Renew to keep them, or they will be removed and each bank will need linking again.`;
+    }
+    case 'account_removal_notice': {
+      const notice = data as Partial<AccountRemovalNoticeData>;
+      const days = notice.graceDays ?? 30;
+      return `You have not signed in for 12 months, so your account and everything in it will be removed in ${days} days. Signing in again is all it takes to keep it.`;
     }
     case 'bill_due_digest': {
       const digest = data as Partial<BillDueDigestData>;

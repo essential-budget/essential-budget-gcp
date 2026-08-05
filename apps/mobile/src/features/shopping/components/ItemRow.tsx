@@ -33,12 +33,15 @@ interface ItemRowProps {
   onEdit: () => void;
   onDelete: () => void;
   /** Human label for this item's assignee (resolved from the roster), if known.
-   * When the item is assigned to the current viewer this is the literal "Mine".
+   * Rendered after "For ", so the viewer's own items resolve to "you".
    */
   assigneeLabel?: string | null;
   /** Opens the assignee picker for this item (D12 model C: any editor assigns).
    * Omitted when assignment is not available (no budget context). */
   onAssign?: () => void;
+  /** Per-unit price at the store this row belongs to on the chosen trip plan.
+   * When set it replaces the personal/community estimate on the row. */
+  planPrice?: number;
 }
 
 /** How a community estimate's geo level reads to the user (plan section 7.1). */
@@ -67,7 +70,24 @@ function quantityText(item: EnrichedShoppingListItem): string | null {
 const PriceCell: React.FC<{
   item: EnrichedShoppingListItem;
   cur: string;
-}> = ({ item, cur }) => {
+  planPrice?: number;
+}> = ({ item, cur, planPrice }) => {
+  // On a chosen trip the row shows what that store charges, so a row, its
+  // section subtotal and the plan total are always the same arithmetic. The
+  // section header already names the store, so the source note is redundant.
+  if (planPrice !== undefined) {
+    return (
+      <div className="shopping-item-row__price">
+        <span className="shopping-item-row__amount">
+          {NumberUtils.formatCurrency(
+            Math.round(planPrice * (item.qty ?? 1)),
+            cur,
+          )}
+        </span>
+      </div>
+    );
+  }
+
   // Unpriced: show nothing (a plain row). A price fills in on its own once a
   // receipt (or a manual price) covers this product - never a tap-out to scan.
   if (item.estSource === 'none' || item.lineTotal === undefined) {
@@ -112,6 +132,7 @@ const ItemRow: React.FC<ItemRowProps> = ({
   onDelete,
   assigneeLabel,
   onAssign,
+  planPrice,
 }) => {
   const qty = quantityText(item);
   const showAssign = onAssign !== undefined;
@@ -169,7 +190,7 @@ const ItemRow: React.FC<ItemRowProps> = ({
           )}
         </IonLabel>
         <div slot="end" className="shopping-item-row__end">
-          <PriceCell item={item} cur={cur} />
+          <PriceCell item={item} cur={cur} planPrice={planPrice} />
         </div>
       </IonItem>
       <IonItemOptions side="end">

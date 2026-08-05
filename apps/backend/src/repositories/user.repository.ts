@@ -400,6 +400,30 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
+   * Stamp the user's consent-log rows with their email and strip the fields
+   * that must not outlive the account (IP address, user agent, correlation
+   * id), so the rows that survive deletion retain only what is legally
+   * necessary (D-012). Runs BEFORE the user row is deleted: the FK detaches
+   * user_id to NULL on deletion, and the email is then the row's only
+   * identity. COALESCE keeps the email recorded at acceptance; the join
+   * fills rows written before the email column existed.
+   */
+  async retainConsentRecords(userId: string): Promise<void> {
+    // row-security-ignore: account deletion, scoped to the deleting user's
+    // own consent rows via the users join.
+    await this.sqlClient`
+      UPDATE ugc_consent_log ucl
+      SET email = COALESCE(ucl.email, u.email),
+          ip_address = NULL,
+          user_agent = NULL,
+          correlation_id = NULL
+      FROM users u
+      WHERE ucl.user_id = u.id
+        AND u.id = ${userId}::uuid
+    `;
+  }
+
+  /**
    * Purge the deleted user's staged community-price facts, keyed by the one-way
    * contributor_key (the facts table has no user FK). Best-effort: no
    * contributor secret means no pool in this environment, and a transient

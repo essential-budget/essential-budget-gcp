@@ -88,14 +88,22 @@ beforeEach(() => {
   backupRepo.exportBudget.mockResolvedValue(exportedBackup);
 });
 
-describe('GET /api/backup/budget/:budgetId (export)', () => {
+describe('POST /api/backup/budget/:budgetId/export', () => {
   it('returns the flows-keyed export and logs a flows-worded audit entry', async () => {
-    const res = await app.request(`/api/backup/budget/${BUDGET}`);
+    const res = await app.request(`/api/backup/budget/${BUDGET}/export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { flows: unknown[] };
     expect(body.flows).toHaveLength(1);
     expect(body).not.toHaveProperty('items');
-    expect(backupRepo.exportBudget).toHaveBeenCalledWith(PG_USER_ID, BUDGET);
+    expect(backupRepo.exportBudget).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      undefined,
+    );
     const details = (
       backupRepo.logAuditEvent.mock.calls[0] as unknown as string[]
     )[4];
@@ -103,9 +111,36 @@ describe('GET /api/backup/budget/:budgetId (export)', () => {
     expect(details).not.toContain('items');
   });
 
+  it('passes a flow selection through for a partial backup', async () => {
+    const flowId = '33333333-3333-4333-8333-333333333333';
+    const res = await app.request(`/api/backup/budget/${BUDGET}/export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ flowIds: [flowId] }),
+    });
+    expect(res.status).toBe(200);
+    expect(backupRepo.exportBudget).toHaveBeenCalledWith(PG_USER_ID, BUDGET, [
+      flowId,
+    ]);
+  });
+
+  it('400s on a malformed flow selection', async () => {
+    const res = await app.request(`/api/backup/budget/${BUDGET}/export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ flowIds: ['not-a-uuid'] }),
+    });
+    expect(res.status).toBe(400);
+    expect(backupRepo.exportBudget).not.toHaveBeenCalled();
+  });
+
   it('404s when the budget is not accessible', async () => {
     backupRepo.exportBudget.mockResolvedValueOnce(null);
-    const res = await app.request(`/api/backup/budget/${BUDGET}`);
+    const res = await app.request(`/api/backup/budget/${BUDGET}/export`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
     expect(res.status).toBe(404);
   });
 });

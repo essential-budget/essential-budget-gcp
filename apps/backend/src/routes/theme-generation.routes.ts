@@ -7,7 +7,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { jsonValidator } from '../utils/validation-helpers';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, requirePremium } from '../middleware/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { getAuthenticatedPgUser } from '../utils/user-helpers';
@@ -164,9 +164,14 @@ const GenerateColorsSchema = z
     message: 'Either description or preset is required',
   });
 
-// POST /api/generate/theme-colors - Generate theme colors using AI
+// POST /api/generate/theme-colors - Generate theme colors using AI.
+// requirePremium (D-007 fix): AI Theme Generation is sold as a premium
+// feature and the client's AIModeToggle gate was the only gate; the free
+// Bring Your Own AI theme path never calls this route. Icon generation below
+// stays auth-only because it is paid with purchased icon credits instead.
 generationRoutes.post(
   '/theme-colors',
+  requirePremium,
   jsonValidator(GenerateColorsSchema),
   async (c) => {
     const user = c.get('user');

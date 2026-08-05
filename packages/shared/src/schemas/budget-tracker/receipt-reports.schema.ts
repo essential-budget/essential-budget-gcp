@@ -161,6 +161,9 @@ export const PriceProductSummarySchema = z.object({
   trend: PriceTrendSchema,
   /** Integer cents spent on this product in the trailing 12 months. */
   spendCents: z.number().int(),
+  /** Distinct printed/normalized names behind this product, most-purchased
+   * first, so the UI can nest the receipt-name variants under the product. */
+  names: z.array(z.object({ name: z.string(), n: z.number().int() })),
 });
 export type PriceProductSummary = z.infer<typeof PriceProductSummarySchema>;
 

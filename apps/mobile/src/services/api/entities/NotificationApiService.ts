@@ -69,17 +69,6 @@ export class NotificationApiService {
   }
 
   /**
-   * Dismiss an app update notification
-   */
-  async dismissAppUpdate(appUpdateId: string): Promise<void> {
-    await this.client.request<{ success: boolean }>(
-      'POST',
-      '/api/notifications/dismiss-app-update',
-      { appUpdateId },
-    );
-  }
-
-  /**
    * Get unread notification count
    */
   async getUnreadCount(): Promise<number> {

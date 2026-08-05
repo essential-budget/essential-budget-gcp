@@ -6,7 +6,7 @@
  * - POST /api/plaid/transactions/stored - Get stored transactions (no Plaid API call)
  * - GET /api/plaid/balances - Get real-time balances for connected accounts
  *
- * All routes require Premium subscription + plaid beta feature.
+ * All routes require a Premium subscription.
  */
 import { Hono } from 'hono';
 import { jsonValidator } from '../utils/validation-helpers';

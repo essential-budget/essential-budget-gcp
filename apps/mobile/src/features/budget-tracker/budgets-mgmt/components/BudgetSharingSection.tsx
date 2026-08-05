@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  IonButton,
   IonInput,
   IonSelect,
   IonSelectOption,
@@ -21,7 +20,6 @@ import {
   copyOutline,
   timeOutline,
   bulbOutline,
-  exitOutline,
 } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type {
@@ -68,7 +66,6 @@ interface BudgetSharingSectionProps {
   hasUsername: boolean;
   currentUserId: string | undefined;
   onOpenProfileEdit: () => void;
-  onLeaveBudget?: () => void;
 }
 
 export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
@@ -77,7 +74,6 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   hasUsername,
   currentUserId,
   onOpenProfileEdit,
-  onLeaveBudget,
 }) => {
   const { presentSuccess, presentWarning } = useAppToast();
   const { request } = useApiRequest();
@@ -686,22 +682,11 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
 
     // Transition to PUBLIC
     if (newLevel === 'public') {
-      // Check for Plaid data
-      if (budget.plaid) {
-        presentAlert({
-          header: 'Cannot Make Public',
-          message:
-            'This budget contains bank data imported from Plaid and cannot be made public due to legal restrictions.',
-          buttons: [{ text: 'OK', role: 'cancel' }],
-        });
-        setSelectKey((k) => k + 1);
-        return;
-      }
-
-      // Shared budgets cannot be made public (legal risk: data entered by
-      // shared users could be published without their consent)
-      // The Public option is disabled in the UI, but check here for defense-in-depth
-      if (shares.length > 1) {
+      // Defense-in-depth guards. The UI already prevents both states (the
+      // Public option is not rendered for bank-created budgets or in shared
+      // mode, and the selector is disabled for bank-created budgets), and the
+      // backend refuses them too, so no dialog is needed: silently reset.
+      if (budget.plaid || shares.length > 1) {
         setSelectKey((k) => k + 1);
         return;
       }
@@ -730,9 +715,6 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
         return;
       }
 
-      let message: string;
-      let confirmText: string;
-
       // Agreement clause for publishing content (in separate paragraph, ALL CAPS for emphasis)
       const agreementClause =
         'BY MAKING THIS BUDGET PUBLIC, YOU CONFIRM THAT YOU HAVE THE RIGHT TO PUBLISH ALL CONTENT INCLUDED AND THAT IT DOES NOT CONTAIN PRIVATE INFORMATION OF OTHERS WITHOUT THEIR CONSENT.';
@@ -741,18 +723,9 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       const privacyInfo =
         'To protect your privacy, account names will be shown as generic types (e.g., "Checking", "Savings") and bank merchant names on flows will be hidden from viewers.';
 
-      if (shareCount > 0) {
-        const userWord = shareCount === 1 ? 'user' : 'users';
-        message = `Making this budget public will REVOKE access for ${shareCount} ${userWord} currently sharing this budget. Public budgets cannot have direct shares - they are accessible to anyone with the link (read-only).\n\n${privacyInfo}\n\n${agreementClause}`;
-        confirmText = 'Revoke Access & Make Public';
-      } else {
-        message = `This budget will become publicly visible to anyone with the link (read-only). ${privacyInfo}\n\n${agreementClause}`;
-        confirmText = 'Make Public';
-      }
-
       presentAlert({
         header: 'Make Budget Public',
-        message,
+        message: `This budget will become visible to anyone signed in with the link (read-only). ${privacyInfo}\n\n${agreementClause}`,
         cssClass: 'make-public-alert',
         buttons: [
           {
@@ -761,8 +734,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
             handler: () => setSelectKey((k) => k + 1),
           },
           {
-            text: confirmText,
-            role: shareCount > 0 ? 'destructive' : undefined,
+            text: 'Make Public',
             handler: () => {
               setLocalAccessLevel('public');
               request(() => budgetTrackerService.makeBudgetPublic(budget.id), {
@@ -772,13 +744,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                   await budgetTrackerService.reloadSelectedBudget();
                   await budgetTrackerService.reloadAccounts();
                   await loadShares(false);
-                  if (shareCount > 0) {
-                    presentWarning(
-                      `Budget is now public. ${shareCount} ${shareCount === 1 ? 'share was' : 'shares were'} revoked.`,
-                    );
-                  } else {
-                    presentSuccess('Budget is now public');
-                  }
+                  presentSuccess('Budget is now public');
                 },
                 onError: () => {
                   setLocalAccessLevel(accessLevel);
@@ -804,33 +770,6 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
       console.error('Failed to copy link:', err);
       presentWarning('Failed to copy link');
     }
-  };
-
-  const handleLeaveBudget = () => {
-    if (!budget?.id) return;
-
-    presentAlert({
-      header: 'Leave Budget',
-      message: `Are you sure you want to leave "${budget.nm}"? You will need to be re-invited to rejoin.`,
-      buttons: [
-        {
-          text: 'Cancel',
-          role: 'cancel',
-        },
-        {
-          text: 'Leave',
-          role: 'destructive',
-          handler: () => {
-            request(() => budgetTrackerService.leaveBudget(budget.id), {
-              context: 'leave budget',
-              awaitSSEConfirmation: true,
-              successMessage: 'You have left the budget',
-              onSuccess: () => onLeaveBudget?.(),
-            });
-          },
-        },
-      ],
-    });
   };
 
   return (
@@ -861,8 +800,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                           View, Edit, or Owner permissions
                         </li>
                         <li style={{ margin: '6px 0' }}>
-                          <strong>Public:</strong> Anyone with the link can view
-                          (read-only)
+                          <strong>Public:</strong> Anyone signed in with the
+                          link can view (read-only)
                         </li>
                       </ul>
                     </div>
@@ -1180,12 +1119,11 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               </>
             )}
 
-            {/* PUBLIC: Link and moderation notice */}
+            {/* PUBLIC: Link and share notice */}
             {accessLevel === 'public' && (
               <>
                 <IonNote color="medium" className="moderation-info">
-                  Share this link to give anyone read-only access. Edits may
-                  take longer due to moderation.
+                  Share this link to give read-only access to anyone signed in.
                 </IonNote>
                 <div className="toggle-row public-link-row">
                   <Icon
@@ -1204,24 +1142,6 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               </>
             )}
           </div>
-        </div>
-      )}
-
-      {/* Leave Budget Section - Non-owners only (outside sharing-container) */}
-      {!isOwner && (
-        <div className="leave-budget-section">
-          <IonButton
-            fill="clear"
-            color="warning"
-            className="leave-budget-button"
-            onClick={handleLeaveBudget}
-          >
-            <Icon slot="start" ionIcon={exitOutline} />
-            Leave Budget
-          </IonButton>
-          <IonNote color="medium" className="leave-budget-note">
-            You will need to be re-invited to rejoin this budget.
-          </IonNote>
         </div>
       )}
     </div>

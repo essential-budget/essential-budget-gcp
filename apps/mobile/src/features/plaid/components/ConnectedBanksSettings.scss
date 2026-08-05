@@ -139,3 +139,12 @@
     color: var(--ion-color-danger);
   }
 }
+
+/* Paused-subscription note above the bank list. */
+.connected-banks-settings .banks-paused-note {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--ion-color-warning-shade);
+  font-size: 0.9em;
+  line-height: 1.4;
+}

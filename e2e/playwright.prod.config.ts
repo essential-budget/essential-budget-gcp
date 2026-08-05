@@ -13,6 +13,7 @@
  */
 
 import { defineConfig } from '@playwright/test';
+import { E2E_FRONTEND_PORT } from './fixtures/test-env';
 import baseConfig from './playwright.config';
 
 const base = baseConfig as NonNullable<Parameters<typeof defineConfig>[0]>;
@@ -30,12 +31,11 @@ export default defineConfig({
     baseWebServers[0] as never,
 
     // Frontend: production build + preview instead of the dev server.
-    // reuseExistingServer is OFF: an already-running DEV server on 4000
+    // reuseExistingServer is OFF: an already-running server on the e2e port
     // would silently invalidate every chunk assertion. Stop it first.
     {
       ...(baseWebServers[1] as object),
-      command:
-        'npx vite build --mode e2e && npx vite preview --mode e2e --port 4000 --strictPort',
+      command: `npx vite build --mode e2e && npx vite preview --mode e2e --port ${E2E_FRONTEND_PORT} --strictPort`,
       reuseExistingServer: false,
       timeout: 300000, // the build takes a couple of minutes
     } as never,

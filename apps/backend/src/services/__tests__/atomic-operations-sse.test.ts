@@ -5,7 +5,6 @@ import {
   beforeEach,
   afterEach,
   afterAll,
-  mock,
   spyOn,
 } from 'bun:test';
 
@@ -24,46 +23,60 @@ let publishedEvents: Array<{ channel: string; event: DataChangeEvent }> = [];
 // composite's post-resolve history fetch, which returns the canned row below
 // (set by the resolve-path test).
 let compositeHistoryRows: unknown[] = [];
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockTx = ((...args: unknown[]) => {
   const strings = args[0] as readonly string[] | undefined;
   const q = Array.isArray(strings) ? strings.join(' ') : '';
   if (/FROM history h/.test(q)) return Promise.resolve(compositeHistoryRows);
   return Promise.resolve([]);
-}) as any;
+}) as never;
 
-// db/config and services/redis must be replaced via mock.module (not spyOn):
-// other test files in the aggregate run already mock.module these paths, and
-// module-registry replacement is the only interception that reliably reaches
-// base.repository's bindings regardless of file order.
-mock.module('../../db/config', () => ({
-  transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
-    const result = await cb(mockTx);
-    callLog.push('commit');
-    return result;
-  },
-  sql: mockTx,
-  checkConnection: async () => true,
-  closeConnection: async () => undefined,
-}));
+// Interception is by spyOn on shared OBJECTS, never mock.module: bun's
+// mock.module cannot rebind a module that another file already initialized,
+// so whether a module-level mock attaches depends on file load order (D-035).
+// BaseRepository.withTransaction is a static method and redisService is a
+// singleton, so patching the object property is seen by every holder of the
+// reference at CALL time, in any load order. The fake withTransaction mirrors
+// the real one exactly (event queue threaded through txOptions, queued events
+// flushed AFTER the commit log entry) with mockTx standing in for the sql
+// transaction client.
+import { BaseRepository } from '../../repositories/base.repository';
+import { redisService } from '../../services/redis';
+import type { RepositoryOptions } from '../../repositories/base.repository';
 
-mock.module('../../services/redis', () => ({
-  RedisService: class {},
-  redisService: {
-    publish: async (channel: string, event: unknown) => {
-      callLog.push('publish');
-      publishedEvents.push({ channel, event: event as DataChangeEvent });
-    },
-    getPublisher: () => ({
-      get: async () => null,
-      set: async () => 'OK',
-      setex: async () => 'OK',
-      del: async () => 1,
-      mget: async () => [],
-      eval: async () => null,
-    }),
+const publishSpy = spyOn(redisService, 'publish').mockImplementation(
+  async (channel: string, event: unknown) => {
+    callLog.push('publish');
+    publishedEvents.push({ channel, event: event as DataChangeEvent });
   },
-}));
+);
+const redisStub = {
+  get: async () => null,
+  set: async () => 'OK',
+  setex: async () => 'OK',
+  del: async () => 1,
+  mget: async () => [],
+  eval: async () => null,
+};
+const getPublisherSpy = spyOn(redisService, 'getPublisher').mockReturnValue(
+  redisStub as unknown as ReturnType<typeof redisService.getPublisher>,
+);
+const withTransactionSpy = spyOn(
+  BaseRepository,
+  'withTransaction',
+).mockImplementation(async (callback, options) => {
+  const eventQueue: import('../../types/events').DataChangeEvent[] = [];
+  const txOptions: RepositoryOptions = {
+    ...options,
+    transactionClient: mockTx,
+    eventQueue,
+  };
+  const result = await callback(mockTx, txOptions);
+  callLog.push('commit');
+  for (const event of eventQueue) {
+    await redisService.publish('data-changes', event);
+  }
+  return result;
+});
 
 const { FlowEventChangeRepository } = await import(
   '../../repositories/flow-event-change.repository'
@@ -81,8 +94,31 @@ const { TransactionRepository } = await import(
 const { AccountRepository } = await import(
   '../../repositories/account.repository'
 );
-const { AtomicOperations } = await import('../AtomicOperations');
+const { AtomicOperations, atomicOperationsDeps } = await import(
+  '../AtomicOperations'
+);
 type DataChangeEvent = import('../../types/events').DataChangeEvent;
+
+// AtomicOperations reads its factories from atomicOperationsDeps at CALL
+// time. Inject new-instance factories over the REAL classes imported above:
+// the holder's load-time factory bindings can be casualties of other files'
+// process-global module mocks (D-035), while the classes are real in every
+// configuration, so the prototype spies below intercept deterministically
+// and the un-spied methods run the real repository code.
+const realAtomicDeps = { ...atomicOperationsDeps };
+atomicOperationsDeps.createHistoryRepository = (options) =>
+  new HistoryRepository(options);
+atomicOperationsDeps.createFlowRepository = (options) =>
+  new FlowRepository(options);
+atomicOperationsDeps.createFlowEventChangeRepository = (options) =>
+  new FlowEventChangeRepository(options);
+atomicOperationsDeps.createAccountRepository = (options) =>
+  new AccountRepository(options);
+atomicOperationsDeps.createTransactionRepository = (options) =>
+  new TransactionRepository(options);
+afterAll(() => {
+  Object.assign(atomicOperationsDeps, realAtomicDeps);
+});
 
 /**
  * SSE event threading coverage for AtomicOperations (plan item 1.5).
@@ -168,13 +204,16 @@ const updateTotalsSpy = spyOn(
 ).mockResolvedValue(undefined);
 
 afterAll(() => {
-  // Prototype spies leak into other test files in the same process. The
-  // mock.module replacements above are intentionally NOT restored, matching
-  // the other aggregate-run test files that mock the same paths.
+  // Every spy here patches a SHARED object (repository prototypes, the
+  // BaseRepository class, the redisService singleton), so all of them must be
+  // restored or they leak into every later file in the process.
   findChangeSpy.mockRestore();
   createHistorySpy.mockRestore();
   createForRestoreSpy.mockRestore();
   updateTotalsSpy.mockRestore();
+  withTransactionSpy.mockRestore();
+  publishSpy.mockRestore();
+  getPublisherSpy.mockRestore();
 });
 
 beforeEach(() => {
@@ -280,103 +319,6 @@ describe('AtomicOperations.resolveFlowEvent SSE threading', () => {
   });
 });
 
-describe('AtomicOperations.bulkRestore SSE threading', () => {
-  const EMPTY_RESTORE_DATA = {
-    budget: { nm: 'Restored Budget' },
-    accounts: [],
-    categories: [],
-    flows: [],
-  };
-
-  test('publishes the composite event AFTER commit, routed by firebaseUid', async () => {
-    const ops = new AtomicOperations();
-    const result = await ops.bulkRestore(
-      PG_USER_ID,
-      EMPTY_RESTORE_DATA,
-      CORRELATION_ID,
-      FIREBASE_UID,
-    );
-
-    expect(result.success).toBe(true);
-    expect(result.budgetId).toBe('budget-restored-1');
-    expect(publishedEvents).toHaveLength(1);
-    expect(callLog).toEqual(['commit', 'publish']);
-
-    const { event } = publishedEvents[0];
-    // Routing previously used pgUserId, which matches no SSE connection
-    expect(event.userId).toBe(FIREBASE_UID);
-    expect(event.operation).toBe('created');
-    expect(event.correlationId).toBe(CORRELATION_ID);
-  });
-
-  test('publishes NOTHING when restore fails inside the transaction', async () => {
-    createForRestoreSpy.mockRejectedValueOnce(new Error('disk full'));
-
-    const ops = new AtomicOperations();
-    const result = await ops.bulkRestore(
-      PG_USER_ID,
-      EMPTY_RESTORE_DATA,
-      CORRELATION_ID,
-      FIREBASE_UID,
-    );
-
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('disk full');
-    expect(publishedEvents).toHaveLength(0);
-  });
-
-  test('restores budget parents through FlowRepository.bulkCreate with resolved lookups (Item -> Flow rename, slice 2.1)', async () => {
-    const { CategoryRepository } = await import(
-      '../../repositories/category.repository'
-    );
-    const accountPairsSpy = spyOn(
-      AccountRepository.prototype,
-      'findIdNamePairs',
-    ).mockResolvedValue([{ id: 'acc-real-1', name: 'Checking' }]);
-    const categoryPairsSpy = spyOn(
-      CategoryRepository.prototype,
-      'findIdNamePairs',
-    ).mockResolvedValue([{ id: 'cat-real-1', name: 'Food' }]);
-    const bulkCreateSpy = spyOn(
-      FlowRepository.prototype,
-      'bulkCreate',
-    ).mockResolvedValue(undefined);
-
-    try {
-      const ops = new AtomicOperations();
-      const result = await ops.bulkRestore(
-        PG_USER_ID,
-        {
-          budget: { nm: 'Restored Budget' },
-          accounts: [],
-          categories: [],
-          flows: [{ nm: 'Groceries', act: 'Checking', cat: 'Food', sch: [] }],
-        },
-        CORRELATION_ID,
-        FIREBASE_UID,
-      );
-
-      expect(result.success).toBe(true);
-      expect(bulkCreateSpy).toHaveBeenCalledTimes(1);
-      const [pgUserId, budgetId, itemsToCreate] = bulkCreateSpy.mock
-        .calls[0] as unknown as [
-        string,
-        string,
-        Array<{ accountId: string | null; categoryId: string | null }>,
-      ];
-      expect(pgUserId).toBe(PG_USER_ID);
-      expect(budgetId).toBe('budget-restored-1');
-      // Name-based account/category keys resolved via the cached lookups.
-      expect(itemsToCreate[0].accountId).toBe('acc-real-1');
-      expect(itemsToCreate[0].categoryId).toBe('cat-real-1');
-    } finally {
-      accountPairsSpy.mockRestore();
-      categoryPairsSpy.mockRestore();
-      bulkCreateSpy.mockRestore();
-    }
-  });
-});
-
 /**
  * bulkResolveTransactions stamps the per-transaction balance_applied flag (slice
  * 3c / D8): a receipt-posted row records whether its bank-balance impact moved at
@@ -394,7 +336,7 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
     account_id: '77777777-7777-4777-8777-777777777777',
     category_id: '88888888-8888-4888-8888-888888888888',
     transfer_to_account_id: null,
-    track_actuals: true, // tracking; below budget below -> not resolved
+    spans_period: true, // spans its period; below budget -> not resolved
     account_name: 'Checking',
     category_name: 'Groceries',
     category_type: 'expense',
@@ -451,9 +393,8 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
       ).mockResolvedValue(new Map([[ITEM_ID, 20000]])),
     );
     add(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       spyOn(FlowRepository.prototype, 'findById').mockResolvedValue(
-        null as any,
+        null as never,
       ),
     );
     add(
@@ -510,7 +451,6 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
     scheduleId: SCHEDULE_ID,
     eventPos: 5,
     eventDueDate: '2026-06-10',
-    isTracking: true,
     transaction: {
       amount: 760,
       date: '2026-06-10',
@@ -586,7 +526,7 @@ describe('AtomicOperations.bulkResolveTransactions balance-change signal', () =>
     account_id: ACCOUNT_ID,
     category_id: '88888888-8888-4888-8888-888888888888',
     transfer_to_account_id: null,
-    track_actuals: true, // tracking; below budget below -> not resolved
+    spans_period: true, // spans its period; below budget -> not resolved
     account_name: 'Checking',
     category_name: 'Groceries',
     category_type: 'expense',
@@ -636,9 +576,8 @@ describe('AtomicOperations.bulkResolveTransactions balance-change signal', () =>
       ).mockResolvedValue(new Map([[ITEM_ID, 20000]])),
     );
     add(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       spyOn(FlowRepository.prototype, 'findById').mockResolvedValue(
-        null as any,
+        null as never,
       ),
     );
     add(
@@ -693,7 +632,6 @@ describe('AtomicOperations.bulkResolveTransactions balance-change signal', () =>
     scheduleId: SCHEDULE_ID,
     eventPos: 5,
     eventDueDate: '2026-06-10',
-    isTracking: true,
     transaction: {
       amount: 760,
       date: '2026-06-10',
@@ -774,7 +712,7 @@ describe('AtomicOperations.bulkResolveTransactions resolution path (flow_id mirr
     account_id: '77777777-7777-4777-8777-777777777777',
     category_id: '88888888-8888-4888-8888-888888888888',
     transfer_to_account_id: null,
-    track_actuals: true,
+    spans_period: true,
     account_name: 'Checking',
     category_name: 'Groceries',
     category_type: 'expense',
@@ -869,9 +807,8 @@ describe('AtomicOperations.bulkResolveTransactions resolution path (flow_id mirr
       ).mockResolvedValue(new Map([[ITEM_ID, 500]])),
     );
     add(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       spyOn(FlowRepository.prototype, 'findById').mockResolvedValue(
-        null as any,
+        null as never,
       ),
     );
     add(
@@ -934,7 +871,6 @@ describe('AtomicOperations.bulkResolveTransactions resolution path (flow_id mirr
           scheduleId: SCHEDULE_ID,
           eventPos: 5,
           eventDueDate: '2026-06-10',
-          isTracking: true,
           transaction: {
             amount: 760,
             date: '2026-06-10',

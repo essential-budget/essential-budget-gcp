@@ -202,6 +202,13 @@ describe('BackupModal', () => {
     );
   });
 
+  it('states that balances are never included (D-001)', async () => {
+    await renderModal();
+    expect(
+      screen.getByText(/Account balances are not included in backups/),
+    ).toBeInTheDocument();
+  });
+
   it('Save creates a complete backup and reports success with flow wording', async () => {
     const onDismiss = await renderModal();
 
@@ -210,7 +217,6 @@ describe('BackupModal', () => {
     await waitFor(() =>
       expect(createBackup).toHaveBeenCalledWith({
         budgetId: 'b1',
-        includeAccountBalances: true,
         selectedItemIds: undefined,
       }),
     );
@@ -229,7 +235,6 @@ describe('BackupModal', () => {
     await waitFor(() =>
       expect(createBackup).toHaveBeenCalledWith({
         budgetId: 'b1',
-        includeAccountBalances: true,
         selectedItemIds: ['f1'],
       }),
     );

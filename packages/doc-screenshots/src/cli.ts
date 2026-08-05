@@ -96,17 +96,29 @@ if (command === 'check') {
     const current = plannedDocs.get(shot.doc) ?? docs[shot.doc];
     const imageMarkdown = appliedImageMarkdown(shot);
     assertNoEmDash(imageMarkdown, `Image markdown for ${shot.id}`);
-    plannedDocs.set(
-      shot.doc,
-      replacePlaceholder(
-        current,
-        shot.match,
-        imageMarkdown,
-        // Docs applied before desktop capture existed carry the bare phone
-        // image; upgrade it to the paired form in place.
-        expectedImageMarkdown(shot),
-      ),
-    );
+    // The plan is built across every shot before anything is written, so a
+    // throw here aborts the whole run. Name the shot and the page it came
+    // from, otherwise the failure reads as a generic pipeline error with no
+    // indication of which of a hundred captures to look at (D-025).
+    try {
+      plannedDocs.set(
+        shot.doc,
+        replacePlaceholder(
+          current,
+          shot.match,
+          imageMarkdown,
+          // Docs applied before desktop capture existed carry the bare phone
+          // image; upgrade it to the paired form in place.
+          expectedImageMarkdown(shot),
+        ),
+      );
+    } catch (error) {
+      throw new Error(
+        `Applying screenshot '${shot.id}' to ${shot.doc} failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
     for (const id of [shot.id, ...variantIds]) {
       plannedCopies.push({
         source: resolve(captureRoot, `${id}.png`),

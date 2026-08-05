@@ -12,6 +12,9 @@ import {
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { isVersionConflictError } from '@eb-app/sse-client';
+import { VersionConflictModal } from '@/core/components/VersionConflictModal';
+import { conflictVersion } from '@/features/budget-tracker/utils/conflictVersion';
 import {
   chevronForwardOutline,
   colorPaletteOutline,
@@ -19,7 +22,6 @@ import {
   globeOutline,
   lockClosedOutline,
   peopleOutline,
-  exitOutline,
 } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -64,10 +66,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   // Derive permission from the budget prop, not the global state
   // This ensures correct behavior when editing a budget that isn't currently selected
   // Treat undefined perm as owner (newly created budgets may not have perm set yet)
+  // The Budgets toolbar only enables Edit Budget for owners, so this dialog
+  // never opens for a collaborator; the old read-only mode was unreachable
+  // and was removed with the in-dialog leave buttons (the toolbar's Leave
+  // Budget action is the one leave path).
   const isOwner = !budget || !budget.perm || budget.perm === 'owner';
-  // Only owners can edit the budget itself (name, theme, icon set)
-  // Users with 'edit' permission can only edit budget content (accounts, categories, items)
-  const isReadOnly = !isOwner;
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
   const {
     hasUsername,
@@ -133,6 +136,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [showMultiOwnerError, setShowMultiOwnerError] = useState(false);
   const [ownerCount, setOwnerCount] = useState(0);
   const [isDeleting, setIsDeleting] = useState(false);
+  // Set when a save loses a race with another owner's save.
+  const [versionConflict, setVersionConflict] = useState<{
+    version: number;
+    data: Budget;
+  } | null>(null);
 
   // Sharing visibility state (for modal title)
   // Access type: 1=Private, 2=Shared, 3=Public
@@ -243,7 +251,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     [setFormData, markTouched],
   );
 
-  const handleSave = async () => {
+  /**
+   * @param versionOverride the server's current version, passed when the user
+   *   picks "Retry My Changes" on a conflict so the retry is not stale too.
+   */
+  const handleSave = async (versionOverride?: number) => {
     markAllTouched();
 
     if (!isFormValid) {
@@ -263,15 +275,53 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         // to clear the theme/icon set in the database
         thmId: formData.thmId,
         icnSetId: formData.icnSetId,
+        // Sending the version is what turns a concurrent edit into a rejection
+        // instead of a silent overwrite: budget.repository.update only checks
+        // when `ver` is present. See conflictVersion for the legacy ver-0 case.
+        ...(!isAddMode && conflictVersion(versionOverride ?? budget?.ver)),
       };
 
       markAsClosing();
-      await onSave(budgetData);
-      // Parent (BudgetsPage.handleEditModalSave) closes modal on success
+      try {
+        await onSave(budgetData);
+        // Parent (BudgetsToolbar.handleEditModalSave) closes modal on success
+      } catch (error) {
+        if (handleConflict(error)) return;
+        throw error;
+      }
     } finally {
       setIsSaving(false);
     }
-    // Errors propagate to StandardModalLayout for automatic toast display
+    // Other errors propagate to StandardModalLayout for automatic toast display
+  };
+
+  /**
+   * Another owner saved first. Keep the form open with this user's edits and
+   * let them choose, rather than letting StandardModalLayout turn this into a
+   * plain error toast. Returns true when the error was a conflict.
+   */
+  const handleConflict = (error: unknown): boolean => {
+    if (!isVersionConflictError(error)) return false;
+    isClosingRef.current = false;
+    setVersionConflict({
+      version: error.currentVersion,
+      data: error.currentData as Budget,
+    });
+    return true;
+  };
+
+  /** "Retry My Changes" on a conflict: save again against the server's version. */
+  const handleConflictRetry = async (serverVersion: number) => {
+    setVersionConflict(null);
+    await handleSave(serverVersion);
+  };
+
+  /** "Use Server Version": drop this edit and close. The service's budget
+   * stream already carries the other owner's version. */
+  const handleConflictUseServer = () => {
+    setVersionConflict(null);
+    markAsClosing();
+    onClose();
   };
 
   const handleDeleteBudget = async () => {
@@ -361,64 +411,26 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     onClose();
   };
 
-  // Handle leaving a public budget
-  const handleLeavePublicBudget = () => {
-    if (!budget?.id) return;
-
-    presentAlert({
-      header: 'Leave Budget',
-      message: `Are you sure you want to remove "${budget.nm}" from your list?`,
-      buttons: [
-        {
-          text: 'Cancel',
-          role: 'cancel',
-        },
-        {
-          text: 'Leave',
-          role: 'destructive',
-          handler: async () => {
-            await request(
-              (opts) =>
-                budgetTrackerService.removePublicBudget(budget.id, opts),
-              {
-                context: 'leave budget',
-                optimistic: true,
-                awaitSSEConfirmation: true,
-                successMessage: 'Budget removed from your list',
-                onSuccess: () => handleClose(),
-              },
-            );
-          },
-        },
-      ],
-    });
-  };
-
   // Determine the modal title based on sharing status
   const getModalTitle = () => {
     if (isAddMode) return 'Create Budget';
-
-    const action = isReadOnly ? 'View' : 'Edit';
 
     // Public budgets - globe icon
     if (isPublic) {
       return (
         <span className="modal-title-with-icon">
           <Icon ionIcon={globeOutline} color="var(--ion-color-primary)" />
-          <span className="modal-title-text">{action} Public Budget</span>
+          <span className="modal-title-text">Edit Public Budget</span>
         </span>
       );
     }
 
     // Shared budgets - people icon
-    // For owners: use isShared state (sharing is enabled)
-    // For non-owners: if they can see it and it's not public, it's shared with them
-    const isBudgetShared = isOwner ? isShared : true;
-    if (isBudgetShared) {
+    if (isShared) {
       return (
         <span className="modal-title-with-icon">
           <Icon ionIcon={peopleOutline} color="var(--ion-color-primary)" />
-          <span className="modal-title-text">{action} Shared Budget</span>
+          <span className="modal-title-text">Edit Shared Budget</span>
         </span>
       );
     }
@@ -427,7 +439,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     return (
       <span className="modal-title-with-icon">
         <Icon ionIcon={lockClosedOutline} color="var(--ion-color-medium)" />
-        <span className="modal-title-text">{action} Private Budget</span>
+        <span className="modal-title-text">Edit Private Budget</span>
       </span>
     );
   };
@@ -437,14 +449,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       title={getModalTitle()}
       isOpen={isOpen}
       onClose={handleClose}
-      onSave={!isReadOnly ? handleSave : undefined}
+      onSave={handleSave}
       saveDisabled={isSaving || !isFormValid}
       canDismiss={confirmDiscard}
     >
       <IonContent className="budget-edit-modal-content">
         <IonItem lines="inset" style={{ marginTop: '8px' }}>
           <div style={{ width: '100%' }}>
-            <FieldLabel label="Name" required={!isReadOnly} />
+            <FieldLabel label="Name" required />
             <IonInput
               className="no-underline"
               value={formData.name}
@@ -459,8 +471,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               placeholder="Enter budget name"
               required
               disabled={isSaving}
-              readonly={isReadOnly}
-              autofocus={!isReadOnly}
+              autofocus
               autocorrect="off"
               autocapitalize="off"
             />
@@ -484,73 +495,71 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         </IonItem>
 
         {/* Theme and Icon Set Selection */}
-        {!isReadOnly && (
-          <>
-            <IonItem
-              lines="inset"
-              button
-              detail={false}
-              onClick={() => setThemePickerOpen(true)}
-              disabled={isSaving}
+        <>
+          <IonItem
+            lines="inset"
+            button
+            detail={false}
+            onClick={() => setThemePickerOpen(true)}
+            disabled={isSaving}
+          >
+            <div
+              style={{
+                height: '5em',
+                width: '100%',
+                display: 'flex',
+                gap: '16px',
+                alignItems: 'center',
+              }}
             >
-              <div
-                style={{
-                  height: '5em',
-                  width: '100%',
-                  display: 'flex',
-                  gap: '16px',
-                  alignItems: 'center',
-                }}
+              <Icon
+                ionIcon={colorPaletteOutline}
+                color="var(--ion-color-primary)"
+              />
+              <IonLabel style={{ flex: 1 }}>Theme</IonLabel>
+              <IonNote
+                slot="end"
+                style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
               >
-                <Icon
-                  ionIcon={colorPaletteOutline}
-                  color="var(--ion-color-primary)"
-                />
-                <IonLabel style={{ flex: 1 }}>Theme</IonLabel>
-                <IonNote
-                  slot="end"
-                  style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
-                >
-                  {selectedThemeName || (formData.thmId ? 'Custom' : 'Default')}
-                  <Icon ionIcon={chevronForwardOutline} />
-                </IonNote>
-              </div>
-            </IonItem>
+                {selectedThemeName || (formData.thmId ? 'Custom' : 'Default')}
+                <Icon ionIcon={chevronForwardOutline} />
+              </IonNote>
+            </div>
+          </IonItem>
 
-            <IonItem
-              lines="none"
-              button
-              detail={false}
-              onClick={() => setIconSetPickerOpen(true)}
-              disabled={isSaving}
+          <IonItem
+            lines="none"
+            button
+            detail={false}
+            onClick={() => setIconSetPickerOpen(true)}
+            disabled={isSaving}
+          >
+            <div
+              style={{
+                height: '5em',
+                width: '100%',
+                display: 'flex',
+                gap: '16px',
+                alignItems: 'center',
+              }}
             >
-              <div
-                style={{
-                  height: '5em',
-                  width: '100%',
-                  display: 'flex',
-                  gap: '16px',
-                  alignItems: 'center',
-                }}
+              <Icon
+                ionIcon={imagesOutline}
+                slot="start"
+                color="var(--ion-color-primary)"
+              />
+              <IonLabel style={{ flex: 1 }}>Icon Set</IonLabel>
+              <IonNote
+                slot="end"
+                style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
               >
-                <Icon
-                  ionIcon={imagesOutline}
-                  slot="start"
-                  color="var(--ion-color-primary)"
-                />
-                <IonLabel style={{ flex: 1 }}>Icon Set</IonLabel>
-                <IonNote
-                  slot="end"
-                  style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
-                >
-                  {selectedIconSetName ||
-                    (formData.icnSetId ? 'Custom' : 'Default')}
-                  <Icon ionIcon={chevronForwardOutline} />
-                </IonNote>
-              </div>
-            </IonItem>
-          </>
-        )}
+                {selectedIconSetName ||
+                  (formData.icnSetId ? 'Custom' : 'Default')}
+                <Icon ionIcon={chevronForwardOutline} />
+              </IonNote>
+            </div>
+          </IonItem>
+        </>
 
         {/* Sharing Section - Premium upgrade prompt for non-premium owners */}
 
@@ -583,38 +592,15 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             </div>
           </div>
         )}
-        {/* Sharing Section for owners, Leave Section for non-owners on shared budgets */}
-        {!isAddMode &&
-          budget &&
-          (isOwner ? canAccessPremiumFeatures : isShared) && (
-            <BudgetSharingSection
-              budget={budget}
-              isOwner={isOwner}
-              hasUsername={hasUsername}
-              currentUserId={currentUserId}
-              onOpenProfileEdit={() => setIsProfileEditOpen(true)}
-              onLeaveBudget={handleClose}
-            />
-          )}
-
-        {/* Leave Budget Section - Non-owners on public budgets */}
-        {!isAddMode && budget && !isOwner && isPublic && (
-          <div className="budget-sharing-modal">
-            <div className="leave-budget-section">
-              <IonButton
-                fill="clear"
-                color="warning"
-                className="leave-budget-button"
-                onClick={handleLeavePublicBudget}
-              >
-                <Icon slot="start" ionIcon={exitOutline} />
-                Leave Budget
-              </IonButton>
-              <IonNote color="medium" className="leave-budget-note">
-                You can re-add this budget anytime from the public link.
-              </IonNote>
-            </div>
-          </div>
+        {/* Sharing Section (the dialog only opens for owners) */}
+        {!isAddMode && budget && canAccessPremiumFeatures && (
+          <BudgetSharingSection
+            budget={budget}
+            isOwner={isOwner}
+            hasUsername={hasUsername}
+            currentUserId={currentUserId}
+            onOpenProfileEdit={() => setIsProfileEditOpen(true)}
+          />
         )}
 
         {/* Delete Button - only for owners */}
@@ -632,6 +618,21 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
           </div>
         )}
       </IonContent>
+
+      {/* Another owner saved this budget first */}
+      {versionConflict && (
+        <VersionConflictModal
+          isOpen={true}
+          onClose={() => setVersionConflict(null)}
+          serverData={versionConflict.data}
+          serverVersion={versionConflict.version}
+          entityType="budget"
+          entityName={formData.name}
+          isRetrying={isSaving}
+          onRetry={(serverVersion) => void handleConflictRetry(serverVersion)}
+          onUseServerVersion={handleConflictUseServer}
+        />
+      )}
 
       {/* Budget Delete Dialogs */}
       {budget && (

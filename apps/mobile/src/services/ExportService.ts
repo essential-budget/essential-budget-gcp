@@ -728,7 +728,7 @@ export class ExportService {
             flowEvent?.adj !== null;
 
           if (
-            flowEvent.item.trk &&
+            flowEvent.item.rng &&
             flowEvent.periodStart &&
             flowEvent.periodEnd
           ) {

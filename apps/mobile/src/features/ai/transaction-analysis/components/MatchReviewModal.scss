@@ -1,7 +1,8 @@
-// Inline tracking-event icon used on tracked-event group headers in the
-// Auto-Resolve match review modal. Same SVG and CSS-mask technique as the
-// items-mgmt TrackingCellRenderer (FlowsGrid "Transaction Tracking" column),
-// scoped to a unique class name so the two components stay independent.
+// Inline date-range icon used on the group headers of events whose flow is due
+// over a date range, in the Auto-Resolve match review modal. Same SVG and
+// CSS-mask technique as the items-mgmt TrackingCellRenderer (the FlowsGrid
+// "Date Range" column), scoped to a unique class name so the two components
+// stay independent.
 .eb-mr-tracking-icon {
   display: inline-block;
   flex-shrink: 0; // Keep its size when the title row narrows

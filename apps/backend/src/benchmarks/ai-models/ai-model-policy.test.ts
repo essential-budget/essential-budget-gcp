@@ -39,10 +39,11 @@ const HISTORICAL_CANONICAL_FEATURE_MODELS = {
     model: 'gemini-3.5-flash-lite',
     baselineFallback: false,
   },
-  'receipt-product-clarify': {
-    model: 'gemini-3.5-flash-lite',
-    baselineFallback: false,
-  },
+  // 'receipt-product-clarify' was dropped by the 2026-08-02 splice. The
+  // feature is retired and no longer registered, so the workload that would
+  // produce a selection for it does not exist; its historical RUN rows are
+  // still carried, but an artifact cannot assert a chosen model for a feature
+  // nothing can measure. Removed here so the map keeps describing the artifact.
   'product-flow-map': {
     model: 'gemini-3.5-flash-lite',
     baselineFallback: false,
@@ -63,14 +64,16 @@ const HISTORICAL_CANONICAL_FEATURE_MODELS = {
     model: 'gemini-3.5-flash-lite',
     baselineFallback: false,
   },
+  'recipe-photo-review': {
+    model: 'gemini-3.5-flash-lite',
+    baselineFallback: false,
+  },
 } as const;
 
 const ACTIVE_CANONICAL_FEATURE_MODELS = {
   'budget-create': HISTORICAL_CANONICAL_FEATURE_MODELS['budget-create'],
   'budget-analyze': HISTORICAL_CANONICAL_FEATURE_MODELS['budget-analyze'],
   'receipt-parse': HISTORICAL_CANONICAL_FEATURE_MODELS['receipt-parse'],
-  'receipt-product-clarify':
-    HISTORICAL_CANONICAL_FEATURE_MODELS['receipt-product-clarify'],
   'product-flow-map': HISTORICAL_CANONICAL_FEATURE_MODELS['product-flow-map'],
   'recipe-scan': HISTORICAL_CANONICAL_FEATURE_MODELS['recipe-scan'],
   'theme-colors': HISTORICAL_CANONICAL_FEATURE_MODELS['theme-colors'],
@@ -78,6 +81,8 @@ const ACTIVE_CANONICAL_FEATURE_MODELS = {
     HISTORICAL_CANONICAL_FEATURE_MODELS['icon-metadata-text'],
   'icon-metadata-vision':
     HISTORICAL_CANONICAL_FEATURE_MODELS['icon-metadata-vision'],
+  'recipe-photo-review':
+    HISTORICAL_CANONICAL_FEATURE_MODELS['recipe-photo-review'],
 } as const;
 
 describe('accepted production AI model policy', () => {
@@ -94,7 +99,7 @@ describe('accepted production AI model policy', () => {
 
     expect(reproducePublicDigest(artifact)).toBe(artifact.content_digest);
     expect(ACCEPTED_AI_BENCHMARK_DIGEST).toBe(
-      '0349ea1576776edb4fb853d033543ab62e3cc20346e00d95a77b171bdebae61a',
+      'cc52648cf993c383280261777f79406e787de881467a43d40ed7a61943587695',
     );
     expect(artifact.content_digest).toBe(ACCEPTED_AI_BENCHMARK_DIGEST);
     const artifactFeatureModels = Object.fromEntries(

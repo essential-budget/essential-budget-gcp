@@ -48,6 +48,16 @@ export type EnablePushOutcome =
   | 'failed';
 
 export interface UsePushTokenResult {
+  /**
+   * Whether push is on for THIS device (defect D-017), or null until the
+   * token has been registered and the server has told us. Null means "not
+   * known yet", which is NOT the same as off: the toggle stays unchecked but
+   * the distinction matters, because a device that has never registered has
+   * no state to show.
+   */
+  deviceEnabled: boolean | null;
+  /** Turn push on or off for THIS device only. */
+  setDeviceEnabled: (enabled: boolean) => Promise<void>;
   /** Current OS permission, observed live, or 'unsupported'. */
   permission: PushPermissionState;
   /**
@@ -150,6 +160,7 @@ export function usePushToken(): UsePushTokenResult {
     useState<PushPermissionState>(getPermission);
   const [pushSupported, setPushSupported] = useState<boolean | null>(null);
   const [isEnabling, setIsEnabling] = useState(false);
+  const [deviceEnabled, setDeviceEnabledState] = useState<boolean | null>(null);
   const lastTokenRef = useRef<string | null>(null);
   const syncedRef = useRef(false);
   const permissionRef = useRef(permission);
@@ -162,8 +173,11 @@ export function usePushToken(): UsePushTokenResult {
       return false;
     }
     if (token !== lastTokenRef.current) {
-      await pushApi.registerToken(token, 'web');
+      // The register response carries this device's switch, so the settings
+      // toggle can render the right state with no extra round trip (D-017).
+      const enabled = await pushApi.registerToken(token, 'web');
       lastTokenRef.current = token;
+      setDeviceEnabledState(enabled);
     }
     return true;
   }, []);
@@ -288,6 +302,22 @@ export function usePushToken(): UsePushTokenResult {
     }
   }, [syncToken]);
 
+  /**
+   * Turn push on or off for THIS device. Keeps the token row, so the
+   * app-start re-registration cannot switch a disabled device back on.
+   */
+  const setDeviceEnabled = useCallback(
+    async (enabled: boolean): Promise<void> => {
+      const token =
+        lastTokenRef.current ?? (await fetchToken().catch(() => null));
+      if (!token) return;
+      lastTokenRef.current = token;
+      await pushApi.setTokenEnabled(token, enabled);
+      setDeviceEnabledState(enabled);
+    },
+    [],
+  );
+
   const disablePushOnThisDevice = useCallback(async (): Promise<void> => {
     const token =
       lastTokenRef.current ?? (await fetchToken().catch(() => null));
@@ -301,6 +331,8 @@ export function usePushToken(): UsePushTokenResult {
     permission,
     pushSupported,
     isEnabling,
+    deviceEnabled,
+    setDeviceEnabled,
     enablePush,
     disablePushOnThisDevice,
   };

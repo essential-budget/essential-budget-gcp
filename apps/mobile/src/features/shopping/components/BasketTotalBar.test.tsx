@@ -47,6 +47,37 @@ describe('BasketTotalBar', () => {
     expect(screen.getByText(/1 item not yet priced/i)).toBeInTheDocument();
   });
 
+  it('shows the chosen trip total instead of the plain estimate', () => {
+    render(
+      <BasketTotalBar
+        basket={basket({ total: 950, pricedCount: 2, unpricedCount: 1 })}
+        hasItems
+        plan={{ label: 'At Kroger', total: 5840, note: '9 of 11 items' }}
+      />,
+    );
+    expect(screen.getByText('At Kroger')).toBeInTheDocument();
+    expect(screen.getByText('$58.40')).toBeInTheDocument();
+    expect(screen.getByText('9 of 11 items')).toBeInTheDocument();
+    // The plain estimate and its unpriced count are replaced, not stacked.
+    expect(screen.queryByText('$9.50')).not.toBeInTheDocument();
+    expect(screen.queryByText(/not yet priced/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps a plan total with no note clean', () => {
+    render(
+      <BasketTotalBar
+        basket={basket({ total: 950, pricedCount: 2, unpricedCount: 3 })}
+        hasItems
+        plan={{ label: 'Buying at 2 stores', total: 5410 }}
+      />,
+    );
+    expect(screen.getByText('Buying at 2 stores')).toBeInTheDocument();
+    expect(screen.getByText('$54.10')).toBeInTheDocument();
+    // The plan owns the caveat: the shopper's own unpriced count answers a
+    // different question and would contradict the trip's coverage line.
+    expect(screen.queryByText(/not yet priced/i)).not.toBeInTheDocument();
+  });
+
   it('pluralizes the unpriced count and omits it when all priced', () => {
     const { rerender } = render(
       <BasketTotalBar

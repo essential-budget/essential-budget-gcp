@@ -12,6 +12,7 @@ import {
   parseIngredientLine,
   parseIsoDurationMinutes,
   buildImportedRecipe,
+  parseAuthoredIngredients,
 } from '../shopping/recipe-import.service';
 
 const ldBlock = (obj: unknown) =>
@@ -339,5 +340,71 @@ describe('buildImportedRecipe', () => {
     );
     // "2 cups" parses qty+unit but no name -> fall back to the raw line.
     expect(out.ingredients[0].nm).toBe('2 cups');
+  });
+});
+
+describe('parseAuthoredIngredients', () => {
+  // Hand-typed lines used to reach the repository unparsed, so they were stored
+  // whole as the ingredient's name at quantity 1: no product to match against a
+  // receipt and no amount to take a portion of. These pin the wiring.
+  it('splits a typed line into product, amount and unit', () => {
+    const [out] = parseAuthoredIngredients([
+      { nm: '2 cups flour', raw: '2 cups flour' },
+    ]);
+    expect(out.nm).toBe('flour');
+    expect(out.qty).toBe(2);
+    expect(out.unit).toBe('cup');
+  });
+
+  it('keeps the line the user typed in raw, so the editor round-trips it', () => {
+    const [out] = parseAuthoredIngredients([{ nm: '1 1/2 lbs ground beef' }]);
+    expect(out.nm).toBe('ground beef');
+    expect(out.qty).toBe(1.5);
+    expect(out.unit).toBe('lb');
+    expect(out.raw).toBe('1 1/2 lbs ground beef');
+  });
+
+  it('leaves a bare product name alone', () => {
+    const [out] = parseAuthoredIngredients([{ nm: 'flour' }]);
+    expect(out.nm).toBe('flour');
+    expect(out.qty).toBeUndefined();
+    expect(out.unit).toBeUndefined();
+  });
+
+  it('takes a count with no unit', () => {
+    const [out] = parseAuthoredIngredients([{ nm: '3 eggs' }]);
+    expect(out.nm).toBe('eggs');
+    expect(out.qty).toBe(3);
+    expect(out.unit).toBeUndefined();
+  });
+
+  it('keeps an unrecognized unit as part of the name', () => {
+    const [out] = parseAuthoredIngredients([{ nm: '1 clove garlic' }]);
+    expect(out.nm).toBe('clove garlic');
+    expect(out.qty).toBe(1);
+    expect(out.unit).toBeUndefined();
+  });
+
+  it('passes through an entry that already carries an amount', () => {
+    const input = { nm: 'flour', raw: '2 cups flour', qty: 2, unit: 'cup' };
+    expect(parseAuthoredIngredients([input])[0]).toBe(input);
+  });
+
+  it('passes through an entry that already carries a unit alone', () => {
+    const input = { nm: 'olive oil', unit: 'floz' };
+    expect(parseAuthoredIngredients([input])[0]).toBe(input);
+  });
+
+  it('handles an amount-only line exactly as the import path does', () => {
+    // "2 cups" leaves no name behind, so the parser falls back to the whole
+    // line. Authoring and import must agree; this is the D14 invariant.
+    const [authored] = parseAuthoredIngredients([{ nm: '2 cups' }]);
+    const imported = buildImportedRecipe(
+      { title: 'X', ingredientLines: ['2 cups'] },
+      'https://example.com/x',
+    ).ingredients[0];
+    expect(authored.nm).toBe(imported.nm);
+    expect(authored.qty).toBe(imported.qty!);
+    expect(authored.unit).toBe(imported.unit!);
   });
 });

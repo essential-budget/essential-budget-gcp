@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
   searchRecipes: vi.fn(),
   replaceIngredients: vi.fn(),
   isPremium: vi.fn(() => true),
+  presentApiError: vi.fn(),
   captureFromCamera: vi.fn(async () => [
     { base64: 'aW1n', mimeType: 'image/jpeg' },
   ]),
@@ -122,6 +123,9 @@ vi.mock(
       ) : null,
   }),
 );
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({ presentApiError: h.presentApiError }),
+}));
 vi.mock('@/features/receipts/hooks/useReceiptCapture', () => ({
   useReceiptCapture: () => ({
     captureFromCamera: h.captureFromCamera,
@@ -397,6 +401,57 @@ describe('RecipesPage', () => {
     await waitFor(() =>
       expect(screen.getByText('upgrade-modal')).toBeInTheDocument(),
     );
+    // The paywall IS the message here; a toast on top would double up.
+    expect(h.presentApiError).not.toHaveBeenCalled();
+  });
+
+  // Every non-premium scan failure used to be swallowed: the hook suppresses its
+  // own toast and this page's catch only matched /premium|subscription/, so an
+  // unreadable photo, the daily limit and an exhausted AI budget all left the
+  // screen unchanged. The page cannot claim the app tells you unless it does.
+  it.each([
+    [
+      'an unreadable image (422)',
+      "We couldn't read a recipe from that image. Try a clearer photo, or enter it manually.",
+    ],
+    ['the daily scan limit (429)', 'Too many scans. Try again in 12 minutes.'],
+    ['an exhausted AI budget (429)', 'Monthly AI budget exceeded'],
+  ])('surfaces %s to the user', async (_label, message) => {
+    h.isPremium.mockReturnValue(true);
+    mockHook({
+      recipes: [recipe()],
+      scanRecipe: vi.fn(async () => {
+        throw new Error(message);
+      }),
+    });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
+    fireEvent.click(screen.getByText('Take Photo'));
+
+    await waitFor(() => expect(h.presentApiError).toHaveBeenCalledOnce());
+    expect(h.presentApiError).toHaveBeenCalledWith(
+      expect.objectContaining({ message }),
+      'scan recipe',
+    );
+    // A failed scan must not open the paywall or navigate anywhere.
+    expect(screen.queryByText('upgrade-modal')).not.toBeInTheDocument();
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it('re-enables the Scan button after a failed scan', async () => {
+    h.isPremium.mockReturnValue(true);
+    mockHook({
+      recipes: [recipe()],
+      scanRecipe: vi.fn(async () => {
+        throw new Error('Server error. Please try again later.');
+      }),
+    });
+    render(<RecipesPage />);
+    fireEvent.click(screen.getByLabelText('Scan a recipe'));
+    fireEvent.click(screen.getByText('Take Photo'));
+
+    await waitFor(() => expect(h.presentApiError).toHaveBeenCalled());
+    expect(screen.getByLabelText('Scan a recipe')).not.toBeDisabled();
   });
 
   it('offers Scan a recipe from the toolbar with no recipes yet', () => {

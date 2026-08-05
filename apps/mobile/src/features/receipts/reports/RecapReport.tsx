@@ -136,7 +136,10 @@ const RecapReport: React.FC<RecapReportProps> = ({
     if (!data) return null;
     if (data.state === 'empty') {
       return (
-        <div className="rr-stores" style={{ height: dimensions.height }}>
+        <div
+          className="rr-stores rr-stores--recap"
+          style={{ height: dimensions.height }}
+        >
           <IonNote className="rr-basis" data-testid="recap-empty">
             No receipts in {label} yet. Scan some to unlock this recap.
           </IonNote>
@@ -145,7 +148,7 @@ const RecapReport: React.FC<RecapReportProps> = ({
     }
     return (
       <div
-        className="rr-stores"
+        className="rr-stores rr-stores--recap"
         style={{ height: dimensions.height }}
         data-testid="recap-report-body"
       >
@@ -269,7 +272,10 @@ const RecapReport: React.FC<RecapReportProps> = ({
       isEmpty={false}
       chart={(dimensions) =>
         error ? (
-          <div className="rr-stores" style={{ height: dimensions.height }}>
+          <div
+            className="rr-stores rr-stores--recap"
+            style={{ height: dimensions.height }}
+          >
             <IonNote className="rr-basis" data-testid="recap-error">
               We could not load your recap right now. Please try again in a
               moment.

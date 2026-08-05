@@ -11,6 +11,9 @@ import {
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { isVersionConflictError } from '@eb-app/sse-client';
+import { VersionConflictModal } from '@/core/components/VersionConflictModal';
+import { conflictVersion } from '@/features/budget-tracker/utils/conflictVersion';
 import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconPicker from '@/core/components/IconPicker';
@@ -52,7 +55,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const { request } = useApiRequest();
   const [presentAlert] = useIonAlert();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
-  const { isReadOnly } = useBudgetPermission();
+  const { isReadOnly, permission } = useBudgetPermission();
+  // Deleting a bank-linked account detaches its bank link, and unlinking is
+  // owner-only, so the delete has to be too.
+  const canDeleteAccount = !account?.plaidAccountId || permission === 'owner';
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
 
   const { palette } = useTheme();
@@ -93,6 +99,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
   // Dialog states
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  // Set when a save loses a race with a collaborator's save.
+  const [versionConflict, setVersionConflict] = useState<{
+    version: number;
+    data: Account;
+  } | null>(null);
 
   // Refs
   const nameInputRef = useRef<HTMLIonInputElement>(null);
@@ -117,7 +128,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
     return isFormValid;
   };
 
-  const handleFormSave = async () => {
+  /**
+   * @param versionOverride the server's current version, passed when the user
+   *   picks "Retry My Changes" on a conflict so the retry is not stale too.
+   */
+  const handleFormSave = async (versionOverride?: number) => {
     if (!(await validateForm())) {
       return;
     }
@@ -136,11 +151,49 @@ const AccountForm: React.FC<AccountFormProps> = ({
         : Math.max(...accounts.map((a) => a.sort), 99) + 1,
       typ: formData.typ,
       upd: new Date().toISOString(),
+      // Sending the version is what turns a concurrent edit into a rejection
+      // instead of a silent overwrite: account.repository.update only checks
+      // when `ver` is present. See conflictVersion for the legacy ver-0 case.
+      ...(isEditing && conflictVersion(versionOverride ?? account?.ver)),
     };
 
     markAsClosing();
-    await onSave(accountToSave);
-    // Errors propagate to StandardModalLayout for automatic toast display
+    try {
+      await onSave(accountToSave);
+    } catch (error) {
+      if (handleConflict(error)) return;
+      throw error;
+    }
+    // Other errors propagate to StandardModalLayout for automatic toast display
+  };
+
+  /**
+   * A collaborator saved first. Keep the form open with the user's edits and
+   * let them choose, rather than letting StandardModalLayout turn this into a
+   * plain error toast. Returns true when the error was a conflict.
+   */
+  const handleConflict = (error: unknown): boolean => {
+    if (!isVersionConflictError(error)) return false;
+    isClosingRef.current = false;
+    setVersionConflict({
+      version: error.currentVersion,
+      data: error.currentData as Account,
+    });
+    return true;
+  };
+
+  /** "Retry My Changes" on a conflict: save again against the server's version. */
+  const handleConflictRetry = async (serverVersion: number) => {
+    setVersionConflict(null);
+    await handleFormSave(serverVersion);
+  };
+
+  /** "Use Server Version": drop this edit and close. The service's account
+   * stream already carries the collaborator's version. */
+  const handleConflictUseServer = () => {
+    setVersionConflict(null);
+    markAsClosing();
+    onClose();
   };
 
   const handleDeleteAccount = () => {
@@ -368,7 +421,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
         </IonItem>
       </IonList>
 
-      {/* Plaid Bank Connection Section - requires beta + premium + Plaid budget */}
+      {/* Plaid Bank Connection Section - requires premium + a Plaid budget */}
       {isEditing && account && isPlaidAvailable && (
         <AccountPlaidSection
           accountId={account.id}
@@ -388,7 +441,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
       )}
 
       {/* Delete Button */}
-      {isEditing && !isReadOnly && (
+      {isEditing && !isReadOnly && canDeleteAccount && (
         <div className="modal-delete-button-container">
           <IonButton
             fill="clear"
@@ -400,6 +453,21 @@ const AccountForm: React.FC<AccountFormProps> = ({
             Delete Account
           </IonButton>
         </div>
+      )}
+
+      {/* Someone else saved this account first */}
+      {versionConflict && (
+        <VersionConflictModal
+          isOpen={true}
+          onClose={() => setVersionConflict(null)}
+          serverData={versionConflict.data}
+          serverVersion={versionConflict.version}
+          entityType="account"
+          entityName={formData.nm}
+          isRetrying={isSaving}
+          onRetry={(serverVersion) => void handleConflictRetry(serverVersion)}
+          onUseServerVersion={handleConflictUseServer}
+        />
       )}
 
       {/* Account Delete Confirmation Dialog */}

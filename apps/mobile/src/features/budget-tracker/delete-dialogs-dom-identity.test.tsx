@@ -22,9 +22,9 @@ import type {
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi
-    .fn()
-    .mockImplementation(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
@@ -32,7 +32,13 @@ vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
 const mockBudgetTrackerService = {
   getChangesCountForFlow: vi.fn().mockReturnValue(0),
   flowEventChanges$: of([]),
-  items$: of<Flow[]>([]),
+  // `flows$` is the current stream name (the Item -> Flow rename). This mock
+  // still said `items$`, so the delete dialogs read undefined and threw; that
+  // went unnoticed only because their impact analysis used to swallow any
+  // failure into a count of zero, which happens to look like the empty state
+  // these snapshots capture. The dialogs now surface the failure instead, so
+  // the stream has to be named correctly for the empty state to be reached.
+  flows$: of<Flow[]>([]),
   categories$: of<Category[]>([]),
 };
 

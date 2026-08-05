@@ -180,7 +180,16 @@ describe('above-your-norm flag', () => {
 
 describe('store comparison (cheapest single store + per-item split)', () => {
   test('reads per-store history and picks the cheapest store + per-item split', async () => {
+    // Two purchases per store per product: a store prices a product only once
+    // it has bought it REPORT_STORE_MIN_PURCHASES times, which is what the
+    // 'a single purchase at a store does not make it a price source' test
+    // below pins. This test seeded one each and so read as `sparse` (D-032).
+    // The repeated price keeps each median where it was.
     await seedReceipt('Kroger', daysAgo(10), [
+      { prod: 'milk', price: 300 },
+      { prod: 'eggs', price: 250 },
+    ]);
+    await seedReceipt('Kroger', daysAgo(9), [
       { prod: 'milk', price: 300 },
       { prod: 'eggs', price: 250 },
     ]);
@@ -188,18 +197,54 @@ describe('store comparison (cheapest single store + per-item split)', () => {
       { prod: 'milk', price: 280 },
       { prod: 'eggs', price: 300 },
     ]);
+    await seedReceipt('Aldi', daysAgo(7), [
+      { prod: 'milk', price: 280 },
+      { prod: 'eggs', price: 300 },
+    ]);
 
-    const r = await getListStoreComparison(userId, budgetId, ['milk', 'eggs']);
+    const r = await getListStoreComparison(userId, budgetId, [
+      { prod: 'milk', qty: 1 },
+      { prod: 'eggs', qty: 1 },
+    ]);
     expect(r.state).toBe('ready');
     expect(r.pricedCount).toBe(2);
     // milk cheapest at Aldi (280), eggs cheapest at Kroger (250) -> split 530.
     expect(r.splitTotal).toBe(530);
     expect(r.perItem.find((p) => p.prod === 'milk')!.store).toBe('Aldi');
     expect(r.perItem.find((p) => p.prod === 'eggs')!.store).toBe('Kroger');
-    // One-stop: Kroger 550 vs Aldi 580 -> Kroger; save 20 by splitting.
+    // One stop: Kroger 550 vs Aldi 580 -> Kroger; save 20 by splitting.
     expect(r.cheapestStore).toBe('Kroger');
     expect(r.cheapestStoreTotal).toBe(550);
     expect(r.savedBySplitting).toBe(20);
+  });
+
+  test('prices the basket at list quantities', async () => {
+    await seedReceipt('Kroger', daysAgo(10), [{ prod: 'milk', price: 300 }]);
+    await seedReceipt('Kroger', daysAgo(9), [{ prod: 'milk', price: 300 }]);
+    await seedReceipt('Aldi', daysAgo(8), [{ prod: 'milk', price: 280 }]);
+    await seedReceipt('Aldi', daysAgo(7), [{ prod: 'milk', price: 280 }]);
+
+    const r = await getListStoreComparison(userId, budgetId, [
+      { prod: 'milk', qty: 3 },
+    ]);
+    expect(r.perItem[0].qty).toBe(3);
+    expect(r.perItem[0].price).toBe(280);
+    expect(r.perItem[0].lineTotal).toBe(840);
+    expect(r.splitTotal).toBe(840);
+  });
+
+  test('a single purchase at a store does not make it a price source', async () => {
+    await seedReceipt('Kroger', daysAgo(10), [{ prod: 'milk', price: 300 }]);
+    await seedReceipt('Kroger', daysAgo(9), [{ prod: 'milk', price: 300 }]);
+    await seedReceipt('Aldi', daysAgo(8), [{ prod: 'milk', price: 100 }]);
+
+    const r = await getListStoreComparison(userId, budgetId, [
+      { prod: 'milk', qty: 1 },
+    ]);
+    // Aldi's lone shop is ignored, so there is no second store to compare.
+    expect(r.state).toBe('sparse');
+    expect(r.perItem[0].store).toBe('Kroger');
+    expect(r.savedBySplitting).toBe(0);
   });
 });
 
@@ -258,7 +303,7 @@ describe('per-Item budget forecast from the product->Item mapping (M7)', () => {
     const itemId = randomUUID();
     await sql`INSERT INTO categories (id, budget_id, type, name) VALUES (${categoryId}, ${budgetId}, 'E', ${categoryName})`;
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period)
       VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, ${itemName}, ${track})
     `;
     await sql`
@@ -332,12 +377,10 @@ describe('per-Item budget forecast from the product->Item mapping (M7)', () => {
 
     const groceries = f.flows.find((i) => i.flowId === groceriesItem)!;
     expect(groceries.draw).toBe(850); // milk 2*300 + eggs 1*250 (soap is unpriced)
-    expect(groceries.trk).toBe(true);
     expect(groceries.typ).toBe('E');
 
     const home = f.flows.find((i) => i.flowId === homeItem)!;
     expect(home.draw).toBe(500); // nails 1*500
-    expect(home.trk).toBe(false); // non-tracking: forecast/info only (M6)
 
     expect(f.mappedCount).toBe(4); // milk, eggs, soap, nails
     expect(f.unmappedCount).toBe(1); // candy (canonical, no rule)

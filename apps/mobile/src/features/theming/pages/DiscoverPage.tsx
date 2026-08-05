@@ -19,6 +19,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { SafeSvg } from '@/core/components/SafeSvg';
 import {
+  IonButton,
   IonContent,
   IonSpinner,
   IonCard,
@@ -124,7 +125,10 @@ interface GroupCardProps<T> {
   data: PeriodMap<T>;
   activePeriod: TimePeriod;
   loading: boolean;
+  /** The active period's fetch failed (no data cached), so "no featured X" would be a lie. */
+  error: boolean;
   onPeriodChange: (period: TimePeriod) => void;
+  onRetry: () => void;
   renderItem: (item: T) => React.ReactNode;
   itemKey: (item: T) => string;
 }
@@ -135,7 +139,9 @@ function Group<T>({
   data,
   activePeriod,
   loading,
+  error,
   onPeriodChange,
+  onRetry,
   renderItem,
   itemKey,
 }: GroupCardProps<T>) {
@@ -171,6 +177,16 @@ function Group<T>({
       {loading ? (
         <div className="discover-group-loading">
           <IonSpinner name="crescent" />
+        </div>
+      ) : error && items.length === 0 ? (
+        <div className="discover-group-error">
+          <p className="discover-group-empty">
+            Couldn&apos;t load featured {emptyNoun}. Check your connection and
+            try again.
+          </p>
+          <IonButton fill="outline" size="small" onClick={onRetry}>
+            Try again
+          </IonButton>
         </div>
       ) : items.length === 0 ? (
         <p className="discover-group-empty">
@@ -215,6 +231,15 @@ const DiscoverPage: React.FC = () => {
     new Set([DEFAULT_PERIOD]),
   );
 
+  // Periods whose fetch failed. A failed period keeps its data entry
+  // undefined (so re-selecting it refetches) and renders an honest
+  // "couldn't load" line instead of the empty-state message.
+  const [errorIcons, setErrorIcons] = useState<Set<TimePeriod>>(new Set());
+  const [errorIconSets, setErrorIconSets] = useState<Set<TimePeriod>>(
+    new Set(),
+  );
+  const [errorThemes, setErrorThemes] = useState<Set<TimePeriod>>(new Set());
+
   // Configure AppHeader
   useEffect(() => {
     setConfig({ featureName: 'Discover' });
@@ -228,6 +253,11 @@ const DiscoverPage: React.FC = () => {
         next.add(period);
         return next;
       });
+      setErrorIcons((prev) => {
+        const next = new Set(prev);
+        next.delete(period);
+        return next;
+      });
       iconSetApi
         .getTopIcons(period, 10)
         .then((result) => {
@@ -235,7 +265,7 @@ const DiscoverPage: React.FC = () => {
         })
         .catch((err) => {
           console.error(`Error fetching icons for ${period}:`, err);
-          setIcons((prev) => ({ ...prev, [period]: prev[period] ?? [] }));
+          setErrorIcons((prev) => new Set(prev).add(period));
         })
         .finally(() => {
           setLoadingIcons((prev) => {
@@ -255,6 +285,11 @@ const DiscoverPage: React.FC = () => {
         next.add(period);
         return next;
       });
+      setErrorIconSets((prev) => {
+        const next = new Set(prev);
+        next.delete(period);
+        return next;
+      });
       iconSetApi
         .getTopIconSets(period, 10)
         .then((result) => {
@@ -262,7 +297,7 @@ const DiscoverPage: React.FC = () => {
         })
         .catch((err) => {
           console.error(`Error fetching icon sets for ${period}:`, err);
-          setIconSets((prev) => ({ ...prev, [period]: prev[period] ?? [] }));
+          setErrorIconSets((prev) => new Set(prev).add(period));
         })
         .finally(() => {
           setLoadingIconSets((prev) => {
@@ -282,6 +317,11 @@ const DiscoverPage: React.FC = () => {
         next.add(period);
         return next;
       });
+      setErrorThemes((prev) => {
+        const next = new Set(prev);
+        next.delete(period);
+        return next;
+      });
       themeApi
         .getTopThemes(period, 10)
         .then((result) => {
@@ -289,7 +329,7 @@ const DiscoverPage: React.FC = () => {
         })
         .catch((err) => {
           console.error(`Error fetching themes for ${period}:`, err);
-          setThemes((prev) => ({ ...prev, [period]: prev[period] ?? [] }));
+          setErrorThemes((prev) => new Set(prev).add(period));
         })
         .finally(() => {
           setLoadingThemes((prev) => {
@@ -567,7 +607,9 @@ const DiscoverPage: React.FC = () => {
         loading={
           loadingIcons.has(iconsPeriod) && icons[iconsPeriod] === undefined
         }
+        error={errorIcons.has(iconsPeriod)}
         onPeriodChange={handleIconsPeriodChange}
+        onRetry={() => fetchIcons(iconsPeriod)}
         renderItem={renderIconCard}
         itemKey={(icon) => icon.id}
       />
@@ -580,7 +622,9 @@ const DiscoverPage: React.FC = () => {
           loadingIconSets.has(iconSetsPeriod) &&
           iconSets[iconSetsPeriod] === undefined
         }
+        error={errorIconSets.has(iconSetsPeriod)}
         onPeriodChange={handleIconSetsPeriodChange}
+        onRetry={() => fetchIconSets(iconSetsPeriod)}
         renderItem={renderIconSetCard}
         itemKey={(set) => set.id}
       />
@@ -592,7 +636,9 @@ const DiscoverPage: React.FC = () => {
         loading={
           loadingThemes.has(themesPeriod) && themes[themesPeriod] === undefined
         }
+        error={errorThemes.has(themesPeriod)}
         onPeriodChange={handleThemesPeriodChange}
+        onRetry={() => fetchThemes(themesPeriod)}
         renderItem={renderThemeCard}
         itemKey={(theme) => theme.id}
       />

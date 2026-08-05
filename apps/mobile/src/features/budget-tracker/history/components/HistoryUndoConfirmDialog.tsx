@@ -42,19 +42,30 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
   // false unconditionally.
   const [reverseBalance, setReverseBalance] = useState(showToggle);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setReverseBalance(showToggle);
       setIsProcessing(false);
+      setError(null);
     }
   }, [isOpen, showToggle]);
 
   const handleUndo = async () => {
     setIsProcessing(true);
+    setError(null);
     try {
       await onConfirm(showToggle ? reverseBalance : false);
-    } catch {
+    } catch (err) {
+      // Some refusals are only detectable server-side (a bank transaction
+      // matched elsewhere, a row locked by a concurrent write). Show the
+      // reason instead of leaving the dialog looking like nothing happened.
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'This event could not be undone. Please try again.',
+      );
       setIsProcessing(false);
     }
   };
@@ -169,6 +180,14 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
             )}
           </IonList>
         </div>
+
+        {error && (
+          <div data-testid="undo-error" style={{ marginBottom: '12px' }}>
+            <IonText color="danger">
+              <p style={{ fontSize: '0.9em', margin: 0 }}>{error}</p>
+            </IonText>
+          </div>
+        )}
 
         {/* Undo Button */}
         <IonButton

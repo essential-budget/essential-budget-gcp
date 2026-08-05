@@ -57,6 +57,83 @@ test.describe('Setup documentation screenshots', () => {
     await captureDocShot(page, modal, 'accounts-delete-confirmation');
   });
 
+  test('captures the New Account dialog', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto(setupUrl('accounts'));
+    await waitForAppReady(page);
+    await page.getByRole('button', { name: 'Add Account' }).click();
+    const modal = page.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(modal);
+    await modal
+      .locator('ion-input[placeholder="Enter account name"] input')
+      .fill('Chase Checking');
+    await modal.locator('ion-input input[placeholder*="$"]').fill('2847.13');
+    await expect(modal.getByText(/already exists/)).toHaveCount(0);
+    await captureDocShot(page, modal, 'getting-started-new-account');
+  });
+
+  test('captures the Accounts list', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto(setupUrl('accounts'));
+    await waitForAppReady(page);
+    const grid = page.getByTestId('accounts-data-grid');
+    await expect(grid).toBeVisible();
+    await waitForGridToLoad(grid);
+    await expect(
+      grid.locator('.ag-row').filter({ hasText: 'Checking' }).first(),
+    ).toBeVisible();
+    // Park the pointer: a hovered grid row reads as a selected row.
+    await page.mouse.move(2, 2);
+    await captureDocShot(page, grid, 'accounts-list-add');
+  });
+
+  test('captures the New Account dialog for the accounts page', async ({
+    authedPage,
+  }) => {
+    const page = authedPage as Page;
+    await page.goto(setupUrl('accounts'));
+    await waitForAppReady(page);
+    await page.getByRole('button', { name: 'Add Account' }).click();
+    const modal = page.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(modal);
+    await modal
+      .locator('ion-input[placeholder="Enter account name"] input')
+      .fill('Ally Savings');
+    await modal.locator('ion-input input[placeholder*="$"]').fill('5200.00');
+    await expect(modal.getByText(/already exists/)).toHaveCount(0);
+    await captureDocShot(page, modal, 'accounts-new-dialog');
+  });
+
+  test('captures the Add Flow dialog for the setup walkthrough', async ({
+    authedPage,
+  }) => {
+    const page = authedPage as Page;
+    await page.goto(setupUrl('items'));
+    await waitForAppReady(page);
+    await page.getByRole('button', { name: 'Add Flow' }).click();
+    const modal = page.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(modal);
+    await modal
+      .locator('ion-input[placeholder="Enter flow name"] input')
+      .fill('Monthly Rent');
+    await selectFromSelectionModal(page, 'Select category', /Housing/i, modal);
+    await selectFromSelectionModal(page, 'Select account', /Checking/i, modal);
+    await expect(modal.getByText(/already exists/)).toHaveCount(0);
+    await captureDocShot(page, modal, 'getting-started-add-flow');
+  });
+
+  test('captures the Categories tree', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto(setupUrl('categories'));
+    await waitForAppReady(page);
+    const tree = page.locator('.tree-container');
+    await expect(tree).toBeVisible();
+    await expect(tree.getByText('Groceries', { exact: true })).toBeVisible();
+    // Park the pointer: a hovered tree row reads as a selected row.
+    await page.mouse.move(2, 2);
+    await captureDocShot(page, tree, 'categories-list');
+  });
+
   test('captures the New Category dialog', async ({ authedPage }) => {
     const page = authedPage as Page;
     await page.goto(setupUrl('categories'));
@@ -89,6 +166,21 @@ test.describe('Setup documentation screenshots', () => {
     const modal = page.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
     await captureDocShot(page, modal, 'categories-delete-in-use');
+  });
+
+  test('captures the Flows list', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto(setupUrl('items'));
+    await waitForAppReady(page);
+    const grid = page.getByTestId('items-data-grid');
+    await expect(grid).toBeVisible();
+    await waitForGridToLoad(grid);
+    await expect(
+      grid.locator('.ag-row').filter({ hasText: 'Groceries' }),
+    ).toBeVisible();
+    // Park the pointer: a hovered grid row reads as a selected row.
+    await page.mouse.move(2, 2);
+    await captureDocShot(page, grid, 'flows-list');
   });
 
   test('captures the Add Flow dialog', async ({ authedPage }) => {
@@ -141,6 +233,29 @@ test.describe('Setup documentation screenshots', () => {
     await expect(frequency).toBeVisible();
     await expect(modal.getByText(/Start date must match/)).toHaveCount(0);
     await captureDocShot(page, frequency, 'flows-recurring-schedule');
+  });
+
+  test('captures the Delete Schedule dialog', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto(setupUrl('items'));
+    await waitForAppReady(page);
+    await selectGridRow(page, 'items-data-grid', 'Rent');
+    await page.getByRole('button', { name: 'Edit Flow' }).click();
+    const flowModal = page.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(flowModal);
+    // Rent's schedule carries resolved events, so the delete confirms first.
+    // Target the icon button by aria-label: the accordion header's own
+    // accessible name ends with "Delete schedule" too, and a role+name lookup
+    // matches both.
+    await flowModal.locator('button[aria-label="Delete schedule"]').click();
+    const dialog = page.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(dialog);
+    await expect(
+      dialog
+        .locator('.eb-toolbar-title')
+        .filter({ hasText: /^Delete Schedule$/ }),
+    ).toBeVisible();
+    await captureDocShot(page, dialog, 'flows-delete-schedule');
   });
 
   test('captures the Delete Flow dialog', async ({ authedPage }) => {

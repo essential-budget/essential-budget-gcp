@@ -61,6 +61,14 @@ const historyRepo = {
       hasMore: false,
     }),
   ),
+  undoHistoryItem: mock(
+    async (): Promise<unknown> => ({
+      success: true,
+      flowId: FLOW,
+      position: 1,
+      changeRestored: true,
+    }),
+  ),
 };
 
 mock.module('../../middleware/auth', () => ({
@@ -110,6 +118,13 @@ beforeEach(() => {
   historyRepo.createHistoryEntry.mockClear();
   historyRepo.createHistoryEntry.mockResolvedValue('hist-1');
   historyRepo.loadHistory.mockClear();
+  historyRepo.undoHistoryItem.mockClear();
+  historyRepo.undoHistoryItem.mockResolvedValue({
+    success: true,
+    flowId: FLOW,
+    position: 1,
+    changeRestored: true,
+  });
 });
 
 const flowEventBody = () => ({
@@ -216,5 +231,55 @@ describe('POST /budgets/:budgetId/history (slice 5.1 `flowEvent` request key)', 
     );
     expect(res.status).toBe(400);
     expect(historyRepo.createHistoryEntry).not.toHaveBeenCalled();
+  });
+});
+
+// The repository's undo refusals are written for the user ("Cannot undo: The
+// original account no longer exists."). Collapsing them into a generic 500
+// made a refusal indistinguishable from a server fault, and the dialog had
+// nothing to show. Refusals are 409 with the reason; anything else stays a
+// generic 500 so internal failures are not leaked.
+describe('POST /budgets/:budgetId/history/:id/undo refusal reporting', () => {
+  it('returns 409 with the reason when the repository refuses the undo', async () => {
+    const reason = 'Cannot undo: The original account no longer exists.';
+    historyRepo.undoHistoryItem.mockRejectedValue(new Error(reason));
+
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/history/hist-1/undo`,
+      json('POST', { reverseBalance: true }),
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: reason });
+  });
+
+  it('keeps unexpected failures generic', async () => {
+    historyRepo.undoHistoryItem.mockRejectedValue(
+      new Error('connection terminated unexpectedly'),
+    );
+
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/history/hist-1/undo`,
+      json('POST', { reverseBalance: true }),
+    );
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to undo history item' });
+  });
+
+  it('passes a successful undo through unchanged', async () => {
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/history/hist-1/undo`,
+      json('POST', { reverseBalance: false }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true, flowId: FLOW });
+    expect(historyRepo.undoHistoryItem).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      'hist-1',
+      false,
+    );
   });
 });

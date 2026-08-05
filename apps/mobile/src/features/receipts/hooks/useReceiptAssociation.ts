@@ -11,7 +11,7 @@
  * Confirm is the money-moving mutation: it flows through `useApiRequest` with
  * `awaitSSEConfirmation` and passes `(opts)` so the correlationId reaches the
  * backend, posts the per-event transactions, and on success refetches the
- * proposal (the involved Flows now read `trk: true`). The balance before/after
+ * proposal. The balance before/after
  * toast is a later slice (7b); here the standard success toast confirms.
  */
 
@@ -97,7 +97,7 @@ export function useReceiptAssociation(
           awaitSSEConfirmation: true,
         },
       );
-      // Refetch the recomputed split (Items now read trk:true and the proposal
+      // Refetch the recomputed split (the proposal
       // reads associated:true) BEFORE resolving, so the caller's in-flight state
       // covers the refetch and the button never flashes back to enabled mid-reload.
       if (result.ok) await reload();

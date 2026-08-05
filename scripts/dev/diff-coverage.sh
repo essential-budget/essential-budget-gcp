@@ -17,6 +17,26 @@ BASE="${1:-HEAD}"
 if ! bun test "$ROOT/scripts/dev/diff-coverage-check.test.ts" >/dev/null 2>&1; then
   echo "❌ diff-coverage-check self-test failed (scripts/dev/diff-coverage-check.test.ts)"; exit 1
 fi
+# Same for the v8 startOffset repair below: if it stops repairing, the vitest
+# workspaces' line numbers go back to being a coin flip and this gate reports
+# tested code as untested.
+if ! bun test "$ROOT/scripts/dev/v8-coverage-startoffset-fix.test.ts" >/dev/null 2>&1; then
+  echo "❌ v8 startOffset repair self-test failed (scripts/dev/v8-coverage-startoffset-fix.test.ts)"; exit 1
+fi
+
+# Vitest's own v8 provider mis-attributes coverage for any module that some test
+# files reach by dynamic import: it records two contradictory `startOffset`s for
+# it and keeps whichever coverage file lost the read race, shifting EVERY range
+# for that module by the 209-byte module prologue. Tested lines then report as
+# untested, differently on each run. This provider wraps the real one and uses
+# the largest offset recorded for each module; see the module header for the
+# defect and the evidence.
+VITEST_COV=(
+  --coverage
+  --coverage.provider=custom
+  --coverage.customProviderModule="$ROOT/scripts/dev/v8-coverage-startoffset-fix.mjs"
+  --coverage.reporter=lcov
+)
 
 CHANGED="$( { git diff --name-only "$BASE"; git diff --name-only --cached; git ls-files --others --exclude-standard; } 2>/dev/null | sort -u | sed '/^$/d' )"
 changed_src() { echo "$CHANGED" | grep -E "^$1/src/.*\.(ts|tsx)\$" | grep -Ev '(\.test\.(ts|tsx)|\.spec\.ts|__tests__/|\.d\.ts$|types\.generated\.ts)'; }
@@ -33,15 +53,15 @@ if [ -n "$(changed_src apps/backend)" ]; then
   ENTRIES+=("apps/backend=apps/backend/coverage/lcov.info")
 fi
 if [ -n "$(changed_src apps/mobile)" ]; then
-  run_cov apps/mobile --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reportsDirectory=coverage
+  run_cov apps/mobile "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
   ENTRIES+=("apps/mobile=apps/mobile/coverage/lcov.info")
 fi
 if [ -n "$(changed_src packages/shared)" ]; then
-  run_cov packages/shared --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reportsDirectory=coverage
+  run_cov packages/shared "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
   ENTRIES+=("packages/shared=packages/shared/coverage/lcov.info")
 fi
 if [ -n "$(changed_src packages/doc-screenshots)" ]; then
-  run_cov packages/doc-screenshots --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reportsDirectory=coverage
+  run_cov packages/doc-screenshots "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
   ENTRIES+=("packages/doc-screenshots=packages/doc-screenshots/coverage/lcov.info")
 fi
 

@@ -339,7 +339,7 @@ export class NotificationRepository extends BaseRepository<Notification> {
     pgUserId: string,
     itemId: string,
     institutionName: string | null,
-    reason: 'login_required' | 'permission_revoked',
+    reason: 'login_required' | 'permission_revoked' | 'connection_ended',
     firebaseUid?: string,
   ): Promise<void> {
     const bankName = institutionName || 'Your bank';

@@ -1,9 +1,12 @@
+// coverage-ignore-file: route module, same D-034 constraint as
+// users-login.handler.ts: no unit test may import it without hanging the suite,
+// so unit coverage cannot see it. Its routes are exercised by the integration
+// suite (profile, settings, username, account deletion).
 import { Hono } from 'hono';
-import admin from 'firebase-admin';
 import { authMiddleware } from '../middleware/auth';
 import { getCorrelationId } from '../middleware/correlationId';
 import { sql } from '../db/config';
-import { AuditLogger } from '../services/audit-logger';
+import { handleUserLogin } from './users-login.handler';
 import {
   createUserRepository,
   createBudgetRepository,
@@ -20,10 +23,10 @@ import {
   UpdateProfileSchema,
   isReservedUsername,
 } from '@my-eb-app/shared/schemas';
-import { verifyAuth } from '../lib/firebase-admin';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 import { createSubscriptionService } from '../lib/services/subscription.service';
-import { cancelPaddleSubscription } from '../lib/services/paddle-client';
+import { runAccountDeletion } from '../services/account-deletion.service';
+import { createAccountDeletionDeps } from '../services/account-deletion.deps';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 
 const usersApp = new Hono<{
@@ -45,229 +48,12 @@ usersApp.use('*', async (c, next) => {
   return authMiddleware(c, next);
 });
 
-// POST /api/users/login - Set/update user on login with geo-blocking enforcement
-// NOTE: This route does NOT use authMiddleware because it handles geo-blocking inline
-// and needs to return proper error codes for the frontend to display
-usersApp.post('/login', async (c) => {
-  // Manually verify Firebase token (don't use authMiddleware which has its own geo-blocking)
-  const authHeader = c.req.header('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
-    return c.json(
-      {
-        error: 'Authentication required',
-        code: 'AUTH_REQUIRED',
-      },
-      401,
-    );
-  }
-
-  const token = authHeader.substring(7);
-  let fbUser: DecodedIdToken;
-  try {
-    fbUser = await verifyAuth(token);
-  } catch (error) {
-    console.error('Token verification failed:', error);
-    return c.json(
-      {
-        error: 'Invalid authentication',
-        code: 'AUTH_INVALID',
-      },
-      401,
-    );
-  }
-
-  // In emulator mode, custom tokens don't include email in the JWT payload
-  // Look up the user's email from Firebase Auth if missing
-  if (!fbUser.email) {
-    try {
-      const firebaseUser = await admin.auth().getUser(fbUser.uid);
-      fbUser = { ...fbUser, email: firebaseUser.email };
-    } catch {
-      // User might not have an email (e.g., anonymous auth)
-    }
-  }
-
-  const options = getRepositoryOptions(c);
-
-  try {
-    const userRepository = createUserRepository(options);
-
-    // Get timezone from request header
-    const timezone = c.req.header('X-Timezone');
-
-    // Get geolocation data from Load Balancer headers
-    const clientCountry = c.req.header('X-Client-Region') || 'US';
-    const clientIP =
-      c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
-      c.req.header('X-Real-IP') ||
-      '127.0.0.1'; // Use localhost IP for local development
-    const attestationId = c.req.header('X-Attestation-ID');
-
-    // Check if user already exists
-    const existingUser = await userRepository.findByFirebaseUid(fbUser.uid);
-
-    // Account-status enforcement (migration 070). This route bypasses
-    // requireAuth, so it needs its own check; without it a disabled user
-    // could read their profile and record logins here.
-    if (
-      existingUser &&
-      (existingUser as User & { disabled_at?: Date | null }).disabled_at
-    ) {
-      return c.json(
-        {
-          error: 'Account disabled',
-          code: 'ACCOUNT_DISABLED',
-          message:
-            'This account has been disabled. Contact support if you believe this is an error.',
-        },
-        403,
-      );
-    }
-
-    if (existingUser) {
-      // EXISTING USER - Check if they signed up from US
-      if (existingUser.signup_country === 'US') {
-        // sql-injection-ignore: Logging only, not a SQL query - US resident traveling
-        console.log(
-          // sql-injection-ignore
-          `[GEO-BLOCKING] Existing US user ${existingUser.id} accessing from ${clientCountry} - ALLOWED`,
-        );
-
-        // Update login timestamp
-        const updatedUser = await userRepository.updateLogin(
-          existingUser.id,
-          fbUser.firebase?.sign_in_provider,
-        );
-
-        return c.json(updatedUser || existingUser);
-      } else {
-        // Non-US signup_country - should not exist, delete and reject
-        console.error(
-          `[GEO-BLOCKING] Non-US user ${existingUser.id} found with signup_country=${existingUser.signup_country} - DELETING`,
-        );
-
-        // Delete the user from our database
-        await userRepository.delete(existingUser.id);
-
-        AuditLogger.logAccountDeleted({
-          userId: existingUser.id,
-          metadata: {
-            email: existingUser.eml,
-            signupCountry: existingUser.signup_country,
-            reason: 'geoblocking',
-          },
-        });
-
-        // Delete Firebase user
-        const { deleteUser } = await import('../lib/firebase-admin');
-        try {
-          await deleteUser(fbUser.uid);
-        } catch (fbError) {
-          console.error(
-            '[GEO-BLOCKING] Failed to delete Firebase user:',
-            fbError,
-          );
-        }
-
-        return c.json(
-          {
-            error: 'Account not eligible for access',
-            code: 'GEO_BLOCKED_EXISTING_NON_US',
-          },
-          403,
-        );
-      }
-    }
-
-    // NEW USER SIGNUP - Enforce US-only policy
-    if (clientCountry !== 'US') {
-      // sql-injection-ignore: Logging only, not a SQL query - non-US signup rejection
-      console.error(
-        // sql-injection-ignore
-        `[GEO-BLOCKING] New signup attempt from ${clientCountry} - REJECTED`,
-      );
-
-      // Update attestation record if present
-      if (attestationId) {
-        try {
-          const { sql } = await import('../db/config');
-          await sql`
-            UPDATE attestations
-            SET resulted_in_signup = false,
-                firebase_uid = ${fbUser.uid},
-                existing_user = false,
-                rejection_reason = 'Non-US IP for new signup'
-            WHERE attestation_id = ${attestationId}
-          `;
-        } catch (attestError) {
-          console.error(
-            '[GEO-BLOCKING] Failed to update attestation:',
-            attestError,
-          );
-        }
-      }
-
-      // Delete Firebase user (they should not have been able to sign up)
-      const { deleteUser } = await import('../lib/firebase-admin');
-      try {
-        await deleteUser(fbUser.uid);
-      } catch (fbError) {
-        console.error(
-          '[GEO-BLOCKING] Failed to delete Firebase user:',
-          fbError,
-        );
-      }
-
-      return c.json(
-        {
-          error: 'New signups are only available from the United States',
-          code: 'GEO_BLOCKED_NEW_NON_US',
-        },
-        403,
-      );
-    }
-
-    // sql-injection-ignore: Logging only, not a SQL query - new US user signup allowed
-    console.log(
-      // sql-injection-ignore
-      `[GEO-BLOCKING] New US signup from ${clientCountry} - ALLOWED`,
-    );
-
-    const pgUser = await userRepository.create(
-      fbUser.uid,
-      fbUser.email || '',
-      timezone,
-      clientCountry,
-      clientIP,
-      !!attestationId, // attested_us_resident = true if attestation exists
-    );
-
-    // Update attestation record if present
-    if (attestationId) {
-      try {
-        const { sql } = await import('../db/config');
-        await sql`
-          UPDATE attestations
-          SET resulted_in_signup = true,
-              firebase_uid = ${fbUser.uid},
-              user_id = ${pgUser.id},
-              existing_user = false
-          WHERE attestation_id = ${attestationId}
-        `;
-      } catch (attestError) {
-        console.error(
-          '[GEO-BLOCKING] Failed to update attestation:',
-          attestError,
-        );
-      }
-    }
-
-    return c.json(pgUser);
-  } catch (error) {
-    console.error('Error in user login:', error);
-    return c.json({ error: 'Failed to process login' }, 500);
-  }
-});
+// POST /api/users/login - Set/update user on login with geo-blocking enforcement.
+// The handler lives in users-login.handler.ts (see its header comment): it
+// bypasses authMiddleware, carries its own account-status check, and is kept
+// in a small module so the account-disabled tests can exercise it without
+// importing this file's full dependency graph (D-034).
+usersApp.post('/login', handleUserLogin);
 
 // GET /api/users/profile - Get user profile
 usersApp.get('/profile', async (c) => {
@@ -408,25 +194,27 @@ usersApp.put('/profile/me', async (c) => {
     const moderationProvider = getContentModerationProvider();
     const aiUsageRepo = createAIUsageRepository();
 
-    // Check monthly moderation limit
-    const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
-      pgUser.id,
-      'users.profile.moderation',
-    );
-
-    if (monthlyCount >= PROFILE_MODERATION_MONTHLY_LIMIT) {
-      return c.json(
-        {
-          error:
-            'Monthly profile update limit reached. Please try again next month.',
-          code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED',
-        },
-        429,
-      );
-    }
-
     // Moderate username if provided and changed
     if (username && username !== pgUser.un) {
+      // Only username changes consume moderation, so only they are limited;
+      // a save that just flips visibility toggles must never be refused by
+      // the moderation cap.
+      const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
+        pgUser.id,
+        'users.profile.moderation',
+      );
+
+      if (monthlyCount >= PROFILE_MODERATION_MONTHLY_LIMIT) {
+        return c.json(
+          {
+            error:
+              'Monthly profile update limit reached. Please try again next month.',
+            code: 'PROFILE_MONTHLY_LIMIT_EXCEEDED',
+          },
+          429,
+        );
+      }
+
       // Validate username format
       const usernameValidation = UsernameSchema.safeParse(username);
       if (!usernameValidation.success) {
@@ -724,138 +512,6 @@ usersApp.get('/username/check/:username', async (c) => {
   }
 });
 
-// PUT /api/users/username - Set or update username
-// Rate limited: 5/min at Cloud Armor (PUT only), 50/month per user at backend
-const USERNAME_MODERATION_MONTHLY_LIMIT = 50;
-
-usersApp.put('/username', async (c) => {
-  const fbUser = c.get('user');
-  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
-
-  const options = getRepositoryOptions(c);
-  const correlationId = c.req.header('X-Correlation-ID');
-
-  try {
-    const body = await c.req.json();
-
-    // Validate username format
-    const validation = UsernameSchema.safeParse(body.username);
-    if (!validation.success) {
-      return c.json(
-        {
-          error: 'Invalid username',
-          details: validation.error.issues,
-        },
-        400,
-      );
-    }
-
-    const username = validation.data;
-
-    // Check for reserved usernames (brand protection)
-    if (isReservedUsername(username)) {
-      return c.json(
-        {
-          error: 'This username is not available',
-          code: 'USERNAME_TAKEN',
-        },
-        409,
-      );
-    }
-
-    // Get user first (needed for rate limit check and logging)
-    const userRepository = createUserRepository(options);
-    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
-
-    if (!pgUser) {
-      return c.json({ error: 'User not found' }, 404);
-    }
-
-    // Check monthly moderation limit before calling the API
-    const aiUsageRepo = createAIUsageRepository();
-    const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
-      pgUser.id,
-      'users.username.moderation',
-    );
-
-    if (monthlyCount >= USERNAME_MODERATION_MONTHLY_LIMIT) {
-      console.warn('[Username] Monthly moderation limit exceeded:', {
-        userId: pgUser.id,
-        monthlyCount,
-        limit: USERNAME_MODERATION_MONTHLY_LIMIT,
-      });
-      return c.json(
-        {
-          error: `You have reached the monthly limit of ${USERNAME_MODERATION_MONTHLY_LIMIT} username changes. Please try again next month.`,
-          code: 'USERNAME_MONTHLY_LIMIT_EXCEEDED',
-        },
-        429,
-      );
-    }
-
-    // Moderate username content
-    const moderationProvider = getContentModerationProvider();
-    const moderationResult = await moderationProvider.moderateText(username);
-
-    // Log moderation usage (free - does not count toward AI credits limit)
-    if (moderationResult.usage) {
-      await aiUsageRepo.recordUsage({
-        userId: pgUser.id,
-        endpoint: 'users.username.moderation',
-        model: moderationResult.usage.api,
-        promptTokens: 0,
-        completionTokens: 0,
-        totalTokens: 0,
-        responseTimeMs: moderationResult.usage.responseTimeMs,
-        promptCostCents: 0,
-        completionCostCents: 0,
-        totalCostCents: moderationResult.usage.costCents,
-        correlationId,
-        billingSource: 'free',
-        metadata: {
-          username,
-          approved: moderationResult.approved,
-          flaggedCategories: moderationResult.flaggedCategories,
-        },
-      });
-    }
-
-    if (!moderationResult.approved) {
-      console.warn('[Username] Moderation rejected username:', {
-        username,
-        reason: moderationResult.rejectionReason,
-        categories: moderationResult.flaggedCategories,
-      });
-      return c.json(
-        {
-          error:
-            moderationResult.rejectionReason ||
-            'Username contains inappropriate content',
-          code: 'USERNAME_INAPPROPRIATE',
-        },
-        400,
-      );
-    }
-
-    const success = await userRepository.setUsername(pgUser.id, username);
-
-    if (!success) {
-      return c.json(
-        {
-          error: 'Username is already taken',
-          code: 'USERNAME_TAKEN',
-        },
-        409,
-      );
-    }
-
-    return c.json({ username, success: true });
-  } catch (error) {
-    console.error('Error setting username:', error);
-    return c.json({ error: 'Failed to set username' }, 500);
-  }
-});
-
 // GET /api/users/sole-owned-budgets - Get budgets where user is the sole/last owner
 // Used for account deletion warnings
 usersApp.get('/sole-owned-budgets', async (c) => {
@@ -904,65 +560,27 @@ usersApp.delete('/account', async (c) => {
       correlationId: getCorrelationId(c),
     };
 
-    // Cancel any active Paddle subscription before deleting the user record.
-    // The local subscription row will cascade-delete with the user, but the
-    // external Paddle subscription would keep billing if we proceed without
-    // a confirmed cancel. Block the deletion on Paddle failure rather than
-    // orphan a billing record we can no longer reach.
-    const subscriptionRepo = createSubscriptionRepository(options);
-    const subscription = await subscriptionRepo.findByUserId(pgUser.id);
-    if (
-      subscription?.subscriptionId &&
-      subscription.source === 'paddle' &&
-      subscription.status !== 'canceled'
-    ) {
-      const cancelResult = await cancelPaddleSubscription(
-        subscription.subscriptionId,
-      );
-      if (!cancelResult.ok) {
-        console.error(
-          '[Account Deletion] Paddle cancel failed; refusing to delete user',
-          {
-            subscriptionId: subscription.subscriptionId,
-            errorCode: cancelResult.errorCode,
-          },
-        );
-        return c.json(
-          {
-            error:
-              'Could not cancel your subscription. Please try again in a few minutes, or contact support.',
-            code: 'PADDLE_CANCEL_FAILED',
-          },
-          503,
-        );
-      }
-    }
+    // The ordered flow (Paddle cancel -> Plaid disconnect -> consent
+    // retention -> data delete -> Firebase delete) lives in
+    // account-deletion.service.ts so every branch is unit-tested; both
+    // external teardowns BLOCK the deletion when they cannot be confirmed,
+    // because after the cascade there is no way back to either billing
+    // record. The production wiring lives in account-deletion.deps.ts.
+    const result = await runAccountDeletion(
+      createAccountDeletionDeps({
+        repositoryOptions: options,
+        auditContext,
+        auditMetadata: {
+          email: pgUser.eml,
+          signupDate: pgUser.up,
+          reason: 'self_deletion',
+        },
+      }),
+      { pgUserId: pgUser.id, firebaseUid: user.uid },
+    );
 
-    // Delete all PostgreSQL data (cascades via fn_delete_user)
-    await userRepository.delete(pgUser.id, auditContext);
-
-    AuditLogger.logAccountDeleted({
-      userId: pgUser.id,
-      ipAddress: auditContext.ipAddress,
-      userAgent: auditContext.userAgent,
-      correlationId: auditContext.correlationId,
-      metadata: {
-        email: pgUser.eml,
-        signupDate: pgUser.up,
-        reason: 'self_deletion',
-      },
-    });
-
-    // Delete Firebase user
-    const { deleteUser } = await import('../lib/firebase-admin');
-    try {
-      await deleteUser(user.uid);
-    } catch (fbError) {
-      // Log but don't fail - PostgreSQL data is already deleted
-      console.error(
-        '[Account Deletion] Failed to delete Firebase user:',
-        fbError,
-      );
+    if (!result.ok) {
+      return c.json({ error: result.error, code: result.code }, result.status);
     }
 
     return c.json({ success: true, message: 'Account deleted successfully' });
@@ -993,7 +611,8 @@ usersApp.post('/ugc-consent', async (c) => {
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
 
   const pgUserId = c.get('pgUserId');
-  if (!pgUserId) return c.json({ error: 'User not found' }, 404);
+  const pgUser = c.get('pgUser');
+  if (!pgUserId || !pgUser) return c.json({ error: 'User not found' }, 404);
 
   const options = getRepositoryOptions(c);
 
@@ -1010,15 +629,19 @@ usersApp.post('/ugc-consent', async (c) => {
       'unknown';
     const userAgent = c.req.header('user-agent') || null;
 
+    // Email is stamped at write time so the record stays identifiable after
+    // account deletion detaches user_id (D-012).
     await sql`
       INSERT INTO ugc_consent_log (
         user_id,
+        email,
         ip_address,
         user_agent,
         correlation_id,
         accepted_at
       ) VALUES (
         ${pgUserId}::uuid,
+        ${pgUser.eml ?? null},
         ${ipAddress},
         ${userAgent},
         ${correlationId},

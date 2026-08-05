@@ -51,7 +51,8 @@ export function toResolveEventPayload(flowEvent: FlowEvent) {
       act: flowEvent.item.act,
       cat: flowEvent.item.cat,
       xfr: flowEvent.item.xfr,
-      trk: flowEvent.item.trk,
+      prg: flowEvent.item.prg,
+      rng: flowEvent.item.rng,
     },
     change: flowEvent.change
       ? {

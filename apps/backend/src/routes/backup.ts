@@ -1,11 +1,18 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createBackupRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { requireBudgetAccess } from '../utils/access-control';
 import { getAuthenticatedPgUser } from '../utils/user-helpers';
+
+/** Export options: an optional flow selection for a partial backup. The 250
+ * cap mirrors the per-budget flow limit. */
+const ExportBackupRequestSchema = z.object({
+  flowIds: z.array(z.uuid()).max(250).optional(),
+});
 
 // Type-safe Hono app
 type Variables = {
@@ -20,14 +27,25 @@ const app = new Hono<{ Variables: Variables }>();
 app.use('*', authMiddleware);
 
 /**
- * GET /api/backup/budget/:budgetId
- * Export a specific budget with all its data
+ * POST /api/backup/budget/:budgetId/export
+ * Export a specific budget with all its data. The body may carry a flow
+ * selection for a partial backup; balances are never exported (D-001). POST
+ * rather than GET because a full flow selection (up to 250 uuids) does not
+ * fit reliably in a query string.
  */
-app.get('/budget/:budgetId', requireBudgetAccess(), async (c) => {
+app.post('/budget/:budgetId/export', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
 
   try {
+    const rawBody = await c.req.json().catch(() => ({}));
+    const parsed = ExportBackupRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new HTTPException(400, {
+        message: 'Invalid export options',
+      });
+    }
+
     console.log(
       `Starting budget export for user ${pgUserId}, budget ${budgetId}`,
     );
@@ -38,7 +56,11 @@ app.get('/budget/:budgetId', requireBudgetAccess(), async (c) => {
     const backupRepo = createBackupRepository(options);
 
     // Export budget (access already verified by requireBudgetAccess middleware)
-    const backupData = await backupRepo.exportBudget(pgUserId, budgetId);
+    const backupData = await backupRepo.exportBudget(
+      pgUserId,
+      budgetId,
+      parsed.data.flowIds,
+    );
 
     if (!backupData) {
       throw new HTTPException(404, {
@@ -47,7 +69,7 @@ app.get('/budget/:budgetId', requireBudgetAccess(), async (c) => {
     }
 
     // Log the export action
-    const details = `Exported budget: ${backupData.budget.nm} with ${backupData.accounts.length} accounts, ${backupData.categories.length} categories, ${backupData.flows.length} flows`;
+    const details = `Exported budget: ${backupData.budget.nm} (${backupData.backupType}) with ${backupData.accounts.length} accounts, ${backupData.categories.length} categories, ${backupData.flows.length} flows`;
     await backupRepo.logAuditEvent(
       pgUserId,
       'budget_export',

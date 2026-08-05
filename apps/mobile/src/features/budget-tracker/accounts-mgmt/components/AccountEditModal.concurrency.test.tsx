@@ -1,0 +1,351 @@
+/**
+ * AccountEditModal concurrent-edit handling, driven through the REAL
+ * useAccountForm hook: the saved payload carries the record version so the
+ * backend can reject a save that lost a race, and a rejection offers the user
+ * a choice instead of discarding their edits.
+ *
+ * Before this was wired, account.repository.update's optimistic-lock check was
+ * dead code: it only runs when `ver` is present, and the modal never sent it,
+ * so the second of two concurrent saves silently overwrote the first.
+ */
+
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { Account } from '@my-eb-app/shared/types/budget-tracker';
+import { VersionConflictError } from '@eb-app/sse-client';
+
+const { mockData, mockService } = vi.hoisted(() => {
+  const mockData = { accounts: [] as unknown[] };
+  const emitting = (get: () => unknown) => ({
+    subscribe: (cb: (v: unknown) => void) => {
+      cb(get());
+      return { unsubscribe() {} };
+    },
+  });
+  return {
+    mockData,
+    mockService: {
+      accounts$: emitting(() => mockData.accounts),
+      deleteAccount: vi.fn(async (..._args: unknown[]) => undefined),
+    },
+  };
+});
+
+vi.mock('@/core/features/app/contexts/AppContext', () => ({
+  useApp: () => ({
+    budgetTrackerService: mockService,
+    selectedBudget: { id: 'b1' },
+    currency: 'USD',
+  }),
+}));
+vi.mock('@/features/budget-tracker/hooks/useBudgetPermission', () => ({
+  useBudgetPermission: () => ({ isReadOnly: false }),
+}));
+vi.mock('@/core/hooks/useApiRequest', () => ({
+  useApiRequest: () => ({ request: vi.fn() }),
+}));
+vi.mock('@/core/contexts/ThemeContext', () => ({
+  useTheme: () => ({
+    palette: { pal: ['#111111', '#222222'] },
+    backgroundColor: '#ffffff',
+  }),
+}));
+vi.mock('@/features/plaid', () => ({
+  AccountPlaidSection: () => null,
+  usePlaidAccess: () => ({ canUsePlaid: false }),
+}));
+
+vi.mock('@/core/components/StandardModalLayout', () => ({
+  default: ({ children, isOpen, onSave, title, saveDisabled }: any) =>
+    isOpen ? (
+      <div>
+        <h1>{title}</h1>
+        {onSave && (
+          <button
+            data-testid="save"
+            data-disabled={String(!!saveDisabled)}
+            onClick={() => Promise.resolve(onSave()).catch(() => undefined)}
+          >
+            Save
+          </button>
+        )}
+        {children}
+      </div>
+    ) : null,
+}));
+
+// The conflict modal is its own tested unit - expose its two choices.
+vi.mock('@/core/components/VersionConflictModal', () => ({
+  VersionConflictModal: ({
+    isOpen,
+    onRetry,
+    onUseServerVersion,
+    serverVersion,
+    entityType,
+    entityName,
+  }: any) =>
+    isOpen ? (
+      <div data-testid="version-conflict">
+        <span data-testid="vc-entity">{entityType}</span>
+        <span data-testid="vc-name">{entityName}</span>
+        <span data-testid="vc-version">{serverVersion}</span>
+        <button data-testid="vc-retry" onClick={() => onRetry(serverVersion)}>
+          retry
+        </button>
+        <button data-testid="vc-use-server" onClick={onUseServerVersion}>
+          use server
+        </button>
+      </div>
+    ) : null,
+}));
+
+vi.mock('./AccountDeleteConfirmDialog', () => ({ default: () => null }));
+vi.mock('@/core/components/IconPicker', () => ({
+  default: ({ label }: any) => <span>{label}</span>,
+}));
+vi.mock('@/core/components/FieldLabel', () => ({
+  default: ({ label }: any) => <label>{label}</label>,
+}));
+vi.mock('@/core/components/FormError', () => ({
+  default: ({ message, show }: any) =>
+    show ? <div role="alert">{message}</div> : null,
+}));
+vi.mock('@/core/components/Icon', () => ({ Icon: () => <span /> }));
+vi.mock('@/core/components/CurrencyInput', () => ({
+  default: ({ onIonChange, value }: any) => (
+    <input
+      aria-label="Current Balance"
+      value={value ?? ''}
+      onChange={(e) => onIonChange?.({ detail: { value: e.target.value } })}
+    />
+  ),
+}));
+
+vi.mock('@ionic/react', () => {
+  const Pass = ({ children }: any) => <div>{children}</div>;
+  return {
+    IonList: Pass,
+    IonItem: ({ children, onClick }: any) => (
+      <div onClick={onClick}>{children}</div>
+    ),
+    IonButton: ({ children, onClick }: any) => (
+      <button onClick={onClick}>{children}</button>
+    ),
+    IonInput: ({ onIonInput, value, placeholder }: any) => (
+      <input
+        placeholder={placeholder}
+        value={value ?? ''}
+        onChange={(e) => onIonInput?.({ detail: { value: e.target.value } })}
+      />
+    ),
+    IonNote: Pass,
+    IonSelect: ({ children, value }: any) => (
+      <select value={value} onChange={() => {}}>
+        {children}
+      </select>
+    ),
+    IonSelectOption: ({ children, value }: any) => (
+      <option value={value}>{children}</option>
+    ),
+    useIonAlert: () => [vi.fn()],
+  };
+});
+
+import AccountEditModal from './AccountEditModal';
+
+function makeAccount(overrides: Partial<Account> = {}): Account {
+  return {
+    id: 'acct-1',
+    bgt: 'b1',
+    nm: 'Checking',
+    des: '',
+    bal: 284713,
+    icn: 'Landmark',
+    sort: 100,
+    typ: 'checking',
+    upd: '2026-05-01',
+    ...overrides,
+  } as unknown as Account;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockData.accounts = [];
+});
+
+function renderEdit(account: Account, onSave: any, onClose = vi.fn()) {
+  render(
+    <AccountEditModal
+      isOpen
+      onClose={onClose}
+      onSave={onSave}
+      isEditing
+      account={account}
+      isSaving={false}
+    />,
+  );
+}
+
+async function rename(to: string) {
+  fireEvent.change(screen.getByPlaceholderText('Enter account name'), {
+    target: { value: to },
+  });
+  const save = screen.getByTestId('save');
+  await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+  fireEvent.click(save);
+}
+
+describe('AccountEditModal - concurrent edits', () => {
+  it('sends the account version so the backend can reject a stale save', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      nm: 'Chase Checking',
+      ver: 5,
+    });
+  });
+
+  it('omits a legacy zero version, which the schema would reject outright', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    renderEdit(makeAccount({ ver: 0 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('ver');
+  });
+
+  it('sends no version when creating, since there is nothing to conflict with', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    render(
+      <AccountEditModal
+        isOpen
+        onClose={vi.fn()}
+        onSave={onSave}
+        isEditing={false}
+        isSaving={false}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Enter account name'), {
+      target: { value: 'Ally Savings' },
+    });
+    fireEvent.change(screen.getByLabelText('Current Balance'), {
+      target: { value: '5200.00' },
+    });
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('ver');
+  });
+
+  it('offers the conflict choices instead of closing when a collaborator saved first', async () => {
+    const onClose = vi.fn();
+    const onSave = vi.fn(async (_account: Account) => {
+      throw new VersionConflictError(
+        'Account was modified by another user. Please refresh and try again.',
+        9,
+        makeAccount({ nm: 'Everyday Checking', ver: 9 } as Partial<Account>),
+      );
+    });
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave, onClose);
+
+    await rename('Chase Checking');
+
+    await screen.findByTestId('version-conflict');
+    expect(screen.getByTestId('vc-entity')).toHaveTextContent('account');
+    expect(screen.getByTestId('vc-name')).toHaveTextContent('Chase Checking');
+    expect(screen.getByTestId('vc-version')).toHaveTextContent('9');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('retries against the server version and closes on success', async () => {
+    const onSave = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new VersionConflictError(
+          'Account was modified by another user. Please refresh and try again.',
+          9,
+          makeAccount({ ver: 9 } as Partial<Account>),
+        ),
+      )
+      .mockResolvedValueOnce(undefined);
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+    fireEvent.click(await screen.findByTestId('vc-retry'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    // The retry carries the SERVER's version, not the stale one we opened with.
+    expect(onSave.mock.calls[1][0]).toMatchObject({
+      nm: 'Chase Checking',
+      ver: 9,
+    });
+    await waitFor(() =>
+      expect(screen.queryByTestId('version-conflict')).toBeNull(),
+    );
+  });
+
+  it('closes without saving when the user takes the server version', async () => {
+    const onClose = vi.fn();
+    const onSave = vi.fn(async (_account: Account) => {
+      throw new VersionConflictError(
+        'Account was modified by another user. Please refresh and try again.',
+        9,
+        makeAccount({ ver: 9 } as Partial<Account>),
+      );
+    });
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave, onClose);
+
+    await rename('Chase Checking');
+    fireEvent.click(await screen.findByTestId('vc-use-server'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces a non-conflict failure to the modal layout instead of swallowing it', async () => {
+    const onSave = vi.fn(async (_account: Account) => {
+      throw new Error('network down');
+    });
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('version-conflict')).toBeNull();
+  });
+
+  it('keeps the balance edit in the retried payload', async () => {
+    const onSave = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new VersionConflictError(
+          'Account was modified by another user. Please refresh and try again.',
+          9,
+          makeAccount({ ver: 9 } as Partial<Account>),
+        ),
+      )
+      .mockResolvedValueOnce(undefined);
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    fireEvent.change(screen.getByLabelText('Current Balance'), {
+      target: { value: '1234.56' },
+    });
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    fireEvent.click(await screen.findByTestId('vc-retry'));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave.mock.calls[1][0]).toMatchObject({ bal: 123456, ver: 9 });
+  });
+});

@@ -130,6 +130,21 @@ app.put(
           });
         }
 
+        // Compliance: the budget can now hold bank-imported data, so stamp
+        // the one-way plaid_data_present flag exactly as creation-with-bank
+        // does. Without this, a budget linked after creation could bypass
+        // the make-public block and the single-owner rule.
+        const [budgetRow] = await txClient<Array<{ budget_id: string }>>`
+          SELECT a.budget_id FROM accounts a
+          WHERE a.id = ${budgetAccountId}::uuid
+        `;
+        if (budgetRow) {
+          await txClient`
+            UPDATE budgets SET plaid_data_present = TRUE
+            WHERE id = ${budgetRow.budget_id}::uuid
+          `;
+        }
+
         return account.plaid_item_id;
       });
 

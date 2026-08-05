@@ -78,6 +78,7 @@ import ReceiptLineItemsCard, {
   type ReceiptLinePatch,
 } from './ReceiptLineItemsCard';
 import '../receipts.scss';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 
 interface ReceiptAssociationProps {
   budgetId: string;
@@ -201,6 +202,7 @@ const ReceiptAssociation = forwardRef<
     },
     ref,
   ) => {
+    const dateFormat = useDateFormatPreference();
     const { proposal, loading, error, reload, confirm } = useReceiptAssociation(
       budgetId,
       receiptId,
@@ -219,52 +221,17 @@ const ReceiptAssociation = forwardRef<
           .sort((a, b) => a.nm.localeCompare(b.nm)),
       [mapping.flows, mapping.categories],
     );
-    // The Map/Move pickers split the flows by Transaction Tracking: tracked
-    // flows first (a receipt posts real transactions, so they are the natural
-    // targets), then the untracked ones under a note that picking one turns
-    // tracking ON (the confirm does that, Q-c) - the split makes that
-    // consequence visible at pick time. Headers are disabled options
-    // (IonSelect has no option groups). `excludeItemId` drops the product's
-    // current flow from a Move picker. Headers only render when both groups
-    // exist or a note is needed; an all-tracked budget gets a plain list.
-    const itemPickerOptions = (excludeItemId?: string) => {
-      const tracked = pickerItems.filter(
-        (it) => !!it.trk && it.id !== excludeItemId,
-      );
-      const untracked = pickerItems.filter(
-        (it) => !it.trk && it.id !== excludeItemId,
-      );
-      const toOption = (it: (typeof pickerItems)[number]) => (
-        <IonSelectOption key={it.id} value={it.id}>
-          {it.nm}
-        </IonSelectOption>
-      );
-      if (untracked.length === 0) return tracked.map(toOption);
-      return [
-        ...(tracked.length > 0
-          ? [
-              <IonSelectOption
-                key="__tracked-header"
-                value=""
-                disabled
-                className="receipt-association__picker-group"
-              >
-                Tracking transactions
-              </IonSelectOption>,
-              ...tracked.map(toOption),
-            ]
-          : []),
-        <IonSelectOption
-          key="__untracked-header"
-          value=""
-          disabled
-          className="receipt-association__picker-group"
-        >
-          Selecting turns on transaction tracking
-        </IonSelectOption>,
-        ...untracked.map(toOption),
-      ];
-    };
+    // Every flow event holds transactions, so the Map/Move pickers are one
+    // plain A-Z list. `excludeItemId` drops the product's current flow from a
+    // Move picker.
+    const itemPickerOptions = (excludeItemId?: string) =>
+      pickerItems
+        .filter((it) => it.id !== excludeItemId)
+        .map((it) => (
+          <IonSelectOption key={it.id} value={it.id}>
+            {it.nm}
+          </IonSelectOption>
+        ));
     // Premium status is session-stable (mirrors RecipesPage's AI gate), so the
     // client check is a fast pre-check; the suggest route also enforces premium.
     const isPremium = subscriptionService.isPremium();
@@ -827,12 +794,16 @@ const ReceiptAssociation = forwardRef<
                         date" never reads as "today" - Change can target any open
                         event); or the receipt has no date to match against. */}
                     {ev
-                      ? DateUtils.formatDate(DateUtils.toDateAtNoon(ev.dueOn))
+                      ? DateUtils.formatDate(
+                          DateUtils.toDateAtNoon(ev.dueOn),
+                          dateFormat,
+                        )
                       : b.events.length === 0
                         ? 'No open events for this flow'
                         : proposal.receiptDateIso
                           ? `No open event covers ${DateUtils.formatDate(
                               DateUtils.toDateAtNoon(proposal.receiptDateIso),
+                              dateFormat,
                             )}`
                           : 'The receipt has no date; pick an event'}
                   </span>
@@ -923,14 +894,6 @@ const ReceiptAssociation = forwardRef<
                   {formatCents(b.amt)}
                 </span>
               </div>
-              {isExpanded && !b.trk && (
-                <IonNote
-                  className="receipt-association__track-note"
-                  data-testid={`track-note-${b.flowId}`}
-                >
-                  Adding to your budget will turn on tracking for this flow.
-                </IonNote>
-              )}
             </div>
           );
         })}

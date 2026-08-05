@@ -158,6 +158,7 @@ export class ShoppingListApiService {
       detail.list,
       detail.items,
       detail.basket.cur,
+      detail.closeout,
     );
     return detail;
   }

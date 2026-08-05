@@ -16,30 +16,36 @@ function makeCapturingRepo() {
   const captured: unknown[] = [];
 
   // Tagged-template calls: sql`... ${v} ...` -> sql(strings, ...values)
-  const mockSql: any = (
-    _strings: TemplateStringsArray,
-    ...values: unknown[]
-  ) => {
-    captured.push(...values);
-    return Promise.resolve([
-      { id: 'icon-1', key: 'Foo', svg: '', status: 'generated' },
-    ]);
-  };
-  // Dynamic builder path: sql.unsafe(query, params)
-  mockSql.unsafe = (_query: string, params: unknown[] = []) => {
-    captured.push(...params);
-    return Promise.resolve([{ id: 'icon-1', key: 'Foo' }]);
-  };
+  const mockSql = Object.assign(
+    (_strings: TemplateStringsArray, ...values: unknown[]) => {
+      captured.push(...values);
+      return Promise.resolve([
+        { id: 'icon-1', key: 'Foo', svg: '', status: 'generated' },
+      ]);
+    },
+    {
+      // Dynamic builder path: sql.unsafe(query, params)
+      unsafe: (_query: string, params: unknown[] = []) => {
+        captured.push(...params);
+        return Promise.resolve([{ id: 'icon-1', key: 'Foo' }]);
+      },
+    },
+  );
 
-  const repo: any = createIconSetRepository({
+  const repo = createIconSetRepository({
     transactionClient: mockSql,
-  } as any);
-  // Stub everything that isn't the write itself.
-  repo.verifyOwnershipAndNotRevoked = async () => undefined;
-  repo.bumpIconSetVersion = async () => undefined;
-  repo.publishIconSetChangeEvent = async () => undefined;
-  repo.transformIconToFrontend = (row: unknown) => row;
-  repo.transformOverrideToFrontend = (row: unknown) => row;
+  } as never);
+
+  // Stub everything that isn't the write itself. The cast is scoped to these
+  // assignments so the repository METHODS the tests call below still type-check
+  // against the real signatures; loosening `repo` itself would let a renamed
+  // method silently become a no-op stub.
+  const stubs = repo as unknown as Record<string, unknown>;
+  stubs.verifyOwnershipAndNotRevoked = async () => undefined;
+  stubs.bumpIconSetVersion = async () => undefined;
+  stubs.publishIconSetChangeEvent = async () => undefined;
+  stubs.transformIconToFrontend = (row: unknown) => row;
+  stubs.transformOverrideToFrontend = (row: unknown) => row;
 
   return { repo, captured };
 }

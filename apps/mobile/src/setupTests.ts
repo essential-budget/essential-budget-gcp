@@ -1,3 +1,6 @@
+// coverage-ignore-file: the vitest setup file itself. It runs BEFORE every
+// test to patch jsdom gaps (ResizeObserver, scrollIntoView, matchMedia); it
+// cannot be imported by a test and so can never be 'covered' by one.
 // Add to src/setupTests.ts
 import { install } from 'full-icu';
 
@@ -52,4 +55,13 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     unobserve() {}
     disconnect() {}
   } as unknown as typeof ResizeObserver;
+}
+
+// Mock scrollIntoView: jsdom does not implement it, and several components
+// scroll a selected row into view (TreeLegend's selection effect, the grids).
+// Without the stub those calls throw from inside a timer, AFTER the test that
+// triggered them has finished, which vitest reports as an unhandled error
+// rather than a test failure and which no assertion can catch.
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = function scrollIntoView() {};
 }

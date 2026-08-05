@@ -51,3 +51,17 @@ export const ROUTES = {
   USER_SETTINGS: '/user/settings',
   USER_NOTIFICATIONS: '/user/notifications',
 };
+
+/**
+ * The two share-link routes render for signed-out visitors: a published
+ * list/recipe snapshot is world-readable by design (its API is mounted before
+ * auth), and the public-budget preview carries its own Sign In Required state.
+ * The global signed-out redirect must leave both alone or the designed
+ * signed-out surfaces can never render.
+ */
+export function isPublicSharePath(pathname: string): boolean {
+  return (
+    /^\/published\/[^/]+\/?$/.test(pathname) ||
+    /^\/budgets\/[^/]+\/public\/?$/.test(pathname)
+  );
+}

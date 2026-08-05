@@ -136,12 +136,75 @@ export function useRecipeDetail(budgetId: string, recipeId: string) {
     [budgetId, recipeId, request],
   );
 
+  /**
+   * Photo mutations (recipe photos plan, P.7).
+   *
+   * All three await SSE confirmation. The backend publishes the existing
+   * `recipe` event for photo writes, so the confirmation resolves instead of
+   * timing out, and a collaborator's gallery updates live without new plumbing.
+   *
+   * None is optimistic. Upload cannot be: the photo does not exist until the
+   * server has processed and moderated it, and showing a thumbnail that
+   * moderation then withdraws is worse than showing a spinner. Delete and
+   * set-primary follow it so the gallery has one consistent behaviour rather
+   * than two, and each is a single fast call.
+   */
+  const uploadPhoto = useCallback(
+    (imageBase64: string, mimeType: string) =>
+      request(
+        (opts) =>
+          recipeApiService.uploadImage(
+            budgetId,
+            recipeId,
+            imageBase64,
+            mimeType,
+            opts,
+          ),
+        {
+          context: 'add recipe photo',
+          awaitSSEConfirmation: true,
+        },
+      ),
+    [budgetId, recipeId, request],
+  );
+
+  const deletePhoto = useCallback(
+    (imageId: string) =>
+      request(
+        (opts) =>
+          recipeApiService.deleteImage(budgetId, recipeId, imageId, opts),
+        {
+          context: 'delete recipe photo',
+          successMessage: 'Photo deleted',
+          awaitSSEConfirmation: true,
+        },
+      ),
+    [budgetId, recipeId, request],
+  );
+
+  const setPrimaryPhoto = useCallback(
+    (imageId: string) =>
+      request(
+        (opts) =>
+          recipeApiService.setPrimaryImage(budgetId, recipeId, imageId, opts),
+        {
+          context: 'set primary recipe photo',
+          awaitSSEConfirmation: true,
+        },
+      ),
+    [budgetId, recipeId, request],
+  );
+
   return {
     detail,
+    images: detail?.images ?? [],
     isLoading,
     error,
     reload: load,
     saveRecipe,
     deleteRecipe,
+    uploadPhoto,
+    deletePhoto,
+    setPrimaryPhoto,
   };
 }

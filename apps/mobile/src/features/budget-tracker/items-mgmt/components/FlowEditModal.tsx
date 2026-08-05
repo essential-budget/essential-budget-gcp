@@ -20,6 +20,9 @@ import {
 } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { isVersionConflictError } from '@eb-app/sse-client';
+import { VersionConflictModal } from '@/core/components/VersionConflictModal';
+import { conflictVersion } from '@/features/budget-tracker/utils/conflictVersion';
 import {
   addOutline,
   alertCircleOutline,
@@ -41,6 +44,7 @@ import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleU
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
 import FlowDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/FlowDeleteConfirmDialog';
+import ScheduleDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
 import {
   SelectionModal,
@@ -53,6 +57,7 @@ import './FlowEditModal.scss';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useFlowForm } from '../hooks/useFlowForm';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 
 interface FlowEditModalProps {
   isOpen: boolean;
@@ -78,6 +83,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
   const { requestOrThrow } = useApiRequest();
+  const dateFormat = useDateFormatPreference();
   const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   const [loadedFlows, setLoadedFlows] = useState<Flow[]>([]);
@@ -163,6 +169,15 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
     null,
   );
   const [showReassignPicker, setShowReassignPicker] = useState(false);
+  // Index of the schedule row awaiting delete confirmation, or null.
+  const [scheduleDeleteIndex, setScheduleDeleteIndex] = useState<number | null>(
+    null,
+  );
+  // Set when a save loses a race with a collaborator's save.
+  const [versionConflict, setVersionConflict] = useState<{
+    version: number;
+    data: Flow;
+  } | null>(null);
 
   // Helper to check if category is top-level (handles both undefined and empty string)
   const isTopLevel = (c: Category) => !c.par || c.par === '';
@@ -327,7 +342,30 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
     await performSave();
   };
 
-  const performSave = async () => {
+  /** "Retry My Changes" on a conflict: save again against the server's version. */
+  const handleConflictRetry = async (serverVersion: number) => {
+    setVersionConflict(null);
+    setIsSaving(true);
+    try {
+      await performSave(serverVersion);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  /** "Use Server Version": drop this edit and close. The service's flow stream
+   * already carries the collaborator's version. */
+  const handleConflictUseServer = () => {
+    setVersionConflict(null);
+    markAsClosing();
+    onClose();
+  };
+
+  /**
+   * @param versionOverride the server's current version, passed when the user
+   *   picks "Retry My Changes" on a conflict so the retry is not stale too.
+   */
+  const performSave = async (versionOverride?: number) => {
     const account = liveAccounts.find((a) => a.id === formData.act);
     const category = liveCategories.find((c) => c.id === formData.cat);
 
@@ -338,6 +376,13 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
     const baseFlow: Flow = {
       id: isEditing ? flow!.id : '',
       bgt: isEditing ? flow!.bgt : '',
+      // Sending the version is what turns a concurrent edit into a rejection
+      // instead of a silent overwrite: flow.repository.update only checks when
+      // `ver` is present. New flows have nothing to conflict with, and legacy
+      // rows can carry ver 0, which UpdateFlowSchema rejects as non-positive
+      // (see the note in BudgetTrackerService.updateFlow) - those keep the old
+      // last-write-wins behaviour rather than failing to save at all.
+      ...(isEditing && conflictVersion(versionOverride ?? flow?.ver)),
       nm: formData.nm.trim(),
       des: formData.des.trim(),
       act: formData.act,
@@ -351,7 +396,8 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
             ? Math.max(...flowsToCheck.map((i) => i.sort)) + 1
             : 100,
       bnk: formData.bnk?.trim() || undefined,
-      trk: formData.trk || false,
+      prg: formData.prg || false,
+      rng: formData.rng || false,
       sch: formData.sch as Flow['sch'],
       account,
       category,
@@ -372,14 +418,29 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
       .map((s) => s.id!);
 
     // Save flow with SSE confirmation tracking
-    await requestOrThrow(
-      (opts) => budgetTrackerService.saveFlow(baseFlow, true, opts),
-      {
-        context: 'save flow',
-        awaitSSEConfirmation: true,
-        showErrorToast: false,
-      },
-    );
+    try {
+      await requestOrThrow(
+        (opts) => budgetTrackerService.saveFlow(baseFlow, true, opts),
+        {
+          context: 'save flow',
+          awaitSSEConfirmation: true,
+          showErrorToast: false,
+        },
+      );
+    } catch (error) {
+      // A collaborator saved first. Keep the form open with the user's edits
+      // and let them choose, rather than letting StandardModalLayout turn this
+      // into a plain error toast.
+      if (isVersionConflictError(error)) {
+        isClosingRef.current = false;
+        setVersionConflict({
+          version: error.currentVersion,
+          data: error.currentData as Flow,
+        });
+        return;
+      }
+      throw error;
+    }
 
     // Clean up customizations for deleted schedules (fire-and-forget;
     // allSettled never rejects, so per-schedule failures are absorbed).
@@ -484,10 +545,61 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
     );
   };
 
-  // Schedule deletion with customization warning
+  /** The saved schedule behind a form row, or undefined for an unsaved one. */
+  const originalScheduleAt = (index: number) => {
+    const originalIndex = scheduleKeys[index]?.originalIndex;
+    return originalIndex !== null && originalIndex !== undefined
+      ? flow?.sch?.[originalIndex]
+      : undefined;
+  };
+
+  /** What deleting the schedule at `index` costs the user. */
+  const scheduleDeleteImpact = (index: number) => {
+    const original = originalScheduleAt(index);
+    if (!original?.id) return null;
+
+    const changes = budgetTrackerService.getChangesForSchedule(original.id);
+    const transactions = changes.flatMap((c) => c.txs ?? []);
+    return {
+      scheduleId: original.id,
+      analysis: {
+        requiresClearing: true,
+        affectedChanges: changes,
+        transactionCount: transactions.length,
+        transactionTotal: transactions.reduce(
+          (sum, tx) => sum + Math.abs(tx.amount),
+          0,
+        ),
+        reason: 'Schedule deleted',
+      },
+      // Resolved and deleted events keep their History rows, but the delete
+      // trigger nulls history.schedule_id, so canUndoHistoryItem refuses them
+      // from then on. Worth saying out loud before the user confirms.
+      historyEventCount:
+        (original.res?.length || 0) + (original.del?.length || 0),
+    };
+  };
+
+  // Schedule deletion. A schedule that has never been saved, and one with
+  // nothing attached, goes straight away; anything with customizations,
+  // transactions, or history warns first.
   const handleScheduleDeleteClick = (index: number) => {
-    // No customizations check - delete directly (customizations cleared on save)
-    handleDeleteSchedule(index);
+    const impact = scheduleDeleteImpact(index);
+    if (
+      !impact ||
+      (impact.analysis.affectedChanges.length === 0 &&
+        impact.historyEventCount === 0)
+    ) {
+      handleDeleteSchedule(index);
+      return;
+    }
+    setScheduleDeleteIndex(index);
+  };
+
+  const handleScheduleDeleteConfirm = () => {
+    if (scheduleDeleteIndex === null) return;
+    handleDeleteSchedule(scheduleDeleteIndex);
+    setScheduleDeleteIndex(null);
   };
 
   const handleModalClose = () => {
@@ -622,7 +734,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
               <FieldLabel
                 label="Bank Transaction Merchant Name"
                 required={false}
-                info="The merchant name from your bank transactions. Used by AI to match transactions with scheduled payments to automatically resolve payments in your planner."
+                info="The merchant name as it appears on your bank statement. Used to match bank and uploaded transactions to this flow's scheduled payments."
                 infoTriggerId="bank-merchant-info"
               />
               {isReadOnly || liveAccounts.some((a) => a.plaidAccountId) ? (
@@ -885,44 +997,48 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
             <IonItem lines="full">
               <IonLabel>
                 <FieldLabel
-                  label="Transaction Tracking"
+                  label="Show Spending Progress"
                   required={false}
-                  info="Add transactions manually or use AI to match from bank statements. Track actual amounts against your budget for expenses or variable income like tips and commissions."
-                  infoTriggerId="track-spending-info"
+                  info="Show a progress bar on this flow's planner rows as transactions are recorded against the planned amount."
+                  infoTriggerId="show-progress-info"
                   stacked
                 />
               </IonLabel>
               <EBToggle
                 slot="end"
-                checked={formData.trk || false}
-                onIonChange={(e) => {
-                  const isTracking = e.detail.checked;
-                  setFormData((prev) => {
-                    // When enabling tracking, trim recurring schedules to single day/date
-                    const updatedSchedules = isTracking
-                      ? prev.sch.map((schedule) => ({
-                          ...schedule,
-                          // Trim to first date only for recurring monthly schedules
-                          dts:
-                            schedule.dts && schedule.dts.length > 1
-                              ? [schedule.dts[0]]
-                              : schedule.dts,
-                          // Trim to first day only for recurring weekly schedules
-                          dys:
-                            schedule.dys && schedule.dys.length > 1
-                              ? [schedule.dys[0]]
-                              : schedule.dys,
-                        }))
-                      : prev.sch;
-                    return {
-                      ...prev,
-                      trk: isTracking,
-                      sch: updatedSchedules,
-                    };
-                  });
-                }}
+                checked={formData.prg || false}
+                onIonChange={(e) =>
+                  setFormData((prev) => ({ ...prev, prg: e.detail.checked }))
+                }
                 disabled={isSaving || isReadOnly}
-                aria-label="Transaction Tracking"
+                aria-label="Show Spending Progress"
+              />
+            </IonItem>
+          )}
+
+          {!isTransferType && (
+            <IonItem lines="full">
+              <IonLabel>
+                <FieldLabel
+                  label="Due Over a Date Range"
+                  required={false}
+                  info="The expense covers the stretch from each occurrence to the day before the next, like groceries across the month, instead of falling due on a single date. The event shows the date range and resolves once its recorded transactions reach the planned amount."
+                  infoTriggerId="date-range-info"
+                  stacked
+                />
+              </IonLabel>
+              <EBToggle
+                slot="end"
+                checked={formData.rng || false}
+                onIonChange={(e) =>
+                  // Display only: the range each event covers is derived from
+                  // the schedule's next occurrence at render time
+                  // (calculateEventDateRange), so the schedule is never
+                  // rewritten to fit it.
+                  setFormData((prev) => ({ ...prev, rng: e.detail.checked }))
+                }
+                disabled={isSaving || isReadOnly}
+                aria-label="Due Over a Date Range"
               />
             </IonItem>
           )}
@@ -1006,7 +1122,12 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
                     />
                   )}
                   <IonLabel>
-                    {formatScheduleSummary(schedule as any, currency, index)}
+                    {formatScheduleSummary(
+                      schedule as any,
+                      currency,
+                      index,
+                      dateFormat,
+                    )}
                   </IonLabel>
                   {!isReadOnly && (
                     <IonButtons slot="end">
@@ -1034,7 +1155,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
                       hasAttemptedSave || scheduleHasErrors(index)
                     }
                     disabled={isReadOnly}
-                    isTracking={formData.trk || false}
+                    isTracking={formData.rng || false}
                     eventChangesCount={eventChangesCount}
                     activeTransactionsCount={activeTransactionsCount}
                   />
@@ -1075,6 +1196,40 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
         )}
       </IonContent>
 
+      {/* Someone else saved this flow first */}
+      {versionConflict && (
+        <VersionConflictModal
+          isOpen={true}
+          onClose={() => setVersionConflict(null)}
+          serverData={versionConflict.data}
+          serverVersion={versionConflict.version}
+          entityType="flow"
+          entityName={formData.nm}
+          isRetrying={isSaving}
+          onRetry={(serverVersion) => void handleConflictRetry(serverVersion)}
+          onUseServerVersion={handleConflictUseServer}
+        />
+      )}
+
+      {/* Schedule Delete Confirmation Dialog */}
+      {scheduleDeleteIndex !== null &&
+        (() => {
+          const impact = scheduleDeleteImpact(scheduleDeleteIndex);
+          if (!impact) return null;
+          return (
+            <ScheduleDeleteConfirmDialog
+              isOpen={true}
+              onClose={() => setScheduleDeleteIndex(null)}
+              onConfirm={handleScheduleDeleteConfirm}
+              analysis={impact.analysis}
+              scheduleIndex={scheduleDeleteIndex}
+              historyEventCount={impact.historyEventCount}
+              budgetId={flow?.bgt}
+              scheduleId={impact.scheduleId}
+            />
+          );
+        })()}
+
       {/* Flow Delete Confirmation Dialog */}
       {showDeleteConfirmDialog && flow && (
         <FlowDeleteConfirmDialog
@@ -1114,8 +1269,9 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
             ...prev,
             cat: id,
             xfr: isTransfer ? prev.xfr : undefined,
-            // Clear transaction tracking when switching to transfer (transfers don't support tracking)
-            trk: isTransfer ? false : prev.trk,
+            // Transfers are dated moves between accounts: clear both settings.
+            prg: isTransfer ? false : prev.prg,
+            rng: isTransfer ? false : prev.rng,
           }));
           markTouched('cat');
         }}

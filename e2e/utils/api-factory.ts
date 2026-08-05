@@ -12,8 +12,9 @@
 
 import { APIRequestContext, expect, request } from '@playwright/test';
 import { TEST_USER } from '../fixtures/test-users';
+import { E2E_BACKEND_URL } from '../fixtures/test-env';
 
-const BACKEND_URL = 'http://localhost:3000';
+const BACKEND_URL = E2E_BACKEND_URL;
 const FIREBASE_AUTH_EMULATOR_HOST = 'localhost:9099';
 
 export interface ApiClient {

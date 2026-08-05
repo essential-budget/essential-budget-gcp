@@ -9,7 +9,7 @@
  *
  * Permission Matrix:
  * - Read (findByBudgetId, findById, findIdNamePairs): owner, editor, viewer ✅ | pending, rejected, revoked, outsider ❌
- * - Write (create, update, delete, bulkCreate): owner, editor ✅ | viewer, pending, rejected, revoked, outsider ❌
+ * - Write (create, update, delete): owner, editor ✅ | viewer, pending, rejected, revoked, outsider ❌
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -378,95 +378,5 @@ describe('Account Repository RLS (ACC-R01 to ACC-W04)', () => {
   });
 
   // ==========================================================================
-  // ACC-W04: bulkCreate
   // ==========================================================================
-
-  describe('ACC-W04: bulkCreate', () => {
-    describe('Allowed: owner, editor', () => {
-      it.each(PERMISSION_MATRIX.writeAllowed)(
-        '%s can bulk create accounts',
-        async (role: PermissionLevel) => {
-          const user = getUser(role);
-          const beforeCount = (
-            await accountRepo.findByBudgetId(
-              fixture.owner.pgUserId,
-              fixture.budget.id,
-            )
-          ).length;
-
-          await accountRepo.bulkCreate(user.pgUserId, fixture.budget.id, [
-            {
-              name: `Bulk Account 1 by ${role}`,
-              balance: 100,
-              sortOrder: 200,
-              type: 'checking',
-            },
-            {
-              name: `Bulk Account 2 by ${role}`,
-              balance: 200,
-              sortOrder: 201,
-              type: 'savings',
-            },
-          ]);
-
-          const afterAccounts = await accountRepo.findByBudgetId(
-            fixture.owner.pgUserId,
-            fixture.budget.id,
-          );
-          const afterCount = afterAccounts.length;
-          expect(afterCount).toBe(beforeCount + 2);
-
-          // Cleanup - find and delete created accounts by name pattern
-          const createdAccounts = afterAccounts.filter((a) =>
-            a.nm.includes(`by ${role}`),
-          );
-          for (const account of createdAccounts) {
-            await accountRepo.delete(fixture.owner.pgUserId, account.id);
-          }
-        },
-      );
-    });
-
-    describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.writeDenied)(
-        '%s cannot bulk create accounts',
-        async (role: PermissionLevel) => {
-          const user = getUser(role);
-          const beforeCount = (
-            await accountRepo.findByBudgetId(
-              fixture.owner.pgUserId,
-              fixture.budget.id,
-            )
-          ).length;
-
-          try {
-            await accountRepo.bulkCreate(user.pgUserId, fixture.budget.id, [
-              {
-                name: `Unauthorized Bulk 1 by ${role}`,
-                balance: 9999,
-                sortOrder: 900,
-                type: 'checking',
-              },
-              {
-                name: `Unauthorized Bulk 2 by ${role}`,
-                balance: 9999,
-                sortOrder: 901,
-                type: 'savings',
-              },
-            ]);
-          } catch {
-            // Expected
-          }
-
-          const afterCount = (
-            await accountRepo.findByBudgetId(
-              fixture.owner.pgUserId,
-              fixture.budget.id,
-            )
-          ).length;
-          expect(afterCount).toBe(beforeCount);
-        },
-      );
-    });
-  });
 });

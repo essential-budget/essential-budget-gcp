@@ -1136,7 +1136,7 @@ describe('FlowEventCalculator', () => {
       const schedule = createSchedule({ id: 'sch-trk', amt: 5000 }); // Budgeted: $50
       const item = createItem(account, category, [schedule], {
         nm: 'Groceries',
-        trk: true,
+        rng: true,
       });
 
       const change: FlowEventChange = {
@@ -1442,7 +1442,7 @@ describe('FlowEventCalculator', () => {
     });
   });
 
-  describe('Transaction Tracking Period Calculation', () => {
+  describe('Event date range calculation', () => {
     it('should use schedule end date for one-time tracking events', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
@@ -1458,7 +1458,7 @@ describe('FlowEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], {
         nm: 'Tracked Expense',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       const events = calculateFlowEvents({
@@ -1489,7 +1489,7 @@ describe('FlowEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], {
         nm: 'Tracked Expense',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       const events = calculateFlowEvents({
@@ -1507,7 +1507,7 @@ describe('FlowEventCalculator', () => {
       expect(events[0].periodEnd).toBe('2025-01-15');
     });
 
-    it('should not set period for non-tracking one-time events', () => {
+    it('should not set a range for dated one-time events', () => {
       const account = createAccount({ bal: 100000 });
       const category = createCategory({ typ: 'E' });
 
@@ -1522,7 +1522,7 @@ describe('FlowEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], {
         nm: 'Non-Tracked Expense',
-        trk: false, // Tracking disabled
+        rng: false, // Due Over a Date Range off
       });
 
       const events = calculateFlowEvents({
@@ -1556,7 +1556,7 @@ describe('FlowEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], {
         nm: 'Monthly Tracked',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       const events = calculateFlowEvents({
@@ -2150,7 +2150,7 @@ describe('FlowEventCalculator', () => {
       }); // Budgeted: $50
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       // Transactions total $70 (greater than budgeted $50)
@@ -2193,7 +2193,7 @@ describe('FlowEventCalculator', () => {
       }); // Budgeted: $100
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       // Transactions total $30 (less than budgeted $100)
@@ -2236,7 +2236,7 @@ describe('FlowEventCalculator', () => {
       }); // Budgeted: $500
       const item = createItem(account, incomeCategory, [schedule], {
         nm: 'Side Gig',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       // Transactions total $800 (greater than budgeted $500)
@@ -2269,7 +2269,7 @@ describe('FlowEventCalculator', () => {
       expect(headers[0].inc).toBe(80000);
     });
 
-    it('should not apply tracking logic to non-tracking flows with transactions', () => {
+    it('applies actuals math to any flow with transactions (D6: tracking retired)', () => {
       const account = createAccount({ bal: 100000 });
       const expenseCategory = createCategory({ typ: 'E' });
       const schedule = createSchedule({
@@ -2278,11 +2278,12 @@ describe('FlowEventCalculator', () => {
         on: DateUtils.toDateAtNoon('2025-01-15'),
       }); // Budgeted: $50
       const item = createItem(account, expenseCategory, [schedule], {
-        nm: 'Non-Tracked',
-        trk: false, // Tracking NOT enabled
+        nm: 'Dated Bill',
+        rng: false, // due on a date, not over a range
       });
 
-      // Even if transactions exist, tracking logic should not apply
+      // Transactions gate the actuals math on their own now: a dated bill
+      // with receipts recorded reflects what was actually spent.
       const change: FlowEventChange = {
         id: 'change-1',
         budgetId: 'budget-1',
@@ -2308,8 +2309,8 @@ describe('FlowEventCalculator', () => {
       const headers = getHeaders(result);
 
       expect(headers).toHaveLength(1);
-      // Should use budgeted amount since trk is false
-      expect(headers[0].exp).toBe(-5000);
+      // max(budgeted $50, transactions $70) = $70
+      expect(headers[0].exp).toBe(-7000);
     });
 
     it('should create separate headers for different months', () => {
@@ -2379,7 +2380,7 @@ describe('FlowEventCalculator', () => {
             on: DateUtils.toDateAtNoon('2025-01-10'),
           }),
         ],
-        { id: 'item-1', nm: 'Fixed Bill', trk: false },
+        { id: 'item-1', nm: 'Fixed Bill', rng: false },
       );
 
       // Tracking item: budgeted $50, transactions $70
@@ -2393,7 +2394,7 @@ describe('FlowEventCalculator', () => {
             on: DateUtils.toDateAtNoon('2025-01-20'),
           }),
         ],
-        { id: 'item-2', nm: 'Groceries', trk: true },
+        { id: 'item-2', nm: 'Groceries', rng: true },
       );
 
       const change: FlowEventChange = {
@@ -2440,7 +2441,7 @@ describe('FlowEventCalculator', () => {
       });
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
-        trk: true,
+        rng: true,
       });
 
       const change: FlowEventChange = {
@@ -2575,7 +2576,7 @@ describe('FlowEventCalculator', () => {
             on: DateUtils.toDateAtNoon('2025-01-20'),
           }),
         ],
-        { id: 'item-groceries', nm: 'Groceries', trk: true },
+        { id: 'item-groceries', nm: 'Groceries', rng: true },
       );
 
       // 5. Coffee: -$50 expense from Credit Card (Jan 25)
@@ -2696,7 +2697,7 @@ describe('FlowEventCalculator', () => {
             on: DateUtils.toDateAtNoon('2025-01-20'),
           }),
         ],
-        { id: 'item-jan-trk', nm: 'Jan Groceries', trk: true },
+        { id: 'item-jan-trk', nm: 'Jan Groceries', rng: true },
       );
 
       // February: Income $2000, Tracking expense budgeted $100 with $80 in transactions (under budget)
@@ -2723,7 +2724,7 @@ describe('FlowEventCalculator', () => {
             on: DateUtils.toDateAtNoon('2025-02-20'),
           }),
         ],
-        { id: 'item-feb-trk', nm: 'Feb Groceries', trk: true },
+        { id: 'item-feb-trk', nm: 'Feb Groceries', rng: true },
       );
 
       const janChange: FlowEventChange = {
@@ -2793,7 +2794,7 @@ describe('FlowEventCalculator', () => {
 
       const item = createItem(account, category, [schedule], {
         nm: 'Test Expense',
-        trk: false, // Not tracking
+        rng: false, // Not tracking
       });
 
       const events = calculateEventsWithTotals({
@@ -2824,7 +2825,7 @@ describe('FlowEventCalculator', () => {
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
         nm: 'Test Expense',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       const events = calculateEventsWithTotals({
@@ -2855,7 +2856,7 @@ describe('FlowEventCalculator', () => {
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
         nm: 'Test Expense',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       const change: FlowEventChange = {
@@ -2899,7 +2900,7 @@ describe('FlowEventCalculator', () => {
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
         nm: 'Test Expense',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       const change: FlowEventChange = {
@@ -2943,7 +2944,7 @@ describe('FlowEventCalculator', () => {
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
         nm: 'Test Income',
-        trk: true, // Tracking enabled
+        rng: true, // Due Over a Date Range on
       });
 
       const change: FlowEventChange = {
@@ -3181,7 +3182,7 @@ describe('FlowEventCalculator', () => {
 
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
-        trk: true,
+        rng: true,
       });
 
       // Two transactions totaling $30 — already applied to account.bal.
@@ -3233,7 +3234,7 @@ describe('FlowEventCalculator', () => {
 
       const item = createItem(account, expenseCategory, [schedule], {
         nm: 'Groceries',
-        trk: true,
+        rng: true,
       });
 
       // Transactions total $70 (over budget) — already applied.
@@ -3350,7 +3351,7 @@ describe('FlowEventCalculator', () => {
       const account = createAccount();
       const category = createCategory({ typ: 'E' });
       const schedule = createSchedule({ amt: 5000 });
-      const item = createItem(account, category, [schedule], { trk: false });
+      const item = createItem(account, category, [schedule], { rng: false });
 
       const events = calculateFlowEvents({
         flows: [item],
@@ -3372,7 +3373,7 @@ describe('FlowEventCalculator', () => {
       const account = createAccount();
       const category = createCategory({ typ: 'E' });
       const schedule = createSchedule({ amt: 10000 });
-      const item = createItem(account, category, [schedule], { trk: true });
+      const item = createItem(account, category, [schedule], { rng: true });
 
       const events = calculateFlowEvents({
         flows: [item],
@@ -3400,7 +3401,7 @@ describe('FlowEventCalculator', () => {
       });
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
-        trk: true,
+        rng: true,
       });
       const change: FlowEventChange = {
         id: 'c-1',
@@ -3443,7 +3444,7 @@ describe('FlowEventCalculator', () => {
       });
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
-        trk: true,
+        rng: true,
       });
       const change: FlowEventChange = {
         id: 'c-1',
@@ -3483,7 +3484,7 @@ describe('FlowEventCalculator', () => {
       });
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
-        trk: true,
+        rng: true,
       });
       const change: FlowEventChange = {
         id: 'c-1',
@@ -3522,7 +3523,7 @@ describe('FlowEventCalculator', () => {
       });
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
-        trk: true,
+        rng: true,
       });
       const change: FlowEventChange = {
         id: 'c-1',
@@ -3562,7 +3563,7 @@ describe('FlowEventCalculator', () => {
       });
       const item = createItem(account, category, [schedule], {
         id: 'item-1',
-        trk: false,
+        rng: false,
       });
       const change: FlowEventChange = {
         id: 'c-1',
@@ -4248,11 +4249,11 @@ describe('FlowEventCalculator', () => {
     });
   });
 
-  describe('Transaction Tracking Period Calculation (repeating schedules)', () => {
+  describe('Event date range calculation (repeating schedules)', () => {
     function trackedEvents(schedule: Schedule): FlowEvent[] {
       const account = createAccount();
       const category = createCategory({ typ: 'E' });
-      const item = createItem(account, category, [schedule], { trk: true });
+      const item = createItem(account, category, [schedule], { rng: true });
       return calculateFlowEvents({
         flows: [item],
         changes: [],
@@ -4347,7 +4348,7 @@ describe('FlowEventCalculator', () => {
       expect(events[0].periodEnd).toBe('2025-02-27');
     });
 
-    it('should use the calendar month for multi-day monthly schedules', () => {
+    it('should split the month between the dates of a multi-day monthly schedule', () => {
       const events = trackedEvents(
         createSchedule({
           amt: 5000,
@@ -4359,10 +4360,13 @@ describe('FlowEventCalculator', () => {
         }),
       );
       expect(events).toHaveLength(2);
-      events.forEach((e) => {
-        expect(e.periodStart).toBe('2025-01-01');
-        expect(e.periodEnd).toBe('2025-01-31');
-      });
+      // Each event ends the day before the next one, so a purchase in the
+      // month belongs to exactly one of them. These used to both claim the
+      // whole calendar month, leaving mid-month spending unattributable.
+      expect(events[0].periodStart).toBe('2025-01-01');
+      expect(events[0].periodEnd).toBe('2025-01-14');
+      expect(events[1].periodStart).toBe('2025-01-15');
+      expect(events[1].periodEnd).toBe('2025-01-31');
     });
 
     it('should extend N months minus one day for every-N-months multi-day schedules', () => {
@@ -4378,8 +4382,10 @@ describe('FlowEventCalculator', () => {
         }),
       );
       expect(events).toHaveLength(2);
+      // The next occurrence after Jan 15 is the first selected date of the
+      // next active month (Apr 1), so this event owns the skipped months.
       expect(events[1].periodStart).toBe('2025-01-15');
-      expect(events[1].periodEnd).toBe('2025-04-14');
+      expect(events[1].periodEnd).toBe('2025-03-31');
     });
 
     it('should clamp every-N-months periods that start on day 31', () => {
@@ -4396,9 +4402,11 @@ describe('FlowEventCalculator', () => {
       );
       expect(events).toHaveLength(1);
       expect(events[0].periodStart).toBe('2025-12-31');
-      // Dec 31 + 2 months clamps to Feb 28, so the period ends Feb 27.
-      // Regression: month arithmetic on day 31 used to overflow into March.
-      expect(events[0].periodEnd).toBe('2026-02-27');
+      // Nothing is selected later in December, so the next occurrence is the
+      // FIRST selected date of the next active month (Feb 15), not this date
+      // two months on. Regression: month arithmetic on day 31 used to
+      // overflow into March.
+      expect(events[0].periodEnd).toBe('2026-02-14');
     });
   });
 

@@ -16,12 +16,12 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const itemEvent = data as FlowEvent;
   const budgetedAmount = value ?? 0;
 
-  // Tracking events whose transactions have already moved account.bal at
-  // insert time: primary number is the *remaining* projection — what the
-  // running balance still has to absorb. Original budget shows struck-
-  // through above so the user keeps the planned-vs-actual reference. The
-  // actuals (and percent) live next to the progress bar in the Name cell.
-  const hasInsertedTxs = !!itemEvent.item.trk && itemEvent.txTotal > 0;
+  // Events whose transactions have already moved account.bal at insert
+  // time: primary number is the *remaining* projection — what the running
+  // balance still has to absorb. Original budget shows struck-through above
+  // so the user keeps the planned-vs-actual reference. The actuals (and
+  // percent) live next to the progress bar in the Name cell.
+  const hasInsertedTxs = itemEvent.txTotal > 0;
 
   if (hasInsertedTxs) {
     const remainingProjection = itemEvent.remAmt;
@@ -35,7 +35,7 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
           alignItems: 'flex-end',
           lineHeight: '1.2',
         }}
-        title="Top: budgeted amount. Bottom: amount remaining to apply to running balance. Actuals already moved from bank balance at insert time."
+        title="Top: the amount you planned. Bottom: what is still to come out of your running balance. The transactions you have recorded already moved it."
       >
         <IonText
           style={{
@@ -54,7 +54,7 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
     );
   }
 
-  // Non-tracking event, or tracking event with no transactions yet.
+  // Event with no transactions recorded yet.
   const isNegative = itemEvent.effAmt < 0;
   return (
     <span className={isNegative ? 'negative-value' : ''}>

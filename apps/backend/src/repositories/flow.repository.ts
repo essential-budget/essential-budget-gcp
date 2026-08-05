@@ -80,7 +80,8 @@ interface DbFlow {
   description?: string | null;
   bank_description?: string | null;
   plaid_stream_id?: string | null;
-  track_actuals: boolean;
+  show_progress: boolean;
+  spans_period: boolean;
   auto_pay: boolean;
   sort_order: number;
   version: number;
@@ -284,13 +285,14 @@ export class FlowRepository extends BaseRepository<Flow> {
         const [flow] = await this.sqlClient`
         INSERT INTO flows (
           budget_id, account_id, category_id, transfer_to_account_id, name, description,
-          bank_description, plaid_stream_id, track_actuals, auto_pay, sort_order
+          bank_description, plaid_stream_id, show_progress, spans_period, auto_pay, sort_order
         )
         SELECT
           ${budgetId}, ${flowData.act || ''}, ${flowData.cat || ''},
           ${flowData.xfr || null},
           ${flowData.nm}, ${flowData.des || null},
-          ${flowData.bnk || null}, ${flowData.plaidStreamId || null}, ${flowData.trk || false},
+          ${flowData.bnk || null}, ${flowData.plaidStreamId || null}, ${flowData.prg || false},
+          ${flowData.rng || false},
           ${flowData.auto || false}, ${flowData.sort || 100}
         WHERE EXISTS (
           SELECT 1 FROM budget_access ba
@@ -397,7 +399,8 @@ export class FlowRepository extends BaseRepository<Flow> {
           name: flow.name,
           description: flow.description,
           bank_description: flow.bank_description,
-          track_actuals: flow.track_actuals,
+          show_progress: flow.show_progress,
+          spans_period: flow.spans_period,
           auto_pay: flow.auto_pay,
           sort_order: flow.sort_order,
           version: flow.version ?? 1, // New flows start at version 1
@@ -476,7 +479,8 @@ export class FlowRepository extends BaseRepository<Flow> {
     if (data.bnk !== undefined) updateData.bank_description = data.bnk;
     if (data.plaidStreamId !== undefined)
       updateData.plaid_stream_id = data.plaidStreamId;
-    if (data.trk !== undefined) updateData.track_actuals = data.trk;
+    if (data.prg !== undefined) updateData.show_progress = data.prg;
+    if (data.rng !== undefined) updateData.spans_period = data.rng;
     if (data.auto !== undefined) updateData.auto_pay = data.auto;
     if (data.sort !== undefined) updateData.sort_order = data.sort;
 
@@ -1961,7 +1965,8 @@ export class FlowRepository extends BaseRepository<Flow> {
       description: flow.description,
       bank_description: flow.bank_description,
       plaid_stream_id: flow.plaid_stream_id,
-      track_actuals: flow.track_actuals,
+      show_progress: flow.show_progress,
+      spans_period: flow.spans_period,
       auto_pay: flow.auto_pay,
       sort_order: flow.sort_order,
       version: flow.version,
@@ -2023,7 +2028,8 @@ export class FlowRepository extends BaseRepository<Flow> {
       description: flow.description,
       bank_description: flow.bank_description,
       plaid_stream_id: flow.plaid_stream_id,
-      track_actuals: flow.track_actuals,
+      show_progress: flow.show_progress,
+      spans_period: flow.spans_period,
       auto_pay: flow.auto_pay,
       sort_order: flow.sort_order,
       version: flow.version,
@@ -2126,8 +2132,10 @@ export class FlowRepository extends BaseRepository<Flow> {
       sort: Number(flow.sort_order),
       bnk: flow.bank_description,
       plaidStreamId: flow.plaid_stream_id || undefined,
-      // Transfers cannot have transaction tracking - ignore trk if category is transfer
-      trk: flow.category?.type === 'T' ? false : flow.track_actuals,
+      // Transfers are always dated moves between accounts: they never show a
+      // progress bar and never span a period, whatever is stored.
+      prg: flow.category?.type === 'T' ? false : flow.show_progress,
+      rng: flow.category?.type === 'T' ? false : flow.spans_period,
       // NOTE: del and res are now on each schedule in sch[], not on flow
       txHsh: txHsh.length > 0 ? txHsh : undefined,
       sch: schedules,
@@ -2162,7 +2170,7 @@ export class FlowRepository extends BaseRepository<Flow> {
       account_id: string | null;
       category_id: string | null;
       transfer_to_account_id: string | null;
-      track_actuals: boolean;
+      spans_period: boolean;
       account_name: string | null;
       category_name: string | null;
       category_type: string | null;
@@ -2180,7 +2188,7 @@ export class FlowRepository extends BaseRepository<Flow> {
         i.account_id,
         i.category_id,
         i.transfer_to_account_id,
-        i.track_actuals,
+        i.spans_period,
         a.name as account_name,
         cat.name as category_name,
         cat.type as category_type,
@@ -2193,63 +2201,6 @@ export class FlowRepository extends BaseRepository<Flow> {
         AND i.budget_id = ${budgetId}
         AND ba.shared_with_user_id = ${pgUserId}::uuid
         AND ba.accepted_at IS NOT NULL
-    `;
-  }
-
-  // ============================================================================
-  // BULK RESTORE METHODS (for AtomicOperations service - no SSE events)
-  // ============================================================================
-
-  /**
-   * Bulk create flows for restore operations
-   * Does not emit SSE events - caller handles event publishing
-   * Note: Positions (res/del) are stored per-schedule in the schedules JSON
-   * @param pgUserId PostgreSQL user ID for RLS verification
-   * @param budgetId Budget ID
-   * @param flows Flows to create
-   */
-  async bulkCreate(
-    pgUserId: string,
-    budgetId: string,
-    flows: Array<{
-      accountId: string | null;
-      categoryId: string | null;
-      name: string;
-      schedules: string; // JSON string with schedule-level res/del arrays
-      trackingMode: boolean;
-      sortOrder: number;
-    }>,
-  ): Promise<void> {
-    if (flows.length === 0) return;
-
-    const accountIds = flows.map((i) => i.accountId);
-    const categoryIds = flows.map((i) => i.categoryId);
-    const names = flows.map((i) => i.name);
-    const schedules = flows.map((i) => i.schedules);
-    const trackingModes = flows.map((i) => i.trackingMode);
-    const sortOrders = flows.map((i) => i.sortOrder);
-
-    // Defense-in-depth: Atomic INSERT with RLS check
-    await this.sqlClient`
-      INSERT INTO flows (
-        budget_id, account_id, category_id, name, schedules,
-        tracking_mode, sort_order
-      )
-      SELECT
-        ${budgetId}::uuid,
-        unnest(${accountIds}::uuid[]),
-        unnest(${categoryIds}::uuid[]),
-        unnest(${names}::text[]),
-        unnest(${schedules}::jsonb[]),
-        unnest(${trackingModes}::boolean[]),
-        unnest(${sortOrders}::int[])
-      WHERE EXISTS (
-        SELECT 1 FROM budget_access ba
-        WHERE ba.budget_id = ${budgetId}::uuid
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-          AND ba.permission IN ('edit', 'owner')
-      )
     `;
   }
 

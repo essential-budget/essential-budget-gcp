@@ -48,9 +48,15 @@ export const SHARE_TOGGLE_USER = {
   DISPLAY_NAME: 'Share Toggle',
 };
 
-// Well-known UUIDs for predictable test assertions
-export const TEST_BUDGET_ID = '00000000-0000-0000-0000-000000000001';
-export const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
+// Well-known UUIDs for predictable test assertions.
+//
+// Keep the `-4000-8000-` version/variant nibbles: Zod 4's `.uuid()` is
+// RFC 4122 strict, so an all-zero version like
+// `00000000-0000-0000-0000-000000000001` is rejected as malformed by every
+// route that validates an id in the request body. Postgres accepts it, so the
+// failure only shows up as a 400 from those endpoints.
+export const TEST_BUDGET_ID = '00000000-0000-4000-8000-000000000001';
+export const STRANGER_BUDGET_ID = '00000000-0000-4000-8000-000000000002';
 // Dedicated budgets so specs that mutate sharing state never collide with
 // each other or with the authorization assertions about Test Budget (and
 // so no spec needs the rate-limited create-budget API: free tier allows 3
@@ -126,20 +132,27 @@ export const SHARE_TOGGLE_BUDGET_ID = '00000000-0000-4000-8000-000000000012';
  * create-budget API (the suite is at the monthly create cap). */
 export const PDF_IMPORT_BUDGET_ID = '00000000-0000-4000-8000-000000000013';
 
+/** Docs-screenshots published budget ('Coaching Demo'): seeded already public
+ * under DOCS_SCREENSHOTS=1 so the preview card, masked viewer surfaces,
+ * profile Budgets tab, and Make Budget Private? dialog can be photographed
+ * without mutating the other fixture budgets mid-run. Keep in sync with
+ * seed-doc-screenshot-data.ts (seedDocScreenshotPublicBudget). */
+export const PUBLIC_DEMO_BUDGET_ID = 'dc000000-0000-4000-8000-000000000001';
+
 // Account IDs
-export const TEST_CHECKING_ID = 'a0000000-0000-0000-0000-000000000001';
-export const TEST_SAVINGS_ID = 'a0000000-0000-0000-0000-000000000002';
+export const TEST_CHECKING_ID = 'a0000000-0000-4000-8000-000000000001';
+export const TEST_SAVINGS_ID = 'a0000000-0000-4000-8000-000000000002';
 
 // Category IDs
-export const TEST_INCOME_CATEGORY_ID = 'c0000000-0000-0000-0000-000000000001';
-export const TEST_EXPENSE_CATEGORY_ID = 'c0000000-0000-0000-0000-000000000002';
-export const TEST_TRANSFER_CATEGORY_ID = 'c0000000-0000-0000-0000-000000000003';
+export const TEST_INCOME_CATEGORY_ID = 'c0000000-0000-4000-8000-000000000001';
+export const TEST_EXPENSE_CATEGORY_ID = 'c0000000-0000-4000-8000-000000000002';
+export const TEST_TRANSFER_CATEGORY_ID = 'c0000000-0000-4000-8000-000000000003';
 
 // Item IDs (using 'd' prefix - valid hex for "d"efault items)
-export const TEST_PAYCHECK_ITEM_ID = 'd0000000-0000-0000-0000-000000000001';
-export const TEST_RENT_ITEM_ID = 'd0000000-0000-0000-0000-000000000002';
-export const TEST_GROCERIES_ITEM_ID = 'd0000000-0000-0000-0000-000000000003';
-export const TEST_TRANSFER_ITEM_ID = 'd0000000-0000-0000-0000-000000000004';
+export const TEST_PAYCHECK_ITEM_ID = 'd0000000-0000-4000-8000-000000000001';
+export const TEST_RENT_ITEM_ID = 'd0000000-0000-4000-8000-000000000002';
+export const TEST_GROCERIES_ITEM_ID = 'd0000000-0000-4000-8000-000000000003';
+export const TEST_TRANSFER_ITEM_ID = 'd0000000-0000-4000-8000-000000000004';
 
 // Storage state file paths (absolute paths to avoid path resolution issues)
 const E2E_DIR = resolve(__dirname, '..');

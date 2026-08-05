@@ -33,8 +33,9 @@ const ResolveConfirmDialog: React.FC<ResolveConfirmDialogProps> = ({
   >
     <div style={{ padding: '16px' }}>
       <p style={{ marginBottom: '24px' }}>
-        This flow has transaction tracking enabled but no transactions have been
-        recorded. Would you like to add a transaction before resolving?
+        This flow is due over a date range, but no transactions have been
+        recorded on this event. Would you like to add a transaction before
+        resolving?
       </p>
       <div
         style={{

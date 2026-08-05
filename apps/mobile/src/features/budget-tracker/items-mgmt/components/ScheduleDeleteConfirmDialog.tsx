@@ -11,6 +11,10 @@ interface ScheduleDeleteConfirmDialogProps {
   onConfirm: () => void;
   analysis: ScheduleChangeAnalysis;
   scheduleIndex: number;
+  /** Resolved plus deleted events on the schedule. Their History rows survive
+   * the delete, but the delete trigger nulls `history.schedule_id`, so undo is
+   * refused on them from then on. */
+  historyEventCount?: number;
   /** When provided, the dialog also reports how many receipts the
    * deletion will unlink (receipt plan 1, section 6). */
   budgetId?: string;
@@ -29,6 +33,7 @@ const ScheduleDeleteConfirmDialog: React.FC<
   onConfirm,
   analysis,
   scheduleIndex,
+  historyEventCount = 0,
   budgetId,
   scheduleId,
 }) => {
@@ -74,23 +79,41 @@ const ScheduleDeleteConfirmDialog: React.FC<
             </p>
           </IonText>
 
-          <IonText color="danger">
-            <p>
-              <strong>This will permanently delete:</strong>
-            </p>
-            <ul style={{ margin: '8px 0', paddingLeft: '20px' }}>
-              <li>
-                {eventCount} event customization{eventCount !== 1 ? 's' : ''}
-              </li>
-              {hasTransactions && (
-                <li>
-                  {analysis.transactionCount} transaction
-                  {analysis.transactionCount !== 1 ? 's' : ''} totaling{' '}
-                  {formatCurrencyAmount(analysis.transactionTotal)}
-                </li>
-              )}
-            </ul>
-          </IonText>
+          {/* Only list what there actually is: a schedule can reach this
+              dialog on its History alone, and "0 event customizations" reads
+              like a warning about nothing. */}
+          {(eventCount > 0 || hasTransactions) && (
+            <IonText color="danger">
+              <p>
+                <strong>This will permanently delete:</strong>
+              </p>
+              <ul style={{ margin: '8px 0', paddingLeft: '20px' }}>
+                {eventCount > 0 && (
+                  <li>
+                    {eventCount} event customization
+                    {eventCount !== 1 ? 's' : ''}
+                  </li>
+                )}
+                {hasTransactions && (
+                  <li>
+                    {analysis.transactionCount} transaction
+                    {analysis.transactionCount !== 1 ? 's' : ''} totaling{' '}
+                    {formatCurrencyAmount(analysis.transactionTotal)}
+                  </li>
+                )}
+              </ul>
+            </IonText>
+          )}
+          {historyEventCount > 0 && (
+            <IonText data-testid="history-undo-warning">
+              <p>
+                {historyEventCount} resolved or deleted event
+                {historyEventCount !== 1 ? 's' : ''} stay
+                {historyEventCount === 1 ? 's' : ''} on your History, but can no
+                longer be undone once this schedule is gone.
+              </p>
+            </IonText>
+          )}
           {receiptCount > 0 && (
             <IonText data-testid="receipts-unlink-count">
               <p>

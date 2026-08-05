@@ -259,7 +259,7 @@ function input(over: Partial<BuildProposalInput> = {}): BuildProposalInput {
     totals: { sub: 399, tax: 0, tip: null, tot: 399 },
     lines: [{ id: 'l1', prod: 'milk', taxonomyVer: 1, tot: 399, disc: false }],
     rules: [{ prod: 'milk', taxonomyVer: 1, flowId: 'A' }],
-    flows: [{ id: 'A', nm: 'Groceries', trk: false }],
+    flows: [{ id: 'A', nm: 'Groceries' }],
     events: [
       {
         schId: 'sch-A',
@@ -323,7 +323,7 @@ describe('confirmAssociation', () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it('commits a valid plan and reports what posted + which Flows were tracked (both wire keys)', async () => {
+  it('commits a valid plan and reports what posted', async () => {
     const commit = mock(async (..._a: unknown[]) => ({
       posted: 1,
       resolved: 1,
@@ -338,10 +338,9 @@ describe('confirmAssociation', () => {
       response: {
         posted: 1,
         resolved: 1,
-        flowsTracked: ['A'],
       },
     });
-    // The commit received the built matches + the off-tracking Flow to turn on.
+    // The commit received the built matches (tracking retired: no flip list).
     const args = commit.mock.calls[0]?.[0] as {
       matches: Array<{
         flowId: string;
@@ -350,7 +349,6 @@ describe('confirmAssociation', () => {
         dueDate: string;
         amountCents: number;
       }>;
-      flowsToTrack: string[];
       receiptDateIso: string;
       description: string;
       bankMatched: boolean;
@@ -364,7 +362,7 @@ describe('confirmAssociation', () => {
         amountCents: 399,
       },
     ]);
-    expect(args.flowsToTrack).toEqual(['A']);
+    expect(args).not.toHaveProperty('flowsToTrack');
     expect(args.receiptDateIso).toBe('2026-06-15');
     expect(args.description).toBe('Test Mart');
     expect(args.bankMatched).toBe(false); // D8: cash/unsynced -> balance moves
@@ -453,7 +451,7 @@ describe('confirmAssociation', () => {
     );
     expect(result).toEqual({
       status: 'ok',
-      response: { posted: 0, resolved: 0, flowsTracked: [] },
+      response: { posted: 0, resolved: 0 },
     });
     expect(commit).not.toHaveBeenCalled();
   });

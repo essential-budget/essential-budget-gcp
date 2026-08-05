@@ -26,11 +26,22 @@ export const AccountPage: React.FC = () => {
     'Failed to delete account. Please try again or contact support.',
   );
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const [soleOwnedBudgetNames, setSoleOwnedBudgetNames] = React.useState<
+    string[] | null
+  >(null);
 
   const userRepository = React.useMemo(() => new ApiUserRepository(), []);
 
   const handleDeleteAccount = () => {
     setShowDeleteConfirm(true);
+    // Best-effort: name the budgets the dialog warns will be deleted
+    // (D-019). Until the list arrives, and if the request fails, the dialog
+    // shows its generic bullet; the confirmation is never blocked on this.
+    setSoleOwnedBudgetNames(null);
+    userRepository
+      .getSoleOwnedBudgets()
+      .then((budgets) => setSoleOwnedBudgetNames(budgets.map((b) => b.name)))
+      .catch(() => setSoleOwnedBudgetNames(null));
   };
 
   const confirmDeleteAccount = async () => {
@@ -64,7 +75,9 @@ export const AccountPage: React.FC = () => {
       setErrorToastMessage(
         code === 'PADDLE_CANCEL_FAILED'
           ? 'We could not cancel your subscription. Try again in a few minutes, or contact support.'
-          : 'Failed to delete account. Please try again or contact support.',
+          : code === 'PLAID_DISCONNECT_FAILED'
+            ? 'We could not disconnect your bank connections. Try again in a few minutes, or contact support.'
+            : 'Failed to delete account. Please try again or contact support.',
       );
       setShowErrorToast(true);
     } finally {
@@ -106,6 +119,7 @@ export const AccountPage: React.FC = () => {
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={confirmDeleteAccount}
         isDeleting={isDeleting}
+        soleOwnedBudgetNames={soleOwnedBudgetNames}
       />
 
       {/* Success Dialog */}

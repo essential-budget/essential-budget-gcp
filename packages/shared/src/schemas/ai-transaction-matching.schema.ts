@@ -15,7 +15,7 @@ import { z } from 'zod';
  *   {
  *     actId: "account-uuid",
  *     events: [
- *       { flowId: "flow-uuid", pos: 0, trk: false, matches: [{ hash: "..." }] }
+ *       { flowId: "flow-uuid", pos: 0, rng: false, matches: [{ hash: "..." }] }
  *     ]
  *   }
  * ]
@@ -49,7 +49,11 @@ const rawFlowEventMatchSchema = z.object({
     .min(0)
     .max(10000)
     .describe('Event position (0-based index)'),
-  trk: z.boolean().describe('Whether this is a tracking flow'),
+  rng: z
+    .boolean()
+    .describe(
+      'Whether this flow is due over a date range (accumulates transactions across its period)',
+    ),
   matches: z
     .array(rawTransactionMatchSchema)
     .min(1)
@@ -118,14 +122,30 @@ const aiTransactionMatchSchema = z
  * Matched flow event - accepts any matches array for initial parsing
  * Empty matches are filtered out at the account level via transform
  */
-const aiFlowEventMatchLooseSchema = z
-  .object({
-    flowId: requiredString, // UUID from scheduled event (abbreviated)
-    pos: coercedInt, // Event position (abbreviated from eventPos)
-    trk: nullableBoolean, // Is tracking flow (abbreviated from isTracking)
-    matches: z.array(aiTransactionMatchSchema), // No min - filtering happens at account level
-  })
-  .passthrough(); // Ignore extra fields AI might include (itemName, period)
+const aiFlowEventMatchLooseSchema = z.preprocess(
+  // Legacy alias: pre-rename payloads (recorded benchmark artifacts, an old
+  // BYOAI prompt's pasted response) carry `trk` where the wire now says `rng`.
+  (value) => {
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      !('rng' in value) &&
+      'trk' in value
+    ) {
+      const { trk, ...rest } = value as Record<string, unknown>;
+      return { ...rest, rng: trk };
+    }
+    return value;
+  },
+  z
+    .object({
+      flowId: requiredString, // UUID from scheduled event (abbreviated)
+      pos: coercedInt, // Event position (abbreviated from eventPos)
+      rng: nullableBoolean, // Due over a date range (period-accumulating flow)
+      matches: z.array(aiTransactionMatchSchema), // No min - filtering happens at account level
+    })
+    .passthrough(), // Ignore extra fields AI might include (itemName, period)
+);
 
 /**
  * Matched flow event with one or more transaction matches (output type after filtering)
@@ -134,7 +154,7 @@ const aiFlowEventMatchSchema = z
   .object({
     flowId: requiredString,
     pos: coercedInt,
-    trk: nullableBoolean,
+    rng: nullableBoolean,
     matches: z.array(aiTransactionMatchSchema).min(1),
   })
   .passthrough();

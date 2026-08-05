@@ -494,7 +494,7 @@ export const FeaturedThemeSchema = z.object({
   periodLikes: z.number(),
   isLiked: z.boolean(),
   creatorUn: z.string().nullable(),
-  /** First 5 palette colors from the theme's light variant, hex or CSS color names */
+  /** The theme's full light-variant palette, hex or CSS color names */
   palette: z.array(z.string()),
   /** Heading font name (Google Font or system font); null if the theme has no typography. */
   headingFont: z.string().nullable(),

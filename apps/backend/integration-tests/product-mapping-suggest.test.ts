@@ -50,7 +50,7 @@ async function makeItem(name: string): Promise<string> {
   await sql`INSERT INTO accounts (id, budget_id, name, balance, sort_order) VALUES (${accountId}, ${budgetId}, ${`Checking ${name}`}, 0, 0)`;
   await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${budgetId}, ${name}, 'E', 0)`;
   await sql`
-    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
     VALUES (${itemId}, ${budgetId}, ${accountId}, ${categoryId}, ${name}, true, 0)
   `;
   await sql`

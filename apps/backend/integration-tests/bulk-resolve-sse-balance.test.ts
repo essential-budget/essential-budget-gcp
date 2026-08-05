@@ -69,7 +69,7 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
     itemAId = randomUUID();
     itemBId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
       VALUES
         (${itemAId}, ${testBudgetId}, ${accountAId}, ${categoryId}, 'Walmart', true, false, 0),
         (${itemBId}, ${testBudgetId}, ${accountBId}, ${categoryId}, 'Costco',  true, false, 1)
@@ -128,7 +128,6 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
             scheduleId: scheduleAId,
             eventPos: 1,
             eventDueDate: tomorrow.toISOString(),
-            isTracking: true,
             transaction: {
               amount: expenseAmountA,
               date: '2026-04-20',
@@ -143,7 +142,6 @@ describe('bulk-resolve emits one composite SSE with affected accounts', () => {
             scheduleId: scheduleBId,
             eventPos: 1,
             eventDueDate: tomorrow.toISOString(),
-            isTracking: true,
             transaction: {
               amount: expenseAmountB,
               date: '2026-04-20',

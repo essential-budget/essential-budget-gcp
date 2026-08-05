@@ -21,7 +21,7 @@ import {
   selectInstitutionsToBackfill,
   backfillInstitutions,
 } from '../services/PlaidInstitutionBackfill';
-import { requirePremium } from '../middleware/auth';
+import { requirePremium, requireAuth } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 import {
   publishPlaidEvent,
@@ -217,8 +217,16 @@ app.post(
 // GET /api/plaid/accounts
 // ============================================
 // Gets all connected Plaid accounts for the user
-// Premium: REQUIRED
-app.get('/accounts', requirePremium, async (c) => {
+// Premium: NOT REQUIRED. Adding a bank is premium (create-link-token,
+// exchange-token), and so is every pull (/transactions, /transactions/stored,
+// /balances). Listing is not: reconnecting and disconnecting are deliberately
+// open to any signed-in user ("users must be able to fix connections", see
+// plaid-manage.routes.ts), and this is the only route that reaches them. With
+// it gated, a lapsed subscriber's connections were paused AND invisible, so
+// they could not disconnect the bank they were no longer using. The query is
+// scoped to the caller's own items, so a user who never linked a bank gets an
+// empty list.
+app.get('/accounts', requireAuth, async (c) => {
   const pgUserId = c.get('pgUserId')!;
 
   try {

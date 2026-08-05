@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test';
 import { test } from '../../fixtures/auth.fixture';
 import { captureDocShot } from '../../utils/screenshots';
 import {
+  clickGridRow,
+  scrollGridUntilRowVisible,
   waitForAppReady,
   waitForGridToLoad,
   waitForModalInteractive,
@@ -34,15 +36,6 @@ test.describe('Account and settings documentation screenshots', () => {
     await captureDocShot(page, card, 'accessibility-date-format');
   });
 
-  test('captures the empty Linked Accounts card', async ({ authedPage }) => {
-    const page = authedPage as Page;
-    await openSettings(page);
-    const card = page.locator('#connected-banks');
-    await expect(card).toBeVisible();
-    await expect(card.getByText('No banks connected')).toBeVisible();
-    await captureDocShot(page, card, 'bank-linking-empty');
-  });
-
   test('captures notification settings', async ({ authedPage }) => {
     const page = authedPage as Page;
     await openSettings(page);
@@ -50,10 +43,37 @@ test.describe('Account and settings documentation screenshots', () => {
     await card.getByRole('button', { name: 'Notification Settings' }).click();
     const modal = page.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
+    const alertsHeader = modal.getByText('Alerts by type', { exact: true });
+    await expect(alertsHeader).toBeVisible();
+    // Anchor the Alerts by type section to the top of the frame so the
+    // per-type toggle rows are what the shot shows.
+    await modal.evaluate((el) => {
+      const header = Array.from(el.querySelectorAll('ion-list-header')).find(
+        (h) => h.textContent?.includes('Alerts by type'),
+      );
+      header?.scrollIntoView({ block: 'start' });
+    });
+    await captureDocShot(page, modal, 'notifications-settings', {
+      preserveScroll: true,
+    });
+    // Second frame: the Bill reminders timing controls at the end of the
+    // dialog. Scroll to the LAST row (Delivery time); anchoring on Frequency
+    // no-ops when it already peeks over the bottom edge, which photographed
+    // the same Alerts-by-type frame twice.
+    await modal.evaluate((el) => {
+      const rows = Array.from(el.querySelectorAll('ion-item'));
+      const last = rows.find((r) => r.textContent?.includes('Delivery time'));
+      last?.scrollIntoView({ block: 'end' });
+    });
     await expect(
-      modal.getByText('Alerts by type', { exact: true }),
+      modal.getByText('Show past-due bills', { exact: true }),
     ).toBeVisible();
-    await captureDocShot(page, modal, 'notifications-settings');
+    await expect(
+      modal.getByText('Delivery time', { exact: true }),
+    ).toBeVisible();
+    await captureDocShot(page, modal, 'notifications-bill-settings', {
+      preserveScroll: true,
+    });
   });
 
   test('captures the account menu', async ({ authedPage }) => {
@@ -62,9 +82,14 @@ test.describe('Account and settings documentation screenshots', () => {
     await waitForAppReady(page);
     await page.getByRole('button', { name: 'Menu' }).click();
     await expect(page.getByText('Profile', { exact: true })).toBeVisible();
-    await expect(page.getByText('Billing', { exact: true })).toBeVisible();
+    // The five User rows are what the docs section describes; they sit below
+    // the fold, so bring that section (and the Company rows after it) into
+    // the frame before shooting.
+    await page.getByText('Sign Out', { exact: true }).scrollIntoViewIfNeeded();
+    await page.mouse.move(2, 2);
     await captureDocShot(page, page.locator('body'), 'account-menu', {
       preserveState: true,
+      preserveScroll: true,
     });
   });
 
@@ -75,6 +100,10 @@ test.describe('Account and settings documentation screenshots', () => {
     await expect(
       page.getByText('Subscription Status', { exact: true }),
     ).toBeVisible();
+    // The docs fixture seeds a real active Paddle subscription (not the e2e
+    // manual override), so the paid-state rows must render.
+    await expect(page.getByText('Premium Plan', { exact: true })).toBeVisible();
+    await expect(page.getByText('$11.99 per month')).toBeVisible();
     await captureDocShot(page, page.locator('body'), 'account-billing');
     await captureDocShot(
       page,
@@ -90,7 +119,62 @@ test.describe('Account and settings documentation screenshots', () => {
     const grid = page.getByTestId('budgets-data-grid');
     await expect(grid).toBeVisible();
     await waitForGridToLoad(grid);
+    // Select a top row so Create Backup, Open Budget, and Edit Budget render
+    // enabled the way the docs section describes them.
+    const row = await scrollGridUntilRowVisible(grid, "Jordan's Personal");
+    await clickGridRow(row);
+    await expect(grid.locator('.ag-row-selected')).toHaveCount(1);
+    await page.mouse.move(2, 2);
     await captureDocShot(page, page.locator('body'), 'account-budget-toolbar');
+  });
+
+  test('captures the backup dialog', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto('/tracker/budgets');
+    await waitForAppReady(page);
+    const grid = page.getByTestId('budgets-data-grid');
+    await waitForGridToLoad(grid);
+    const row = await scrollGridUntilRowVisible(grid, "Jordan's Personal");
+    await clickGridRow(row);
+    await page.getByRole('button', { name: 'Create Backup' }).click();
+    const modal = page.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(modal);
+    await expect(
+      modal.getByText('Backup Options', { exact: true }),
+    ).toBeVisible();
+    // D-001: balances never leave in a backup; the dialog says so in place
+    // of the removed Include-account-balances toggle.
+    await expect(
+      modal.getByText(/Account balances are not included in backups/),
+    ).toBeVisible();
+    await expect(
+      modal.getByText('Select Flows', { exact: true }),
+    ).toBeVisible();
+    await captureDocShot(page, modal, 'account-backup-dialog');
+  });
+
+  test('captures the restore dialog', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await page.goto('/tracker/budgets');
+    await waitForAppReady(page);
+    const grid = page.getByTestId('budgets-data-grid');
+    await waitForGridToLoad(grid);
+    await page.getByRole('button', { name: 'Restore' }).click();
+    const modal = page.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(modal);
+    await expect(modal.getByText('Drop your backup file here')).toBeVisible();
+    await captureDocShot(page, modal, 'account-restore-dialog');
+  });
+
+  test('captures the clear local data card', async ({ authedPage }) => {
+    const page = authedPage as Page;
+    await openSettings(page);
+    const card = page.locator('#clear-data');
+    await card.scrollIntoViewIfNeeded();
+    await expect(
+      card.getByRole('button', { name: 'Clear Local Data' }),
+    ).toBeVisible();
+    await captureDocShot(page, card, 'account-clear-local-data');
   });
 
   test('captures account deletion confirmation', async ({ authedPage }) => {

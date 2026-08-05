@@ -10,6 +10,7 @@ import {
   IonLabel,
   IonRadio,
   IonRadioGroup,
+  IonTextarea,
   useIonAlert,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
@@ -78,6 +79,7 @@ const PublicBudgetView: React.FC = () => {
   const [hasAlreadyAdded, setHasAlreadyAdded] = useState(false);
   const [showReportForm, setShowReportForm] = useState(false);
   const [selectedReason, setSelectedReason] = useState<FlagReason | null>(null);
+  const [reportComment, setReportComment] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
 
   useEffect(() => {
@@ -151,9 +153,9 @@ const PublicBudgetView: React.FC = () => {
           {
             text: 'Login',
             handler: () => {
-              // Redirect to login with return URL
+              // The login page reads `redirect` and returns here after sign-in.
               history.push(
-                `/login?returnUrl=${encodeURIComponent(window.location.pathname)}`,
+                `${ROUTES.LOGIN}?redirect=${encodeURIComponent(window.location.pathname)}`,
               );
             },
           },
@@ -205,10 +207,16 @@ const PublicBudgetView: React.FC = () => {
 
   const handleSubmitReport = async () => {
     if (!selectedReason || !budget) return;
+    // The backend requires a comment when the reason is Other.
+    const comment =
+      selectedReason === 'other'
+        ? reportComment.trim() || undefined
+        : undefined;
+    if (selectedReason === 'other' && !comment) return;
     setSubmittingReport(true);
     await request(
       (opts) =>
-        notificationApi.flagBudget(budget.id, selectedReason, undefined, opts),
+        notificationApi.flagBudget(budget.id, selectedReason, comment, opts),
       {
         context: 'report budget',
         successMessage: 'Budget reported. The owner has been blocked.',
@@ -266,7 +274,7 @@ const PublicBudgetView: React.FC = () => {
             <IonButton
               onClick={() =>
                 history.push(
-                  `${ROUTES.LOGIN}?returnUrl=${encodeURIComponent(window.location.pathname)}`,
+                  `${ROUTES.LOGIN}?redirect=${encodeURIComponent(window.location.pathname)}`,
                 )
               }
             >
@@ -333,6 +341,20 @@ const PublicBudgetView: React.FC = () => {
                     )}
                   </IonRadioGroup>
                 </IonList>
+                {selectedReason === 'other' && (
+                  <IonItem lines="full">
+                    <IonTextarea
+                      label="Tell us what's wrong"
+                      labelPlacement="stacked"
+                      placeholder="Describe the problem"
+                      value={reportComment}
+                      autoGrow
+                      maxlength={1000}
+                      disabled={submittingReport}
+                      onIonInput={(e) => setReportComment(e.detail.value ?? '')}
+                    />
+                  </IonItem>
+                )}
                 <div className="report-actions">
                   <IonButton
                     expand="block"
@@ -341,6 +363,7 @@ const PublicBudgetView: React.FC = () => {
                     onClick={() => {
                       setShowReportForm(false);
                       setSelectedReason(null);
+                      setReportComment('');
                     }}
                     disabled={submittingReport}
                   >
@@ -351,7 +374,11 @@ const PublicBudgetView: React.FC = () => {
                     fill="solid"
                     color="danger"
                     onClick={handleSubmitReport}
-                    disabled={!selectedReason || submittingReport}
+                    disabled={
+                      !selectedReason ||
+                      submittingReport ||
+                      (selectedReason === 'other' && !reportComment.trim())
+                    }
                   >
                     {submittingReport ? (
                       <IonSpinner name="dots" />

@@ -209,14 +209,25 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
     return source[key] ?? 0;
   };
 
+  // Legend reads largest-first for the shown window (the folded "Other"
+  // stays last). Only the legend sorts: the series order keys the stack
+  // segment colors, which must stay stable while paging periods.
   const legendItems = useMemo<TreeLegendItem[]>(
     () =>
-      series.map((s) => ({
-        id: s.key,
-        name: s.label,
-        value: s.totalCents,
-        color: s.color,
-      })),
+      [...series]
+        .sort((a, b) =>
+          a.key === '__other__'
+            ? 1
+            : b.key === '__other__'
+              ? -1
+              : b.totalCents - a.totalCents,
+        )
+        .map((s) => ({
+          id: s.key,
+          name: s.label,
+          value: s.totalCents,
+          color: s.color,
+        })),
     [series],
   );
 

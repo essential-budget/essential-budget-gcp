@@ -114,6 +114,11 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
       >
         {/* Expand/collapse icon or spacer */}
         <div
+          // Addressable in its own right so a test can WAIT for the chevron
+          // instead of clicking the row's firstElementChild before it has
+          // rendered, which made the PricesReport expansion tests flaky
+          // (D-028).
+          data-testid={`legend-toggle-${item.id}`}
           style={{
             width: `${iconSize}px`,
             height: `${iconSize}px`,
@@ -253,7 +258,9 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               flexShrink: 0,
             }}
           >
-            {item.metadata?.startingValue !== undefined ? (
+            {item.metadata?.valueLabel !== undefined ? (
+              item.metadata.valueLabel
+            ) : item.metadata?.startingValue !== undefined ? (
               <>
                 {formatValue(item.metadata.startingValue)}
                 <span style={{ margin: '0 4px' }}>→</span>
@@ -263,6 +270,30 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               formatValue(item.value)
             )}
           </div>
+
+          {/* Optional trailing delta (e.g. a price-trend percentage). Tone
+              colors are semantic; the highlight contrast wins when selected. */}
+          {item.metadata?.deltaLabel !== undefined && (
+            <div
+              style={{
+                fontSize: `${fontSize}px`,
+                fontWeight: '500',
+                flexShrink: 0,
+                marginLeft: '8px',
+                minWidth: '3.4em',
+                textAlign: 'right',
+                color: isHighlighted
+                  ? 'var(--ion-color-primary-contrast, #ffffff)'
+                  : item.metadata.deltaTone === 'up'
+                    ? 'var(--ion-color-danger)'
+                    : item.metadata.deltaTone === 'down'
+                      ? 'var(--ion-color-success)'
+                      : 'var(--ion-color-medium)',
+              }}
+            >
+              {item.metadata.deltaLabel}
+            </div>
+          )}
         </div>
       </div>
 

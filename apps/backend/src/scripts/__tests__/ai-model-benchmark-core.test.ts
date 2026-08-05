@@ -1,17 +1,12 @@
-import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
-import type { AIMessage } from '../../lib/ai-providers/base.provider';
-import { GeminiProvider } from '../../lib/ai-providers/gemini.provider';
-import { buildClarifyMessages } from '../../services/receipt/product-clarify.core';
+import { afterEach, describe, expect, it } from 'bun:test';
 import {
   encodeCsvPrimitive,
   serializeCsvRows,
 } from '../../benchmarks/ai-models/csv';
 import {
   FixtureProvenanceSchema,
-  loadReceiptProductClarifyFixture,
   validateFixtureProvenance,
 } from '../../benchmarks/ai-models/fixture';
-import { hashBenchmarkContract } from '../../benchmarks/ai-models/hash';
 import {
   assertLiveBenchmarkAllowed,
   BENCHMARK_MAX_CONCURRENCY,
@@ -22,7 +17,6 @@ import {
   BENCHMARK_MODEL_IDS,
   GOOGLE_GENAI_SDK_VERSION,
 } from '../../benchmarks/ai-models/model-matrix';
-import { runReceiptProductClarifyBenchmark } from '../../benchmarks/ai-models/receipt-product-clarify';
 import {
   BenchmarkRunRowSchema,
   BenchmarkSummaryRowSchema,
@@ -72,16 +66,6 @@ describe('benchmark model and SDK matrix', () => {
 });
 
 describe('benchmark fixture provenance and production prompt reuse', () => {
-  it('loads a versioned synthetic fixture with expected facts and invariants', async () => {
-    const fixture = await loadReceiptProductClarifyFixture();
-
-    expect(fixture.provenance.kind).toBe('synthetic');
-    expect(fixture.provenance.public_safe).toBe(true);
-    expect(fixture.expected_version).toBe('1.0.0');
-    expect(fixture.expected.matches).toHaveLength(1);
-    expect(fixture.expected.invariants.length).toBeGreaterThan(0);
-  });
-
   it('rejects unclassified, private, and unattributed public fixture provenance', () => {
     expect(() => validateFixtureProvenance({ public_safe: true })).toThrow();
     expect(() =>
@@ -98,15 +82,6 @@ describe('benchmark fixture provenance and production prompt reuse', () => {
         description: 'missing attribution',
       }).success,
     ).toBe(false);
-  });
-
-  it('locks the directly invoked production prompt builder fingerprint', async () => {
-    const fixture = await loadReceiptProductClarifyFixture();
-    const messages = buildClarifyMessages(fixture.input.products);
-
-    expect(hashBenchmarkContract(messages)).toBe(
-      '87c29a54ff8b6d259c4b5eed87f948eafcccc9a005a54999518495c477806f86',
-    );
   });
 });
 
@@ -218,7 +193,7 @@ describe('benchmark schemas and CSV', () => {
       suite_version: '1.0.0',
       dataset_version: 'core-1.0.0',
       run_id: 'schema-test',
-      feature_id: 'receipt-product-clarify',
+      feature_id: 'product-flow-map',
       benchmark_id: 'canonical-product-exact-match',
       case_id: 'synthetic-001',
       repetition: 1,
@@ -270,7 +245,7 @@ describe('benchmark schemas and CSV', () => {
         suite_version: '1.0.0',
         dataset_version: 'core-1.0.0',
         run_id: 'summary-test',
-        feature_id: 'receipt-product-clarify',
+        feature_id: 'product-flow-map',
         benchmark_id: 'canonical-product-exact-match',
         model_id: 'gemini-3.6-flash',
         metric_id: 'canonical_exact_match',
@@ -287,171 +262,5 @@ describe('benchmark schemas and CSV', () => {
         eligible: true,
       }).success,
     ).toBe(true);
-  });
-});
-
-describe('receipt product clarification benchmark vertical', () => {
-  it('runs production prompt/provider/schema/parser contracts for every model', async () => {
-    process.env.GEMINI_API_KEY = 'test-key-never-sent';
-    const requests: Array<{
-      model: string;
-      contents: Array<{ parts: Array<{ text?: string }> }>;
-      config: Record<string, unknown>;
-    }> = [];
-    const generateContent = mock(async (request: (typeof requests)[number]) => {
-      requests.push(request);
-      return {
-        text: JSON.stringify({
-          matches: [{ id: 'synthetic-line-001', canonical: 'facial tissue' }],
-        }),
-        usageMetadata: {
-          promptTokenCount: 100,
-          candidatesTokenCount: 20,
-          thoughtsTokenCount: 5,
-        },
-        candidates: [{ finishReason: 'STOP' }],
-      };
-    });
-    const provider = new GeminiProvider();
-    Object.assign(provider as unknown as { client: unknown }, {
-      client: { models: { generateContent } },
-    });
-    const fixture = await loadReceiptProductClarifyFixture();
-    let tick = 0;
-
-    const result = await runReceiptProductClarifyBenchmark({
-      provider,
-      fixture,
-      runId: 'deterministic-core-test',
-      now: () => tick++,
-    });
-
-    expect(result.runs).toHaveLength(3);
-    expect(result.metrics).toHaveLength(6);
-    expect(result.runs.every((row) => row.passed)).toBe(true);
-    expect(result.runs.map((row) => row.model_id)).toEqual([
-      ...BENCHMARK_MODEL_IDS,
-    ]);
-    expect(result.runs.map((row) => row.effective_thinking_setting)).toEqual([
-      'model-default',
-      'level:medium',
-      'level:minimal',
-    ]);
-    expect(result.runs.map((row) => row.sampling_settings_present)).toEqual([
-      true,
-      false,
-      false,
-    ]);
-    expect(requests[0]?.config.temperature).toBe(0.2);
-    expect(requests[1]?.config.temperature).toBeUndefined();
-    expect(requests[2]?.config.temperature).toBeUndefined();
-    expect(
-      requests.every(
-        (request) => request.config.responseJsonSchema !== undefined,
-      ),
-    ).toBe(true);
-    const productionMessages: AIMessage[] = buildClarifyMessages(
-      fixture.input.products,
-    );
-    expect(requests[0]?.config.systemInstruction).toBe(
-      productionMessages[0]?.content,
-    );
-    expect(JSON.stringify(result)).not.toContain('"matches"');
-  });
-
-  it('preserves failed model rows and continues the matrix without retry', async () => {
-    process.env.GEMINI_API_KEY = 'test-key-never-sent';
-    const generateContent = mock(
-      async (request: { model: string }): Promise<Record<string, unknown>> => {
-        if (request.model === 'gemini-3.6-flash') {
-          throw new Error('provider unavailable');
-        }
-        return {
-          text: JSON.stringify({
-            matches: [{ id: 'synthetic-line-001', canonical: 'facial tissue' }],
-          }),
-          usageMetadata: {
-            promptTokenCount: 100,
-            candidatesTokenCount: 20,
-            thoughtsTokenCount: 0,
-          },
-          candidates: [{ finishReason: 'STOP' }],
-        };
-      },
-    );
-    const provider = new GeminiProvider();
-    Object.assign(provider as unknown as { client: unknown }, {
-      client: { models: { generateContent } },
-    });
-    const fixture = await loadReceiptProductClarifyFixture();
-    const errorLog = spyOn(console, 'error').mockImplementation(() => {});
-    let tick = 0;
-
-    try {
-      const result = await runReceiptProductClarifyBenchmark({
-        provider,
-        fixture,
-        runId: 'partial-results-test',
-        now: () => tick++,
-      });
-
-      expect(result.runs).toHaveLength(3);
-      expect(result.runs.map((row) => row.status)).toEqual([
-        'success',
-        'failed',
-        'success',
-      ]);
-      expect(generateContent).toHaveBeenCalledTimes(3);
-      expect(result.metrics).toHaveLength(6);
-    } finally {
-      errorLog.mockRestore();
-    }
-  });
-
-  it('records invalid response contracts without exposing completion text', async () => {
-    process.env.GEMINI_API_KEY = 'test-key-never-sent';
-    const generateContent = mock(async () => ({
-      text: '{invalid-json',
-      usageMetadata: {
-        promptTokenCount: 10,
-        candidatesTokenCount: 5,
-        thoughtsTokenCount: 0,
-      },
-      candidates: [{ finishReason: 'STOP' }],
-    }));
-    const provider = new GeminiProvider();
-    Object.assign(provider as unknown as { client: unknown }, {
-      client: { models: { generateContent } },
-    });
-    const fixture = await loadReceiptProductClarifyFixture();
-
-    const result = await runReceiptProductClarifyBenchmark({
-      provider,
-      fixture,
-      models: [
-        {
-          modelId: 'gemini-3.5-flash',
-          baseline: true,
-        },
-      ],
-      runId: 'invalid-contract-test',
-    });
-
-    expect(result.runs[0]?.status).toBe('invalid');
-    expect(result.runs[0]?.error_class).toBe('contract_invalid');
-    expect(JSON.stringify(result)).not.toContain('{invalid-json');
-  });
-
-  it('rejects non-positive repetition counts before provider execution', async () => {
-    const fixture = await loadReceiptProductClarifyFixture();
-
-    await expect(
-      runReceiptProductClarifyBenchmark({
-        provider: {} as GeminiProvider,
-        fixture,
-        repetitions: 0,
-        runId: 'invalid-repetition-test',
-      }),
-    ).rejects.toThrow('positive integer');
   });
 });

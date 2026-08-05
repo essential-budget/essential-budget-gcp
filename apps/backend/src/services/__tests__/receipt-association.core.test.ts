@@ -43,8 +43,8 @@ function rule(prod: string, flowId: string): ProposalRule {
   return { prod, taxonomyVer: 1, flowId };
 }
 
-function flow(id: string, nm: string, trk = false): ProposalFlow {
-  return { id, nm, trk };
+function flow(id: string, nm: string): ProposalFlow {
+  return { id, nm };
 }
 
 function evt(flowId: string, over: Partial<ProposalEvent> = {}): ProposalEvent {
@@ -70,7 +70,7 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 600, tax: 60, tip: null, tot: 660 },
       lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
       rules: [rule('milk', 'A'), rule('bread', 'B')],
-      flows: [flow('A', 'Groceries', true), flow('B', 'Bakery', true)],
+      flows: [flow('A', 'Groceries'), flow('B', 'Bakery')],
       events: [evt('A'), evt('B')],
     });
 
@@ -111,11 +111,10 @@ describe('buildProposedAssociation', () => {
       totals: { sub: 399, tax: 0, tip: null, tot: 399 },
       lines: [line('l1', 'milk', 399)],
       rules: [rule('milk', 'A')],
-      flows: [flow('A', 'Groceries', false)],
+      flows: [flow('A', 'Groceries')],
       events: [evt('A')],
     });
     const a = out.buckets[0];
-    expect(a.trk).toBe(false); // confirming will turn tracking ON (Q-c)
     expect(a.event).toEqual({
       schId: 'sch-A',
       pos: 0,
@@ -342,7 +341,7 @@ describe('buildCommitPlan', () => {
     totals: { sub: 399, tax: 0, tip: null, tot: 399 },
     lines: [line('l1', 'milk', 399)],
     rules: [rule('milk', 'A')],
-    flows: [flow('A', 'Groceries', false)],
+    flows: [flow('A', 'Groceries')],
     events: [evt('A')],
     ...over,
   });
@@ -353,7 +352,7 @@ describe('buildCommitPlan', () => {
         totals: { sub: 600, tax: 60, tip: null, tot: 660 },
         lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
         rules: [rule('milk', 'A'), rule('bread', 'B')],
-        flows: [flow('A', 'Groceries', false), flow('B', 'Bakery', false)],
+        flows: [flow('A', 'Groceries'), flow('B', 'Bakery')],
         events: [evt('A'), evt('B')],
       }),
     );
@@ -375,7 +374,6 @@ describe('buildCommitPlan', () => {
         amountCents: 221,
       },
     ]);
-    expect(plan.flowsToTrack).toEqual(['A', 'B']);
   });
 
   it('snapshots each bucket per-line composition (lines + fee + subtotal) for provenance (slice 3d)', () => {
@@ -386,7 +384,7 @@ describe('buildCommitPlan', () => {
         totals: { sub: 600, tax: 60, tip: null, tot: 660 },
         lines: [line('l1', 'milk', 399), line('l2', 'bread', 201)],
         rules: [rule('milk', 'A'), rule('bread', 'A')],
-        flows: [flow('A', 'Groceries', false)],
+        flows: [flow('A', 'Groceries')],
         events: [evt('A')],
       }),
     );
@@ -415,15 +413,6 @@ describe('buildCommitPlan', () => {
     expect(plan.compositions).toEqual([]);
   });
 
-  it('does not re-track a Flow whose tracking is already on', () => {
-    const plan = buildCommitPlan(
-      base({ flows: [flow('A', 'Groceries', true)] }),
-    );
-    expect(plan.valid).toBe(true);
-    expect(plan.flowsToTrack).toEqual([]);
-    expect(plan.matches).toHaveLength(1);
-  });
-
   it('rejects when a real product line is unmapped (D4b)', () => {
     const plan = buildCommitPlan(
       base({
@@ -435,7 +424,6 @@ describe('buildCommitPlan', () => {
     expect(plan.valid).toBe(false);
     expect(plan.reason).toBe('unmapped');
     expect(plan.matches).toEqual([]);
-    expect(plan.flowsToTrack).toEqual([]);
   });
 
   it('reports empty when nothing maps to a Flow', () => {
@@ -538,7 +526,7 @@ describe('toCommitEventOverrides', () => {
         totals: { sub: 399, tax: 0, tip: null, tot: 399 },
         lines: [line('l1', 'milk', 399)],
         rules: [rule('milk', 'A')],
-        flows: [flow('A', 'Groceries', false)],
+        flows: [flow('A', 'Groceries')],
         events: [
           evt('A', { schId: 'sch-A', pos: 0 }),
           evt('A', {

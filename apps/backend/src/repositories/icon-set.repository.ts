@@ -1156,6 +1156,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     limit = 20,
     offset = 0,
     bookmarkedOnly?: boolean,
+    likedOnly?: boolean,
   ): Promise<{ iconSets: IconSetListItem[]; totalCount: number }> {
     // row-security-ignore: fn_search_public_icon_sets only returns public icon sets
     const result = await this.sqlClient<
@@ -1180,20 +1181,18 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         ${query || null},
         ${sortBy},
         ${limit},
-        ${offset}
+        ${offset},
+        ${bookmarkedOnly ?? false},
+        ${likedOnly ?? false}
       )
     `;
 
-    // Filter by bookmarks if requested
-    const rowsToProcess = bookmarkedOnly
-      ? result.filter((row) => row.is_bookmarked)
-      : result;
-
-    // Total count is included in each row via window function
+    // Filtering happens inside the function, ahead of its LIMIT and window
+    // count. See the matching note in theme.repository.searchPublic.
     const totalCount =
       result.length > 0 ? parseInt(result[0].total_count, 10) : 0;
 
-    const iconSets = rowsToProcess.map((row) => ({
+    const iconSets = result.map((row) => ({
       id: row.id,
       nm: row.name,
       desc: row.description,
@@ -1541,14 +1540,21 @@ export class IconSetRepository extends BaseRepository<IconSet> {
     accessibleBudgets: Array<{ id: string; name: string }>;
     inaccessibleCount: number;
   }> {
+    // fn_icon_set_usage RETURNS TABLE, so it has to be selected FROM, not called
+    // in the select list. callFunction builds `SELECT fn(...)`, which yields a
+    // single composite column; `result[0].total_budgets` was then undefined,
+    // parseInt gave NaN, and NaN serialises to null. That is why the route
+    // answered `{"totalBudgets": null}` and the "in use" dialogs never opened.
     // row-security-ignore: fn_icon_set_usage handles access control internally
-    const result = await this.callFunction<
-      {
+    const result = await this.sqlClient<
+      Array<{
         total_budgets: string;
         accessible_budgets: Array<{ id: string; name: string }> | null;
         inaccessible_count: string;
-      }[]
-    >('fn_icon_set_usage', [userId, iconSetId]);
+      }>
+    >`
+      SELECT * FROM fn_icon_set_usage(${userId}, ${iconSetId})
+    `;
 
     if (!result || result.length === 0) {
       return { totalBudgets: 0, accessibleBudgets: [], inaccessibleCount: 0 };

@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 /**
  * Plaid update-mode reconciliation: transactional pinning (KEEP 3).

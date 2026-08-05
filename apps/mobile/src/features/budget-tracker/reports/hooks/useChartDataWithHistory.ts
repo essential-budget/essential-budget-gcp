@@ -530,7 +530,7 @@ export function useChartDataWithHistory(
       });
     } else {
       // Cache not ready - filter historyItems state by date range.
-      // The SSE subscription adds all items without filtering to avoid race conditions,
+      // The SSE subscription adds all history rows without filtering to avoid race conditions,
       // so we must filter here to ensure only items in the current period are used.
       currentHistoryItems = historyItems.filter((item) => {
         const itemDate = DateUtils.toDateAtNoon(item.payOn || item.due);
@@ -560,7 +560,7 @@ export function useChartDataWithHistory(
         : undefined;
 
     // Step 1: Merge history items if available
-    // Filter out items that are being undone (optimistically unresolved)
+    // Filter out history rows that are being undone (optimistically unresolved)
     let processedEvents: FlowEvent[];
     if (
       shouldFetchHistory &&
@@ -689,7 +689,7 @@ export function useChartDataWithHistory(
       });
 
       // Add back any optimistic events that were removed from itemEvents
-      // This happens when FlowEventState recalculates after SSE updates the item's res array
+      // This happens when FlowEventState recalculates after SSE updates the flow's res array
       //
       // IMPORTANT: Build a fresh map of existing events AFTER the .map() transform above,
       // keyed by item.id_schId_pos. This handles race conditions where:
@@ -901,7 +901,7 @@ export function useChartDataWithHistory(
           prevEvent.id !== currEvent.id ||
           prevEvent.amt !== currEvent.amt ||
           // Derived amount fields rendered by charts. Usually move together
-          // with amt/change.txs, but can change alone (e.g. item.trk toggled,
+          // with amt/change.txs, but can change alone (e.g. item.rng toggled,
           // or a resolved event's history.amt while bgtAmt keeps amt stable).
           prevEvent.effAmt !== currEvent.effAmt ||
           prevEvent.remAmt !== currEvent.remAmt ||

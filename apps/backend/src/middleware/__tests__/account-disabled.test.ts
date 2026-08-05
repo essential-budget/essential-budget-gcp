@@ -2,13 +2,28 @@
  * Account-disable enforcement tests (migration 070, finding B-H1).
  *
  * checkRevoked was removed from token verification; these tests pin the
- * replacement: users.disabled_at rejects on the very next request via the
- * auth middleware (reads and writes alike), the middleware-bypassing
- * POST /api/users/login has its own check, banned users never record
- * logins, and the admin endpoints are key-gated.
+ * middleware half of the replacement: users.disabled_at rejects on the very
+ * next request via requireAuth and requirePremium (reads and writes alike),
+ * banned users never record logins, and requireSysCheckKey (the gate on the
+ * admin disable/enable endpoints) admits only the configured key.
  *
  * Deliberately uses restorable spyOn (never mock.module): module mocks are
  * process-global in bun test and poison files that run later in the suite.
+ *
+ * IMPORT-GRAPH RULE (D-034): this file must not import ANY module under
+ * src/routes/. It runs in the middleware phase, before every route suite,
+ * and whatever it loads is initialized in bun's module registry before the
+ * route tests start mock.module-ing shared modules (db/config,
+ * middleware/auth, the repositories barrel). Route-layer modules preloaded
+ * here deadlocked that registry mid-run: the whole backend suite hung at 0%
+ * CPU with no failure and no timeout. Every placement was tried while fixing
+ * D-034 and hung the suite: the full routes/users.ts via mid-test await
+ * import, the extracted users-login.handler imported here, admin-users.routes
+ * imported here, and both of those imported from a routes-phase test file
+ * instead. The surviving split: this file tests middleware only, the login
+ * route's own disabled check runs against the real server in
+ * integration-tests/account-disable.test.ts, and the admin endpoints' key
+ * gate wiring does too.
  */
 
 process.env.DATABASE_URL =
@@ -20,6 +35,7 @@ import {
   it,
   spyOn,
   beforeEach,
+  afterEach,
   afterAll,
   type Mock,
 } from 'bun:test';
@@ -27,7 +43,7 @@ import { Hono } from 'hono';
 import { adminAuth } from '../../lib/firebase-admin';
 import { UserRepository } from '../../repositories/user.repository';
 import { createSubscriptionService } from '../../lib/services/subscription.service';
-import { requireAuth, requirePremium } from '../auth';
+import { requireAuth, requirePremium, requireSysCheckKey } from '../auth';
 import type { User } from '../../types/frontend-types';
 
 const FIREBASE_UID = 'fb-uid-disabled-tests';
@@ -158,44 +174,44 @@ describe('requirePremium account-status enforcement (shared path)', () => {
   });
 });
 
-describe('POST /api/users/login account-status enforcement (bypasses requireAuth)', () => {
-  beforeEach(() => resetUserRow());
+describe('requireSysCheckKey (gate on the admin disable/enable endpoints)', () => {
+  const originalKey = process.env.SYS_CHECK_API_KEY;
 
-  it('rejects a disabled existing user with 403 and records no login', async () => {
-    resetUserRow({ disabled_at: new Date() });
-    const { default: usersApp } = await import('../../routes/users');
-    const res = await usersApp.request('/login', {
-      method: 'POST',
-      headers: { ...authedHeaders, 'X-Client-Region': 'US' },
-    });
-    expect(res.status).toBe(403);
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.code).toBe('ACCOUNT_DISABLED');
-    expect(updateLoginSpy).not.toHaveBeenCalled();
+  afterEach(() => {
+    if (originalKey === undefined) {
+      delete process.env.SYS_CHECK_API_KEY;
+    } else {
+      process.env.SYS_CHECK_API_KEY = originalKey;
+    }
   });
 
-  it('still returns the user for an active existing US user (regression guard)', async () => {
-    const { default: usersApp } = await import('../../routes/users');
-    const res = await usersApp.request('/login', {
+  function makeGatedApp() {
+    const app = new Hono();
+    app.post('/gated', requireSysCheckKey, (c) => c.json({ ok: true }));
+    return app;
+  }
+
+  it('rejects with 401 when no key is configured, never reaching the handler', async () => {
+    delete process.env.SYS_CHECK_API_KEY;
+    const res = await makeGatedApp().request('/gated', { method: 'POST' });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects a wrong key with 401', async () => {
+    process.env.SYS_CHECK_API_KEY = 'right-key';
+    const res = await makeGatedApp().request('/gated', {
       method: 'POST',
-      headers: { ...authedHeaders, 'X-Client-Region': 'US' },
+      headers: { 'X-Sys-Check-Key': 'wrong-key' },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('admits the configured key', async () => {
+    process.env.SYS_CHECK_API_KEY = 'right-key';
+    const res = await makeGatedApp().request('/gated', {
+      method: 'POST',
+      headers: { 'X-Sys-Check-Key': 'right-key' },
     });
     expect(res.status).toBe(200);
-    expect(updateLoginSpy).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('admin disable/enable endpoints', () => {
-  it('rejects without the sys-check key (401), never touching the DB', async () => {
-    delete process.env.SYS_CHECK_API_KEY;
-    const { adminUsersApp } = await import('../../routes/admin-users.routes');
-    for (const path of ['/disable', '/enable']) {
-      const res = await adminUsersApp.request(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'a@b.com', reason: 'spam' }),
-      });
-      expect(res.status).toBe(401);
-    }
   });
 });

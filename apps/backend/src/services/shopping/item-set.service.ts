@@ -26,11 +26,16 @@ import type {
   BasketSummary,
   RecipeCost,
   PublishedSnapshot,
+  PublishedSnapshotImage,
   EstSource,
   CommunityGeoLevel,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { getProductPriceHistory } from './price-history.service';
-import { convertQuantity, dimensionOf } from './unit-conversion';
+import {
+  convertQuantity,
+  convertQuantityWithDensity,
+  dimensionOf,
+} from './unit-conversion';
 import {
   getCommunityAccess,
   getUserArea,
@@ -228,9 +233,11 @@ async function loadCommunityFallback(
 /**
  * Apply a unit price to an item, producing the computed enrichment. Lists
  * (purchase mode) multiply directly at typical-purchase granularity; recipes
- * (cooking mode) convert within-dimension and coarsen cross-dimension to an
- * `approx` typical-package estimate (D13). Exported so the unit-pricing rules
- * are tested directly, without a database.
+ * (cooking mode) convert within-dimension, then bridge volume <-> weight
+ * through the product's density where one exists (density plan D.2), and only
+ * then coarsen to an `approx` typical-package estimate (D13). Both the density
+ * and the coarsened path are flagged `approx`. Exported so the unit-pricing
+ * rules are tested directly, without a database.
  */
 export function applyUnitPrice(
   source: EstSource,
@@ -275,7 +282,27 @@ export function applyUnitPrice(
     };
   }
 
-  // Cross-dimension / unmodeled: coarsen to a typical-package estimate (D13).
+  // Cross-dimension: bridge volume <-> weight through the product's density
+  // where we have one (density plan D.2), so "1 cup ground beef" against a
+  // price per pound costs the cup rather than the whole pound - and "3 cups"
+  // costs three times as much, which the flat fallback below never did. The
+  // `approx` flag STAYS SET (locked decision 4): packing varies enough that
+  // the estimate label is still the honest one, so only the money moves.
+  const byDensity =
+    priceUnit != null
+      ? convertQuantityWithDensity(qty, itemUnit, priceUnit, item.prod)
+      : null;
+  if (byDensity != null) {
+    return {
+      estSource: source,
+      estUnitPrice: unitPrice,
+      lineTotal: Math.round(unitPrice * byDensity),
+      approx: true,
+    };
+  }
+
+  // No density for this product / unmodeled unit: coarsen to a typical-package
+  // estimate (D13).
   return {
     estSource: source,
     estUnitPrice: unitPrice,
@@ -393,6 +420,8 @@ export interface SnapshotMetadata {
   cookMinutes?: number;
   sourceUrl?: string;
   headlineTotal?: number;
+  /** Photos travelling with a published recipe (recipe photos plan, decision 4). */
+  images?: PublishedSnapshotImage[];
 }
 
 /**
@@ -434,6 +463,11 @@ export function buildPublishSnapshot(
     ...(metadata.headlineTotal !== undefined && {
       headlineTotal: metadata.headlineTotal,
     }),
+    // Omitted entirely when there are none, rather than frozen as an empty
+    // array, so a snapshot published before photos existed and one published
+    // from a recipe with no photos are the same document.
+    ...(metadata.images !== undefined &&
+      metadata.images.length > 0 && { images: metadata.images }),
   };
 }
 

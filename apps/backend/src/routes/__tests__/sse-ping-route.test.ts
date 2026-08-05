@@ -10,7 +10,15 @@
  * pipeline (the whole point of mounting it as a separate lightweight sub-app).
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterAll,
+  mock,
+  spyOn,
+} from 'bun:test';
 import { Hono } from 'hono';
 import { livenessKey } from '@eb-app/sse-server';
 
@@ -18,6 +26,23 @@ process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 process.env.FIREBASE_PROJECT_ID ||= 'test-project';
 process.env.FRONTEND_URL ||= 'http://localhost:3000';
 process.env.NODE_ENV ||= 'test';
+
+// Every mock below spreads the real module and gates its overrides on this
+// flag, delegating back to the real binding after this file's afterAll: bun's
+// mock.module is process-global with no unmock, and this file's old naked
+// replacements (verifyAuth-only firebase-admin, a setLiveness-only
+// redisService, a createUserRepository-only user.repository) gutted those
+// namespaces for every later file in the run (D-035).
+let pingMockActive = true;
+afterAll(() => {
+  pingMockActive = false;
+});
+
+const realFirebaseAdmin = { ...(await import('../../lib/firebase-admin')) };
+const realRateLimiter = { ...(await import('../../utils/rate-limiter')) };
+const realUserRepoModule = {
+  ...(await import('../../repositories/user.repository')),
+};
 
 const UID = 'test-user1';
 const VALID_CONN = `${UID}_1700000000000_abc123`;
@@ -30,7 +55,15 @@ const verifyAuth = mock(async (token: string) => {
   }
   throw new Error('invalid token');
 });
-mock.module('../../lib/firebase-admin', () => ({ verifyAuth }));
+mock.module('../../lib/firebase-admin', () => ({
+  ...realFirebaseAdmin,
+  verifyAuth: ((token: string) =>
+    pingMockActive
+      ? verifyAuth(token)
+      : realFirebaseAdmin.verifyAuth(
+          token,
+        )) as typeof realFirebaseAdmin.verifyAuth,
+}));
 
 let rateAllowed = true;
 const checkRateLimit = mock(async () => ({
@@ -38,22 +71,48 @@ const checkRateLimit = mock(async () => ({
   remaining: rateAllowed ? 29 : 0,
   resetInSeconds: 60,
 }));
-mock.module('../../utils/rate-limiter', () => ({ checkRateLimit }));
+mock.module('../../utils/rate-limiter', () => ({
+  ...realRateLimiter,
+  checkRateLimit: ((
+    ...args: Parameters<typeof realRateLimiter.checkRateLimit>
+  ) =>
+    pingMockActive
+      ? checkRateLimit()
+      : realRateLimiter.checkRateLimit(
+          ...args,
+        )) as typeof realRateLimiter.checkRateLimit,
+}));
 
 let livenessShouldThrow = false;
 const setLiveness = mock(async () => {
   if (livenessShouldThrow) throw new Error('redis down');
 });
-mock.module('../../services/redis', () => ({
-  redisService: { setLiveness },
-}));
+// redisService is a singleton OBJECT: spyOn patches the one instance every
+// importer holds, at call time, in any load order. Replacing it via
+// mock.module broke files that spyOn the real singleton (icon-generation-
+// cache), so the module is never mocked here.
+import { redisService } from '../../services/redis';
+const setLivenessSpy = spyOn(redisService, 'setLiveness').mockImplementation(
+  setLiveness as typeof redisService.setLiveness,
+);
+afterAll(() => {
+  setLivenessSpy.mockRestore();
+});
 
 // Regression guard: the ping route must never touch the users table. If a
 // future change reintroduces the full authMiddleware, findByFirebaseUid would
 // fire and this spy would catch it.
 const findByFirebaseUid = mock(async () => null);
 mock.module('../../repositories/user.repository', () => ({
-  createUserRepository: () => ({ findByFirebaseUid }),
+  ...realUserRepoModule,
+  createUserRepository: (
+    ...args: Parameters<typeof realUserRepoModule.createUserRepository>
+  ) =>
+    pingMockActive
+      ? ({ findByFirebaseUid } as unknown as ReturnType<
+          typeof realUserRepoModule.createUserRepository
+        >)
+      : realUserRepoModule.createUserRepository(...args),
 }));
 
 const { default: pingApp } = await import('../sse-ping');

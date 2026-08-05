@@ -27,7 +27,12 @@ export function getNotificationToastMessage(
     }
     case 'plaid_reauth_required': {
       const bank = asString(data.institutionName) ?? 'A bank connection';
-      return `${bank} needs to be reconnected`;
+      // Reconnecting cannot recover a revoked or ended connection, so the
+      // toast must not tell those users to try it.
+      return data.reason === 'permission_revoked' ||
+        data.reason === 'connection_ended'
+        ? `${bank} needs attention in Settings`
+        : `${bank} needs to be reconnected`;
     }
     case 'plaid_consent_expiring': {
       const bank = asString(data.institutionName) ?? 'a bank';

@@ -36,13 +36,14 @@ import {
   type CategoryForColor,
 } from '@my-eb-app/shared';
 import './HistoryViewModal.scss';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 
 interface HistoryViewModalProps {
   isOpen: boolean;
   onClose: () => void;
   historyItemId?: string; // ID of history item to fetch and display (only used if historyItem not provided)
   historyItem?: HistoryItem; // Pre-fetched history item from cache (skip API call if provided)
-  parentItem?: Flow; // Parent item for the second tab
+  parentItem?: Flow; // Parent flow for the second tab
   accounts: Account[]; // Current accounts for icon/color lookup
   categories: Category[]; // Current categories for icon/color lookup
   onUndoSuccess?: () => void; // Callback for when undo operation succeeds
@@ -59,6 +60,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   onUndoSuccess,
 }) => {
   const { currency, budgetTrackerService } = useApp();
+  const dateFormat = useDateFormatPreference();
   const { isDark, palette, backgroundColor } = useTheme();
 
   const [activeTab, setActiveTab] = useState<'history' | 'item'>('history');
@@ -377,11 +379,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
                   <IonItem lines="full">
                     <div style={{ width: '100%' }}>
-                      {parentItem?.trk &&
-                      parentItem?.category?.typ !== 'T' &&
+                      {parentItem?.category?.typ !== 'T' &&
                       historyItem.chg?.txs &&
                       historyItem.chg.txs.length > 0 ? (
-                        // Tracked spending: show Actual Amount and Budgeted Amount (only if parent item has tracking enabled and not a transfer)
+                        // The row carries recorded transactions: show Actual Amount and Budgeted Amount (transfers excluded)
                         (() => {
                           // Use Math.abs() on each transaction to handle legacy negative amounts
                           const actualAmount = historyItem.chg.txs.reduce(
@@ -518,9 +519,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     </IonItem>
                   )}
 
-                  {/* Display transactions if they exist (for tracked items - only if parent item has tracking enabled and not a transfer) */}
-                  {parentItem?.trk &&
-                    parentItem?.category?.typ !== 'T' &&
+                  {/* Display the recorded transactions when the row carries any (transfers excluded) */}
+                  {parentItem?.category?.typ !== 'T' &&
                     historyItem.chg?.txs &&
                     historyItem.chg.txs.length > 0 &&
                     (() => {
@@ -552,10 +552,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                       return (
                         <IonItem lines="full">
                           <div style={{ width: '100%' }}>
-                            <FieldLabel
-                              label="Transaction Tracking"
-                              required={false}
-                            />
+                            {/* Same label as the live event's section in
+                                FlowEventEditModal, so a resolved row reads the
+                                way the event it came from did. */}
+                            <FieldLabel label="Transactions" required={false} />
 
                             {/* Progress bar */}
                             <div className="ion-padding-vertical">
@@ -876,6 +876,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                                   schedule,
                                   currency,
                                   index,
+                                  dateFormat,
                                 )}
                               </p>
                             </IonText>

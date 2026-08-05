@@ -2,7 +2,7 @@
  * Unit tests: ReceiptAssociation (association plan, slices 5b + 5c). Covers the
  * loading / error / empty branches, the needs-mapping single-map (maps a product
  * then refetches the split), the event-grouped cards (lines + fee + total + the
- * no-open-event label), the sticky footer (itemized total, the Q-c tracking note,
+ * no-open-event label), the sticky footer (itemized total,
  * Confirm disabled-with-reason while unmapped), a successful Confirm, and (5c)
  * the per-card event re-target picker: opening it, re-targeting a card to a chosen
  * event and sending that override on Confirm, and a no-default bucket becoming
@@ -49,8 +49,8 @@ vi.mock('../hooks/useReceiptAssociation', () => ({
 vi.mock('@/features/shopping/hooks/useProductMappings', () => ({
   useProductMappings: () => ({
     flows: [
-      { id: 'i-9', nm: 'Groceries', cat: 'c-exp', trk: true }, // tracking on
-      { id: 'i-8', nm: 'Gifts', cat: 'c-exp' }, // tracking off
+      { id: 'i-9', nm: 'Groceries', cat: 'c-exp' },
+      { id: 'i-8', nm: 'Gifts', cat: 'c-exp' },
       { id: 'i-1', nm: 'Paycheck', cat: 'c-inc' }, // income -> excluded from "Map to"
     ],
     categories: [
@@ -409,7 +409,6 @@ it('joins the proposal mapping into the card: mapped chips carry the bucket item
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -470,7 +469,7 @@ it('forwards a card line edit (Deductible) to onEditLine (DF3)', () => {
   expect(onEditLine).toHaveBeenCalledWith('l-1', { ded: true });
 });
 
-it('"Map to" lists expense items split by tracking, income excluded', () => {
+it('"Map to" lists expense flows A-Z, income excluded', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [],
@@ -485,19 +484,10 @@ it('"Map to" lists expense items split by tracking, income excluded', () => {
   const options = Array.from(select.querySelectorAll('option')).filter(
     (o) => o.textContent,
   );
-  // Income ("Paycheck") excluded. Tracked items lead under their header;
-  // untracked items follow under the note that picking one turns tracking on.
-  expect(options.map((o) => o.textContent)).toEqual([
-    'Tracking transactions',
-    'Groceries',
-    'Selecting turns on transaction tracking',
-    'Gifts',
-  ]);
-  // The headers are labels, not choices.
-  expect(options[0].disabled).toBe(true);
-  expect(options[2].disabled).toBe(true);
-  expect(options[1].disabled).toBe(false);
-  expect(options[3].disabled).toBe(false);
+  // Income ("Paycheck") excluded. Tracking retired: one plain A-Z list,
+  // no group headers, every option selectable.
+  expect(options.map((o) => o.textContent)).toEqual(['Gifts', 'Groceries']);
+  expect(options.every((o) => !o.disabled)).toBe(true);
 });
 
 it('lists unmapped products and maps one, then refetches the split', async () => {
@@ -543,7 +533,6 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: false,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -556,7 +545,6 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
       {
         flowId: 'i-8',
         flowNm: 'Gifts',
-        trk: true,
         event: null,
         events: [],
         lines: [
@@ -594,12 +582,8 @@ it('renders an event-grouped card with lines, fee, total, and the missing-event 
   expect(screen.getByTestId('confirm-reason').textContent).toContain(
     'Pick an event',
   );
-  // The tracking note sits on the untracked Flow's own card (Groceries i-9),
-  // never on the tracked one (Gifts i-8), and is gone from the footer. Its
-  // copy speaks Flow (rename slice 3.1).
-  expect(screen.getByTestId('track-note-i-9').textContent).toBe(
-    'Adding to your budget will turn on tracking for this flow.',
-  );
+  // Tracking retired: no card carries a turn-tracking-on note.
+  expect(screen.queryByTestId('track-note-i-9')).toBeNull();
   expect(screen.queryByTestId('track-note-i-8')).toBeNull();
   expect(screen.queryByTestId('tracking-note')).toBeNull();
 });
@@ -611,7 +595,6 @@ it('renders bucket cards collapsed by default; the chevron toggles the line deta
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: false,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -629,8 +612,8 @@ it('renders bucket cards collapsed by default; the chevron toggles the line deta
   render(<ReceiptAssociation budgetId="b-1" receiptId="r-1" />);
 
   // Collapsed by default: the head + total read as a summary, but the line
-  // detail (member rows, the Move picker, the fee, the tracking note) stays
-  // hidden until the card is opened.
+  // detail (member rows, the Move picker, the fee) stays hidden until the
+  // card is opened.
   const toggle = screen.getByTestId('bucket-toggle-i-9');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(screen.getByTestId('bucket-total-i-9').textContent).toBe('$4.29');
@@ -647,7 +630,6 @@ it('renders bucket cards collapsed by default; the chevron toggles the line deta
   expect(screen.getByTestId('bucket-i-9').textContent).toContain('MILK');
   const move = screen.getByLabelText('Move milk to a different flow');
   expect(move.getAttribute('data-placeholder')).toBe('Move');
-  expect(screen.getByTestId('track-note-i-9')).toBeTruthy();
 
   // Clicking the chevron again collapses it back.
   fireEvent.click(screen.getByTestId('bucket-toggle-i-9'));
@@ -668,7 +650,6 @@ it('names the receipt date when open events exist but none covers it', () => {
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: null,
         events: [julyEvent],
         lines: [
@@ -702,7 +683,6 @@ it('says the receipt has no date when the parse found none', () => {
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: null,
         events: [julyEvent],
         lines: [
@@ -730,7 +710,6 @@ it('re-maps a bucket product to a different budget item', async () => {
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: false,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -760,14 +739,13 @@ it('re-maps a bucket product to a different budget item', async () => {
   expect(mockSetAlways).not.toHaveBeenCalled();
 });
 
-it('"Move" excludes the current item and notes when a pick turns tracking on', () => {
+it('"Move" excludes the current flow from the picker', () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [
       {
         flowId: 'i-9', // Groceries, the only TRACKED item in the fixture
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -790,13 +768,9 @@ it('"Move" excludes the current item and notes when a pick turns tracking on', (
   const options = Array.from(select.querySelectorAll('option')).filter(
     (o) => o.textContent,
   );
-  // Groceries (the current item) is excluded; with no other tracked item the
-  // tracked header is dropped and only the untracked note group remains.
-  expect(options.map((o) => o.textContent)).toEqual([
-    'Selecting turns on transaction tracking',
-    'Gifts',
-  ]);
-  expect(options[0].disabled).toBe(true);
+  // Groceries (the current flow) is excluded; the rest list plainly.
+  expect(options.map((o) => o.textContent)).toEqual(['Gifts']);
+  expect(options[0].disabled).toBe(false);
 });
 
 it('orders products alphabetically in the needs-mapping list and the cards', () => {
@@ -806,7 +780,6 @@ it('orders products alphabetically in the needs-mapping list and the cards', () 
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -866,7 +839,6 @@ it('reports a fully-mapped split as committable, and commit() posts it', async (
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -904,7 +876,6 @@ it('reports a multi-bucket split as committable (fanned out to multiple events)'
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -917,7 +888,6 @@ it('reports a multi-bucket split as committable (fanned out to multiple events)'
       {
         flowId: 'i-8',
         flowNm: 'Gifts',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -945,7 +915,6 @@ it('reports a settled split (already posted, unchanged) as not committable', () 
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -980,7 +949,6 @@ it('re-opens a posted split for re-commit when the user changes it, then settles
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1025,7 +993,6 @@ it('re-targets a card to a chosen event and sends the override on Confirm (5c)',
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1075,7 +1042,6 @@ it('closing the picker without choosing leaves the card on its default (5c)', ()
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1107,7 +1073,6 @@ it('pre-selects the target event on the owning bucket and confirms toward it (sl
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent, // date-derived default is June...
         events: [juneEvent, julyEvent],
         lines: [
@@ -1142,7 +1107,6 @@ it('makes a no-default bucket confirmable when the target fills it (slice 8)', a
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: null, // no date-matched event
         events: [julyEvent],
         lines: [
@@ -1175,7 +1139,6 @@ it('leaves a bucket on its default when the target is not one of its events (sli
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1340,7 +1303,6 @@ it('lets a bucket with no default event become confirmable via the picker (5c)',
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: null,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1421,7 +1383,6 @@ it('collapses duplicate card lines into one row with a quantity and the summed t
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: withDuplicates([]),
@@ -1496,7 +1457,6 @@ it('locks the split read-only when part of the receipt is filed to History', () 
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1554,7 +1514,6 @@ it('editing=false renders the split read-only without mapping pickers', () => {
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1604,7 +1563,6 @@ it('read-only shows printed lines; canonical grouping applies only in edit mode'
       {
         flowId: 'i-9',
         flowNm: 'Baby Supplies',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -1666,7 +1624,6 @@ it('reset() (the host cancel) drops un-posted re-targets and the dirty flag', as
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent, julyEvent],
         lines: [
@@ -1749,7 +1706,6 @@ it('commit persists the drafts in one atomic bulk save BEFORE posting', async ()
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -1880,7 +1836,6 @@ it('groups same-canonical lines under one canonical row whose Move moves both', 
       {
         flowId: 'i-9',
         flowNm: 'Baby Supplies',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [
@@ -1975,7 +1930,6 @@ it('"Map all" drafts one rule per UNIQUE unmapped canonical, leaving mapped prod
       {
         flowId: 'i-9',
         flowNm: 'Groceries',
-        trk: true,
         event: juneEvent,
         events: [juneEvent],
         lines: [

@@ -64,11 +64,70 @@ export const RecipeSchema = z.object({
 });
 export type Recipe = z.infer<typeof RecipeSchema>;
 
+// --- Photos -----------------------------------------------------------------
+
+/**
+ * A stored recipe photo. There is deliberately NO path or URL field: the
+ * object's location is derived at read time from the budget, recipe and image
+ * ids, so a tampered payload can never point the reader at a foreign object.
+ * The client builds its request URL from `id` alone.
+ */
+export const RecipeImageSchema = z.object({
+  id: z.string(),
+  sort: z.number().int().default(0),
+  prim: z.boolean().default(false), // is_primary
+  w: z.number().int().positive(), // width
+  h: z.number().int().positive(), // height
+  bytes: z.number().int().positive(),
+  cre: isoDate,
+});
+export type RecipeImage = z.infer<typeof RecipeImageSchema>;
+
+/**
+ * Upload payload. The base64 cap matches `UploadReceiptSchema` exactly
+ * (`receipts.ts`): roughly 1.4 MB of binary, comfortably under the middleware
+ * body cap, and the capture path already downscales client-side to fit.
+ *
+ * HEIC is accepted here and rejected by the processor with the "try a
+ * different picture" path, because stock sharp binaries cannot decode it. The
+ * schema is not the right place to refuse it: the client re-encodes to JPEG,
+ * so a HEIC arriving at all means something upstream changed, and a clear
+ * server-side rejection beats a validation error that reads like a bug.
+ */
+export const UploadRecipeImageSchema = z.object({
+  imageBase64: z.string().min(100).max(1_900_000),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic']),
+});
+export type UploadRecipeImage = z.infer<typeof UploadRecipeImageSchema>;
+
+/**
+ * The result of trying to add a photo.
+ *
+ * A moderation refusal is NOT an error: the request was processed and the
+ * answer was no. Modelling it as a 4xx made the browser log a failed resource
+ * and the client dress an ordinary outcome as a system failure.
+ */
+export const UploadRecipeImageResultSchema = z.discriminatedUnion('accepted', [
+  z.object({ accepted: z.literal(true), image: RecipeImageSchema }),
+  z.object({ accepted: z.literal(false), message: z.string() }),
+]);
+export type UploadRecipeImageResult = z.infer<
+  typeof UploadRecipeImageResultSchema
+>;
+
+/** Promote one photo to primary. The id travels in the path; this pins the
+ *  body shape so an empty PUT is a validation error rather than a no-op. */
+export const SetPrimaryImageSchema = z.object({
+  id: z.string().min(1),
+});
+export type SetPrimaryImage = z.infer<typeof SetPrimaryImageSchema>;
+
 /** Full recipe detail: header + enriched ingredients + "cost to make" (read payload). */
 export const RecipeDetailSchema = z.object({
   recipe: RecipeSchema,
   ingredients: z.array(EnrichedRecipeIngredientSchema),
   cost: RecipeCostSchema,
+  images: z.array(RecipeImageSchema).default([]),
 });
 export type RecipeDetail = z.infer<typeof RecipeDetailSchema>;
 

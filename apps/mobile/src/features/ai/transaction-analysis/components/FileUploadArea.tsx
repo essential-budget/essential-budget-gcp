@@ -43,6 +43,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
   budgetAccounts,
   mode,
   useIntegratedAI,
+  userIsPremium,
   isDragging,
   error,
   onFileSelect,
@@ -84,7 +85,11 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
     }
   };
 
-  const usingIntegratedAI = useIntegratedAI;
+  // The 600KB combined cap is enforced only when Integrated AI is actually in
+  // use, which needs the toggle AND Premium (see useFileHandling's
+  // `usingIntegratedAI`). Showing the remaining budget off the toggle alone
+  // told free users about a limit that does not apply to them.
+  const showsCombinedBudget = useIntegratedAI && userIsPremium;
 
   return (
     <>
@@ -316,7 +321,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                   <p style={{ margin: 0, fontSize: '14px' }}>
                     Add more files ({3 - fileNames.length} remaining)
                   </p>
-                  {usingIntegratedAI && (
+                  {showsCombinedBudget && (
                     <p
                       style={{
                         margin: '4px 0 0 0',

@@ -550,14 +550,17 @@ export class ReceiptApiService {
     );
   }
 
-  /** Per-product price detail incl. the community band when eligible. */
+  /** Per-product price detail incl. the community band when eligible.
+   * Pass a receipt-name variant to restrict the series to that name. */
   async getPriceDetail(
     budgetId: string,
     product: string,
+    name?: string,
   ): Promise<ReceiptPriceDetail> {
+    const query = name ? `?name=${encodeURIComponent(name)}` : '';
     return this.apiClient.request<ReceiptPriceDetail>(
       'GET',
-      `/api/budgets/${budgetId}/receipts/reports/prices/${encodeURIComponent(product)}`,
+      `/api/budgets/${budgetId}/receipts/reports/prices/${encodeURIComponent(product)}${query}`,
     );
   }
 

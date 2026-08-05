@@ -37,10 +37,14 @@ import type {
 import { useShoppingListDetail } from '../hooks/useShoppingListDetail';
 import { useProductMappings } from '../hooks/useProductMappings';
 import { useAssignableMembers } from '../hooks/useAssignableMembers';
-import { groupItemsByAisle } from '../components/groupItems';
+import { useTripPlan, basketSignature } from '../hooks/useTripPlan';
+import { groupItemsByAisle, groupItemsByStore } from '../components/groupItems';
 import AisleSection from '../components/AisleSection';
 import AddItemBar from '../components/AddItemBar';
-import BasketTotalBar from '../components/BasketTotalBar';
+import TripPlanBar, { splitStoreCount } from '../components/TripPlanBar';
+import BasketTotalBar, {
+  type BasketPlanTotal,
+} from '../components/BasketTotalBar';
 import ItemEditModal from '../components/ItemEditModal';
 import AssigneePickerSheet from '../components/AssigneePickerSheet';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -119,12 +123,13 @@ const ShoppingListDetailPage: React.FC = () => {
     }
   };
 
-  // Assignee display: "Mine" for the viewer's own items, else the member's
-  // label from the roster (undefined while the roster loads -> the row shows a
-  // neutral "Assigned").
+  // Assignee display: the row renders this as "For {label}", so the viewer's own
+  // items resolve to "you" ("For you"), not "Mine" ("For Mine"). Otherwise the
+  // member's label from the roster (undefined while the roster loads -> the row
+  // shows a neutral "Assigned").
   const resolveAssignee = (item: EnrichedShoppingListItem): string | null => {
     if (!item.asgn) return null;
-    if (item.asgn === currentUserId) return 'Mine';
+    if (item.asgn === currentUserId) return 'you';
     return assigneeLabelFor(item.asgn) ?? null;
   };
 
@@ -150,11 +155,53 @@ const ShoppingListDetailPage: React.FC = () => {
   }, [setConfig, detail?.list.nm]);
 
   const items = detail?.items ?? [];
-  const groups = groupItemsByAisle(items);
   const cur = detail?.basket.cur ?? 'USD';
   const hasItems = items.length > 0;
   // Refetch insights when items are added/removed (not on check-off).
   const itemSignature = items.map((i) => i.id).join('|');
+
+  // The trip plan reprices whenever the unchecked basket or its quantities
+  // change, since the server prices only what is still to be bought.
+  const { comparison, plan, setPlan } = useTripPlan(
+    budgetId,
+    listId,
+    basketSignature(items),
+  );
+
+  // The chosen trip decides the lens: aisle order for a single store (you walk
+  // it aisle by aisle), store sections for a split trip.
+  const groups =
+    plan === 'split' && comparison
+      ? groupItemsByStore(items, comparison.perItem)
+      : groupItemsByAisle(items);
+
+  // On a chosen trip, a row shows what the store it sits under charges, so the
+  // rows, the section subtotals and the plan total are one arithmetic. A row
+  // the one-stop store does not carry keeps the shopper's own estimate.
+  const planPriceFor = (item: EnrichedShoppingListItem): number | undefined => {
+    if (!plan || !comparison || !item.prod) return undefined;
+    const line = comparison.perItem.find((p) => p.prod === item.prod);
+    if (!line) return undefined;
+    return plan === 'split' ? line.price : (line.onestopPrice ?? undefined);
+  };
+
+  // One number per basket: with a plan chosen the bar shows that plan's total.
+  const planTotal: BasketPlanTotal | undefined =
+    plan === 'onestop' && comparison?.cheapestStore
+      ? {
+          label: `At ${comparison.cheapestStore}`,
+          total: comparison.cheapestStoreTotal,
+          note:
+            comparison.cheapestStoreCoverage < comparison.pricedCount
+              ? `${comparison.cheapestStoreCoverage} of ${comparison.pricedCount} items`
+              : undefined,
+        }
+      : plan === 'split' && comparison
+        ? {
+            label: `Buying at ${splitStoreCount(comparison)} stores`,
+            total: comparison.splitTotal,
+          }
+        : undefined;
 
   const addReplenish = (r: ReplenishItem) =>
     void addItem({
@@ -218,6 +265,10 @@ const ShoppingListDetailPage: React.FC = () => {
           <CloseoutSummaryBanner listId={listId} closeout={detail.closeout} />
         )}
 
+        {detail && hasItems && comparison && (
+          <TripPlanBar comparison={comparison} plan={plan} onChange={setPlan} />
+        )}
+
         {detail && hasItems && (
           <ListInsights
             budgetId={budgetId}
@@ -260,6 +311,7 @@ const ShoppingListDetailPage: React.FC = () => {
                 onDelete={(item) => void deleteItem(item)}
                 resolveAssignee={resolveAssignee}
                 onAssign={setAssigningItem}
+                planPriceFor={planPriceFor}
               />
             ))}
           </IonList>
@@ -268,7 +320,11 @@ const ShoppingListDetailPage: React.FC = () => {
 
       <div className="shopping-detail__footer">
         {detail && (
-          <BasketTotalBar basket={detail.basket} hasItems={hasItems} />
+          <BasketTotalBar
+            basket={detail.basket}
+            hasItems={hasItems}
+            plan={planTotal}
+          />
         )}
         <AddItemBar budgetId={budgetId} onAdd={addItem} />
       </div>
@@ -308,6 +364,7 @@ const ShoppingListDetailPage: React.FC = () => {
         isOpen={publishing}
         onClose={() => setPublishing(false)}
         kind="list"
+        sourceId={listId}
         onPublish={(opts) => publishList(listId, opts)}
         onShare={sharePublished}
       />

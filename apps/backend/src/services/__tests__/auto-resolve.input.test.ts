@@ -41,7 +41,7 @@ const MAPPED_EVENT = {
   date: '2026-05-02',
   itemId: 'item-netflix',
   pos: 3,
-  trk: false,
+  rng: false,
   bnk: 'NETFLIX',
   frequency: 'bi-weekly',
   // Period dates serialize as full ISO timestamps (noon local time)
@@ -57,7 +57,7 @@ const RAW_ITEM_EVENT = {
   date: '2026-05-10',
   pos: 0,
   frequency: 'every 2 weeks',
-  item: { id: 'item-groceries', trk: true, bnk: 'WALMART' },
+  item: { id: 'item-groceries', rng: true, bnk: 'WALMART' },
 };
 
 describe('buildAutoResolveEvent', () => {
@@ -72,7 +72,7 @@ describe('buildAutoResolveEvent', () => {
 
     expect(event.itemId).toBe('item-netflix');
     expect(event.pos).toBe(3);
-    expect(event.trk).toBe(false);
+    expect(event.rng).toBe(false);
     expect(event.amount).toBe(1599);
     expect(event.bnk).toBe('NETFLIX');
     expect(event.itemName).toBe('Netflix');
@@ -91,7 +91,7 @@ describe('buildAutoResolveEvent', () => {
     );
 
     expect(event.itemId).toBe('item-groceries');
-    expect(event.trk).toBe(true);
+    expect(event.rng).toBe(true);
     expect(event.bnk).toBe('WALMART');
     expect(event.itemName).toBe('Groceries');
     expect(event.amount).toBe(30000);

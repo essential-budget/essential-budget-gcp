@@ -69,7 +69,7 @@ export function buildOsNotification(data: PushMessageData): OsNotificationSpec {
       body: data.body ?? '',
       tag: data.tag ?? data.type ?? 'eb-notification',
       data: {
-        url: data.url ?? '/notifications',
+        url: data.url ?? '/user/notifications',
         notificationId: data.notificationId,
       },
       icon: '/android-chrome-192x192.png',
@@ -88,5 +88,5 @@ export function resolveClickUrl(data: unknown): string {
   ) {
     return (data as { url: string }).url;
   }
-  return '/notifications';
+  return '/user/notifications';
 }

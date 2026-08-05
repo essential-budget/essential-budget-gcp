@@ -8,10 +8,22 @@ import { BaseRepository } from '../repositories/base.repository';
 import { createHistoryRepository } from '../repositories/history.repository';
 import { createFlowRepository } from '../repositories/flow.repository';
 import { createFlowEventChangeRepository } from '../repositories/flow-event-change.repository';
-import { createBudgetRepository } from '../repositories/budget.repository';
 import { createAccountRepository } from '../repositories/account.repository';
-import { createCategoryRepository } from '../repositories/category.repository';
 import { createTransactionRepository } from '../repositories/transaction.repository';
+
+/**
+ * Injectable repo factories (P.6a/P.9b deps-holder pattern): read at CALL
+ * time so the unit suite stubs them here instead of mock.module-ing the
+ * repository modules, which is load-order dependent under bun's
+ * process-global mocks (D-035).
+ */
+export const atomicOperationsDeps = {
+  createHistoryRepository,
+  createFlowRepository,
+  createFlowEventChangeRepository,
+  createAccountRepository,
+  createTransactionRepository,
+};
 import { FlowEventStatus } from '@my-eb-app/shared';
 import { createCompositeChangeEvent } from '../types/events';
 import {
@@ -55,7 +67,8 @@ export class AtomicOperations {
     return await BaseRepository.withTransaction(
       async (_tx, txOptions) => {
         // 1. Find the change record with all needed data (via repository with RLS)
-        const changeRepository = createFlowEventChangeRepository(txOptions);
+        const changeRepository =
+          atomicOperationsDeps.createFlowEventChangeRepository(txOptions);
         const change = await changeRepository.findChangeWithFlowDataRaw(
           pgUserId,
           flowId,
@@ -68,7 +81,8 @@ export class AtomicOperations {
         }
 
         // 2. Use shared createHistoryEntry to avoid code duplication
-        const historyRepository = createHistoryRepository(txOptions);
+        const historyRepository =
+          atomicOperationsDeps.createHistoryRepository(txOptions);
 
         // Build itemEvent object for createHistoryEntry
         const flowEventData = buildFromChangeRecord(
@@ -99,181 +113,6 @@ export class AtomicOperations {
   }
 
   /**
-   * Bulk restore operation - restores budgets, accounts, categories, and flows atomically
-   * Expects data in frontend format (with abbreviated field names; the parsed
-   * canonical budget-data shape carries the `flows` array key, slice 5.1)
-   */
-  async bulkRestore(
-    pgUserId: string,
-    data: {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      budget: any; // Frontend budget format with abbreviated fields
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      accounts: any[]; // Frontend account format
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      categories: any[]; // Frontend category format
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      flows: any[]; // Frontend flow format
-    },
-    correlationId?: string,
-    firebaseUid?: string, // Firebase UID for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
-  ): Promise<{
-    success: boolean;
-    budgetId?: string;
-    counts?: {
-      accounts: number;
-      categories: number;
-      flows: number;
-    };
-    error?: string;
-  }> {
-    return await BaseRepository.withTransaction(
-      async (_tx, txOptions) => {
-        // Create repositories sharing the transaction client and event queue
-        const budgetRepository = createBudgetRepository(txOptions);
-        const accountRepository = createAccountRepository(txOptions);
-        const categoryRepository = createCategoryRepository(txOptions);
-        const flowRepository = createFlowRepository(txOptions);
-
-        // 1. Create budget - convert from frontend format
-        const budgetId = await budgetRepository.createForRestore(pgUserId, {
-          name: data.budget.nm || data.budget.name || 'New Budget',
-          currency: data.budget.cur || data.budget.currency || 'USD',
-          sortOrder: data.budget.so || data.budget.sortOrder || 0,
-        });
-
-        // 2. Create accounts - bulk insert for performance
-        if (data.accounts.length > 0) {
-          await accountRepository.bulkCreate(
-            pgUserId,
-            budgetId,
-            data.accounts.map((a) => ({
-              name: a.nm || a.name,
-              type: a.typ || a.type || 'checking',
-              balance: a.bal || a.balance || 0,
-              sortOrder: a.so || a.sortOrder || 0,
-            })),
-          );
-        }
-
-        // 3. Create categories - bulk insert for performance
-        if (data.categories.length > 0) {
-          await categoryRepository.bulkCreate(
-            pgUserId,
-            budgetId,
-            data.categories.map((c) => ({
-              name: c.nm || c.name,
-              type: c.typ || c.type || 'expense',
-              sortOrder: c.so || c.sortOrder || 0,
-            })),
-          );
-        }
-
-        // 4. Build lookup maps for account/category resolution (2 queries vs N*2)
-        const accountLookup = new Map<string, string>();
-        const categoryLookup = new Map<string, string>();
-
-        if (data.flows.length > 0) {
-          const [allAccounts, allCategories] = await Promise.all([
-            accountRepository.findIdNamePairs(pgUserId, budgetId),
-            categoryRepository.findIdNamePairs(pgUserId, budgetId),
-          ]);
-
-          // Map by both id and name (case-insensitive for names)
-          for (const acc of allAccounts) {
-            accountLookup.set(acc.id, acc.id);
-            accountLookup.set(acc.name.toLowerCase(), acc.id);
-          }
-          for (const cat of allCategories) {
-            categoryLookup.set(cat.id, cat.id);
-            categoryLookup.set(cat.name.toLowerCase(), cat.id);
-          }
-        }
-
-        // 5. Create flows - bulk insert with cached lookups
-        if (data.flows.length > 0) {
-          const itemsToCreate = data.flows.map((item) => {
-            // Resolve account using cached lookup (O(1) vs O(query))
-            let accountId: string | null = null;
-            const accountKey = item.act || item.accountId || item.account;
-            if (accountKey) {
-              accountId =
-                accountLookup.get(accountKey) ||
-                accountLookup.get(String(accountKey).toLowerCase()) ||
-                null;
-            }
-
-            // Resolve category using cached lookup (O(1) vs O(query))
-            let categoryId: string | null = null;
-            const categoryKey = item.cat || item.categoryId || item.category;
-            if (categoryKey) {
-              categoryId =
-                categoryLookup.get(categoryKey) ||
-                categoryLookup.get(String(categoryKey).toLowerCase()) ||
-                null;
-            }
-
-            return {
-              accountId,
-              categoryId,
-              name: item.nm || item.name,
-              schedules: JSON.stringify(item.sch || item.schedules || []), // Schedules contain res/del arrays
-              trackingMode: item.trk || item.trackingMode || false,
-              sortOrder: item.so || item.sortOrder || 0,
-            };
-          });
-
-          await flowRepository.bulkCreate(pgUserId, budgetId, itemsToCreate);
-        }
-
-        // 6. Update totals
-        await budgetRepository.updateTotals(budgetId);
-
-        // 7. Queue composite event for SSE broadcast (published after commit).
-        // Routing requires the Firebase UID; pgUserId is kept as a fallback for
-        // callers that predate the firebaseUid parameter.
-        const event = createCompositeChangeEvent(
-          'created',
-          {
-            budgets: [budgetId],
-            accounts: data.accounts.map((_, i) => `account-${i}`),
-            categories: data.categories.map((_, i) => `category-${i}`),
-            flows: data.flows.map((_, i) => `flow-${i}`),
-          },
-          {
-            action: 'backup-restore',
-            primaryEntityId: budgetId,
-            description: `Restored budget with ${data.accounts.length} accounts, ${data.categories.length} categories, ${data.flows.length} flows`,
-          },
-          firebaseUid || pgUserId,
-          budgetId,
-          undefined,
-          correlationId,
-        );
-        txOptions.eventQueue!.push(event);
-
-        return {
-          success: true,
-          budgetId,
-          counts: {
-            accounts: data.accounts.length,
-            categories: data.categories.length,
-            flows: data.flows.length,
-          },
-        };
-      },
-      { correlationId, firebaseUid },
-    ).catch((error) => {
-      console.error('Error in bulk restore:', error);
-      return {
-        success: false,
-        error:
-          error instanceof Error ? error.message : 'Unknown error occurred',
-      };
-    });
-  }
-
-  /**
    * Bulk resolve multiple transaction matches atomically
    * Handles both regular flows (always resolve) and tracking flows (resolve only if sum >= budgeted amount)
    *
@@ -290,7 +129,6 @@ export class AtomicOperations {
       scheduleId: string; // Required: identifies which schedule's res/del array to update
       eventPos: number;
       eventDueDate: string; // ISO date string of the scheduled due date
-      isTracking: boolean;
       transaction: {
         amount: number;
         date: string;
@@ -381,7 +219,8 @@ export class AtomicOperations {
         );
 
         // 1a. Batch fetch ALL change records (via repository with RLS)
-        const changeRepository = createFlowEventChangeRepository(txOptions);
+        const changeRepository =
+          atomicOperationsDeps.createFlowEventChangeRepository(txOptions);
         const allChanges = await changeRepository.findChangesWithFullDetailsRaw(
           pgUserId,
           budgetId,
@@ -397,7 +236,8 @@ export class AtomicOperations {
         }
 
         // 1b. Batch fetch ALL flow data (for flows without changes) via repository
-        const flowRepository = createFlowRepository(txOptions);
+        const flowRepository =
+          atomicOperationsDeps.createFlowRepository(txOptions);
         const allItems = await flowRepository.findByIdsWithFullDetailsRaw(
           pgUserId,
           allItemIds,
@@ -416,7 +256,8 @@ export class AtomicOperations {
         );
 
         // 1d. Batch check ALL transaction hashes (1 query instead of N) via repository
-        const transactionRepository = createTransactionRepository(txOptions);
+        const transactionRepository =
+          atomicOperationsDeps.createTransactionRepository(txOptions);
         const allHashes = matches.map((m) => m.transaction.hash);
         const allHashItemIds = matches.map((m) => m.itemId);
 
@@ -532,7 +373,8 @@ export class AtomicOperations {
           // changes when transactions exist on the event, so this is the
           // single source of balance updates for the bulk-resolve path.
           if (insertedTxRows.length > 0 && !options?.skipBalanceImpact) {
-            const accountRepository = createAccountRepository(txOptions);
+            const accountRepository =
+              atomicOperationsDeps.createAccountRepository(txOptions);
             const impact =
               await accountRepository.applyTransactionBalanceImpact(
                 pgUserId,
@@ -570,14 +412,15 @@ export class AtomicOperations {
 
           // 2c. Create change records for tracking flows that do not have one
           // This ensures transactions are visible in the UI (frontend joins transactions via flow_event_changes)
-          // Build list of tracking flow events that need change records
+          // Every flow event holds transactions (tracking retired), so every
+          // matched event needs a change record for its transactions to hang
+          // off, not just the period-accumulating ones.
           const trackingEventsNeedingChanges: Array<{
             itemId: string;
             scheduleId: string;
             pos: number;
           }> = [];
           for (const match of matches) {
-            if (!match.isTracking) continue;
             if (!match.scheduleId) continue; // scheduleId required for change records
             const eventKey = `${match.itemId}|${match.eventPos}`;
             // If no existing change record, we need to create one
@@ -666,7 +509,7 @@ export class AtomicOperations {
                 account_id: item!.account_id,
                 category_id: item!.category_id,
                 transfer_to_account_id: item!.transfer_to_account_id,
-                track_actuals: item!.track_actuals,
+                spans_period: item!.spans_period,
                 account_name: item!.account_name,
                 category_name: item!.category_name,
                 category_type: item!.category_type,
@@ -687,16 +530,18 @@ export class AtomicOperations {
               }
             }
 
-            const isTrackingItem = eventData.track_actuals === true;
+            // A flow due over a date range accumulates: it resolves only
+            // once its transactions reach the planned amount. A dated bill
+            // resolves on its first match.
+            const spansPeriod = eventData.spans_period === true;
             const totalSpent = txSumMap.get(eventKey) || 0;
             const budgetedAmount = scheduledAmount;
 
             console.log(
-              `>>> [BULK-RESOLVE] Processing event ${eventKey}: isTracking=${isTrackingItem}, totalSpent=${totalSpent}, budgeted=${budgetedAmount}`,
+              `>>> [BULK-RESOLVE] Processing event ${eventKey}: spansPeriod=${spansPeriod}, totalSpent=${totalSpent}, budgeted=${budgetedAmount}`,
             );
 
-            // For tracking flows, check if we should resolve
-            if (isTrackingItem && totalSpent < budgetedAmount) {
+            if (spansPeriod && totalSpent < budgetedAmount) {
               console.log(
                 `>>> [BULK-RESOLVE] NOT resolving: spent (${totalSpent}) < budgeted (${budgetedAmount})`,
               );
@@ -721,7 +566,8 @@ export class AtomicOperations {
             const dueDate = firstMatch.eventDueDate;
 
             // Use shared createHistoryEntry
-            const historyRepository = createHistoryRepository(txOptions);
+            const historyRepository =
+              atomicOperationsDeps.createHistoryRepository(txOptions);
 
             // Use scheduleId from the match (passed by frontend from itemEvent.schId)
             // Fall back to change record for backward compatibility
@@ -802,7 +648,8 @@ export class AtomicOperations {
 
           // Fetch updated flows with full category/account data
           // This happens inside the transaction so we get the updated res arrays
-          const flowRepository = createFlowRepository(txOptions);
+          const flowRepository =
+            atomicOperationsDeps.createFlowRepository(txOptions);
           const updatedItems = await Promise.all(
             affectedItemIds.map((itemId) =>
               flowRepository.findById(pgUserId, itemId, budgetId),
@@ -831,7 +678,8 @@ export class AtomicOperations {
           // frontend won't re-render until we surface the new balances here.
           let accountsData: unknown[] = [];
           if (affectedAccountIds.size > 0) {
-            const accountRepository = createAccountRepository(txOptions);
+            const accountRepository =
+              atomicOperationsDeps.createAccountRepository(txOptions);
             const fetched = await Promise.all(
               [...affectedAccountIds].map((id) =>
                 accountRepository.findById(pgUserId, id),

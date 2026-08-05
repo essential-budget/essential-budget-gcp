@@ -52,7 +52,7 @@ const createPlaidReauthNotification = mock<
     pgUserId: string,
     itemId: string,
     institutionName: string | null,
-    reason: 'login_required' | 'permission_revoked',
+    reason: 'login_required' | 'permission_revoked' | 'connection_ended',
     firebaseUid?: string,
   ) => Promise<void>
 >(async () => undefined);
@@ -429,29 +429,41 @@ describe('handleItemWebhook', () => {
       expect(updateItemStatus.mock.calls[0][2]).toBe('requires_update');
     });
 
-    it('maps a terminal code (ITEM_LOCKED) to disabled with the permission_revoked notification reason', async () => {
-      await handleItemWebhook(
-        'ERROR',
-        ITEM,
-        baseBody({
-          webhook_code: 'ERROR',
-          error: { error_code: 'ITEM_LOCKED', error_type: 'ITEM_ERROR' },
-        }),
-        PG_USER,
-        FIREBASE_UID,
-      );
+    // A terminal code is not automatically a revocation. Reporting
+    // ITEM_LOCKED as "Bank Access Revoked" told the user to re-grant a
+    // permission they never withdrew, at a bank screen that has no such
+    // setting.
+    it.each([
+      'ITEM_LOCKED',
+      'ITEM_NOT_SUPPORTED',
+      'NO_ACCOUNTS',
+      'PRODUCT_NOT_ENABLED',
+    ])(
+      'maps the terminal code %s to disabled + connection_ended',
+      async (code) => {
+        await handleItemWebhook(
+          'ERROR',
+          ITEM,
+          baseBody({
+            webhook_code: 'ERROR',
+            error: { error_code: code, error_type: 'ITEM_ERROR' },
+          }),
+          PG_USER,
+          FIREBASE_UID,
+        );
 
-      expect(updateItemStatus.mock.calls[0]).toEqual([
-        PG_USER,
-        ITEM.id,
-        'disabled',
-      ]);
-      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
-        'permission_revoked',
-      );
-    });
+        expect(updateItemStatus.mock.calls[0]).toEqual([
+          PG_USER,
+          ITEM.id,
+          'disabled',
+        ]);
+        expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
+          'connection_ended',
+        );
+      },
+    );
 
-    it('maps ACCESS_NOT_GRANTED to disabled (terminal, user must re-link)', async () => {
+    it('maps ACCESS_NOT_GRANTED to disabled + permission_revoked, the one terminal code that really is a withdrawn permission', async () => {
       await handleItemWebhook(
         'ERROR',
         ITEM,
@@ -463,6 +475,9 @@ describe('handleItemWebhook', () => {
         FIREBASE_UID,
       );
       expect(updateItemStatus.mock.calls[0][2]).toBe('disabled');
+      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
+        'permission_revoked',
+      );
     });
 
     it('logs a structured warn and does NOT mutate the item for an unknown error_code', async () => {

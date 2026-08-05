@@ -76,10 +76,10 @@ export interface FlowService extends Repository<Flow> {
   loadFlows(): Promise<void>;
 
   /**
-   * Saves an item
+   * Saves a flow
    * @param item Flow to save
    * @param batch Deprecated - unused, pass undefined
-   * @param select Whether to select the item after saving
+   * @param select Whether to select the flow after saving
    * @param opts API call options (correlation ID for SSE tracking)
    */
   saveFlow(
@@ -90,14 +90,14 @@ export interface FlowService extends Repository<Flow> {
   ): Promise<void>;
 
   /**
-   * Deletes an item
+   * Deletes a flow
    * @param id Flow ID to delete
    * @param opts API call options (correlation ID for SSE tracking)
    */
   delete(id: string, opts?: ApiCallOptions): Promise<void>;
 
   /**
-   * Selects an item
+   * Selects a flow
    * @param flowId Flow ID to select
    */
   selectFlow(flowId: string | null): Promise<void>;

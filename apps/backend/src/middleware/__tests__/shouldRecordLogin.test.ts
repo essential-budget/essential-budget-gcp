@@ -1,17 +1,16 @@
 // db/config reads DATABASE_URL at module load. Set a placeholder before any
-// import that transitively pulls it in — the value isn't used because mock.module
-// replaces the sql export below.
+// import that transitively pulls it in. postgres.js builds its client lazily,
+// so a dummy value is enough: nothing here ever issues a query.
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://localhost:5432/test';
 
-import { describe, it, expect, mock } from 'bun:test';
+import { describe, it, expect } from 'bun:test';
 
-mock.module('../../db/config', () => ({
-  sql: () => Promise.resolve([]),
-  transaction: () => Promise.resolve(),
-}));
-
-const { shouldRecordLogin } = await import('../auth');
+// NO `mock.module` here, deliberately: Bun applies it process-wide and mocking
+// the shared `db/config` replaces the real client for every later file in the
+// run, which hung the whole backend suite (D-034). `shouldRecordLogin` is a
+// pure function over two arguments and touches no database.
+import { shouldRecordLogin } from '../auth';
 
 describe('shouldRecordLogin', () => {
   it('records login for users with no prior last_login', () => {

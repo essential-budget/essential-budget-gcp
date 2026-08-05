@@ -1,7 +1,8 @@
 /**
  * Item-set primitive tests (shopping-list + recipes plan, section 5). Covers the
  * pure cores: canonical resolution (D14), unit-price application incl. recipe
- * cross-dimension coarsening (D13), basket/recipe summaries, merge-by-canonical
+ * cross-dimension density bridging + coarsening (D13, density plan D.2),
+ * basket/recipe summaries, merge-by-canonical
  * (scale + sum + same-dimension convert), and publish/import snapshot integrity
  * (no personal prices leak). No DB.
  */
@@ -76,7 +77,8 @@ describe('applyUnitPrice (D13)', () => {
   });
 
   test('recipe cross-dimension coarsens to a typical-package estimate (approx)', () => {
-    // 1 cup flour priced per pound: volume vs weight, no density -> approx.
+    // 1 cup of an unkeyed ingredient priced per pound: volume vs weight and no
+    // density for it, so the whole unit price stands, flagged approx (D13).
     const r = applyUnitPrice(
       'personal',
       200,
@@ -92,6 +94,153 @@ describe('applyUnitPrice (D13)', () => {
     expect(applyUnitPrice('manual', 250, 'ea', {}, 'purchase').lineTotal).toBe(
       250,
     );
+  });
+});
+
+describe('applyUnitPrice cross-dimension density (D.2)', () => {
+  test('a cup of flour priced per pound costs the cup, not the pound', () => {
+    // Flour at $2.00/lb. 1 cup is ~125 g = ~0.2756 lb -> ~55c, not 200c.
+    const r = applyUnitPrice(
+      'personal',
+      200,
+      'lb',
+      { prod: 'flour', qty: 1, unit: 'cup' },
+      'cooking',
+    );
+    expect(r.lineTotal).toBe(55);
+    // Locked decision 4: packing varies, so the estimate label stays.
+    expect(r.approx).toBe(true);
+  });
+
+  test('three cups cost three times one cup (the defect this closes)', () => {
+    const one = applyUnitPrice(
+      'personal',
+      900,
+      'lb',
+      { prod: 'sugar', qty: 1, unit: 'cup' },
+      'cooking',
+    );
+    const three = applyUnitPrice(
+      'personal',
+      900,
+      'lb',
+      { prod: 'sugar', qty: 3, unit: 'cup' },
+      'cooking',
+    );
+    expect(one.lineTotal).toBeGreaterThan(0);
+    // Proportional to within integer-cent rounding (money is cents, and each
+    // line rounds once, so 3x a rounded cup can differ by a cent).
+    expect(
+      Math.abs((three.lineTotal as number) - (one.lineTotal as number) * 3),
+    ).toBeLessThanOrEqual(1);
+    // Before D.2 BOTH were the flat unit price; that is what regressing looks
+    // like, and it is the assertion that must never be dropped.
+    expect(one.lineTotal).not.toBe(900);
+    expect(three.lineTotal).not.toBe(900);
+  });
+
+  test('weight measured against a volume price also bridges', () => {
+    // Water at $1.00/gal; 500 g is 500 ml = ~0.1321 gal -> ~13c.
+    const r = applyUnitPrice(
+      'personal',
+      100,
+      'gal',
+      { prod: 'water', qty: 500, unit: 'g' },
+      'cooking',
+    );
+    expect(r.lineTotal).toBe(13);
+    expect(r.approx).toBe(true);
+  });
+
+  test('a product with no density entry keeps the whole-unit-price fallback', () => {
+    const r = applyUnitPrice(
+      'personal',
+      200,
+      'lb',
+      { prod: 'pickles and olives', qty: 3, unit: 'cup' },
+      'cooking',
+    );
+    expect(r.lineTotal).toBe(200);
+    expect(r.approx).toBe(true);
+  });
+
+  test('an unkeyed ingredient keeps the whole-unit-price fallback', () => {
+    const r = applyUnitPrice(
+      'personal',
+      200,
+      'lb',
+      { prod: null, qty: 3, unit: 'cup' },
+      'cooking',
+    );
+    expect(r.lineTotal).toBe(200);
+    expect(r.approx).toBe(true);
+  });
+
+  test('count never bridges, even for a product with a density', () => {
+    // "2 flour" against a price per pound is meaningless without an average
+    // weight per item; the honest fallback stands.
+    const r = applyUnitPrice(
+      'personal',
+      200,
+      'lb',
+      { prod: 'flour', qty: 2 },
+      'cooking',
+    );
+    expect(r.lineTotal).toBe(200);
+    expect(r.approx).toBe(true);
+  });
+
+  test('same-dimension pricing is untouched by density', () => {
+    // 2 qt of milk priced per gallon still converts exactly and stays exact.
+    const r = applyUnitPrice(
+      'personal',
+      350,
+      'gal',
+      { prod: 'milk', qty: 2, unit: 'qt' },
+      'cooking',
+    );
+    expect(r.lineTotal).toBe(175);
+    expect(r.approx).toBeUndefined();
+  });
+
+  test('purchase mode is untouched by density', () => {
+    // Lists never convert: quantity is already in purchase terms.
+    const r = applyUnitPrice(
+      'personal',
+      200,
+      'lb',
+      { prod: 'flour', qty: 2, unit: 'cup' },
+      'purchase',
+    );
+    expect(r.lineTotal).toBe(400);
+    expect(r.approx).toBeUndefined();
+  });
+
+  test('buildRecipeCost still counts a density line as approximate', () => {
+    const density = applyUnitPrice(
+      'personal',
+      200,
+      'lb',
+      { prod: 'flour', qty: 1, unit: 'cup' },
+      'cooking',
+    );
+    const exact = applyUnitPrice(
+      'personal',
+      350,
+      'gal',
+      { prod: 'milk', qty: 2, unit: 'qt' },
+      'cooking',
+    );
+    const cost = buildRecipeCost(
+      [density, exact, { estSource: 'none' }],
+      2,
+      'USD',
+    );
+    // Locked decision 4: the counts do not move, only the money.
+    expect(cost.approxCount).toBe(1);
+    expect(cost.pricedCount).toBe(1);
+    expect(cost.unpricedCount).toBe(1);
+    expect(cost.total).toBe(55 + 175);
   });
 });
 

@@ -70,7 +70,6 @@ interface SearchHistoryRow {
   palette_index: number | null;
   is_income: boolean | null;
   is_subcategory: boolean | null;
-  track_actuals: boolean | null;
   // Hash fields
   schedule_hash: string | null;
   account_hash: string | null;
@@ -307,7 +306,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.description as des,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
-        h.track_actuals as trk,
         h.paid_date as pd,
         h.account_id as "actId",
         h.account_name as "actNm",
@@ -531,7 +529,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ? { pd: this.normalizeDateToNoonUTC(h.paid_date)! }
           : {}), // DATE field
         ...(h.budgeted_amount != null && { bgtAmt: Number(h.budgeted_amount) }),
-        ...(h.track_actuals && { trk: true }),
         ...(h.account_id && { actId: h.account_id }),
         ...(h.account_name && { actNm: h.account_name }),
         catId: h.category_id,
@@ -753,7 +750,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       dueOn?: Date;
       payOn?: Date; // Effective date (user-adjusted via change, or same as dueOn)
       amt?: number;
-      actualAmount?: number; // For tracked spending: actual amount spent (sum of transactions)
+      actualAmount?: number; // Sum of the event's transactions, when any were recorded
       schedule?: {
         amt?: number;
       };
@@ -764,7 +761,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         act?: string;
         cat?: string;
         xfr?: string;
-        trk?: boolean | null;
       };
       change?: {
         id?: string;
@@ -967,7 +963,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Insert history record
       // Required fields: name and amount must not be NULL
       const name = change?.nm || item.nm || 'Unknown Flow';
-      // For tracked spending, use actualAmount (sum of transactions) if provided
+      // Use actualAmount (the sum of the event's transactions) if provided
       // Otherwise fall back to change amount or scheduled amount
       const amount =
         itemEvent.actualAmount ?? change?.amt ?? itemEvent.amt ?? 0;
@@ -1042,8 +1038,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           category_parent_id,
           schedule_hash,
           change_id,
-          search_text,
-          track_actuals
+          search_text
         )
         SELECT
           ${budgetId},
@@ -1070,8 +1065,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${category?.parent_id || null},
           ${scheduleHash || null},
           ${changeId},
-          ${searchText},
-          ${item.trk || false}
+          ${searchText}
         WHERE EXISTS (
           SELECT 1 FROM budget_access ba
           WHERE ba.budget_id = ${budgetId}::uuid
@@ -1335,7 +1329,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.description as des,
           h.amount as amt,
           h.budgeted_amount as "bgtAmt",
-        h.track_actuals as trk,
           h.paid_date as pd,
           h.account_id as "actId",
           h.account_name as "actNm",
@@ -1378,7 +1371,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             ...(historyRecord.bgtAmt != null && {
               bgtAmt: Number(historyRecord.bgtAmt),
             }),
-            ...(historyRecord.trk && { trk: true }),
             ...(historyRecord.actNm && { actNm: historyRecord.actNm }),
             catId: historyRecord.catId || '',
             catTyp: historyRecord.catTyp,
@@ -2184,7 +2176,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.description as des,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
-        h.track_actuals as trk,
         h.paid_date as pd,
         h.account_name as "actNm",
         h.category_name as "catNm",
@@ -2257,7 +2248,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.name as nm,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
-        h.track_actuals as trk,
         h.account_id as "actId",
         h.account_name as "actNm",
         h.category_id as "catId",
@@ -2359,7 +2349,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.name as nm,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
-        h.track_actuals as trk,
         h.account_id as "actId",
         h.account_name as "actNm",
         h.category_id as "catId",
@@ -2451,7 +2440,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.description as des,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
-        h.track_actuals as trk,
         h.paid_date as pd,
         h.account_id as "actId",
         h.account_name as "actNm",
@@ -2598,13 +2586,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ...(h.des && { des: h.des }),
       amt: Number(h.amt),
       ...(h.bgtAmt != null && { bgtAmt: Number(h.bgtAmt) }),
-      // `trk` is selected on line 2310 but was previously dropped here.
-      // The undo dialog used to need it to suppress the balance toggle
-      // for tracked-with-txs events; the dialog now gates on
-      // `chg.txs.length > 0` directly, but include `trk` for parity with
-      // every other return-builder in this file (e.g. line 520) and so
-      // the schema's optional `trk` is honest about what the API returns.
-      ...(h.trk && { trk: true }),
       ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
       ...(h.actId && { actId: h.actId }),
       ...(h.actNm && { actNm: h.actNm }),

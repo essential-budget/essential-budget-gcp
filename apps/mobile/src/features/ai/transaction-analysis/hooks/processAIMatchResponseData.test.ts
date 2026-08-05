@@ -26,7 +26,7 @@ describe('processAIMatchResponseData', () => {
             {
               flowId: 'flow-1',
               pos: 2,
-              trk: false,
+              rng: false,
               matches: [{ hash: 'hash-1' }],
             },
           ],
@@ -52,7 +52,6 @@ describe('processAIMatchResponseData', () => {
       itemId: 'flow-1',
       eventPos: 2,
       transactionIndex: 0,
-      isTracking: false,
       matchReason: 'bank_name',
     });
   });
@@ -68,7 +67,7 @@ describe('processAIMatchResponseData', () => {
               {
                 flowId: 'flow-1',
                 pos: 0,
-                trk: true,
+                rng: true,
                 matches: [{ hash: '' }, { hash: 'not-a-known-hash' }],
               },
             ],
@@ -85,7 +84,7 @@ describe('processAIMatchResponseData', () => {
     }
   });
 
-  it('dedupes the same transaction across events and flags tracking matches', () => {
+  it('dedupes the same transaction across events and keys matchReason on rng', () => {
     const out = processAIMatchResponseData(
       [
         {
@@ -94,13 +93,13 @@ describe('processAIMatchResponseData', () => {
             {
               flowId: 'flow-1',
               pos: 0,
-              trk: true,
+              rng: true,
               matches: [{ hash: 'hash-1' }],
             },
             {
               flowId: 'flow-2',
               pos: 1,
-              trk: false,
+              rng: false,
               matches: [{ hash: 'hash-1' }],
             },
           ],
@@ -114,7 +113,6 @@ describe('processAIMatchResponseData', () => {
     expect(out.matches[0]).toMatchObject({
       itemId: 'flow-1',
       matchReason: 'category_amount',
-      isTracking: true,
     });
     expect(out.matches[1]).toMatchObject({ itemId: 'flow-2' });
   });

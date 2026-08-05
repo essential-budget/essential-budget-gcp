@@ -7,6 +7,7 @@ import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import { maskAccountNames } from '../utils/data-transformers';
+import { isAccountError } from '../errors/account.errors';
 import {
   CreateAccountSchema,
   UpdateAccountSchema,
@@ -183,6 +184,14 @@ accountsApp.delete(
       await accountRepository.delete(pgUserId, accountId, replacementAccountId);
       return c.json({ success: true });
     } catch (error) {
+      // Deleting a bank-linked account is owner-only, because it detaches the
+      // bank link that only an owner may unlink.
+      if (isAccountError(error)) {
+        return c.json(
+          { error: error.message, code: error.code },
+          error.statusCode as 403,
+        );
+      }
       console.error('Error deleting account:', error);
       return c.json({ error: 'Failed to delete account' }, 500);
     }

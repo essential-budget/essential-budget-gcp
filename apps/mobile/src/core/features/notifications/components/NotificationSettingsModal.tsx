@@ -51,16 +51,20 @@ const TYPE_LABELS: Partial<
     description: 'When someone shares a budget with you',
   },
   plaid_reauth_required: {
-    title: 'Bank reconnection needed',
+    title: 'Bank connection needs attention',
     description: 'When a bank connection stops working',
   },
   plaid_consent_expiring: {
-    title: 'Bank access expiring',
+    title: 'Bank connection expiring',
     description: 'Before a bank connection expires',
   },
   plaid_connection_restored: {
     title: 'Bank connection restored',
     description: 'When a connection starts working again',
+  },
+  plaid_removal_scheduled: {
+    title: 'Bank connections ending',
+    description: 'Before paused bank connections are removed',
   },
   receipt_price_low: {
     title: 'Lowest price alerts',
@@ -69,6 +73,10 @@ const TYPE_LABELS: Partial<
   receipt_recap_annual: {
     title: 'Year in Receipts',
     description: 'A yearly recap of your grocery spending',
+  },
+  account_removal_notice: {
+    title: 'Account removal notice',
+    description: 'Before an account inactive for 12 months is removed',
   },
 };
 
@@ -83,9 +91,11 @@ export const ALERT_TYPE_DISPLAY_ORDER: NotificationType[] = [
   'budget_invite',
   'plaid_reauth_required',
   'plaid_consent_expiring',
+  'plaid_removal_scheduled',
   'plaid_connection_restored',
   'receipt_price_low',
   'receipt_recap_annual',
+  'account_removal_notice',
 ];
 
 const BLOCKED_HELP_URL =
@@ -113,11 +123,22 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   onClose,
 }) => {
   const { prefs, updatePrefs } = useNotifications();
-  const { permission, pushSupported, isEnabling, enablePush } = usePushToken();
+  const {
+    permission,
+    pushSupported,
+    isEnabling,
+    enablePush,
+    deviceEnabled,
+    setDeviceEnabled,
+  } = usePushToken();
   const { platform, isInstalled } = usePWAInstall();
   const { presentError } = useAppToast();
 
-  // Draft state; persisted on Save.
+  // Draft state; persisted on Save. `pushEnabled` is THIS DEVICE's switch
+  // (D-017), not the account-level flag it used to be: turning it off here
+  // once stopped push on every device the user owned. It is applied
+  // immediately rather than on Save, because enabling also runs the OS
+  // permission prompt and token registration, which cannot be deferred.
   const [pushEnabled, setPushEnabled] = useState(false);
   const [types, setTypes] = useState<NotificationPrefs['types']>({});
   const [digestFrequency, setDigestFrequency] =
@@ -129,13 +150,15 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   // Re-seed the draft each time the modal opens.
   useEffect(() => {
     if (!isOpen) return;
-    setPushEnabled(prefs?.pushEnabled ?? false);
+    // Seeded from the device's own switch, falling back to the account flag
+    // only while the token has not registered yet (deviceEnabled === null).
+    setPushEnabled(deviceEnabled ?? prefs?.pushEnabled ?? false);
     setTypes(prefs?.types ?? {});
     setDigestFrequency(prefs?.digestFrequency ?? 'daily');
     setDigestWeekday(prefs?.digestWeekday ?? 1);
     setIncludePastDue(prefs?.includePastDue ?? false);
     setDeliveryHour(prefs?.deliveryHour ?? 9);
-  }, [isOpen, prefs]);
+  }, [isOpen, prefs, deviceEnabled]);
 
   // Live recovery: when the user unblocks notifications in browser settings
   // and returns, the hook observes denied -> granted (and registers the
@@ -189,19 +212,43 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
    */
   const handleMasterToggle = async (checked: boolean) => {
     if (!checked) {
+      // Off applies to THIS device only, and immediately: the token row is
+      // kept but marked disabled, so the app-start re-registration cannot
+      // switch this device back on, and no other device is affected (D-017).
       setPushEnabled(false);
+      try {
+        await setDeviceEnabled(false);
+      } catch {
+        setPushEnabled(true);
+        presentError("Couldn't turn off notifications on this device");
+      }
       return;
     }
     const outcome = await enablePush();
-    setPushEnabled(outcome === 'granted-and-registered');
-    if (outcome === 'failed') {
+    if (outcome !== 'granted-and-registered') {
+      setPushEnabled(false);
+      if (outcome === 'failed') {
+        presentError("Couldn't turn on notifications on this device");
+      }
+      return;
+    }
+    // Registering a NEW token enables it by default, but a token that was
+    // previously switched off here keeps that state through re-registration,
+    // so say so explicitly.
+    setPushEnabled(true);
+    try {
+      await setDeviceEnabled(true);
+    } catch {
+      setPushEnabled(false);
       presentError("Couldn't turn on notifications on this device");
     }
   };
 
   const handleSave = async () => {
+    // `pushEnabled` is NOT sent: it is this device's switch now, already
+    // applied through the token endpoint. Sending it here is exactly what
+    // made one device's toggle silence every device (D-017).
     await updatePrefs({
-      pushEnabled,
       types,
       digestFrequency,
       digestWeekday,

@@ -6,9 +6,9 @@ import React from 'react';
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({})) }));
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi
-    .fn()
-    .mockImplementation(() => ({ setCustomParameters: vi.fn() })),
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
   connectAuthEmulator: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({ getStorage: vi.fn(() => ({})) }));
@@ -98,7 +98,7 @@ const buildEvent = (overrides: Partial<FlowEvent> = {}): FlowEvent =>
       id: 'item-1',
       nm: 'Walmart',
       account: { id: 'acc-1', nm: 'Wells Fargo …7056', bal: 190000 },
-      trk: false,
+      rng: false,
     },
     pos: 1,
     schId: 'sch-1',
@@ -131,7 +131,7 @@ describe('MatchReviewModal — projected balance', () => {
       item: {
         id: 'item-1',
         nm: 'Groceries',
-        trk: true,
+        rng: true,
         account: { id: 'acc-1', nm: 'Checking', bal: 190000 },
         category: { id: 'cat-1', typ: 'E' },
       },
@@ -183,7 +183,7 @@ describe('MatchReviewModal — projected balance', () => {
       item: {
         id: 'item-xfr',
         nm: 'Move to Savings',
-        trk: false,
+        rng: false,
         account: { id: 'acc-checking', nm: 'Checking', bal: 190000 },
         category: { id: 'cat-t', typ: 'T' },
         xfr: 'acc-savings', // destination account id
@@ -213,7 +213,7 @@ describe('MatchReviewModal — projected balance', () => {
       item: {
         id: 'item-savings-fee',
         nm: 'Service Fee',
-        trk: false,
+        rng: false,
         account: { id: 'acc-savings', nm: 'Savings', bal: 500000 },
         category: { id: 'cat-e', typ: 'E' },
       },
@@ -279,7 +279,7 @@ describe('MatchReviewModal — projected balance', () => {
       item: {
         id: 'item-grocery',
         nm: 'Groceries',
-        trk: true,
+        rng: true,
         account: { id: 'acc-1', nm: 'Checking', bal: 190000 },
         category: { id: 'cat-e', typ: 'E' },
       },
@@ -296,7 +296,7 @@ describe('MatchReviewModal — projected balance', () => {
       item: {
         id: 'item-paycheck',
         nm: 'Paycheck',
-        trk: false,
+        rng: false,
         account: { id: 'acc-1', nm: 'Checking', bal: 190000 },
         category: { id: 'cat-i', typ: 'I' },
       },
@@ -351,7 +351,7 @@ describe('MatchReviewModal — selection counter (P2.6)', () => {
         id: 'item-1',
         nm: 'Walmart',
         account: { id: 'acc-1', nm: 'Wells Fargo …7056', bal: 190000 },
-        trk: false,
+        rng: false,
         txHsh: [{ h: 'h1', d: '2026-04-20' }],
       },
     } as any);
@@ -591,7 +591,7 @@ describe('MatchReviewModal — SSE cascade after batch resolve (production scena
       item: {
         id: 'item-walmart',
         nm: 'Groceries',
-        trk: true,
+        rng: true,
         account: { id: 'acc-1', nm: 'Wells Fargo …7056', bal: 100000 },
         category: { id: 'cat-1', typ: 'E' },
       },
@@ -830,7 +830,7 @@ describe('MatchReviewModal — counts use API result, not selection length', () 
       item: {
         id: 'item-1',
         nm: 'Groceries',
-        trk: true,
+        rng: true,
         account: { id: 'acc-1', nm: 'Checking', bal: 100000 },
         category: { id: 'cat-1', typ: 'E' },
       },

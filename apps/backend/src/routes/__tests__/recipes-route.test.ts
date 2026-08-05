@@ -53,6 +53,25 @@ const repo = {
 import { RecipeFetchError } from '../../services/shopping/recipe-url-fetch.service';
 import * as realRateLimiter from '../../utils/rate-limiter';
 
+// Every mock.module below spreads the real module and gates its overrides on
+// this flag, delegating back to the real binding once this file's afterAll
+// flips it. bun's mock.module is process-global with no unmock: a naked
+// replacement here becomes the module (and the base other files' spreads
+// capture) for the REST OF THE RUN, which is how this file's old barrel mock
+// ({ createRecipeRepository } and nothing else) erased every repository
+// factory for the services suites that load later (D-035).
+let routeMockActive = true;
+afterAll(() => {
+  routeMockActive = false;
+});
+
+const realAuth = { ...(await import('../../middleware/auth')) };
+const realAccessControl = { ...(await import('../../utils/access-control')) };
+const realBarrel = { ...(await import('../../repositories')) };
+const realRecipeImageModule = {
+  ...(await import('../../repositories/recipe-image.repository')),
+};
+
 const fetchRecipeHtml = mock(async () => '<html></html>');
 const checkRateLimit = mock(async () => ({
   allowed: true,
@@ -62,7 +81,12 @@ const checkRateLimit = mock(async () => ({
 
 mock.module('../../utils/rate-limiter', () => ({
   ...realRateLimiter,
-  checkRateLimit,
+  checkRateLimit: (
+    ...args: Parameters<typeof realRateLimiter.checkRateLimit>
+  ) =>
+    routeMockActive
+      ? checkRateLimit()
+      : realRateLimiter.checkRateLimit(...args),
 }));
 
 const RECIPE_LD = (obj: unknown) =>
@@ -76,12 +100,15 @@ const RECIPE_LD = (obj: unknown) =>
 // the route is GATED (the middleware short-circuits with 403) without a real DB.
 let premiumGate: 'allow' | 'deny' = 'allow';
 mock.module('../../middleware/auth', () => ({
+  ...realAuth,
   authMiddleware: async (c: Context, next: Next) => {
+    if (!routeMockActive) return realAuth.authMiddleware(c, next);
     c.set('user', { uid: 'fb-uid' });
     c.set('pgUserId', PG_USER_ID);
     await next();
   },
   requirePremium: async (c: Context, next: Next) => {
+    if (!routeMockActive) return realAuth.requirePremium(c, next);
     if (premiumGate === 'deny') {
       return c.json(
         {
@@ -95,17 +122,58 @@ mock.module('../../middleware/auth', () => ({
   },
 }));
 mock.module('../../utils/access-control', () => ({
-  requireBudgetAccess: () => async (c: Context, next: Next) => {
-    c.set('pgUserId', PG_USER_ID);
-    c.set('budgetId', c.req.param('budgetId'));
-    await next();
+  ...realAccessControl,
+  requireBudgetAccess: (
+    ...gateArgs: Parameters<typeof realAccessControl.requireBudgetAccess>
+  ) => {
+    const realGate = realAccessControl.requireBudgetAccess(...gateArgs);
+    return async (c: Context, next: Next) => {
+      if (!routeMockActive) return realGate(c, next);
+      c.set('pgUserId', PG_USER_ID);
+      c.set('budgetId', c.req.param('budgetId'));
+      await next();
+    };
   },
 }));
 mock.module('../../repositories', () => ({
-  createRecipeRepository: () => repo,
+  ...realBarrel,
+  createRecipeRepository: (
+    ...args: Parameters<typeof realBarrel.createRecipeRepository>
+  ) =>
+    routeMockActive
+      ? (repo as unknown as ReturnType<
+          typeof realBarrel.createRecipeRepository
+        >)
+      : realBarrel.createRecipeRepository(...args),
 }));
 
-const { default: recipesApp, recipeImportDeps } = await import('../recipes');
+// The photo routes and the detail read reach the image repository through its
+// own module path, so it needs its own stub.
+const imageRepo = {
+  listByRecipe: mock(async () => [] as unknown[]),
+  insert: mock(async () => null as unknown),
+  remove: mock(async () => ({ deleted: true })),
+  setPrimary: mock(async () => true),
+};
+mock.module('../../repositories/recipe-image.repository', () => ({
+  ...realRecipeImageModule,
+  createRecipeImageRepository: (
+    ...args: Parameters<
+      typeof realRecipeImageModule.createRecipeImageRepository
+    >
+  ) =>
+    routeMockActive
+      ? (imageRepo as unknown as ReturnType<
+          typeof realRecipeImageModule.createRecipeImageRepository
+        >)
+      : realRecipeImageModule.createRecipeImageRepository(...args),
+}));
+
+const {
+  default: recipesApp,
+  recipeImportDeps,
+  recipePhotoDeps,
+} = await import('../recipes');
 const { recipeScanDeps } = await import(
   '../../services/shopping/recipe-scan.service'
 );
@@ -655,5 +723,245 @@ describe('POST /recipes/scan wiring (PREMIUM, AI)', () => {
     callModel.mockRejectedValueOnce(new Error('boom'));
     const res = await app.request(`${B}/scan`, json(img));
     expect(res.status).toBe(500);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Recipe photos (recipe photos plan, slice P.6)
+// ---------------------------------------------------------------------------
+
+describe('recipe photo routes', () => {
+  const IMG = `${B}/r1/images`;
+  const BODY = {
+    imageBase64: 'a'.repeat(200),
+    mimeType: 'image/jpeg' as const,
+  };
+  const post = () =>
+    app.request(IMG, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(BODY),
+    });
+
+  const processed = {
+    imageBuffer: Buffer.from('img'),
+    thumbnailBuffer: Buffer.from('thumb'),
+    sha256: 'a'.repeat(64),
+    width: 800,
+    height: 600,
+    bytes: 3,
+    mimeType: 'image/jpeg' as const,
+  };
+
+  beforeEach(() => {
+    premiumGate = 'allow';
+    // Call counts leak between tests otherwise: mockResolvedValue replaces the
+    // implementation but keeps the history, so a "was never called" assertion
+    // sees the previous test's call.
+    imageRepo.listByRecipe.mockClear();
+    imageRepo.insert.mockClear();
+    imageRepo.remove.mockClear();
+    imageRepo.setPrimary.mockClear();
+    imageRepo.listByRecipe.mockResolvedValue([]);
+    imageRepo.insert.mockResolvedValue({ id: 'img-1', prim: true });
+    imageRepo.remove.mockResolvedValue({ deleted: true });
+    imageRepo.setPrimary.mockResolvedValue(true);
+    repo.getRecipeById.mockResolvedValue({ id: 'r1', title: 'Soup', ver: 1 });
+    repo.getIngredients.mockResolvedValue([]);
+    recipePhotoDeps.processRecipePhoto = mock(async () => processed) as never;
+    recipePhotoDeps.moderate = mock(async () => ({ ok: true })) as never;
+    recipePhotoDeps.uploadObjectPair = mock(async () => undefined) as never;
+    recipePhotoDeps.downloadObject = mock(async () =>
+      Buffer.from('bytes'),
+    ) as never;
+    recipePhotoDeps.deleteObjects = mock(async () => undefined) as never;
+    checkRateLimit.mockResolvedValue({
+      allowed: true,
+      remaining: 39,
+      resetInSeconds: 86400,
+    });
+  });
+
+  it('uploads a photo', async () => {
+    const res = await post();
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { accepted: boolean }).accepted).toBe(true);
+    expect(recipePhotoDeps.uploadObjectPair).toHaveBeenCalled();
+    expect(imageRepo.insert).toHaveBeenCalled();
+  });
+
+  it('is PREMIUM gated on upload', async () => {
+    premiumGate = 'deny';
+    expect((await post()).status).toBe(403);
+  });
+
+  it('does NOT gate viewing on premium', async () => {
+    // A free collaborator in a Premium owner's budget must still see photos.
+    premiumGate = 'deny';
+    imageRepo.listByRecipe.mockResolvedValue([{ id: 'img-1' }]);
+    const res = await app.request(`${IMG}/img-1/thumb`);
+    expect(res.status).toBe(200);
+  });
+
+  it('refuses a moderation rejection and stores NOTHING', async () => {
+    // The assertion that matters most: a refused photo must leave no object and
+    // no row, or moderation is decorative.
+    recipePhotoDeps.moderate = mock(async () => ({
+      ok: false,
+      message: 'We could not use that picture. Please try a different one.',
+      cause: 'not_food',
+    })) as never;
+
+    const res = await post();
+    // 200, NOT a 4xx. The request was processed correctly and the answer was
+    // no. An error status makes the browser log a failed resource and the
+    // client dress an ordinary outcome as a system failure.
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { accepted: boolean; message: string };
+    expect(body.accepted).toBe(false);
+    expect(body.message).toContain('try a different one');
+    expect(recipePhotoDeps.uploadObjectPair).not.toHaveBeenCalled();
+    expect(imageRepo.insert).not.toHaveBeenCalled();
+  });
+
+  it('moderates BEFORE writing any object', async () => {
+    const order: string[] = [];
+    recipePhotoDeps.moderate = mock(async () => {
+      order.push('moderate');
+      return { ok: true };
+    }) as never;
+    recipePhotoDeps.uploadObjectPair = mock(async () => {
+      order.push('upload');
+    }) as never;
+
+    await post();
+    expect(order).toEqual(['moderate', 'upload']);
+  });
+
+  it('returns the generic refusal message, never the cause', async () => {
+    recipePhotoDeps.moderate = mock(async () => ({
+      ok: false,
+      message: 'We could not use that picture. Please try a different one.',
+      cause: 'safesearch_blocked',
+    })) as never;
+
+    const body = (await (await post()).json()) as { message: string };
+    expect(body.message).not.toContain('safesearch');
+    expect(body.message).toContain('try a different one');
+  });
+
+  it('rate limits with 429', async () => {
+    checkRateLimit.mockResolvedValue({
+      allowed: false,
+      remaining: 0,
+      resetInSeconds: 3600,
+    });
+    const res = await post();
+    expect(res.status).toBe(429);
+    // The limit precedes moderation, so a throttled upload buys no AI calls.
+    expect(recipePhotoDeps.moderate).not.toHaveBeenCalled();
+  });
+
+  it('compensates the object when the row insert fails', async () => {
+    // Storage is written first, so a failed insert must delete what it wrote or
+    // the object is orphaned with nothing pointing at it.
+    imageRepo.insert.mockRejectedValueOnce(new Error('boom'));
+    // The route re-throws to the global error handler, which turns it into a
+    // 500. The compensating delete must already have run by then.
+    expect((await post()).status).toBe(500);
+    expect(recipePhotoDeps.deleteObjects).toHaveBeenCalled();
+  });
+
+  it('compensates and 404s when the recipe vanished before the insert', async () => {
+    // insert returns null when the row lock finds nothing, which means the
+    // recipe was deleted between the read above and the write. The object is
+    // already in storage by then, so it has to be cleaned up.
+    imageRepo.insert.mockResolvedValueOnce(null);
+    const res = await post();
+    expect(res.status).toBe(404);
+    expect(recipePhotoDeps.deleteObjects).toHaveBeenCalled();
+  });
+
+  it('maps the cap to 409 and still compensates', async () => {
+    const { RecipeImageCapError } = await import(
+      '../../repositories/recipe-image.repository'
+    );
+    imageRepo.insert.mockRejectedValueOnce(new RecipeImageCapError(10));
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect(recipePhotoDeps.deleteObjects).toHaveBeenCalled();
+  });
+
+  it('rejects an unprocessable image with 400', async () => {
+    recipePhotoDeps.processRecipePhoto = mock(async () => {
+      throw new Error('unreadable');
+    }) as never;
+    expect((await post()).status).toBe(400);
+    expect(recipePhotoDeps.moderate).not.toHaveBeenCalled();
+  });
+
+  it('delegates the delete WHOLE to the repository and deletes nothing inline', async () => {
+    // The enqueue moved into the repository's transaction (P.9a review), so the
+    // route's job is only to hand over the authorized ids. It must still never
+    // delete an object inline: the row is gone either way, and a failed inline
+    // delete would orphan the object with nothing left pointing at it.
+    // The enqueue itself is proven in recipe-image.repository.test.ts.
+    const res = await app.request(`${IMG}/img-1`, { method: 'DELETE' });
+    expect(res.status).toBe(200);
+    expect(imageRepo.remove).toHaveBeenCalledWith(
+      PG_USER_ID,
+      'b1',
+      'r1',
+      'img-1',
+    );
+    expect(recipePhotoDeps.deleteObjects).not.toHaveBeenCalled();
+  });
+
+  it('delete is idempotent when the row was already gone', async () => {
+    imageRepo.remove.mockResolvedValue({ deleted: false });
+    const res = await app.request(`${IMG}/img-1`, { method: 'DELETE' });
+    expect(res.status).toBe(200);
+    expect(recipePhotoDeps.deleteObjects).not.toHaveBeenCalled();
+  });
+
+  it('sets a primary, and 404s for one that is not there', async () => {
+    expect(
+      (await app.request(`${IMG}/img-1/primary`, { method: 'PUT' })).status,
+    ).toBe(200);
+    imageRepo.setPrimary.mockResolvedValue(false);
+    expect(
+      (await app.request(`${IMG}/img-9/primary`, { method: 'PUT' })).status,
+    ).toBe(404);
+  });
+
+  it('serves bytes only for an image that belongs to THIS recipe', async () => {
+    // The membership check is what stops a crafted id reaching another
+    // recipe's object, because the path is derived from the ids in the URL.
+    imageRepo.listByRecipe.mockResolvedValue([{ id: 'img-1' }]);
+    expect((await app.request(`${IMG}/img-1/image`)).status).toBe(200);
+    expect((await app.request(`${IMG}/other-id/image`)).status).toBe(404);
+    expect(recipePhotoDeps.downloadObject).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends private, immutable cache headers', async () => {
+    imageRepo.listByRecipe.mockResolvedValue([{ id: 'img-1' }]);
+    const res = await app.request(`${IMG}/img-1/image`);
+    expect(res.headers.get('Cache-Control')).toBe(
+      'private, max-age=86400, immutable',
+    );
+    expect(res.headers.get('Content-Type')).toBe('image/jpeg');
+  });
+
+  it('rejects an unknown variant', async () => {
+    imageRepo.listByRecipe.mockResolvedValue([{ id: 'img-1' }]);
+    expect((await app.request(`${IMG}/img-1/original`)).status).toBe(400);
+  });
+
+  it('404s a missing object instead of 500ing', async () => {
+    imageRepo.listByRecipe.mockResolvedValue([{ id: 'img-1' }]);
+    recipePhotoDeps.downloadObject = mock(async () => {
+      throw new Error('gone');
+    }) as never;
+    expect((await app.request(`${IMG}/img-1/thumb`)).status).toBe(404);
   });
 });

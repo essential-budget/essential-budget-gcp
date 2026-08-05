@@ -11,8 +11,7 @@
  * Home Improvement."
  *
  * Pure compute: nothing posts here (actuals post from the receipt at close-out,
- * Step 3). A non-tracking Flow still appears (forecast/info only, M6); its draw
- * is flagged `trk: false` so the UI can say it will not auto-post. Read-level RLS
+ * Step 3). Read-level RLS
  * via budget_access is enforced by every underlying read (getItems,
  * resolvePrices, resolveForCanonicals, findByBudgetId), so an unauthorized caller
  * gets an empty forecast, never another budget's spend.

@@ -2,9 +2,9 @@
  * "Cost to make" bar for a recipe (shopping-list + recipes plan, sections 7.3,
  * 11). The recipe analog of `BasketTotalBar`, with the same honesty rules:
  *
- *   - nothing priced yet -> a "Scan a receipt to see what this costs to make"
- *     nudge with a scan affordance, never a fabricated $0.00 (cold-start doc
- *     section 2);
+ *   - nothing priced yet -> renders nothing, never a fabricated $0.00 and never
+ *     a prompt that jumps the user to another tab (cold-start doc section 2);
+ *     the cost appears on its own once a receipt prices an ingredient;
  *   - partially / fully priced -> the estimated total (and per-serving when the
  *     recipe has servings), with an honest "N not yet priced" count and, because
  *     cooking units coarsen across dimensions (D13), an "N approximate" note;

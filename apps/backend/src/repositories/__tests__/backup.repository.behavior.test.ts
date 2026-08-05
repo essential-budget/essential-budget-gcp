@@ -71,7 +71,8 @@ mock.module('../index', () => ({
 const { createBackupRepository } = await import('../backup.repository');
 
 // ---- dispatching sql stub for exportBudget's reads ----
-function stubSql() {
+const FLOW2 = '55555555-5555-4555-8555-555555555555';
+function stubSql(opts: { secondFlow?: boolean } = {}) {
   const fn = (strings: TemplateStringsArray, ..._values: unknown[]) => {
     const q = strings.join(' ');
     if (/FROM budgets b/.test(q))
@@ -100,25 +101,26 @@ function stubSql() {
           parent_id: null,
         },
       ]);
-    if (/SELECT \* FROM flows/.test(q))
+    if (/SELECT \* FROM flows/.test(q)) {
+      const base = {
+        budget_id: BUDGET,
+        account_id: ACC,
+        category_id: CAT,
+        transfer_to_account_id: null,
+        description: null,
+        bank_description: null,
+        plaid_stream_id: null,
+        track_actuals: false,
+        auto_pay: false,
+        sort_order: 100,
+        created_at: NOW,
+        updated_at: NOW,
+      };
       return Promise.resolve([
-        {
-          id: FLOW,
-          budget_id: BUDGET,
-          account_id: ACC,
-          category_id: CAT,
-          transfer_to_account_id: null,
-          name: 'Paycheck',
-          description: null,
-          bank_description: null,
-          plaid_stream_id: null,
-          track_actuals: false,
-          auto_pay: false,
-          sort_order: 100,
-          created_at: NOW,
-          updated_at: NOW,
-        },
+        { id: FLOW, name: 'Paycheck', ...base },
+        ...(opts.secondFlow ? [{ id: FLOW2, name: 'Rent', ...base }] : []),
       ]);
+    }
     if (/FROM schedule_monthly_dates smd/.test(q))
       return Promise.resolve([
         { schedule_id: 'sch-1', day_of_month: 1 },
@@ -145,8 +147,8 @@ function stubSql() {
   return fn as unknown as postgres.TransactionSql;
 }
 
-function makeRepo() {
-  return createBackupRepository({ transactionClient: stubSql() });
+function makeRepo(opts: { secondFlow?: boolean } = {}) {
+  return createBackupRepository({ transactionClient: stubSql(opts) });
 }
 
 const legacyBackup = () => ({
@@ -194,6 +196,33 @@ describe('BackupRepository.exportBudget (slice 5.1 wire format)', () => {
       cat: 'Salary',
     });
     expect(backup!.flows[0].sch).toHaveLength(1);
+  });
+
+  it('never exports account balances (D-001: backups must not leak them)', async () => {
+    const backup = await makeRepo().exportBudget(USER, BUDGET);
+    expect(backup!.accounts[0]).not.toHaveProperty('bal');
+    expect(backup!.backupType).toBe('complete');
+  });
+
+  it('filters to the selected flows and marks the export partial (D-001)', async () => {
+    const backup = await makeRepo({ secondFlow: true }).exportBudget(
+      USER,
+      BUDGET,
+      [FLOW],
+    );
+    expect(backup!.flows).toHaveLength(1);
+    expect(backup!.flows[0].nm).toBe('Paycheck');
+    expect(backup!.backupType).toBe('partial');
+  });
+
+  it('treats a selection covering every flow as complete, ignoring unknown ids', async () => {
+    const backup = await makeRepo({ secondFlow: true }).exportBudget(
+      USER,
+      BUDGET,
+      [FLOW, FLOW2, '99999999-9999-4999-8999-999999999999'],
+    );
+    expect(backup!.flows).toHaveLength(2);
+    expect(backup!.backupType).toBe('complete');
   });
 });
 

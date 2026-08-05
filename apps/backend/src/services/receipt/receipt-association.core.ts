@@ -63,7 +63,6 @@ export interface ProposalRule {
 export interface ProposalFlow {
   id: string;
   nm: string;
-  trk?: boolean; // track_actuals
 }
 
 /**
@@ -239,7 +238,6 @@ export function buildProposedAssociation(
     return {
       flowId: b.key,
       flowNm: flow.nm,
-      trk: flow.trk ?? false,
       event,
       // D3: every open event for this Flow the user can re-target the bucket to.
       events: selectFlowOpenEvents(b.key, events),
@@ -349,8 +347,6 @@ export interface CommitPlan {
   /** Set only when invalid; mirrors ConfirmRejectReason. */
   reason?: 'unmapped' | 'missing-event' | 'empty';
   matches: CommitMatch[];
-  /** Involved Flows whose tracking is OFF and must be turned ON at commit (D4). */
-  flowsToTrack: string[];
   /** Per-transaction per-line composition to persist at commit (slice 3d). */
   compositions: CommitLineComposition[];
 }
@@ -359,7 +355,6 @@ const INVALID = (reason: CommitPlan['reason']): CommitPlan => ({
   valid: false,
   reason,
   matches: [],
-  flowsToTrack: [],
   compositions: [],
 });
 
@@ -408,7 +403,6 @@ export function buildCommitPlan(
 
   const overrideByFlow = new Map(overrides.map((o) => [o.flowId, o]));
   const matches: CommitMatch[] = [];
-  const flowsToTrack: string[] = [];
   const compositions: CommitLineComposition[] = [];
 
   for (const bucket of proposal.buckets) {
@@ -444,9 +438,7 @@ export function buildCommitPlan(
         amtCents: l.tot,
       })),
     });
-    // D4a: confirming turns tracking ON for every involved Flow not already on.
-    if (!bucket.trk) flowsToTrack.push(flowId);
   }
 
-  return { valid: true, matches, flowsToTrack, compositions };
+  return { valid: true, matches, compositions };
 }

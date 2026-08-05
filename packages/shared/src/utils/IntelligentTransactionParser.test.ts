@@ -1033,4 +1033,174 @@ SALARY DEPOSIT,09/03/2025,2500.00`;
       expect(result.transactions![1].reference).toBe('FOL789012');
     });
   });
+
+  describe('header keyword matching', () => {
+    // Regression: keywords were matched as bare substrings in declaration
+    // order, so "Running Balance" hit the two-letter credit keyword "in"
+    // and the balance column was imported as the transaction amount.
+    it('treats Running Bal. as the balance, not the amount', async () => {
+      const csv = `Date,Description,Amount,Running Bal.
+2026-01-01,Coffee,-10.00,990.00
+2026-01-02,Lunch,-20.00,970.00
+2026-01-03,Bus,-5.00,965.00`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions!.map((t) => t.amount)).toEqual([-10, -20, -5]);
+      expect(result.transactions!.map((t) => t.balance)).toEqual([
+        990, 970, 965,
+      ]);
+    });
+
+    it.each(['Running Balance', 'Closing Balance', 'Current Balance'])(
+      'treats %s as the balance column',
+      async (header) => {
+        const csv = `Date,Description,Amount,${header}
+2026-01-01,Coffee,-10.00,990.00
+2026-01-02,Lunch,-20.00,970.00`;
+
+        const result = await IntelligentTransactionParser.parse(csv);
+
+        expect(result.success).toBe(true);
+        expect(result.transactions![0].amount).toBe(-10);
+        expect(result.transactions![0].balance).toBe(990);
+      },
+    );
+
+    it('reads Debit Amount as a debit column, not a signed amount', async () => {
+      const csv = `Date,Description,Debit Amount
+2026-01-01,Coffee,10.00`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions![0].amount).toBe(-10);
+    });
+
+    it('matches accented Spanish headers', async () => {
+      const csv = `Fecha,Descripción,Débito,Crédito
+01/09/2025,Cafe,10.00,
+02/09/2025,Sueldo,,25.00`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions!.map((t) => t.amount)).toEqual([-10, 25]);
+    });
+
+    it('does not treat a description mentioning a keyword as a header row', async () => {
+      const csv = `Date,Description,Amount
+2026-01-01,Bought a balance beam,-10.00`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions).toHaveLength(1);
+      expect(result.transactions![0].description).toBe('Bought a balance beam');
+    });
+  });
+
+  describe('column index 0', () => {
+    // Regression: the "no amount column" guard was a truthiness test, so a
+    // file whose amount column was the first column was rejected outright.
+    it('accepts a file whose amount column is first', async () => {
+      const csv = `Amount,Date,Description
+-12.34,2026-01-01,Coffee`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions![0].amount).toBe(-12.34);
+      expect(result.detectedFormat!.columns.amountCol).toBe(0);
+    });
+
+    it('accepts a file whose debit column is first', async () => {
+      const csv = `Debit,Date,Description
+12.34,2026-01-01,Coffee`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions![0].amount).toBe(-12.34);
+    });
+
+    it('still rejects a file with no money column at all', async () => {
+      const csv = `Date,Description,Notes
+2026-01-01,Coffee,none`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('amount');
+    });
+  });
+
+  describe('trailing-minus negatives (D-018)', () => {
+    it('imports a trailing-minus amount as a debit, not income', () => {
+      // The defect: parseFloat read the leading digits and returned +100, so a
+      // $100 debit landed as $100 of income with no warning.
+      const csv = `Date,Description,Amount
+01/15/2026,GROCERY STORE,100.00-
+01/16/2026,SALARY,3000.00`;
+
+      return IntelligentTransactionParser.parse(csv).then((result) => {
+        expect(result.success).toBe(true);
+        expect(result.transactions![0].amount).toBe(-100.0);
+        expect(result.transactions![1].amount).toBe(3000.0);
+      });
+    });
+
+    it('handles a trailing minus alongside a currency symbol and separators', async () => {
+      const csv = `Date,Description,Amount
+01/15/2026,RENT,"$1,234.56-"`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions![0].amount).toBe(-1234.56);
+    });
+
+    it('recognizes a trailing-minus column as an amount column at all', async () => {
+      // Half the damage was upstream of the sign: detectFieldType tests the
+      // NORMALIZED value against a numeric pattern, and `100.00-` failed it,
+      // so a headerless file's amount column was not detected as one.
+      const csv = `01/15/2026,GROCERY STORE,45.67-
+01/16/2026,GAS STATION,30.00-`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions).toHaveLength(2);
+      expect(result.transactions![0].amount).toBe(-45.67);
+      expect(result.transactions![1].amount).toBe(-30.0);
+    });
+
+    it('leaves every other sign convention alone', async () => {
+      const csv = `Date,Description,Amount
+01/15/2026,LEADING MINUS,-10.00
+01/16/2026,PARENTHESES,(20.00)
+01/17/2026,PLAIN POSITIVE,30.00`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions!.map((t) => t.amount)).toEqual([
+        -10.0, -20.0, 30.0,
+      ]);
+    });
+
+    it('does not turn a trailing hyphen on a non-numeric field into a number', async () => {
+      // `INV-` is a reference, not negative zero. The pattern requires digits
+      // immediately before the sign for exactly this reason.
+      const csv = `Date,Description,Reference,Amount
+01/15/2026,COFFEE,INV-,4.50-`;
+
+      const result = await IntelligentTransactionParser.parse(csv);
+
+      expect(result.success).toBe(true);
+      expect(result.transactions![0].amount).toBe(-4.5);
+      expect(result.transactions![0].description).not.toBe('');
+    });
+  });
 });

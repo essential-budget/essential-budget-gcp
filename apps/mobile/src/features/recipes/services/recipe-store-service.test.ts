@@ -71,6 +71,7 @@ function recipe(id: string, over: Partial<Recipe> = {}): Recipe {
 function detail(id: string): RecipeDetail {
   return {
     recipe: recipe(id),
+    images: [],
     ingredients: [],
     cost: {
       total: 0,

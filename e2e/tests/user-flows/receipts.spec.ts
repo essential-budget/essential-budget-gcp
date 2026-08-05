@@ -13,6 +13,7 @@ import { readFileSync } from 'fs';
 import { test, expect, getFirebaseAuthData } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID, TEST_USER } from '../../fixtures/test-users';
 import { clickToolbarAction } from '../../utils/test-helpers';
+import { E2E_BACKEND_URL } from '../../fixtures/test-env';
 
 const FIXTURE_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
 
@@ -164,7 +165,7 @@ test.describe('Receipt capture (stubbed parse)', () => {
     );
     const headers = { Authorization: `Bearer ${idToken}` };
     const detailResponse = await authedPage.request.get(
-      `http://localhost:3000/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}`,
+      `${E2E_BACKEND_URL}/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}`,
       { headers },
     );
     expect(detailResponse.ok()).toBe(true);
@@ -181,7 +182,7 @@ test.describe('Receipt capture (stubbed parse)', () => {
     };
     expect(detail.lines.length).toBeGreaterThan(0);
     const linesUpdate = await authedPage.request.put(
-      `http://localhost:3000/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}/lines`,
+      `${E2E_BACKEND_URL}/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}/lines`,
       {
         headers,
         data: {

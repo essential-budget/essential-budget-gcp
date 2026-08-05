@@ -27,6 +27,7 @@ import FormError from '@/core/components/FormError';
 import { getOrdinal } from '@/core/utils/IntlUtils';
 import DatePicker from '@/core/components/DatePicker';
 import './ScheduleForm.scss';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 
 interface ScheduleFormProps {
   schedule?: ScheduleForFlowUpdate;
@@ -34,7 +35,7 @@ interface ScheduleFormProps {
   onValidationChange: (errors: ValidationErrors) => void;
   validateOnMount?: boolean;
   disabled?: boolean;
-  /** Whether the parent item has transaction tracking enabled */
+  /** Whether the parent flow is Due Over a Date Range (the range needs an explicit end on a one-time schedule) */
   isTracking?: boolean;
   /** Original schedule from the item (for detecting timing changes) */
   originalSchedule?: ScheduleForFlowUpdate;
@@ -125,6 +126,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   activeTransactionsCount = 0,
 }) => {
   const { currency } = useApp();
+  const dateFormat = useDateFormatPreference();
 
   // Use refs for callbacks to avoid infinite loops when passed as inline functions
   const onChangeRef = useRef(onChange);
@@ -528,10 +530,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         if (!state.onDate) {
           errors.onDate = 'Date is required';
         }
-        // End date is required for one-time schedules with tracking
+        // A one-time schedule has no next occurrence to derive the range's end from
         if (isTracking) {
           if (!state.endDate) {
-            errors.endDate = 'End date is required for transaction tracking';
+            errors.endDate =
+              'End date is required when the expense is due over a date range';
           } else if (state.onDate) {
             const onDate = DateUtils.toDateAtNoon(state.onDate);
             const endDate = DateUtils.toDateAtNoon(state.endDate);
@@ -656,7 +659,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         // Store as noon UTC to avoid timezone issues
         newSchedule.on = DateUtils.toDateAtNoon(formState.onDate);
       }
-      // For one-time schedules with tracking, include end date for the period range
+      // One-time range schedules carry an explicit end date for the range
       if (isTracking && formState.endDate) {
         newSchedule.hasEnd = true;
         newSchedule.end = DateUtils.toDateAtNoon(formState.endDate);
@@ -797,7 +800,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         </IonSegmentButton>
       </IonSegment>
 
-      {/* Tracking period explanation */}
+      {/* How long one event's date range runs */}
       {isTracking && !disabled && (
         <IonNote
           color="medium"
@@ -807,11 +810,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
             fontSize: 'calc(0.8125rem * var(--user-font-scale-factor, 1))',
           }}
         >
+          {/* One message for every recurring shape: with several dates or
+              weekdays selected the events split the interval between them, so
+              a fixed day count would be wrong. */}
           {formState.frequencyType === 'once'
-            ? 'One event tracks transactions between the start and end dates.'
-            : formState.periodType === 'week'
-              ? `Each event tracks transactions for ${(formState.everyCount || 1) * 7} days.`
-              : `Each event tracks transactions until the day before the next occurrence.`}
+            ? 'One event covers the start date through the end date.'
+            : 'Each event covers the days up to the next occurrence.'}
         </IonNote>
       )}
 
@@ -1042,7 +1046,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 {disabled ? (
                   <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                     {formState.onDate &&
-                      DateUtils.formatDate(new Date(formState.onDate))}
+                      DateUtils.formatDate(
+                        new Date(formState.onDate),
+                        dateFormat,
+                      )}
                   </div>
                 ) : (
                   <>
@@ -1067,7 +1074,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
             </div>
           </IonItem>
 
-          {/* End date for one-time schedules with tracking - defines the period range */}
+          {/* End date for one-time range schedules - defines the date range */}
           {isTracking && formState.onDate && (
             <IonItem button={false} detail={false}>
               <div
@@ -1103,7 +1110,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   {disabled ? (
                     <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {formState.endDate
-                        ? DateUtils.formatDate(new Date(formState.endDate))
+                        ? DateUtils.formatDate(
+                            new Date(formState.endDate),
+                            dateFormat,
+                          )
                         : 'Not set'}
                     </div>
                   ) : (
@@ -1343,7 +1353,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     marginTop: '11px',
                   }}
                 >
-                  {isTracking ? 'On the date' : 'On the dates'}
+                  On the dates
                   {!disabled && (
                     <>
                       {' '}
@@ -1371,23 +1381,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                         interface="alert"
                         interfaceOptions={{ header: 'Day of Month' }}
                         aria-label="Date of the month selection"
-                        placeholder={
-                          isTracking ? 'Select a date' : 'Select the dates'
-                        }
-                        multiple={!isTracking}
-                        value={
-                          isTracking
-                            ? formState.selectedDates?.[0]
-                            : formState.selectedDates
-                        }
+                        placeholder="Select the dates"
+                        multiple
+                        value={formState.selectedDates}
                         onIonChange={(event) => {
-                          // When tracking, value is a single number; otherwise it's an array
-                          const rawValue = event.detail.value;
-                          const selectedDates = isTracking
-                            ? rawValue !== undefined && rawValue !== null
-                              ? [rawValue]
-                              : []
-                            : (rawValue ?? []);
+                          const selectedDates = event.detail.value ?? [];
                           setFormState((prev) => {
                             const newState = {
                               ...prev,
@@ -1449,7 +1447,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                     marginTop: '11px',
                   }}
                 >
-                  {isTracking ? 'On weekday' : 'On weekdays'}
+                  On weekdays
                   {!disabled && (
                     <>
                       {' '}
@@ -1477,23 +1475,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                         interface="alert"
                         interfaceOptions={{ header: 'Day of Week' }}
                         aria-label="Day of the week selection"
-                        placeholder={
-                          isTracking ? 'Select a day' : 'Select the days'
-                        }
-                        multiple={!isTracking}
-                        value={
-                          isTracking
-                            ? formState.selectedDays?.[0]
-                            : formState.selectedDays
-                        }
+                        placeholder="Select the days"
+                        multiple
+                        value={formState.selectedDays}
                         onIonChange={(event) => {
-                          // When tracking, value is a single number; otherwise it's an array
-                          const rawValue = event.detail.value;
-                          const selectedDays = isTracking
-                            ? rawValue !== undefined && rawValue !== null
-                              ? [rawValue]
-                              : []
-                            : (rawValue ?? []);
+                          const selectedDays = event.detail.value ?? [];
                           setFormState((prev) => {
                             const newState = {
                               ...prev,
@@ -1588,7 +1574,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                                 year: 'numeric',
                               },
                             )
-                          : DateUtils.formatDate(new Date(formState.startDate))
+                          : DateUtils.formatDate(
+                              new Date(formState.startDate),
+                              dateFormat,
+                            )
                         : 'None'}
                     </div>
                   ) : (
@@ -1662,7 +1651,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   {disabled ? (
                     <div style={{ padding: '10px 0', fontSize: '1rem' }}>
                       {formState.endDate
-                        ? `${DateUtils.formatDate(new Date(formState.endDate))}${eventCount > 0 ? ` (${eventCount} ${eventCount === 1 ? 'event' : 'events'})` : ''}`
+                        ? `${DateUtils.formatDate(new Date(formState.endDate), dateFormat)}${eventCount > 0 ? ` (${eventCount} ${eventCount === 1 ? 'event' : 'events'})` : ''}`
                         : 'No end date'}
                     </div>
                   ) : (

@@ -13,7 +13,6 @@
 import sharp from 'sharp';
 import crypto from 'crypto';
 import '../lib/firebase-admin'; // ensures the admin app is initialized
-import { getReceiptStorageBucketName } from './receipt-storage.service';
 
 /** Longest edge of the stored image; receipts stay legible well below this. */
 const MAX_IMAGE_DIMENSION = 2000;
@@ -215,49 +214,41 @@ export function receiptSegmentObjectPath(
   return receiptSegmentPaths(budgetId, receiptId, segmentCount)[segment - 1];
 }
 
-async function getBucket() {
-  const { getStorage } = await import('firebase-admin/storage');
-  return getStorage().bucket(getReceiptStorageBucketName());
-}
-
 /**
- * Filesystem storage driver for e2e and credential-free local dev: when
- * RECEIPT_STORAGE_DIR is set, objects live under that directory using the
- * same canonical paths. No Storage emulator exists in the e2e harness, so
- * this keeps the capture flow hermetic there; production always uses the
- * Firebase bucket.
+ * Storage I/O moved to `object-storage.service.ts` (recipe photos plan, slice
+ * P.3a). None of it ever inspected a path, so recipe photos needed the same six
+ * operations and copying them would have split future fixes across two copies.
+ *
+ * These wrappers keep the receipt-era names working, so no receipt caller
+ * changed when the code moved. New callers should import the neutral names from
+ * `object-storage.service.ts` directly.
+ *
+ * THEY ARE FUNCTIONS, NOT `export { x as y } from`, and that is load-bearing.
+ * `receipt-tax-report.zip.test.ts` calls `mock.module` on THIS module, and Bun
+ * applies that process-wide. With a re-export, the mock followed the re-export
+ * edge and replaced the binding in `object-storage.service` too, so every later
+ * test file in the run got the tax-report double when it asked the neutral
+ * module for `downloadObject`. Two tests failed only in a full-suite run and
+ * passed in isolation, which is the signature of exactly that. A wrapper owns a
+ * local binding, so the mock stops here.
  */
-function fsStorageDir(): string | null {
-  return process.env.RECEIPT_STORAGE_DIR || null;
-}
+import {
+  uploadObjectPair,
+  uploadObject,
+  downloadObject,
+  deleteObjects,
+  deleteObjectsReporting,
+  listObjectPaths,
+} from './object-storage.service';
+
+export type { StorageDeleteOutcome } from './object-storage.service';
 
 export async function uploadReceiptImages(
   paths: { imagePath: string; thumbnailPath: string },
   image: Buffer,
   thumbnail: Buffer,
 ): Promise<void> {
-  const dir = fsStorageDir();
-  if (dir) {
-    const { mkdir, writeFile } = await import('fs/promises');
-    const { dirname, join } = await import('path');
-    await mkdir(dirname(join(dir, paths.imagePath)), { recursive: true });
-    await Promise.all([
-      writeFile(join(dir, paths.imagePath), image),
-      writeFile(join(dir, paths.thumbnailPath), thumbnail),
-    ]);
-    return;
-  }
-  const bucket = await getBucket();
-  await Promise.all([
-    bucket.file(paths.imagePath).save(image, {
-      contentType: 'image/jpeg',
-      resumable: false,
-    }),
-    bucket.file(paths.thumbnailPath).save(thumbnail, {
-      contentType: 'image/jpeg',
-      resumable: false,
-    }),
-  ]);
+  return uploadObjectPair(paths, image, thumbnail);
 }
 
 /** Upload one additional segment object (long receipts). */
@@ -266,128 +257,32 @@ export async function uploadReceiptObject(
   image: Buffer,
   contentType = 'image/jpeg',
 ): Promise<void> {
-  const dir = fsStorageDir();
-  if (dir) {
-    const { mkdir, writeFile } = await import('fs/promises');
-    const { dirname, join } = await import('path');
-    await mkdir(dirname(join(dir, path)), { recursive: true });
-    await writeFile(join(dir, path), image);
-    return;
-  }
-  const bucket = await getBucket();
-  await bucket.file(path).save(image, {
-    contentType,
-    resumable: false,
-  });
+  return uploadObject(path, image, contentType);
 }
 
 export async function downloadReceiptImage(path: string): Promise<Buffer> {
-  const dir = fsStorageDir();
-  if (dir) {
-    const { readFile } = await import('fs/promises');
-    const { join } = await import('path');
-    return readFile(join(dir, path));
-  }
-  const bucket = await getBucket();
-  const [contents] = await bucket.file(path).download();
-  return contents;
+  return downloadObject(path);
 }
 
 /** Compensating delete for the row-insert-failure path (plan 7.11). */
 export async function deleteReceiptImages(paths: string[]): Promise<void> {
-  if (paths.length === 0) return;
-  const dir = fsStorageDir();
-  if (dir) {
-    const { rm } = await import('fs/promises');
-    const { join } = await import('path');
-    await Promise.allSettled(
-      paths.map((p) => rm(join(dir, p), { force: true })),
-    );
-    return;
-  }
-  const bucket = await getBucket();
-  await Promise.allSettled(paths.map((p) => bucket.file(p).delete()));
+  return deleteObjects(paths);
 }
 
-/** Per-path outcome for the durable deletion outbox drain (Fix A). */
-export interface StorageDeleteOutcome {
-  path: string;
-  ok: boolean;
-  error?: string;
+export async function deleteStorageObjectsReporting(
+  paths: string[],
+): Promise<import('./object-storage.service').StorageDeleteOutcome[]> {
+  return deleteObjectsReporting(paths);
 }
 
 /**
- * Delete objects reporting per-path success, for the durable deletion outbox
- * drain (Fix A, 2026-06-21-receipt-storage-and-contribution-integrity.md). A
- * MISSING object counts as success - that is the desired end state, and it also
- * absorbs the case where the post-commit best-effort attempt already removed it.
- * Unlike deleteReceiptImages (fire-and-forget; allSettled swallows every error),
- * this reports genuine failures so the drain removes only confirmed rows and
- * retries the rest with backoff.
+ * List all receipt object paths (orphan sweep). The `receipts/` default lives
+ * here rather than in the neutral module: the sweep deletes anything under a
+ * scanned prefix that fails its pattern, so a defaulted prefix down there would
+ * let a future caller sweep the wrong tree by omitting an argument.
  */
-export async function deleteStorageObjectsReporting(
-  paths: string[],
-): Promise<StorageDeleteOutcome[]> {
-  if (paths.length === 0) return [];
-  const dir = fsStorageDir();
-  if (dir) {
-    const { rm } = await import('fs/promises');
-    const { join } = await import('path');
-    return Promise.all(
-      paths.map(async (p) => {
-        try {
-          await rm(join(dir, p), { force: true }); // force: missing = ok
-          return { path: p, ok: true };
-        } catch (error) {
-          return {
-            path: p,
-            ok: false,
-            error: error instanceof Error ? error.message : String(error),
-          };
-        }
-      }),
-    );
-  }
-  const bucket = await getBucket();
-  return Promise.all(
-    paths.map(async (p) => {
-      try {
-        await bucket.file(p).delete({ ignoreNotFound: true });
-        return { path: p, ok: true };
-      } catch (error) {
-        return {
-          path: p,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-    }),
-  );
-}
-
-/** List all receipt object paths for a budget prefix (orphan sweep). */
 export async function listReceiptObjectPaths(
   prefix = 'receipts/',
 ): Promise<string[]> {
-  const dir = fsStorageDir();
-  if (dir) {
-    const { readdir } = await import('fs/promises');
-    const { join, relative } = await import('path');
-    try {
-      const entries = await readdir(join(dir, prefix), {
-        recursive: true,
-        withFileTypes: true,
-      });
-      return entries
-        .filter((e) => e.isFile())
-        .map((e) =>
-          join(prefix, relative(join(dir, prefix), join(e.parentPath, e.name))),
-        );
-    } catch {
-      return [];
-    }
-  }
-  const bucket = await getBucket();
-  const [files] = await bucket.getFiles({ prefix });
-  return files.map((f) => f.name);
+  return listObjectPaths(prefix);
 }

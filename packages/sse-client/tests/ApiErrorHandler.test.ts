@@ -275,6 +275,47 @@ describe('ApiErrorHandler', () => {
       expect(result.message).toBe('Invalid request. Please check your input.');
     });
 
+    // Regression: `at ` used to be matched as a bare substring, so it fired
+    // inside "th(at) ", "wh(at) " and "form(at) " and threw away real copy. Every
+    // recipe URL-import message begins "That...", so all of them collapsed to the
+    // generic fallback. The reach was every status code that extracts a message.
+    it('keeps a message whose first word is "That"', () => {
+      const result = handler.sanitize(
+        makeHttpError(422, { message: 'That page took too long.' }),
+      );
+      expect(result.message).toBe('That page took too long.');
+    });
+
+    it('keeps the no-recipe-found message, which contains "that page"', () => {
+      const message =
+        "We couldn't find a recipe on that page. Try entering it manually or scanning it.";
+      const result = handler.sanitize(makeHttpError(422, { message }));
+      expect(result.message).toBe(message);
+    });
+
+    it('keeps a message containing "what"', () => {
+      const result = handler.sanitize(
+        makeHttpError(400, {
+          message: 'Check what you entered and try again.',
+        }),
+      );
+      expect(result.message).toBe('Check what you entered and try again.');
+    });
+
+    it('keeps a message containing "format"', () => {
+      const result = handler.sanitize(
+        makeHttpError(400, { message: 'Use the date format MM/DD/YYYY.' }),
+      );
+      expect(result.message).toBe('Use the date format MM/DD/YYYY.');
+    });
+
+    it('still rejects a stack frame, where "at" is its own word', () => {
+      const result = handler.sanitize(
+        makeHttpError(422, { message: 'TypeError at Object.execute' }),
+      );
+      expect(result.message).toBe('Unable to process your request.');
+    });
+
     it('rejects messages over 200 characters', () => {
       const longMsg = 'A'.repeat(201);
       const result = handler.sanitize(makeHttpError(400, { message: longMsg }));

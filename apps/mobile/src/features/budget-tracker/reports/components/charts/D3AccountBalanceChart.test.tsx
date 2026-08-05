@@ -8,6 +8,7 @@ import type {
   FlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
+import { DateUtils } from '@my-eb-app/shared';
 
 /**
  * Render-based tests for D3AccountBalanceChart's item-event/item edit wiring
@@ -57,8 +58,11 @@ vi.mock('./ChartLayout', () => ({
 }));
 
 vi.mock('./d3/TreeLegend', () => ({
-  default: (p: { onItemDoubleClick?: (item: unknown) => void }) => (
-    <div data-testid="legend">
+  default: (p: {
+    items?: unknown;
+    onItemDoubleClick?: (item: unknown) => void;
+  }) => (
+    <div data-testid="legend" data-items={JSON.stringify(p.items ?? [])}>
       <button
         data-testid="dbl-event"
         onClick={() => p.onItemDoubleClick?.(EVENT_ITEM)}
@@ -166,7 +170,9 @@ vi.mock(
   }),
 );
 
-import D3AccountBalanceChart from './D3AccountBalanceChart';
+import D3AccountBalanceChart, {
+  balanceImpactForAccount,
+} from './D3AccountBalanceChart';
 
 function makeService() {
   return {
@@ -265,5 +271,137 @@ describe('D3AccountBalanceChart edit wiring', () => {
     await waitFor(() =>
       expect(screen.getByTestId('account-modal')).toHaveTextContent('Checking'),
     );
+  });
+});
+
+/**
+ * Transfers move TWO accounts, so they belong in both accounts' legend rows
+ * with opposite signs. Before this they stepped the balance lines with nothing
+ * in the legend to explain the movement, because the legend filtered to income
+ * and expense only.
+ */
+describe('D3AccountBalanceChart transfer legend rows', () => {
+  const accounts = [
+    { id: 'acct1', nm: 'Checking', bal: 100000 },
+    { id: 'acct2', nm: 'Savings', bal: 50000 },
+  ] as unknown as Account[];
+
+  const transferCategory = { id: 'cat-t', nm: 'Transfers', typ: 'T' };
+
+  function transferEvent(): FlowEvent {
+    const payOn = DateUtils.toDateAtNoon(new Date());
+    return {
+      id: 'xfer-1',
+      schId: 'sch-x',
+      pos: 1,
+      nm: 'Move to savings',
+      sts: 'S',
+      amt: 25000,
+      effAmt: 25000,
+      remAmt: 25000,
+      actAmt: 25000,
+      dueOn: payOn,
+      payOn,
+      adj: 0,
+      totals: [
+        { nm: 'Checking', bal: 75000 },
+        { nm: 'Savings', bal: 75000 },
+      ],
+      item: {
+        id: 'flow-x',
+        nm: 'Move to savings',
+        act: 'acct1',
+        xfr: 'acct2',
+        account: accounts[0],
+        cat: 'cat-t',
+        category: transferCategory,
+      },
+    } as unknown as FlowEvent;
+  }
+
+  function renderWithTransfer() {
+    return render(
+      <D3AccountBalanceChart
+        itemEvents={[transferEvent()]}
+        accounts={accounts}
+        categories={[transferCategory] as unknown as Category[]}
+        budgetTrackerService={service as unknown as IBudgetTrackerService}
+        selectedPeriod="weekly"
+        periodOffset={0}
+      />,
+    );
+  }
+
+  async function legendRows() {
+    await waitFor(() =>
+      expect(screen.getByTestId('legend')).toBeInTheDocument(),
+    );
+    const raw = screen.getByTestId('legend').getAttribute('data-items') ?? '[]';
+    return JSON.parse(raw) as Array<{
+      name?: string;
+      children?: Array<{ name?: string; value?: number }>;
+    }>;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service = makeService();
+  });
+
+  it('names the destination under the source account, as a debit', async () => {
+    renderWithTransfer();
+    const rows = await legendRows();
+
+    const checking = rows.find((r) => r.name === 'Checking');
+    const row = checking?.children?.find((c) =>
+      c.name?.startsWith('Transfer to Savings'),
+    );
+    expect(row).toBeDefined();
+    expect(row!.value).toBe(-25000);
+  });
+
+  it('names the source under the destination account, as a credit', async () => {
+    renderWithTransfer();
+    const rows = await legendRows();
+
+    const savings = rows.find((r) => r.name === 'Savings');
+    const row = savings?.children?.find((c) =>
+      c.name?.startsWith('Transfer from Checking'),
+    );
+    expect(row).toBeDefined();
+    expect(row!.value).toBe(25000);
+  });
+
+  it('nets a transfer out across the two accounts', async () => {
+    const rows = await (renderWithTransfer(), legendRows());
+    const sum = rows
+      .filter((r) => r.name === 'Checking' || r.name === 'Savings')
+      .flatMap((r) => r.children ?? [])
+      .filter((c) => c.name?.startsWith('Transfer'))
+      .reduce((total, c) => total + (c.value ?? 0), 0);
+    expect(sum).toBe(0);
+  });
+});
+
+describe('balanceImpactForAccount', () => {
+  const event = (typ: string, extra: Record<string, unknown> = {}) =>
+    ({
+      actAmt: 1000,
+      item: { act: 'acct1', category: { typ }, ...extra },
+    }) as unknown as FlowEvent;
+
+  it('adds income and subtracts expense', () => {
+    expect(balanceImpactForAccount(event('I'), 'acct1')).toBe(1000);
+    expect(balanceImpactForAccount(event('E'), 'acct1')).toBe(-1000);
+  });
+
+  it('debits the source and credits the destination of a transfer', () => {
+    const xfer = event('T', { xfr: 'acct2' });
+    expect(balanceImpactForAccount(xfer, 'acct1')).toBe(-1000);
+    expect(balanceImpactForAccount(xfer, 'acct2')).toBe(1000);
+  });
+
+  it('treats a transfer with no destination as a debit on its source', () => {
+    expect(balanceImpactForAccount(event('T'), 'acct1')).toBe(-1000);
   });
 });

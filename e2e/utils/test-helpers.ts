@@ -504,16 +504,28 @@ export async function clickToolbarAction(
     .getByRole('button', { name, exact: true })
     .filter({ visible: true })
     .first();
+  const moreButton = page
+    .getByRole('button', { name: /More options/i })
+    .filter({ visible: true })
+    .first();
+
+  // WAIT FOR THE TOOLBAR TO HAVE DECIDED before choosing a path. EBToolbar
+  // measures its own width and only then collapses actions into the overflow,
+  // and that measurement is not synchronous with the first render. This used to
+  // be a bare `directButton.isVisible()`, a point-in-time check with no wait:
+  // called a frame too early it saw nothing, fell through to the overflow, and
+  // failed there for an action that was about to appear as a direct button. It
+  // passed alone and failed in a full run, which is what a render race looks
+  // like. Waiting for EITHER control to be visible lets the toolbar settle
+  // without adding a fixed sleep, and without assuming which layout wins.
+  await expect(directButton.or(moreButton).first()).toBeVisible({ timeout });
+
   if (await directButton.isVisible().catch(() => false)) {
     await directButton.click({ timeout });
     return;
   }
 
   // Collapsed into the overflow menu
-  const moreButton = page
-    .getByRole('button', { name: /More options/i })
-    .filter({ visible: true })
-    .first();
   await expect(moreButton).toBeVisible({ timeout });
   await moreButton.click();
   const overflowItem = page

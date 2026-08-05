@@ -225,6 +225,7 @@ export class IconSetApiService {
     limit?: number;
     offset?: number;
     bookmarkedOnly?: boolean;
+    likedOnly?: boolean;
   }): Promise<CommunityIconSetResponse> {
     const queryParams = new URLSearchParams();
     if (params.search) queryParams.set('q', params.search);
@@ -232,6 +233,7 @@ export class IconSetApiService {
     if (params.limit) queryParams.set('limit', params.limit.toString());
     if (params.offset) queryParams.set('offset', params.offset.toString());
     if (params.bookmarkedOnly) queryParams.set('bookmarkedOnly', 'true');
+    if (params.likedOnly) queryParams.set('likedOnly', 'true');
 
     const queryString = queryParams.toString();
     const path = queryString
@@ -405,12 +407,16 @@ export class IconSetApiService {
 
   /**
    * Get usage information for an icon set
+   *
+   * The route wraps its payload as `{ usage }`. See the matching note on
+   * ThemeApiService.getUsage: reading the wrapper as the payload silently
+   * disabled the "Icon Set In Use" warning.
    */
   async getUsage(iconSetId: string): Promise<IconSetUsageResponse> {
-    return this.apiClient.request<IconSetUsageResponse>(
-      'GET',
-      `/api/icon-sets/${iconSetId}/usage`,
-    );
+    const response = await this.apiClient.request<{
+      usage: IconSetUsageResponse;
+    }>('GET', `/api/icon-sets/${iconSetId}/usage`);
+    return response.usage;
   }
 
   /**

@@ -198,7 +198,7 @@ describe('PlannerToolbar actions', () => {
     expect(screen.queryByTestId('resolve-confirm')).toBeNull();
   });
 
-  it('resolve on a tracking flow with no transactions asks first, then "Resolve Anyway" resolves', async () => {
+  it('resolve on a range flow with no transactions asks first, then "Resolve Anyway" resolves', async () => {
     mockService.needsBalanceConfirmation.mockReturnValue(true);
     const selected = makeEvent('e1');
     render(<PlannerToolbar selectedFlowEvent={selected} />);
@@ -206,9 +206,7 @@ describe('PlannerToolbar actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resolve Event' }));
 
     const confirm = await screen.findByTestId('resolve-confirm');
-    expect(confirm.textContent).toContain(
-      'This flow has transaction tracking enabled',
-    );
+    expect(confirm.textContent).toContain('This flow is due over a date range');
     expect(mockService.resolveFlowEvent).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Resolve Anyway' }));

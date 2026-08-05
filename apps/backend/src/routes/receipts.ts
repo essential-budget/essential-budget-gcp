@@ -10,7 +10,6 @@
  */
 
 import { Hono } from 'hono';
-import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
@@ -73,9 +72,7 @@ import {
   RECEIPT_BULK_EVENT_MAX_IDS,
   ConfirmAssociationRequestSchema,
   ProposedAssociationPreviewRequestSchema,
-  ClarifyReceiptProductsSchema,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import { clarifyReceiptProducts } from '../services/receipt/product-clarify.service';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 // Scan allowance: FREE users get a fixed monthly scan COUNT on-ramp (free 5/mo
@@ -261,7 +258,7 @@ receiptsApp.post(
       // monthly scan-count pre-check (free 5/mo - Plan 2 decision 10; premium
       // has no count cap). The atomic INSERT guard below stays authoritative,
       // and the shared AI-budget gate caps real scan spend across both tiers.
-      const quota = await getQuotaContext(pgUserId, receiptRepository);
+      const quota = await getQuotaContext(pgUserId);
       // Backfill uploads use a separate, higher daily counter so a legit
       // bulk import is not blocked by the interactive cap (Plan 3); the
       // monthly quota and scan-cost gate below still bound real spend.
@@ -607,7 +604,7 @@ receiptsApp.get(
     const pgUserId = c.get('pgUserId') as string;
     const options = getRepositoryOptions(c);
     const receiptRepository = createReceiptRepository(options);
-    const quota = await getQuotaContext(pgUserId, receiptRepository);
+    const quota = await getQuotaContext(pgUserId);
     // Shared AI-budget headroom: null means there's enough left for a scan.
     const dollarOk = (await receiptScanCostGate(pgUserId)) === null;
 
@@ -1193,99 +1190,6 @@ receiptsApp.put(
       if (isVersionConflictError(error)) throw error;
       console.error('[Receipts] Line replace failed:', error);
       return c.json({ error: 'Failed to update line items' }, 500);
-    }
-  },
-);
-
-// POST /api/budgets/:budgetId/receipts/:receiptId/clarify-products - the
-// post-scan clarify dialog. The user typed clearer names; every submitted name
-// persists as its line's display name, and the UNCLEAR lines (canonical
-// `other` or none) are re-matched onto the taxonomy by AI. No premium gate:
-// free users get this bundled with the scanned receipt itself, premium draws
-// the unified AI budget through the tracked provider; the daily rate limit
-// bounds volume for everyone. User-typed names never feed community pricing -
-// the repo marks the receipt user-corrected, which excludes it from
-// contribution entirely.
-receiptsApp.post(
-  '/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/clarify-products',
-  requireBudgetAccess('edit'),
-  jsonValidator(ClarifyReceiptProductsSchema),
-  async (c) => {
-    const budgetId = c.req.param('budgetId');
-    const receiptId = c.req.param('receiptId');
-    const pgUserId = c.get('pgUserId') as string;
-    const { products, ver } = c.req.valid('json');
-    const options = getRepositoryOptions(c);
-    const receiptRepository = createReceiptRepository(options);
-
-    try {
-      const rl = await checkRateLimit(
-        `receipt-product-clarify:${pgUserId}`,
-        RATE_LIMITS.RECEIPT_PRODUCT_CLARIFY,
-      );
-      if (!rl.allowed) {
-        return c.json(
-          {
-            error: `Too many requests. Try again in ${Math.ceil(rl.resetInSeconds / 60)} minutes.`,
-          },
-          429,
-        );
-      }
-
-      // Only lines that exist on THIS receipt (RLS via the repository read),
-      // split into the AI re-match candidates (unclear canonical) and plain
-      // renames.
-      const lines = await receiptRepository.getLineItems(
-        pgUserId,
-        budgetId,
-        receiptId,
-      );
-      const lineById = new Map(lines.map((l) => [l.id, l]));
-      const submitted = products.filter((p) => lineById.has(p.id));
-      if (submitted.length === 0) {
-        return c.json({ error: 'Receipt not found' }, 404);
-      }
-      const unclear = submitted.filter((p) => {
-        const prod = lineById.get(p.id)!.prod;
-        return !prod || prod === 'other';
-      });
-
-      const matches = await clarifyReceiptProducts({
-        pgUserId,
-        firebaseUid: (c.get('user') as DecodedIdToken).uid,
-        products: unclear.map((p) => ({ id: p.id, nm: p.nm })),
-        correlationId: options.correlationId,
-        options,
-      });
-      const matchById = new Map(matches.map((m) => [m.id, m.prod]));
-
-      const updated = await receiptRepository.clarifyLineProducts(
-        pgUserId,
-        budgetId,
-        receiptId,
-        submitted.map((p) => ({
-          id: p.id,
-          nm: p.nm,
-          prod: matchById.get(p.id) ?? undefined,
-        })),
-        ver,
-      );
-      if (!updated) return c.json({ error: 'Receipt not found' }, 404);
-
-      return c.json({
-        receipt: updated,
-        // One outcome per UNCLEAR line, so the client can report "matched
-        // X of Y" honestly; renames carry no outcome.
-        results: unclear.map((p) => ({
-          id: p.id,
-          prod: matchById.get(p.id) ?? null,
-        })),
-      });
-    } catch (error) {
-      if (isVersionConflictError(error)) throw error;
-      if (error instanceof HTTPException) throw error; // AI budget 429s
-      console.error('[Receipts] Clarify products failed:', error);
-      return c.json({ error: 'Failed to clarify products' }, 500);
     }
   },
 );
@@ -2149,7 +2053,17 @@ receiptsApp.get(
     const pgUserId = c.get('pgUserId');
     const product = safeDecodeParam(c.req.param('product'));
     if (product === null) return c.json({ error: 'Invalid product' }, 400);
-    const detail = await buildPriceDetailReport(pgUserId, budgetId, product);
+    // Optional receipt-name variant filter (the nested product list).
+    const nameFilter = c.req.query('name') ?? null;
+    if (nameFilter !== null && nameFilter.length > 200) {
+      return c.json({ error: 'Invalid name filter' }, 400);
+    }
+    const detail = await buildPriceDetailReport(
+      pgUserId,
+      budgetId,
+      product,
+      nameFilter,
+    );
     if (!detail) return c.json({ error: 'No data for this product yet' }, 404);
     return c.json(detail);
   },

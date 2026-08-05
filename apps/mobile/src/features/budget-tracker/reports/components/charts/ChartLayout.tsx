@@ -611,8 +611,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                     borderRadius: '50%',
                     backgroundColor:
                       isHovering || isDragging
-                        ? 'var(--eb-theme-primary-contrast, rgba(255,255,255,0.9))'
-                        : 'var(--eb-theme-text-muted, rgba(128, 128, 128, 0.5))',
+                        ? 'var(--eb-theme-primary-contrast, var(--ion-color-primary-contrast))'
+                        : 'var(--eb-theme-text-muted, rgba(var(--ion-color-medium-rgb), 0.5))',
                   }}
                 />
               ))}
@@ -725,8 +725,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                     borderRadius: '50%',
                     backgroundColor:
                       isHovering || isDragging
-                        ? 'var(--eb-theme-primary-contrast, rgba(255,255,255,0.9))'
-                        : 'var(--eb-theme-text-muted, rgba(128, 128, 128, 0.5))',
+                        ? 'var(--eb-theme-primary-contrast, var(--ion-color-primary-contrast))'
+                        : 'var(--eb-theme-text-muted, rgba(var(--ion-color-medium-rgb), 0.5))',
                   }}
                 />
               ))}

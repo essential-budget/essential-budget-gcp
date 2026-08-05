@@ -54,7 +54,8 @@ const createMockFlow = (overrides: Partial<Flow> = {}): Flow => ({
   act: 'account-123',
   cat: 'category-123',
   auto: false,
-  trk: false,
+  prg: false,
+  rng: false,
   sort: 1,
   sch: [{ id: 'sch-1', amt: 10000, rep: true, weekly: false, evy: 1 }],
   upd: '2025-01-01T00:00:00Z',
@@ -325,7 +326,7 @@ describe('useFlowForm - isDirty for Discard Changes prompt', () => {
 
   describe('Track Spending field (trk)', () => {
     it('should set isDirty = true when track spending is enabled', async () => {
-      const flow = createMockFlow({ trk: false });
+      const flow = createMockFlow({ prg: false, rng: false });
       const { result } = renderHook(() =>
         useFlowForm({ ...defaultProps, flow }),
       );
@@ -334,14 +335,18 @@ describe('useFlowForm - isDirty for Discard Changes prompt', () => {
       expect(result.current.isDirty).toBe(false);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, trk: true }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          prg: true,
+          rng: true,
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
     });
 
     it('should set isDirty = true when track spending is disabled', async () => {
-      const flow = createMockFlow({ trk: true });
+      const flow = createMockFlow({ prg: true, rng: true });
       const { result } = renderHook(() =>
         useFlowForm({ ...defaultProps, flow }),
       );
@@ -349,14 +354,18 @@ describe('useFlowForm - isDirty for Discard Changes prompt', () => {
       await waitForInit(result);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, trk: false }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          prg: false,
+          rng: false,
+        }));
       });
 
       expect(result.current.isDirty).toBe(true);
     });
 
     it('should set isDirty = false when track spending is restored to original', async () => {
-      const flow = createMockFlow({ trk: false });
+      const flow = createMockFlow({ prg: false, rng: false });
       const { result } = renderHook(() =>
         useFlowForm({ ...defaultProps, flow }),
       );
@@ -364,12 +373,20 @@ describe('useFlowForm - isDirty for Discard Changes prompt', () => {
       await waitForInit(result);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, trk: true }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          prg: true,
+          rng: true,
+        }));
       });
       expect(result.current.isDirty).toBe(true);
 
       act(() => {
-        result.current.setFormData((prev) => ({ ...prev, trk: false }));
+        result.current.setFormData((prev) => ({
+          ...prev,
+          prg: false,
+          rng: false,
+        }));
       });
       expect(result.current.isDirty).toBe(false);
     });

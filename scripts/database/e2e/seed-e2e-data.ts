@@ -72,8 +72,8 @@ const SHARE_TOGGLE_USER = {
 };
 
 // Well-known UUIDs for test data (predictable for assertions)
-const TEST_BUDGET_ID = '00000000-0000-0000-0000-000000000001';
-const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
+const TEST_BUDGET_ID = '00000000-0000-4000-8000-000000000001';
+const STRANGER_BUDGET_ID = '00000000-0000-4000-8000-000000000002';
 const SHARE_TOGGLE_BUDGET_ID = '00000000-0000-4000-8000-000000000012';
 // Dedicated budgets for the sharing and notifications specs (see
 // e2e/fixtures/test-users.ts for why these are seeded rather than created
@@ -428,7 +428,7 @@ async function seedE2EData() {
     const [checkingAccount] = await sql`
       INSERT INTO accounts (id, budget_id, name, description, balance, icon_name, sort_order)
       VALUES (
-        'a0000000-0000-0000-0000-000000000001'::uuid,
+        'a0000000-0000-4000-8000-000000000001'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'Checking',
         'Primary checking account',
@@ -443,7 +443,7 @@ async function seedE2EData() {
     const [savingsAccount] = await sql`
       INSERT INTO accounts (id, budget_id, name, description, balance, icon_name, sort_order)
       VALUES (
-        'a0000000-0000-0000-0000-000000000002'::uuid,
+        'a0000000-0000-4000-8000-000000000002'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'Savings',
         'High-yield savings account',
@@ -465,7 +465,7 @@ async function seedE2EData() {
     const [incomeCategory] = await sql`
       INSERT INTO categories (id, budget_id, type, name, icon_name, sort_order)
       VALUES (
-        'c0000000-0000-0000-0000-000000000001'::uuid,
+        'c0000000-0000-4000-8000-000000000001'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'I',
         'Income',
@@ -479,7 +479,7 @@ async function seedE2EData() {
     const [expenseCategory] = await sql`
       INSERT INTO categories (id, budget_id, type, name, icon_name, sort_order)
       VALUES (
-        'c0000000-0000-0000-0000-000000000002'::uuid,
+        'c0000000-0000-4000-8000-000000000002'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'E',
         'Expenses',
@@ -493,7 +493,7 @@ async function seedE2EData() {
     const [transferCategory] = await sql`
       INSERT INTO categories (id, budget_id, type, name, icon_name, sort_order)
       VALUES (
-        'c0000000-0000-0000-0000-000000000003'::uuid,
+        'c0000000-0000-4000-8000-000000000003'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'T',
         'Transfers',
@@ -508,7 +508,7 @@ async function seedE2EData() {
     const [salaryCategory] = await sql`
       INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, sort_order)
       VALUES (
-        'c0000000-0000-0000-0000-000000000011'::uuid,
+        'c0000000-0000-4000-8000-000000000011'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'I',
         'Salary',
@@ -523,7 +523,7 @@ async function seedE2EData() {
     const [housingCategory] = await sql`
       INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, sort_order)
       VALUES (
-        'c0000000-0000-0000-0000-000000000021'::uuid,
+        'c0000000-0000-4000-8000-000000000021'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'E',
         'Housing',
@@ -538,7 +538,7 @@ async function seedE2EData() {
     const [groceriesCategory] = await sql`
       INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, sort_order)
       VALUES (
-        'c0000000-0000-0000-0000-000000000022'::uuid,
+        'c0000000-0000-4000-8000-000000000022'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         'E',
         'Groceries',
@@ -563,7 +563,7 @@ async function seedE2EData() {
     const [paycheckItem] = await sql`
       INSERT INTO flows (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
       VALUES (
-        'd0000000-0000-0000-0000-000000000001'::uuid,
+        'd0000000-0000-4000-8000-000000000001'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         ${checkingAccount.id},
         ${salaryCategory.id},
@@ -581,7 +581,7 @@ async function seedE2EData() {
     const [paycheckSchedule] = await sql`
       INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
-        'e0000000-0000-0000-0000-000000000001'::uuid,
+        'e0000000-0000-4000-8000-000000000001'::uuid,
         ${paycheckItem.id},
         324500,
         true,
@@ -603,7 +603,7 @@ async function seedE2EData() {
     const [rentItem] = await sql`
       INSERT INTO flows (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
       VALUES (
-        'd0000000-0000-0000-0000-000000000002'::uuid,
+        'd0000000-0000-4000-8000-000000000002'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         ${checkingAccount.id},
         ${housingCategory.id},
@@ -620,7 +620,7 @@ async function seedE2EData() {
     const [rentSchedule] = await sql`
       INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
-        'e0000000-0000-0000-0000-000000000002'::uuid,
+        'e0000000-0000-4000-8000-000000000002'::uuid,
         ${rentItem.id},
         150000,
         true,
@@ -638,16 +638,17 @@ async function seedE2EData() {
       ON CONFLICT DO NOTHING
     `;
 
-    // Groceries item (expense with tracking)
+    // Groceries flow (expense due over a date range, with the progress bar)
     const [groceriesItem] = await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, show_progress, spans_period, auto_pay, sort_order)
       VALUES (
-        'd0000000-0000-0000-0000-000000000003'::uuid,
+        'd0000000-0000-4000-8000-000000000003'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         ${checkingAccount.id},
         ${groceriesCategory.id},
         'Groceries',
         'Weekly grocery shopping',
+        true,
         true,
         false,
         3
@@ -659,7 +660,7 @@ async function seedE2EData() {
     const [groceriesSchedule] = await sql`
       INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
-        'e0000000-0000-0000-0000-000000000003'::uuid,
+        'e0000000-0000-4000-8000-000000000003'::uuid,
         ${groceriesItem.id},
         20000,
         true,
@@ -747,7 +748,7 @@ async function seedE2EData() {
     const [transferItem] = await sql`
       INSERT INTO flows (id, budget_id, account_id, transfer_to_account_id, category_id, name, description, auto_pay, sort_order)
       VALUES (
-        'd0000000-0000-0000-0000-000000000004'::uuid,
+        'd0000000-0000-4000-8000-000000000004'::uuid,
         ${TEST_BUDGET_ID}::uuid,
         ${checkingAccount.id},
         ${savingsAccount.id},
@@ -764,7 +765,7 @@ async function seedE2EData() {
     const [transferSchedule] = await sql`
       INSERT INTO schedules (id, flow_id, amount, is_repeating, is_weekly, interval_every, start_date)
       VALUES (
-        'e0000000-0000-0000-0000-000000000004'::uuid,
+        'e0000000-0000-4000-8000-000000000004'::uuid,
         ${transferItem.id},
         20000,
         true,
@@ -872,7 +873,7 @@ async function seedE2EData() {
     await sql`
       INSERT INTO accounts (id, budget_id, name, balance, icon_name, sort_order)
       VALUES (
-        'a0000000-0000-0000-0000-000000000099'::uuid,
+        'a0000000-0000-4000-8000-000000000099'::uuid,
         ${STRANGER_BUDGET_ID}::uuid,
         'Stranger Checking',
         250000,
@@ -885,7 +886,7 @@ async function seedE2EData() {
     await sql`
       INSERT INTO categories (id, budget_id, type, name, icon_name, sort_order)
       VALUES (
-        'c0000000-0000-0000-0000-000000000099'::uuid,
+        'c0000000-0000-4000-8000-000000000099'::uuid,
         ${STRANGER_BUDGET_ID}::uuid,
         'E',
         'Stranger Expenses',
@@ -1231,7 +1232,10 @@ async function seedE2EData() {
         { raw: 'Safeway', norm: 'SAFEWAY' },
         { raw: 'Costco', norm: 'COSTCO' },
       ];
-      const COMM_WEEKS = 8;
+      // A full year of weekly cohort cells, so the published area series
+      // (Area Prices chart, the Price History band) spans the whole current
+      // year in the docs captures instead of starting a few weeks back.
+      const COMM_WEEKS = 52;
 
       // New community receipt UUIDs use the f2 prefix in a HIGH node band
       // (0x010000+) that cannot collide with the f1 cohort (hex-suffixed) or the
@@ -1308,9 +1312,14 @@ async function seedE2EData() {
           ON CONFLICT (user_id) DO UPDATE SET enabled = true, enabled_at = now()
         `;
         for (let wk = 0; wk < COMM_WEEKS; wk++) {
-          const daysAgo = (COMM_WEEKS - 1 - wk) * 7 + 3; // wk 7 = most recent
-          const milk = 275 + wk * 4 + ((i % 7) - 3) * 4;
-          const bread = 240 + wk * 3 + ((i % 5) - 2) * 4;
+          const daysAgo = (COMM_WEEKS - 1 - wk) * 7 + 3; // last wk = most recent
+          // Gentle upward year-long trends ANCHORED ON THEIR ENDING VALUES:
+          // the newest-week medians (378/388/323/303/261) are pinned by the
+          // docs capture spec and the Stores & Savings fixtures, so extending
+          // the series must not move the current week.
+          const back = COMM_WEEKS - 1 - wk;
+          const milk = 303 - Math.round(back * 0.5) + ((i % 7) - 3) * 4;
+          const bread = 261 - Math.round(back * 0.4) + ((i % 5) - 2) * 4;
           const lines: Array<[string, string, number, number?]> = [
             ['commmilk', 'Milk', milk],
             ['commbread', 'Bread', bread],
@@ -1319,11 +1328,26 @@ async function seedE2EData() {
             // per each, not per dozen), and a sourdough loaf around $4.20-4.80.
             // Three taxonomy products publish, so the Area Prices summary
             // clears AREA_SUMMARY_MIN_PRODUCTS and shows a real change.
-            ['milk', 'Whole milk', 350 + wk * 4 + ((i % 7) - 3) * 5, 1],
-            ['eggs', 'Eggs', 360 + wk * 4 + ((i % 5) - 2) * 6, 12],
+            [
+              'milk',
+              'Whole milk',
+              378 - Math.round(back * 0.5) + ((i % 7) - 3) * 5,
+              1,
+            ],
+            [
+              'eggs',
+              'Eggs',
+              388 - Math.round(back * 0.5) + ((i % 5) - 2) * 6,
+              12,
+            ],
             // Near the docs family's own ~$2.89 loaf so the area median
             // reads as a plausible neighborhood price, not bad data.
-            ['bread', 'Sourdough bread', 295 + wk * 4 + ((i % 6) - 2) * 5, 1],
+            [
+              'bread',
+              'Sourdough bread',
+              323 - Math.round(back * 0.5) + ((i % 6) - 2) * 5,
+              1,
+            ],
           ];
           if (i < 5) lines.push(['commtruffle', 'Truffle', 4500 + i * 100]);
           await seedCommReceipt({
@@ -1359,8 +1383,9 @@ async function seedE2EData() {
         const store = COMM_STORES[wk % COMM_STORES.length];
         const bias =
           store.norm === 'SAFEWAY' ? 8 : store.norm === 'COSTCO' ? -10 : 0;
-        const milk = 285 + wk * 3 + bias;
-        const bread = 242 + wk * 2 + Math.round(bias / 2);
+        const back = COMM_WEEKS - 1 - wk;
+        const milk = 306 - Math.round(back * 0.4) + bias;
+        const bread = 256 - Math.round(back * 0.3) + Math.round(bias / 2);
         const lines: Array<[string, string, number]> = [
           ['commmilk', 'Milk', milk],
         ];
@@ -1375,14 +1400,19 @@ async function seedE2EData() {
       }
 
       console.log(
-        '  ✓ Created: community fixture (8-week milk+bread series, 21 Boise ' +
-          'contributors; 5 truffle suppressed; testUser at 3 stores; run the ' +
-          'cron jobs to publish)',
+        `  ✓ Created: community fixture (${COMM_WEEKS}-week milk+bread series, ` +
+          '21 Boise contributors; 5 truffle suppressed; testUser at 3 stores; ' +
+          'run the cron jobs to publish)',
       );
     }
 
     if (process.env.DOCS_SCREENSHOTS === '1') {
-      await seedDocScreenshotData(sql, testUser.id, TEST_BUDGET_ID);
+      await seedDocScreenshotData(
+        sql,
+        testUser.id,
+        TEST_BUDGET_ID,
+        RESOLVE_BUDGET_ID,
+      );
     }
 
     if (process.env.MARKETING_SCREENSHOTS === '1') {

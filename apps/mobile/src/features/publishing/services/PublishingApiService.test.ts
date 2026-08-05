@@ -178,3 +178,28 @@ describe('PublishingApiService', () => {
     );
   });
 });
+
+describe('publicImageUrl (P.9c)', () => {
+  it('addresses a published photo through the public slug route', () => {
+    expect(svc.publicImageUrl('soup-xyz', 'img-1', 'image')).toBe(
+      '/api/published/soup-xyz/images/img-1/image',
+    );
+    expect(svc.publicImageUrl('soup-xyz', 'img-1', 'thumb')).toBe(
+      '/api/published/soup-xyz/images/img-1/thumb',
+    );
+  });
+
+  it('never builds a budget-scoped URL', () => {
+    // A budget-scoped path would need a token a signed-out reader does not have,
+    // and would put a live budget id on a public page (D8).
+    expect(svc.publicImageUrl('soup-xyz', 'img-1', 'image')).not.toContain(
+      '/budgets/',
+    );
+  });
+
+  it('escapes a slug so it cannot break out of the path', () => {
+    expect(svc.publicImageUrl('a/b?c', 'img-1', 'image')).toBe(
+      '/api/published/a%2Fb%3Fc/images/img-1/image',
+    );
+  });
+});

@@ -87,8 +87,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     },
     ref,
   ) => {
-    const { budgetTrackerService, currency, canAccessPremiumFeatures } =
-      useApp();
+    const { budgetTrackerService, currency } = useApp();
     const { dateFormat } = useDateFormatContext();
     const { permission, canEditContent } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -304,22 +303,21 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         disabled: !canEditContent,
       });
 
-      // Match Transactions (Premium feature; owners or premium editors).
+      // Match Transactions. Matching runs deterministically on our own
+      // servers and calls no AI provider, so it carries no premium
+      // requirement: edit access is the only entitlement it needs. A
+      // read-only collaborator never sees the button (the caller withholds
+      // the handler), matching every other mutating toolbar action.
       // Internal id remains 'reconcile' for backwards-compat with any
       // analytics/preferences keyed on it; the user-visible label is
       // "Match Transactions" because it opens that dialog.
-      if (onImportTransactions) {
-        const canMatch =
-          permission === 'owner' ||
-          (canEditContent && canAccessPremiumFeatures);
+      if (onImportTransactions && canEditContent) {
         items.push({
           id: 'reconcile',
           icon: shuffleOutline,
-          label: canMatch
-            ? 'Match Transactions'
-            : 'Requires premium or owner access',
+          label: 'Match Transactions',
           onClick: () => onImportTransactions('easiest'),
-          disabled: !canEditContent || !hasRows || !canMatch,
+          disabled: !hasRows,
         });
       }
 
@@ -412,7 +410,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     }, [
       selectedFlowEvent,
       canEditContent,
-      canAccessPremiumFeatures,
       handleAddFlow,
       onImportTransactions,
       budgetTrackerService,

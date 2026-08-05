@@ -52,7 +52,7 @@ test.describe('Bulk resolution', () => {
         nm: `${prefix} Item ${i}`,
         act: account.id,
         cat: category.id,
-        trk: true,
+        rng: true,
         sch: [{ amt: 1000 * (i + 1), on: dueIso }],
       });
       items.push(item);

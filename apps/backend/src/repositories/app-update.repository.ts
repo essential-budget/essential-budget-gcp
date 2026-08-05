@@ -59,18 +59,6 @@ export class AppUpdateRepository extends BaseRepository<AppUpdate> {
   }
 
   /**
-   * Dismiss an app update notification for a user
-   *
-   * @param userId - PostgreSQL user ID
-   * @param appUpdateId - ID of the app_updates record to dismiss
-   */
-  async dismiss(userId: string, appUpdateId: string): Promise<void> {
-    await this.sqlClient`
-      SELECT fn_dismiss_app_update(${userId}, ${appUpdateId})
-    `;
-  }
-
-  /**
    * Register a new app version (called by CI/CD after deployment)
    *
    * @param version - Semantic version string (e.g., "1.2.3")

@@ -29,7 +29,7 @@ function makeEvent(
 ): AutoResolveEvent {
   return {
     pos: 0,
-    trk: false,
+    rng: false,
     amount: 10000,
     date: NOW,
     bnk: null,
@@ -427,8 +427,8 @@ describe('computeAutoResolveMatches', () => {
         ],
         events: [
           makeEvent({
-            itemId: 'i-trk',
-            trk: true,
+            itemId: 'i-rng',
+            rng: true,
             bnk: 'WALMART',
             amount: 10000,
             date: new Date('2026-05-15'),
@@ -476,8 +476,8 @@ describe('computeAutoResolveMatches', () => {
         ],
         events: [
           makeEvent({
-            itemId: 'i-trk',
-            trk: true,
+            itemId: 'i-rng',
+            rng: true,
             bnk: 'WALMART',
             amount: 10000,
             date: new Date('2026-05-15T12:00:00Z'),
@@ -504,8 +504,8 @@ describe('computeAutoResolveMatches', () => {
         transactions: [makeTx({ hash: 'h1', description: 'ANYTHING' })],
         events: [
           makeEvent({
-            itemId: 'i-trk',
-            trk: true,
+            itemId: 'i-rng',
+            rng: true,
             bnk: null,
             itemName: 'AB',
           }),

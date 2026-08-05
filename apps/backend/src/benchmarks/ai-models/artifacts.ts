@@ -43,37 +43,47 @@ export async function writePrivateBenchmarkArtifacts(input: {
   summary: readonly BenchmarkSummaryRow[];
   selections: readonly BenchmarkSelection[];
 }): Promise<void> {
+  // Serialize EVERYTHING before the first write starts. csvRecord throws on
+  // non-tabular values; when that throw happened inside the same Promise.all
+  // as the JSON writes, the rejection settled the Promise.all and ABANDONED
+  // the in-flight writes, whose later failures (for example ENOENT once a
+  // caller cleaned up the directory) surfaced as unhandled rejections in
+  // whatever context ran next. That orphan was the last intermittent CI
+  // failure in D-035's trail. Validation must finish before I/O begins.
+  const runsCsv = serializeCsvRows(
+    Object.keys(BenchmarkRunRowSchema.shape),
+    input.runs.map((row) => csvRecord(row)),
+  );
+  const metricsCsv = serializeCsvRows(
+    Object.keys(BenchmarkMetricRowSchema.shape),
+    input.metrics.map((row) => csvRecord(row)),
+  );
+  const summaryCsv = serializeCsvRows(
+    Object.keys(BenchmarkSummaryRowSchema.shape),
+    input.summary.map((row) => csvRecord(row)),
+  );
   await mkdir(input.directory, { recursive: true, mode: 0o700 });
-  await Promise.all([
+  // allSettled so a failing write can never orphan its siblings mid-flight;
+  // the first failure still propagates to the caller.
+  const results = await Promise.allSettled([
     writeJson(join(input.directory, 'runs.json'), input.runs),
     writeJson(join(input.directory, 'metrics.json'), input.metrics),
     writeJson(join(input.directory, 'summary.json'), input.summary),
     writeJson(join(input.directory, 'selection.json'), input.selections),
-    writeFile(
-      join(input.directory, 'runs.csv'),
-      serializeCsvRows(
-        Object.keys(BenchmarkRunRowSchema.shape),
-        input.runs.map((row) => csvRecord(row)),
-      ),
-      { mode: 0o600 },
-    ),
-    writeFile(
-      join(input.directory, 'metrics.csv'),
-      serializeCsvRows(
-        Object.keys(BenchmarkMetricRowSchema.shape),
-        input.metrics.map((row) => csvRecord(row)),
-      ),
-      { mode: 0o600 },
-    ),
-    writeFile(
-      join(input.directory, 'summary.csv'),
-      serializeCsvRows(
-        Object.keys(BenchmarkSummaryRowSchema.shape),
-        input.summary.map((row) => csvRecord(row)),
-      ),
-      { mode: 0o600 },
-    ),
+    writeFile(join(input.directory, 'runs.csv'), runsCsv, { mode: 0o600 }),
+    writeFile(join(input.directory, 'metrics.csv'), metricsCsv, {
+      mode: 0o600,
+    }),
+    writeFile(join(input.directory, 'summary.csv'), summaryCsv, {
+      mode: 0o600,
+    }),
   ]);
+  const firstFailure = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected',
+  );
+  if (firstFailure) {
+    throw firstFailure.reason;
+  }
 }
 
 export async function validatePrivateBenchmarkArtifacts(

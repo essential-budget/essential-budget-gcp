@@ -11,8 +11,6 @@
  */
 
 import React, { useMemo } from 'react';
-import { useFontSize } from '@/core/hooks/useFontSize';
-import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import ChartLayout from '@/features/budget-tracker/reports/components/charts/ChartLayout';
 import type { StoresRow } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useReceiptReport, fetchStoresReport } from './useReceiptReport';
@@ -45,18 +43,20 @@ interface StripMarker {
 
 /**
  * One product's price strip: a visible price line from the row's cheapest
- * value to its priciest, every marker labeled with its name and price
- * DIRECTLY beneath its position (owner feedback 2026-07-24: without the
- * line and attached labels the markers read as meaningless slots). A tick
- * marks what you typically pay so the header number sits on the same scale.
+ * value to its priciest, with a tick for what you typically pay so the
+ * header number sits on the same scale. Every marker is named in a wrapped
+ * label row beneath the strip; each label leads with its marker's glyph in
+ * its color, so the markers never read as meaningless slots (the 2026-07-24
+ * note) while a label never has to sit at its marker's x-position, which is
+ * what made long labels collide (owner feedback 2026-07-25: labels wrap
+ * responsively instead of being packed by script).
  */
 const PriceStrip: React.FC<{
   row: StoresRow;
   currency: string;
   colorOf: (store: string) => string;
   width: number;
-  labelSize: number;
-}> = ({ row, currency, colorOf, width, labelSize }) => {
+}> = ({ row, currency, colorOf, width }) => {
   const values = [
     ...row.byStore.map((s) => s.median),
     ...(row.areaMedian !== null ? [row.areaMedian] : []),
@@ -94,117 +94,108 @@ const PriceStrip: React.FC<{
       : []),
   ].sort((a, b) => a.x - b.x);
 
-  // Two label lanes under the track: a label drops to the second lane when
-  // it would collide with the previous label in its lane. A label near an
-  // edge anchors to its marker (start or end aligned) instead of being
-  // clamped toward the middle, so it never floats away from its glyph.
-  const estHalf = (label: string) => (label.length * labelSize * 0.56) / 2;
-  const laneEnds = [-Infinity, -Infinity];
-  const laneStep = labelSize + 6;
-  const lane0Y = TRACK_Y + 16 + labelSize;
-  const placed = markers.map((m) => {
-    const half = estHalf(m.label);
-    let anchor: 'start' | 'middle' | 'end' = 'middle';
-    let textX = m.x;
-    if (m.x - half < 6) {
-      anchor = 'start';
-      textX = Math.max(m.x - 8, 2);
-    } else if (m.x + half > width - 6) {
-      anchor = 'end';
-      textX = Math.min(m.x + 8, width - 2);
-    }
-    const startX =
-      anchor === 'start'
-        ? textX
-        : anchor === 'end'
-          ? textX - half * 2
-          : textX - half;
-    const lane = startX > laneEnds[0] + 8 ? 0 : 1;
-    laneEnds[lane] = startX + half * 2;
-    return { ...m, textX, anchor, textY: lane0Y + lane * laneStep };
-  });
-  const height = lane0Y + laneStep + 4;
-
   return (
-    <svg
-      width={width}
-      height={height}
-      role="img"
-      aria-label={`${row.name} price by store`}
-    >
-      {/* The track extends past the marker range on both sides, so the
+    <div className="rr-strip">
+      <svg
+        width={width}
+        height={TRACK_Y * 2}
+        role="img"
+        aria-label={`${row.name} price by store`}
+      >
+        {/* The track extends past the marker range on both sides, so the
           cheapest and priciest markers visibly sit ON the line rather than
           capping it. */}
-      <line
-        x1={4}
-        x2={width - 4}
-        y1={TRACK_Y}
-        y2={TRACK_Y}
-        stroke="var(--ion-color-medium)"
-        strokeOpacity={0.45}
-        strokeWidth={2}
-        strokeLinecap="round"
-        data-testid="stores-strip-track"
-      />
-      {/* What you typically pay, anchored on the same scale. */}
-      <line
-        x1={scale(row.yourTypical)}
-        x2={scale(row.yourTypical)}
-        y1={TRACK_Y - 7}
-        y2={TRACK_Y + 7}
-        stroke="var(--ion-color-medium)"
-        strokeWidth={2}
-        data-testid="stores-your-tick"
-      >
-        <title>You typically pay {rate(row.yourTypical)}</title>
-      </line>
-      {placed.map((m) => (
-        <g key={m.key}>
-          {m.kind === 'area' ? (
-            <rect
-              x={m.x - 4}
-              y={TRACK_Y - 4}
-              width={8}
-              height={8}
-              transform={`rotate(45 ${m.x} ${TRACK_Y})`}
-              fill="none"
-              stroke="var(--ion-color-medium)"
-              strokeWidth={2}
-              data-testid="stores-area-marker"
-            />
-          ) : m.kind === 'best' ? (
-            // Slightly larger than the dots: a star's optical area is
-            // smaller than a circle of the same radius.
-            <path
-              d={starPath(7.5, 3.2)}
-              transform={`translate(${m.x} ${TRACK_Y})`}
-              fill={m.color}
-              stroke="var(--eb-theme-surface, var(--ion-background-color))"
-              strokeWidth={1.5}
-              data-testid="stores-best-marker"
-            />
-          ) : (
-            <circle
-              cx={m.x}
-              cy={TRACK_Y}
-              r={5}
-              fill={m.color}
-              stroke="var(--eb-theme-surface, var(--ion-background-color))"
-              strokeWidth={2}
-            />
-          )}
-          <text
-            x={m.textX}
-            y={m.textY}
-            textAnchor={m.anchor}
-            fontSize={labelSize}
-            fill="var(--eb-theme-text-muted, var(--ion-color-medium))"
-          >
+        <line
+          x1={4}
+          x2={width - 4}
+          y1={TRACK_Y}
+          y2={TRACK_Y}
+          stroke="var(--ion-color-medium)"
+          strokeOpacity={0.45}
+          strokeWidth={2}
+          strokeLinecap="round"
+          data-testid="stores-strip-track"
+        />
+        {/* What you typically pay, anchored on the same scale. */}
+        <line
+          x1={scale(row.yourTypical)}
+          x2={scale(row.yourTypical)}
+          y1={TRACK_Y - 7}
+          y2={TRACK_Y + 7}
+          stroke="var(--ion-color-medium)"
+          strokeWidth={2}
+          data-testid="stores-your-tick"
+        >
+          <title>You typically pay {rate(row.yourTypical)}</title>
+        </line>
+        {markers.map((m) => (
+          <g key={m.key}>
+            {m.kind === 'area' ? (
+              <rect
+                x={m.x - 4}
+                y={TRACK_Y - 4}
+                width={8}
+                height={8}
+                transform={`rotate(45 ${m.x} ${TRACK_Y})`}
+                fill="none"
+                stroke="var(--ion-color-medium)"
+                strokeWidth={2}
+                data-testid="stores-area-marker"
+              />
+            ) : m.kind === 'best' ? (
+              // Slightly larger than the dots: a star's optical area is
+              // smaller than a circle of the same radius.
+              <path
+                d={starPath(7.5, 3.2)}
+                transform={`translate(${m.x} ${TRACK_Y})`}
+                fill={m.color}
+                stroke="var(--eb-theme-surface, var(--ion-background-color))"
+                strokeWidth={1.5}
+                data-testid="stores-best-marker"
+              />
+            ) : (
+              <circle
+                cx={m.x}
+                cy={TRACK_Y}
+                r={5}
+                fill={m.color}
+                stroke="var(--eb-theme-surface, var(--ion-background-color))"
+                strokeWidth={2}
+              />
+            )}
+          </g>
+        ))}
+      </svg>
+      <div className="rr-strip__labels" data-testid="strip-labels">
+        {markers.map((m) => (
+          <span key={m.key} className="rr-strip__label">
+            <svg width={14} height={14} aria-hidden="true">
+              {m.kind === 'area' ? (
+                <rect
+                  x={3.5}
+                  y={3.5}
+                  width={7}
+                  height={7}
+                  transform="rotate(45 7 7)"
+                  fill="none"
+                  stroke="var(--ion-color-medium)"
+                  strokeWidth={2}
+                />
+              ) : m.kind === 'best' ? (
+                <path
+                  d={starPath(6.5, 2.8)}
+                  transform="translate(7 7)"
+                  fill={m.color}
+                />
+              ) : (
+                <circle cx={7} cy={7} r={4.5} fill={m.color} />
+              )}
+            </svg>
             {m.label}
-          </text>
-        </g>
-      ))}
-    </svg>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -267,8 +258,6 @@ const StoresReport: React.FC<StoresReportProps> = ({
 }) => {
   const { colors: seriesColors, disabled: disabledColor } =
     useThemeSeriesColors();
-  const { fontSize } = useFontSize();
-  const scaledFonts = useMemo(() => getScaledChartFonts(), [fontSize]);
   const { data, isLoading, error, reload } = useReceiptReport(
     budgetId,
     fetchStoresReport,
@@ -345,7 +334,6 @@ const StoresReport: React.FC<StoresReportProps> = ({
                 currency={currency}
                 colorOf={colorOf}
                 width={stripWidth}
-                labelSize={scaledFonts.xAxisTick}
               />
             </div>
             {row.quantityLabel !== 'not enough history yet' && (

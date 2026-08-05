@@ -18,7 +18,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const event = params.data;
   if (!event || !params.value) return null;
 
-  const isTracking = event?.item?.trk === true;
+  const isTracking = event?.item?.rng === true;
 
   // Check if the event has been moved by using the adj field
   // adj represents the number of days the event has been adjusted from its original date
@@ -73,7 +73,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   if (isTracking && event?.periodStart && event?.periodEnd) {
     // Calculate the new period based on the actual moved date (payOn)
-    // For tracking items, the period length stays the same but starts from the new date
+    // For tracking flows, the period length stays the same but starts from the new date
 
     // Parse the original period dates properly
     const originalPeriodStart = DateUtils.toDateAtNoon(event.periodStart);

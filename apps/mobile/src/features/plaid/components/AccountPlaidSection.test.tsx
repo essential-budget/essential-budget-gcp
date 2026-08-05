@@ -1,24 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const {
-  mockFetchWithAuth,
-  mockUsePlaidBalances,
-  mockUsePlaidAccounts,
-  mockToastPresent,
-} = vi.hoisted(() => ({
-  mockFetchWithAuth: vi.fn(),
-  mockUsePlaidBalances: vi.fn(),
-  mockUsePlaidAccounts: vi.fn(),
-  mockToastPresent: vi.fn(),
-}));
+const { mockFetchWithAuth, mockUsePlaidAccounts, mockToastPresent } =
+  vi.hoisted(() => ({
+    mockFetchWithAuth: vi.fn(),
+    mockUsePlaidAccounts: vi.fn(),
+    mockToastPresent: vi.fn(),
+  }));
 
 vi.mock('@/services/api/fetchWithAuth', () => ({
   fetchWithAuth: mockFetchWithAuth,
 }));
 
 vi.mock('../hooks', () => ({
-  usePlaidBalances: () => mockUsePlaidBalances(),
   usePlaidAccounts: () => mockUsePlaidAccounts(),
 }));
 
@@ -64,32 +58,39 @@ vi.mock('ionicons/icons', () => ({
 
 import { AccountPlaidSection } from './AccountPlaidSection';
 
-const buildBalances = (linked: boolean) => {
-  const balancesByBudgetAccount = new Map();
-  if (linked) {
-    balancesByBudgetAccount.set('budget-acct-1', {
-      accountId: 'plaid-acct-99',
-      current: 100000,
-      lastUpdated: '2026-04-30T00:00:00Z',
-    });
-  }
-  return {
-    balancesByBudgetAccount,
-    refresh: vi.fn(),
-  };
-};
+/**
+ * Linkage now comes from the connected-accounts list, a local lookup. It used
+ * to come from the balances endpoint, which calls Plaid for a live balance on
+ * every open of this dialog and never showed it.
+ */
+const buildAccounts = (linked: boolean) => ({
+  items: [
+    {
+      id: 'item-1',
+      institutionName: 'Northgate Bank',
+      status: 'active',
+      accounts: [
+        {
+          id: 'plaid-acct-99',
+          name: 'Everyday Checking',
+          budgetAccountId: linked ? 'budget-acct-1' : null,
+        },
+      ],
+    },
+  ],
+  refresh: vi.fn(),
+});
 
 describe('AccountPlaidSection — unlink confirmation flow', () => {
   beforeEach(() => {
     mockFetchWithAuth.mockReset();
-    mockUsePlaidBalances.mockReset();
     mockUsePlaidAccounts.mockReset();
     mockToastPresent.mockReset();
-    mockUsePlaidAccounts.mockReturnValue({ refresh: vi.fn() });
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(true));
   });
 
   it('does not call the unlink API immediately when the Unlink button is clicked', () => {
-    mockUsePlaidBalances.mockReturnValue(buildBalances(true));
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(true));
 
     render(
       <AccountPlaidSection
@@ -107,7 +108,7 @@ describe('AccountPlaidSection — unlink confirmation flow', () => {
   });
 
   it('opens the confirmation dialog when the Unlink button is clicked', () => {
-    mockUsePlaidBalances.mockReturnValue(buildBalances(true));
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(true));
 
     render(
       <AccountPlaidSection
@@ -127,7 +128,7 @@ describe('AccountPlaidSection — unlink confirmation flow', () => {
   });
 
   it('calls the unlink API only after the user confirms in the dialog', () => {
-    mockUsePlaidBalances.mockReturnValue(buildBalances(true));
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(true));
     // Pending forever so no post-resolution state updates leak after the assertion.
     mockFetchWithAuth.mockReturnValue(new Promise(() => {}));
 
@@ -152,7 +153,7 @@ describe('AccountPlaidSection — unlink confirmation flow', () => {
   });
 
   it('renders nothing when the account is not linked', () => {
-    mockUsePlaidBalances.mockReturnValue(buildBalances(false));
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(false));
 
     const { container } = render(
       <AccountPlaidSection
@@ -168,7 +169,7 @@ describe('AccountPlaidSection — unlink confirmation flow', () => {
   });
 
   it('closes the confirmation dialog and shows a success toast after a successful unlink', async () => {
-    mockUsePlaidBalances.mockReturnValue(buildBalances(true));
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(true));
     mockFetchWithAuth.mockResolvedValue({
       ok: true,
       json: async () => ({}),
@@ -204,7 +205,7 @@ describe('AccountPlaidSection — unlink confirmation flow', () => {
   it('keeps the confirmation dialog open and shows a danger toast when the unlink API fails', async () => {
     // Suppress the expected console.error from the catch branch — failure is what we're asserting.
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockUsePlaidBalances.mockReturnValue(buildBalances(true));
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(true));
     mockFetchWithAuth.mockResolvedValue({
       ok: false,
       json: async () => ({ message: 'Bank connection error' }),
@@ -236,5 +237,33 @@ describe('AccountPlaidSection — unlink confirmation flow', () => {
     ).toBeInTheDocument();
 
     errorSpy.mockRestore();
+  });
+});
+
+describe('AccountPlaidSection — no live balance fetch', () => {
+  beforeEach(() => {
+    mockFetchWithAuth.mockReset();
+    mockUsePlaidAccounts.mockReset();
+  });
+
+  // The bank balance is meant to be read once, when the budget is created and
+  // the opening balance is seeded. This screen used to trigger a live
+  // /accounts/balance/get on every open, purely to decide whether the account
+  // was linked, and never showed the result.
+  it('reads linkage from the accounts list, not from a balance fetch', () => {
+    mockUsePlaidAccounts.mockReturnValue(buildAccounts(true));
+
+    render(
+      <AccountPlaidSection
+        accountId="budget-acct-1"
+        accountName="Checking"
+        reconciledBalance={0}
+        currency="USD"
+        onBalanceUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Bank Connection')).toBeInTheDocument();
+    expect(mockFetchWithAuth).not.toHaveBeenCalled();
   });
 });

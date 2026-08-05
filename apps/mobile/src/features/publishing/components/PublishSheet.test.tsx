@@ -35,6 +35,14 @@ vi.mock('@/core/components/InfoPopover', () => ({
   default: () => null,
 }));
 
+const { mockListOwnPublished } = vi.hoisted(() => ({
+  mockListOwnPublished: vi.fn(async () => [] as unknown[]),
+}));
+
+vi.mock('../services/PublishingApiService', () => ({
+  publishingApiService: { listOwnPublished: mockListOwnPublished },
+}));
+
 vi.mock('@ionic/react', () => ({
   IonItem: ({ children }: any) => <div>{children}</div>,
   IonNote: ({ children }: any) => <span>{children}</span>,
@@ -88,6 +96,7 @@ function setup(over: Partial<React.ComponentProps<typeof PublishSheet>> = {}) {
     isOpen: true,
     onClose,
     kind: 'list' as const,
+    sourceId: 'l1',
     onPublish,
     onShare,
     ...over,
@@ -97,7 +106,10 @@ function setup(over: Partial<React.ComponentProps<typeof PublishSheet>> = {}) {
 }
 
 describe('PublishSheet', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockListOwnPublished.mockResolvedValue([]);
+  });
 
   it('renders nothing when closed', () => {
     const { container } = setup({ isOpen: false });
@@ -150,9 +162,33 @@ describe('PublishSheet', () => {
     expect(onShare).toHaveBeenCalledWith(PUBLISHED);
   });
 
-  it('uses re-publish wording when already published', () => {
-    setup({ alreadyPublished: true, kind: 'recipe' });
-    expect(screen.getByText(/Re-publish this recipe/i)).toBeTruthy();
+  it('detects an existing published snapshot and uses re-publish wording', async () => {
+    mockListOwnPublished.mockResolvedValue([
+      { ...PUBLISHED, kind: 'recipe', srcListId: null, srcRecipeId: 'r1' },
+    ]);
+    setup({ kind: 'recipe', sourceId: 'r1' });
+    await waitFor(() =>
+      expect(screen.getByText(/Re-publish this recipe/i)).toBeTruthy(),
+    );
+    expect(screen.getByText(/Update published recipe/i)).toBeTruthy();
+  });
+
+  it('keeps first-publish wording when the source id matches nothing published', async () => {
+    mockListOwnPublished.mockResolvedValue([
+      { ...PUBLISHED, srcListId: 'some-other-list' },
+    ]);
+    setup({ kind: 'list', sourceId: 'l1' });
+    await waitFor(() => expect(mockListOwnPublished).toHaveBeenCalled());
+    expect(screen.getByText(/never your prices or your stores/i)).toBeTruthy();
+    expect(screen.queryByText(/Re-publish/i)).toBeNull();
+  });
+
+  it('keeps first-publish wording when detection fails', async () => {
+    mockListOwnPublished.mockRejectedValue(new Error('offline'));
+    setup();
+    await waitFor(() => expect(mockListOwnPublished).toHaveBeenCalled());
+    expect(screen.getByText(/never your prices or your stores/i)).toBeTruthy();
+    expect(screen.getByText('Publish list')).toBeTruthy();
   });
 
   it('does not advance to the result step if publishing fails (stays on configure)', async () => {
@@ -177,6 +213,7 @@ describe('PublishSheet', () => {
         isOpen={false}
         onClose={vi.fn()}
         kind="list"
+        sourceId="l1"
         onPublish={onPublish}
         onShare={vi.fn()}
       />,
@@ -186,6 +223,7 @@ describe('PublishSheet', () => {
         isOpen
         onClose={vi.fn()}
         kind="list"
+        sourceId="l1"
         onPublish={onPublish}
         onShare={vi.fn()}
       />,

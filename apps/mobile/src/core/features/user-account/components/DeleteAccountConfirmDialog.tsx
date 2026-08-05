@@ -7,6 +7,13 @@ interface DeleteAccountConfirmDialogProps {
   onClose: () => void;
   onConfirm: () => void;
   isDeleting: boolean;
+  /**
+   * Names of the budgets that will be deleted with the account (the user is
+   * their only owner), fetched best-effort when the dialog opens. `null`
+   * while loading or when the request failed; the generic bullet then
+   * stands alone (D-019).
+   */
+  soleOwnedBudgetNames?: string[] | null;
 }
 
 const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
@@ -14,6 +21,7 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
   onClose,
   onConfirm,
   isDeleting,
+  soleOwnedBudgetNames = null,
 }) => {
   return (
     <StandardModalLayout
@@ -45,9 +53,20 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
             <ul style={{ marginBottom: '1rem', paddingLeft: '1.5rem' }}>
               <li>
                 Budgets where you are the only owner (including all accounts,
-                categories, flows, and history)
+                categories, flows, history, and scanned receipts)
+                {soleOwnedBudgetNames && soleOwnedBudgetNames.length > 0 && (
+                  <ul style={{ marginTop: '0.25rem', paddingLeft: '1.25rem' }}>
+                    {soleOwnedBudgetNames.map((name, index) => (
+                      <li key={`${name}-${index}`}>{name}</li>
+                    ))}
+                  </ul>
+                )}
               </li>
               <li>Private themes and icon sets</li>
+              <li>
+                Your bank connections (access is also removed on the bank's
+                side)
+              </li>
             </ul>
             <p style={{ marginBottom: '1rem' }}>
               <strong>The following will NOT be deleted:</strong>
@@ -62,7 +81,13 @@ const DeleteAccountConfirmDialog: React.FC<DeleteAccountConfirmDialogProps> = ({
                 &quot;Unknown User&quot;)
               </li>
               <li>
-                Audit logs (e.g., UGC consent records for legal compliance)
+                Anonymized Community Prices statistics already published (they
+                cannot be tied back to you)
+              </li>
+              <li>Audit logs (for legal compliance)</li>
+              <li>
+                The record that you accepted the Community Content notice (kept
+                with its date and your email address for legal compliance)
               </li>
             </ul>
             <p>Are you sure you want to delete your account?</p>

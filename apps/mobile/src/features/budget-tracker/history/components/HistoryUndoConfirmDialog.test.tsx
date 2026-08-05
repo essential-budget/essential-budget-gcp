@@ -85,7 +85,7 @@ describe('HistoryUndoConfirmDialog — Reverse Balance Change default', () => {
         isOpen
         onClose={onClose}
         onConfirm={onConfirm}
-        historyItem={makeHistoryItem({ trk: undefined })}
+        historyItem={makeHistoryItem({})}
       />,
     );
     expect(
@@ -104,7 +104,7 @@ describe('HistoryUndoConfirmDialog — Reverse Balance Change default', () => {
         isOpen
         onClose={onClose}
         onConfirm={onConfirm}
-        historyItem={makeHistoryItem({ trk: true })}
+        historyItem={makeHistoryItem({})}
       />,
     );
     expect(
@@ -120,7 +120,6 @@ describe('HistoryUndoConfirmDialog — Reverse Balance Change default', () => {
         onClose={onClose}
         onConfirm={onConfirm}
         historyItem={makeHistoryItem({
-          trk: true,
           chg: { id: 'c1', budgetId: 'b1', itemId: 'i1', pos: 0, txs: [] },
         })}
       />,
@@ -137,7 +136,6 @@ describe('HistoryUndoConfirmDialog — Reverse Balance Change default', () => {
         onClose={onClose}
         onConfirm={onConfirm}
         historyItem={makeHistoryItem({
-          trk: true,
           chg: {
             id: 'c1',
             budgetId: 'b1',
@@ -179,7 +177,6 @@ describe('HistoryUndoConfirmDialog — Reverse Balance Change default', () => {
         onClose={onClose}
         onConfirm={onConfirm}
         historyItem={makeHistoryItem({
-          trk: undefined,
           chg: {
             id: 'c1',
             budgetId: 'b1',
@@ -260,7 +257,6 @@ describe('HistoryUndoConfirmDialog — onConfirm payload', () => {
         onClose={onClose}
         onConfirm={onConfirm}
         historyItem={makeHistoryItem({
-          trk: undefined,
           chg: {
             id: 'c1',
             budgetId: 'b1',
@@ -310,5 +306,121 @@ describe('HistoryUndoConfirmDialog — onConfirm payload', () => {
     expect(screen.queryByTestId('reverse-balance-note')).toBeNull();
     fireEvent.click(screen.getByText(/Undo/i));
     expect(onConfirm).toHaveBeenCalledWith(false);
+  });
+});
+
+// A refusal that only the server can detect (a bank transaction matched to
+// another event, a row locked by a concurrent write) used to be swallowed by
+// the dialog's catch, leaving the user looking at an unchanged screen with no
+// explanation. The reason has to reach the screen.
+describe('HistoryUndoConfirmDialog - server-side refusals', () => {
+  const onClose = vi.fn();
+  const onConfirm = vi.fn();
+
+  beforeEach(() => {
+    onClose.mockReset();
+    onConfirm.mockReset();
+  });
+
+  it('shows the reason the server gave for refusing the undo', async () => {
+    onConfirm.mockRejectedValue(
+      new Error(
+        'Cannot undo: Bank transactions have been matched to other events. ' +
+          'Please remove those matches before undoing this deletion.',
+      ),
+    );
+
+    render(
+      <HistoryUndoConfirmDialog
+        isOpen
+        onClose={onClose}
+        onConfirm={onConfirm}
+        historyItem={makeHistoryItem()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Undo$/i }));
+
+    expect(
+      await screen.findByText(/Bank transactions have been matched/i),
+    ).toBeTruthy();
+  });
+
+  it('falls back to a plain message when the failure carries none', async () => {
+    onConfirm.mockRejectedValue(new Error(''));
+
+    render(
+      <HistoryUndoConfirmDialog
+        isOpen
+        onClose={onClose}
+        onConfirm={onConfirm}
+        historyItem={makeHistoryItem()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Undo$/i }));
+
+    expect(
+      await screen.findByText(/could not be undone. Please try again./i),
+    ).toBeTruthy();
+  });
+
+  it('re-enables the Undo button after a refusal so the user can retry', async () => {
+    onConfirm.mockRejectedValue(
+      new Error('Cannot undo: The original account no longer exists.'),
+    );
+
+    render(
+      <HistoryUndoConfirmDialog
+        isOpen
+        onClose={onClose}
+        onConfirm={onConfirm}
+        historyItem={makeHistoryItem()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Undo$/i }));
+
+    await screen.findByTestId('undo-error');
+    expect(
+      screen.getByRole('button', { name: /^Undo$/i }).hasAttribute('disabled'),
+    ).toBe(false);
+  });
+
+  it('clears a previous refusal when the dialog is reopened', async () => {
+    onConfirm.mockRejectedValue(
+      new Error('Cannot undo: The original account no longer exists.'),
+    );
+
+    const { rerender } = render(
+      <HistoryUndoConfirmDialog
+        isOpen
+        onClose={onClose}
+        onConfirm={onConfirm}
+        historyItem={makeHistoryItem()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Undo$/i }));
+    await screen.findByTestId('undo-error');
+
+    rerender(
+      <HistoryUndoConfirmDialog
+        isOpen={false}
+        onClose={onClose}
+        onConfirm={onConfirm}
+        historyItem={makeHistoryItem()}
+      />,
+    );
+    rerender(
+      <HistoryUndoConfirmDialog
+        isOpen
+        onClose={onClose}
+        onConfirm={onConfirm}
+        historyItem={makeHistoryItem()}
+      />,
+    );
+
+    expect(screen.queryByTestId('undo-error')).toBeNull();
   });
 });

@@ -422,6 +422,47 @@ export function buildImportedRecipe(
   };
 }
 
+// --- 5. Hand-authored lines -------------------------------------------------
+
+/**
+ * Parse the ingredient lines a user TYPED into the recipe editor, so authoring
+ * produces the same structured entries as URL import and the AI scan (D14: one
+ * parser for every producer).
+ *
+ * Without this the editor's line arrives as `{ nm: "2 cups flour" }`, which the
+ * repository stores whole as the ingredient's name at quantity 1. The name then
+ * matches no product, so the ingredient can never price, and even if it did
+ * there would be no amount to take a portion of. Parsing the line recovers both:
+ * `nm` becomes "flour", which the canonicalizer can clamp to the taxonomy, and
+ * `qty`/`unit` become 2 cups, which is what lets the pricing engine charge two
+ * cups' worth of what a cup costs rather than the whole package.
+ *
+ * The line the user typed is preserved in `raw`, so the editor round-trips it
+ * back verbatim and nobody's wording is rewritten under them.
+ *
+ * An entry that ALREADY carries a quantity or a unit is passed through
+ * untouched: only a bare line needs parsing, and a caller that has already done
+ * the work must never be second-guessed.
+ */
+export function parseAuthoredIngredients(
+  inputs: RecipeIngredientInput[],
+): RecipeIngredientInput[] {
+  return inputs.map((input) => {
+    if (input.qty != null || input.unit) return input;
+    const parsed = parseIngredientLine(input.nm);
+    // A line that is nothing but an amount ("2 cups") leaves no name behind;
+    // keep the original text rather than storing an empty ingredient.
+    if (!parsed.nm) return input;
+    return {
+      ...input,
+      nm: parsed.nm.slice(0, 300),
+      raw: input.raw ?? input.nm.slice(0, 500),
+      ...(parsed.qty != null && { qty: parsed.qty }),
+      ...(parsed.unit && { unit: parsed.unit }),
+    };
+  });
+}
+
 // --- small helpers ----------------------------------------------------------
 
 function asString(value: unknown): string {

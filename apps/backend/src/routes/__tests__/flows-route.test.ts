@@ -589,7 +589,7 @@ describe('flow route error and validation branches', () => {
     expect(flowRepo.create).not.toHaveBeenCalled();
   });
 
-  it('validates transfer flows on create (xfr required, xfr !== act, no tracking)', async () => {
+  it('validates transfer flows on create (xfr required, xfr !== act, no range/progress)', async () => {
     categoryRepo.findById.mockResolvedValue({ id: CAT, typ: 'T' });
 
     let res = await app.request(
@@ -603,11 +603,11 @@ describe('flow route error and validation branches', () => {
 
     res = await app.request(
       `/api/budgets/${BUDGET}/flows`,
-      json('POST', { nm: 'Move', act: ACC, cat: CAT, xfr: CAT, trk: true }),
+      json('POST', { nm: 'Move', act: ACC, cat: CAT, xfr: CAT, rng: true }),
     );
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe(
-      'Transfer flows cannot have transaction tracking enabled',
+      'Transfer flows cannot use spending progress or a date range',
     );
     expect(flowRepo.create).not.toHaveBeenCalled();
   });
@@ -635,11 +635,11 @@ describe('flow route error and validation branches', () => {
     // Tracking on a transfer flow
     res = await app.request(
       `/api/budgets/${BUDGET}/flows/${FLOW}`,
-      json('PATCH', { cat: CAT, xfr: CAT, trk: true }),
+      json('PATCH', { cat: CAT, xfr: CAT, rng: true }),
     );
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe(
-      'Transfer flows cannot have transaction tracking enabled',
+      'Transfer flows cannot use spending progress or a date range',
     );
 
     // xfr === act without a category change (the standalone destination check)
@@ -652,16 +652,16 @@ describe('flow route error and validation branches', () => {
     expect(flowRepo.update).not.toHaveBeenCalled();
   });
 
-  it('covers the symmetric PUT/PATCH transfer branches (tracking on PUT, missing xfr on PATCH)', async () => {
+  it('covers the symmetric PUT/PATCH transfer branches (range on PUT, missing xfr on PATCH)', async () => {
     categoryRepo.findById.mockResolvedValue({ id: CAT, typ: 'T' });
 
     let res = await app.request(
       `/api/budgets/${BUDGET}/flows/${FLOW}`,
-      json('PUT', { cat: CAT, xfr: CAT, trk: true }),
+      json('PUT', { cat: CAT, xfr: CAT, rng: true }),
     );
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toBe(
-      'Transfer flows cannot have transaction tracking enabled',
+      'Transfer flows cannot use spending progress or a date range',
     );
 
     res = await app.request(

@@ -40,6 +40,35 @@ import FlowEventEditModals from '../FlowEventEditModals';
 import { useFlowEventEditing } from '../../hooks/useFlowEventEditing';
 import { useFullFlows } from '../../hooks/useFullFlows';
 
+/**
+ * The balance impact of one event on ONE account, mirroring
+ * `calculateFlowRunningTotals`: income adds, expense subtracts, and a transfer
+ * debits its source account while crediting its destination. `actAmt` is the
+ * real balance impact (resolved -> history.amt, unresolved -> remAmt), so the
+ * legend value matches the movement actually drawn on the line.
+ *
+ * One helper rather than three copies of the sign rule: the two
+ * starting-balance reconstructions and the legend row each carried their own,
+ * and none of them handled transfers.
+ */
+export function balanceImpactForAccount(
+  event: FlowEvent,
+  accountId?: string,
+): number {
+  const amount = event.actAmt || 0;
+  switch (event.item?.category?.typ) {
+    case 'I':
+      return amount;
+    case 'E':
+      return -amount;
+    case 'T':
+      // The destination is credited; the other side is the source.
+      return event.item?.xfr && event.item.xfr === accountId ? amount : -amount;
+    default:
+      return 0;
+  }
+}
+
 interface AccountBalanceChartProps {
   itemEvents: FlowEvent[]; // Pre-filtered non-resolved events with totals calculated
   accounts: Account[];
@@ -54,6 +83,12 @@ interface AccountBalanceChartProps {
   onToolbarSettingsClick?: (handler: (() => void) | null) => void;
   /** Header content rendered at top of legend area (desktop only) */
   legendHeader?: React.ReactNode;
+  /**
+   * Pay-period anchors computed by the page over the FULL event list
+   * (resolved income included), so period boundaries do not depend on this
+   * chart receiving the non-resolved stream.
+   */
+  payPeriodIncomeDates?: Date[];
 }
 
 interface ChartDataPoint {
@@ -74,6 +109,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   onNavigationStateChange,
   onToolbarSettingsClick,
   legendHeader,
+  payPeriodIncomeDates,
 }) => {
   const { isMobile, currency } = useApp();
   const { palette } = useTheme();
@@ -128,13 +164,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   // Editing state
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   // Full items list with schedules, so the shared editing unit can hydrate the
-  // parent item when the user picks "Go to parent item". This chart previously
+  // parent flow when the user picks "Go to parent flow". This chart previously
   // subscribed only to forecastYears$ and had no item hydration - the gap that
-  // made "Go to parent item" a silent no-op here.
+  // made "Go to parent flow" a silent no-op here.
   const fullFlows = useFullFlows(budgetTrackerService);
 
-  // The single item-event / item edit controller, rendered through
-  // <FlowEventEditModals> (which bakes in the "Go to parent item" bridge so it
+  // The single flow-event / item edit controller, rendered through
+  // <FlowEventEditModals> (which bakes in the "Go to parent flow" bridge so it
   // can never be dropped). editFlowEvent is useCallback-stable.
   const editing = useFlowEventEditing({ budgetTrackerService, fullFlows });
   const { editFlowEvent } = editing;
@@ -223,9 +259,16 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       itemEvents,
       categories,
       periodOffset,
+      payPeriodIncomeDates,
     );
     return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, itemEvents, categories, periodOffset]);
+  }, [
+    selectedPeriod,
+    itemEvents,
+    categories,
+    periodOffset,
+    payPeriodIncomeDates,
+  ]);
 
   useEffect(() => {
     if (onDateRangeChange) {
@@ -314,6 +357,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       itemEvents,
       categories,
       periodOffset,
+      payPeriodIncomeDates,
     );
 
     // Group events by date
@@ -452,11 +496,32 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
     // Track all events for each account (itemEvents excludes resolved)
     itemEvents.forEach((itemEvent) => {
+      const typ = itemEvent.item?.category?.typ;
+
+      // Transfers move TWO accounts (debit source, credit destination), so
+      // they are listed under both. Without this they stepped the lines with
+      // no legend row to explain the movement.
+      if (
+        itemEvent.item &&
+        typ === 'T' &&
+        itemEvent.payOn >= startDate &&
+        itemEvent.payOn < endDate
+      ) {
+        const destination = accounts.find((a) => a.id === itemEvent.item?.xfr);
+        for (const name of [itemEvent.item.account.nm, destination?.nm]) {
+          if (!name) continue;
+          if (!eventsByAccountMap.has(name)) {
+            eventsByAccountMap.set(name, []);
+          }
+          eventsByAccountMap.get(name)!.push(itemEvent);
+        }
+        return;
+      }
+
       // Track both income (I) and expense (E) events within the period
       if (
         itemEvent.item &&
-        (itemEvent.item.category?.typ === 'I' ||
-          itemEvent.item.category?.typ === 'E') &&
+        (typ === 'I' || typ === 'E') &&
         itemEvent.payOn >= startDate &&
         itemEvent.payOn < endDate
       ) {
@@ -492,7 +557,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       accountTransactionData: transactionEventsMap,
       allEventsByAccount: eventsByAccountMap,
     };
-  }, [itemEvents, accounts, categories, selectedPeriod, periodOffset]);
+  }, [
+    itemEvents,
+    accounts,
+    categories,
+    selectedPeriod,
+    periodOffset,
+    payPeriodIncomeDates,
+  ]);
 
   // Account colors - use theme palette or fallback to defaults
   const accountColors = useMemo(() => {
@@ -538,18 +610,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const finalBalance = (finalBalances[account.nm] as number) || 0;
       const accountEvents = allEventsByAccount?.get(account.nm) || [];
 
+      // The starting balance is reconstructed by walking back from the
+      // current account balance through the events that moved it, transfers
+      // included.
       let netChange = 0;
       accountEvents.forEach((itemEvent) => {
-        // actAmt = real balance impact (resolved → history.amt, unresolved
-        // → remAmt). The starting balance is reconstructed by walking back
-        // from the current account balance through actual events, so we
-        // need the math-correct number, not the display max.
-        const amount = itemEvent.actAmt || 0;
-        if (itemEvent.item?.category?.typ === 'I') {
-          netChange += amount;
-        } else if (itemEvent.item?.category?.typ === 'E') {
-          netChange -= amount;
-        }
+        netChange += balanceImpactForAccount(itemEvent, account.id);
       });
 
       return sum + (finalBalance - netChange);
@@ -577,18 +643,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       const finalBalance = (finalBalances[account.nm] as number) || 0;
       const accountEvents = allEventsByAccount?.get(account.nm) || [];
 
+      // The starting balance is reconstructed by walking back from the
+      // current account balance through the events that moved it, transfers
+      // included.
       let netChange = 0;
       accountEvents.forEach((itemEvent) => {
-        // actAmt = real balance impact (resolved → history.amt, unresolved
-        // → remAmt). The starting balance is reconstructed by walking back
-        // from the current account balance through actual events, so we
-        // need the math-correct number, not the display max.
-        const amount = itemEvent.actAmt || 0;
-        if (itemEvent.item?.category?.typ === 'I') {
-          netChange += amount;
-        } else if (itemEvent.item?.category?.typ === 'E') {
-          netChange -= amount;
-        }
+        netChange += balanceImpactForAccount(itemEvent, account.id);
       });
 
       const startingBalance = finalBalance - netChange;
@@ -613,16 +673,28 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       // impact) so the legend value matches the actual line movement on
       // the chart.
       accountEvents.forEach((itemEvent) => {
-        const amount = itemEvent.actAmt || 0;
-        const displayAmount =
-          itemEvent.item?.category?.typ === 'E' ? -amount : amount;
+        const displayAmount = balanceImpactForAccount(itemEvent, account.id);
 
         // Format date as short date (e.g., "Jan 15")
         const shortDate = itemEvent.payOn.toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
         });
-        const eventName = `${itemEvent.item?.nm || 'Unknown'}: ${shortDate}`;
+        // A transfer appears under both of its accounts, so the row names the
+        // other side rather than repeating the flow name twice.
+        let label = itemEvent.item?.nm || 'Unknown';
+        if (itemEvent.item?.category?.typ === 'T') {
+          const isDestination = itemEvent.item?.xfr === account.id;
+          const otherName = isDestination
+            ? itemEvent.item?.account?.nm
+            : accounts.find((a) => a.id === itemEvent.item?.xfr)?.nm;
+          if (otherName) {
+            label = isDestination
+              ? `Transfer from ${otherName}`
+              : `Transfer to ${otherName}`;
+          }
+        }
+        const eventName = `${label}: ${shortDate}`;
 
         children.push({
           id: `${account.id}-event-${itemEvent.id}`,
@@ -677,6 +749,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     visibleTotal,
     accountColors,
     allEventsByAccount,
+    accounts,
     chartData,
     totalLineColor,
   ]);
@@ -1932,7 +2005,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     ],
   );
 
-  // IMPORTANT: Use itemEvents to keep pay period boundaries consistent
+  // IMPORTANT: pay-period boundaries come from payPeriodIncomeDates (the
+  // page-level anchors), not from this chart's filtered stream
   const today = DateUtils.toDateAtNoon(new Date());
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
@@ -1940,6 +2014,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     itemEvents,
     categories,
     periodOffset,
+    payPeriodIncomeDates,
   );
   const isCurrentPeriod = today >= startDate && today < endDate;
   const hasData = chartData.length > 0;

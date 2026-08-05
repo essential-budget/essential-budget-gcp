@@ -40,6 +40,9 @@ const h = vi.hoisted(() => {
       updateRecipe: vi.fn(async () => ({})),
       replaceIngredients: vi.fn(async () => []),
       deleteRecipe: vi.fn(async () => {}),
+      uploadImage: vi.fn(async () => ({ id: 'img-1' })),
+      deleteImage: vi.fn(async () => {}),
+      setPrimaryImage: vi.fn(async () => {}),
     },
     pushDetail: (v: unknown) => {
       last = v;
@@ -190,5 +193,93 @@ describe('useRecipeDetail', () => {
     act(() => h.emitChanged({ budgetId: 'b1', recipeId: 'r1' }));
     await new Promise((r) => setTimeout(r, 300));
     expect(h.svc.getDetail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('photo mutations (recipe photos plan, P.7)', () => {
+  it('exposes the gallery, defaulting to empty', async () => {
+    const { result } = renderHook(() => useRecipeDetail('b1', 'r1'));
+    await waitFor(() => expect(result.current.images).toEqual([]));
+
+    act(() => {
+      h.pushDetail({
+        ...detail('r1'),
+        images: [{ id: 'img-1', sort: 0, prim: true, w: 1, h: 1, bytes: 1 }],
+      });
+    });
+    await waitFor(() => expect(result.current.images).toHaveLength(1));
+  });
+
+  it('uploads, and awaits SSE confirmation', async () => {
+    // The backend publishes the existing `recipe` event for photo writes, so
+    // confirmation resolves rather than timing out.
+    const { result } = renderHook(() => useRecipeDetail('b1', 'r1'));
+    await act(async () => {
+      await result.current.uploadPhoto('BASE64', 'image/jpeg');
+    });
+
+    expect(h.svc.uploadImage).toHaveBeenCalledWith(
+      'b1',
+      'r1',
+      'BASE64',
+      'image/jpeg',
+      { correlationId: 'c' },
+    );
+    expect(h.lastOpts).toMatchObject({ awaitSSEConfirmation: true });
+  });
+
+  it('upload lets the error toast through', async () => {
+    // There is no modal around the add flow: the picker is a native sheet, so
+    // the toast IS the surface for a moderation refusal. Suppressing it would
+    // leave a refused photo silently absent with nothing said.
+    const { result } = renderHook(() => useRecipeDetail('b1', 'r1'));
+    await act(async () => {
+      await result.current.uploadPhoto('BASE64', 'image/jpeg');
+    });
+    expect(h.lastOpts).not.toMatchObject({ showErrorToast: false });
+  });
+
+  it('deletes a photo and confirms over SSE', async () => {
+    const { result } = renderHook(() => useRecipeDetail('b1', 'r1'));
+    await act(async () => {
+      await result.current.deletePhoto('img-1');
+    });
+
+    expect(h.svc.deleteImage).toHaveBeenCalledWith('b1', 'r1', 'img-1', {
+      correlationId: 'c',
+    });
+    expect(h.lastOpts).toMatchObject({ awaitSSEConfirmation: true });
+  });
+
+  it('sets a primary photo and confirms over SSE', async () => {
+    const { result } = renderHook(() => useRecipeDetail('b1', 'r1'));
+    await act(async () => {
+      await result.current.setPrimaryPhoto('img-2');
+    });
+
+    expect(h.svc.setPrimaryImage).toHaveBeenCalledWith('b1', 'r1', 'img-2', {
+      correlationId: 'c',
+    });
+    expect(h.lastOpts).toMatchObject({ awaitSSEConfirmation: true });
+  });
+
+  it('passes (opts) to every photo call so the correlationId reaches the backend', async () => {
+    // Without it SSE matching fails and awaitSSEConfirmation times out on
+    // every photo mutation.
+    const { result } = renderHook(() => useRecipeDetail('b1', 'r1'));
+    await act(async () => {
+      await result.current.uploadPhoto('B', 'image/jpeg');
+      await result.current.deletePhoto('img-1');
+      await result.current.setPrimaryPhoto('img-2');
+    });
+
+    for (const spy of [
+      h.svc.uploadImage,
+      h.svc.deleteImage,
+      h.svc.setPrimaryImage,
+    ]) {
+      const args = spy.mock.calls.at(-1)!;
+      expect(args.at(-1)).toEqual({ correlationId: 'c' });
+    }
   });
 });

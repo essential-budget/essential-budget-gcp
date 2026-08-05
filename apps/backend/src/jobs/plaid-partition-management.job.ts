@@ -37,6 +37,12 @@ export interface PartitionManagementDeps {
   sql: Sql;
   ttlMonths?: number;
   monthsAhead?: number;
+  /**
+   * The clock the TTL cutoff is measured from. Injectable so a test can sit a
+   * partition exactly either side of the boundary; without it the cutoff moves
+   * with the calendar and the boundary is the one thing that cannot be pinned.
+   */
+  now?: () => Date;
 }
 
 // ============================================================================
@@ -77,7 +83,9 @@ export async function runPlaidPartitionManagement(
     ORDER BY c.relname
   `;
 
-  const cutoff = new Date();
+  // Copied before mutation, so an injected clock handing back a shared Date is
+  // not rewound under the caller by the setMonth/setDate below.
+  const cutoff = deps.now ? new Date(deps.now()) : new Date();
   cutoff.setMonth(cutoff.getMonth() - ttlMonths);
   cutoff.setDate(1); // First of the cutoff month
 

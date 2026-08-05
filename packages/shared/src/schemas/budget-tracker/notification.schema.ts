@@ -26,9 +26,11 @@ export const NotificationTypeSchema = z.enum([
   'plaid_reauth_required', // Bank connection needs re-authentication
   'plaid_consent_expiring', // Bank connection consent expiring soon
   'plaid_connection_restored', // Bank connection self-healed (LOGIN_REPAIRED)
+  'plaid_removal_scheduled', // Premium lapsed: bank connections due for removal
   'bill_due_digest', // Daily digest of bills due in the user's lead window
   'receipt_price_low', // A scanned product hit the lowest price the user has seen
   'receipt_recap_annual', // Year in Receipts is ready (January announcement)
+  'account_removal_notice', // 12 months of inactivity: account scheduled for removal unless the user signs in
 ]);
 
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;
@@ -138,7 +140,16 @@ export type AppUpdateData = z.infer<typeof AppUpdateDataSchema>;
 export const PlaidReauthRequiredDataSchema = z.object({
   itemId: z.uuid(),
   institutionName: z.string(),
-  reason: z.enum(['login_required', 'permission_revoked']),
+  /**
+   * `login_required` is recoverable by signing in again.
+   * `permission_revoked` means the user withdrew access, so the advice is to
+   * re-grant it at the bank.
+   * `connection_ended` covers the rest of the terminal states (the bank
+   * locked the item, Plaid dropped support, no eligible accounts remain).
+   * They are NOT revocations, and telling those users to re-grant permission
+   * at their bank sends them looking for a setting that is not there.
+   */
+  reason: z.enum(['login_required', 'permission_revoked', 'connection_ended']),
 });
 
 export type PlaidReauthRequiredData = z.infer<
@@ -153,6 +164,33 @@ export const PlaidConsentExpiringDataSchema = z.object({
 
 export type PlaidConsentExpiringData = z.infer<
   typeof PlaidConsentExpiringDataSchema
+>;
+
+/**
+ * Premium has lapsed and the paused bank connections are scheduled to be
+ * removed, because Plaid bills per connected item whether or not it is usable.
+ */
+export const PlaidRemovalScheduledDataSchema = z.object({
+  /** How many connections will be removed. */
+  connectionCount: z.number().int().positive(),
+});
+
+export type PlaidRemovalScheduledData = z.infer<
+  typeof PlaidRemovalScheduledDataSchema
+>;
+
+/**
+ * The account has not signed in for the inactivity window and is scheduled
+ * for removal after the notice period, unless the user signs in first
+ * (signing in rescinds the notice).
+ */
+export const AccountRemovalNoticeDataSchema = z.object({
+  /** Days between this notice and the earliest possible removal. */
+  graceDays: z.number().int().positive(),
+});
+
+export type AccountRemovalNoticeData = z.infer<
+  typeof AccountRemovalNoticeDataSchema
 >;
 
 export const PlaidConnectionRestoredDataSchema = z.object({
@@ -307,18 +345,6 @@ export const MarkNotificationsReadResponseSchema = z.object({
 
 export type MarkNotificationsReadResponse = z.infer<
   typeof MarkNotificationsReadResponseSchema
->;
-
-/**
- * Schema for dismissing an app update notification
- * POST /api/notifications/dismiss-app-update
- */
-export const DismissAppUpdateRequestSchema = z.object({
-  appUpdateId: z.uuid(),
-});
-
-export type DismissAppUpdateRequest = z.infer<
-  typeof DismissAppUpdateRequestSchema
 >;
 
 /**

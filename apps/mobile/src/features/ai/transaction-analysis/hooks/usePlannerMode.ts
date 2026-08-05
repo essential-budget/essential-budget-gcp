@@ -75,7 +75,7 @@ export function processAIMatchResponseData(
     events: Array<{
       flowId: string;
       pos: number;
-      trk: boolean;
+      rng: boolean;
       matches: Array<{ hash: string }>;
     }>;
   }>,
@@ -157,13 +157,12 @@ export function processAIMatchResponseData(
         }
 
         // Create match entry
-        const matchReason = event.trk ? 'category_amount' : 'bank_name';
+        const matchReason = event.rng ? 'category_amount' : 'bank_name';
 
         flatMatches.push({
           itemId: event.flowId,
           eventPos: event.pos,
           transactionIndex: transactionIndex,
-          isTracking: event.trk,
           confidence: 95,
           matchReason,
           transaction: allTransactions[transactionIndex],
@@ -302,16 +301,16 @@ export function usePlannerMode(config: PlannerModeConfig) {
         return dateA - dateB;
       });
 
-      // Smart limiting: ensure we get enough tracking item occurrences
+      // Smart limiting: ensure we get enough range-flow occurrences
       const trackingItemOccurrences = new Map<string, number>();
       const selectedItems: FlowEvent[] = [];
 
       for (const event of accountItems) {
         const itemId = event.item?.id || event.id;
-        const isTracking = event.item?.trk || false;
+        const spansPeriod = event.item?.rng || false;
 
-        if (isTracking) {
-          // For tracking items, include up to 3 occurrences to help AI understand the pattern
+        if (spansPeriod) {
+          // For range flows, include up to 3 occurrences to help the matcher understand the pattern
           const count = trackingItemOccurrences.get(itemId) || 0;
           if (count < 3) {
             selectedItems.push(event);
@@ -380,7 +379,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
             : 'Unknown',
           itemId: event.item?.id || event.id,
           pos: event.pos,
-          trk: event.item?.trk || false,
+          rng: event.item?.rng || false,
           bnk: event.item?.bnk || undefined, // Bank statement pattern for merchant matching
           frequency,
           periodStart,

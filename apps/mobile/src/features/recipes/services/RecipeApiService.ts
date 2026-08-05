@@ -24,6 +24,7 @@ import { EntityStateStore } from '@/services/api/EntityStateStore';
 import { dataSyncSSE } from '@/services/DataSyncSSEService';
 import { generateCorrelationId } from '@eb-app/sse-client';
 import type {
+  UploadRecipeImageResult,
   Recipe,
   RecipeSummary,
   RecipeDetail,
@@ -34,6 +35,7 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 import { RecipeStore } from './RecipeStore';
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 /** Which recipe's detail to refetch (null = refetch the open one, e.g. on an
  * SSE reconnect where the recipe is unknown). */
@@ -43,6 +45,9 @@ export interface RecipeDetailChangedSignal {
 }
 
 export class RecipeApiService {
+  /** Object URLs for photo bytes, keyed by budget/recipe/image/variant. */
+  private photoObjectUrls = new Map<string, string>();
+
   private static instance: RecipeApiService;
 
   private apiClient = ApiClient.getInstance();
@@ -289,6 +294,115 @@ export class RecipeApiService {
       { correlationId: opts?.correlationId },
     );
     return saved;
+  }
+
+  // ============= photos (recipe photos plan, P.7) =============
+
+  /**
+   * Upload a photo.
+   *
+   * NOT optimistic. Every other recipe mutation shows instantly, but a photo
+   * has to be processed and moderated server-side before it exists, and an
+   * optimistic thumbnail would show the user a picture that is then withdrawn
+   * when moderation refuses it. The caller shows a spinner instead.
+   *
+   * A refusal RESOLVES with `accepted: false`; it does not throw. Only a real
+   * failure (network, 500) rejects.
+   */
+  async uploadImage(
+    budgetId: string,
+    recipeId: string,
+    imageBase64: string,
+    mimeType: string,
+    opts?: ApiCallOptions,
+  ): Promise<UploadRecipeImageResult> {
+    return this.apiClient.request<UploadRecipeImageResult>(
+      'POST',
+      `/api/budgets/${budgetId}/recipes/${recipeId}/images`,
+      { imageBase64, mimeType },
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  async deleteImage(
+    budgetId: string,
+    recipeId: string,
+    imageId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'DELETE',
+      `/api/budgets/${budgetId}/recipes/${recipeId}/images/${imageId}`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  async setPrimaryImage(
+    budgetId: string,
+    recipeId: string,
+    imageId: string,
+    opts?: ApiCallOptions,
+  ): Promise<void> {
+    await this.apiClient.request(
+      'PUT',
+      `/api/budgets/${budgetId}/recipes/${recipeId}/images/${imageId}/primary`,
+      undefined,
+      { correlationId: opts?.correlationId },
+    );
+  }
+
+  /**
+   * URL for a photo's bytes.
+   *
+   * Built from ids, never from anything the payload carries: the row has no
+   * path field precisely so that a tampered payload cannot steer the reader at
+   * another object.
+   */
+  imageUrl(
+    budgetId: string,
+    recipeId: string,
+    imageId: string,
+    variant: 'image' | 'thumb',
+  ): string {
+    return `/api/budgets/${budgetId}/recipes/${recipeId}/images/${imageId}/${variant}`;
+  }
+
+  /**
+   * A displayable URL for a photo's bytes.
+   *
+   * THE PATH ABOVE CANNOT GO STRAIGHT INTO AN `<img src>`. That route is
+   * `requireAuth` plus `requireBudgetAccess`, and a browser image request
+   * carries no bearer token, so it 401s and the gallery renders broken images
+   * for everyone. The bytes have to be fetched with the token and handed to the
+   * element as an object URL, which is exactly what the receipt viewer does
+   * (`ReceiptApiService.getImageUrl`).
+   *
+   * Cached per photo: an image object is immutable at its id (a replacement is a
+   * new id), so a second read of the same gallery never refetches. Null on any
+   * failure, so a caller can leave that photo out rather than show a broken one.
+   */
+  async imageObjectUrl(
+    budgetId: string,
+    recipeId: string,
+    imageId: string,
+    variant: 'image' | 'thumb',
+  ): Promise<string | null> {
+    const key = `${budgetId}:${recipeId}:${imageId}:${variant}`;
+    const cached = this.photoObjectUrls.get(key);
+    if (cached) return cached;
+    try {
+      const response = await fetchWithAuth(
+        this.imageUrl(budgetId, recipeId, imageId, variant),
+        { method: 'GET' },
+      );
+      if (!response.ok) return null;
+      const url = URL.createObjectURL(await response.blob());
+      this.photoObjectUrls.set(key, url);
+      return url;
+    } catch {
+      return null;
+    }
   }
 
   // ============= temp builder (optimistic placeholder) =============

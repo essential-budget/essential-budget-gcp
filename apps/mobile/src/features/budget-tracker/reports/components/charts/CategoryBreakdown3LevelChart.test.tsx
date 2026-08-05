@@ -174,8 +174,17 @@ vi.mock('@/core/utils/StorageUtils', () => ({
   },
 }));
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: (p: { isOpen: boolean; children?: React.ReactNode }) =>
-    p.isOpen ? <div>{p.children}</div> : null,
+  default: (p: {
+    isOpen: boolean;
+    title?: string;
+    children?: React.ReactNode;
+  }) =>
+    p.isOpen ? (
+      <div>
+        <span data-testid="modal-title">{p.title}</span>
+        {p.children}
+      </div>
+    ) : null,
 }));
 
 // Side modals that are out of scope for this slice render to nothing.
@@ -650,6 +659,12 @@ describe('CategoryBreakdown3LevelChart Flow copy', () => {
     expect(screen.queryByText('Show items')).toBeNull();
     expect(screen.getByText('Show categories')).toBeInTheDocument();
     expect(screen.getByText('Show subcategories')).toBeInTheDocument();
+    // The dialog names the report as the Select Report picker spells it.
+    // "Category Breakdown" is a name the picker has not used since the
+    // reports rebuild.
+    expect(screen.getByTestId('modal-title')).toHaveTextContent(
+      'Chart Settings - All Expenses by Category',
+    );
   });
 });
 

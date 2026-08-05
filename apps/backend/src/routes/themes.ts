@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { createSubscriptionService } from '../lib/services/subscription.service';
 import {
   createThemeRepository,
   createGoogleFontsRepository,
@@ -26,6 +27,10 @@ import { redisService } from '../services/redis';
 import { createThemeChangeEvent } from '../types/events';
 import { getContentModerationProvider } from '../lib/ai-providers/content-moderation.provider';
 import themeDownloadRoutes from './theme-download.routes';
+import {
+  guardThemePublish,
+  type ThemePublishDeps,
+} from './themes-publish-gate';
 
 /**
  * Check if an error is a revocation error (item is revoked and cannot be modified)
@@ -152,6 +157,7 @@ themeRoutes.get('/public', requireUGCConsent, async (c) => {
     const limit = Math.min(parseInt(c.req.query('limit') || '20', 10), 100);
     const offset = parseInt(c.req.query('offset') || '0', 10);
     const bookmarkedOnly = c.req.query('bookmarkedOnly') === 'true';
+    const likedOnly = c.req.query('likedOnly') === 'true';
 
     // Get the user's PostgreSQL ID for checking likes and bookmarks
     const pgUser = await getAuthenticatedPgUser(c, options);
@@ -165,6 +171,7 @@ themeRoutes.get('/public', requireUGCConsent, async (c) => {
       limit,
       offset,
       bookmarkedOnly,
+      likedOnly,
     );
 
     return c.json({ themes, totalCount });
@@ -339,9 +346,47 @@ themeRoutes.post(
   },
 );
 
-// Theme publish rate limiting
-// Rate limited: 10/min at Cloud Armor, 50/month per user at backend
-const THEME_PUBLISH_MONTHLY_LIMIT = 50;
+/** Wires the gate to the real services. */
+export function createThemePublishDeps(
+  options: RepositoryOptions,
+  correlationId?: string,
+): ThemePublishDeps {
+  const aiUsageRepo = createAIUsageRepository();
+  return {
+    isPremium: async (pgUserId) =>
+      (await createSubscriptionService(options).getSubscriptionStatus(pgUserId))
+        .isPremium,
+    monthlyPublishCount: (pgUserId) =>
+      aiUsageRepo.countMonthlyRequestsByEndpoint(
+        pgUserId,
+        'themes.publish.moderation',
+      ),
+    moderate: (text) => getContentModerationProvider().moderateText(text),
+    // billingSource 'free' keeps this out of the user's monthly AI budget:
+    // fn_check_monthly_ai_budget sums billing_source = 1 only. The app absorbs
+    // the ~0.15 cents, which is what the monthly publish limit protects.
+    recordModerationUsage: (u) =>
+      aiUsageRepo.recordUsage({
+        userId: u.pgUserId,
+        endpoint: 'themes.publish.moderation',
+        model: u.api,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        responseTimeMs: u.responseTimeMs,
+        promptCostCents: 0,
+        completionCostCents: 0,
+        totalCostCents: u.costCents,
+        correlationId,
+        billingSource: 'free',
+        metadata: {
+          themeId: u.themeId,
+          approved: u.approved,
+          flaggedCategories: u.flaggedCategories,
+        },
+      }),
+  };
+}
 
 // PUT /api/themes/:id - Update a theme
 themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
@@ -388,7 +433,7 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
       }
     }
 
-    // If publishing (setting pub to true), run content moderation
+    // If publishing (setting pub to true), gate on premium and moderate
     if (validated.pub === true) {
       const currentTheme = await themeRepository.findByIdForUser(
         pgUser.id,
@@ -398,84 +443,14 @@ themeRoutes.put('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
         return c.json({ error: 'Theme not found' }, 404);
       }
 
-      // Only moderate if theme wasn't already public
-      if (!currentTheme.pub) {
-        // Check monthly publish limit before calling moderation API
-        const aiUsageRepo = createAIUsageRepository();
-        const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
-          pgUser.id,
-          'themes.publish.moderation',
-        );
-
-        if (monthlyCount >= THEME_PUBLISH_MONTHLY_LIMIT) {
-          console.warn('[Theme] Monthly publish limit exceeded:', {
-            userId: pgUser.id,
-            monthlyCount,
-            limit: THEME_PUBLISH_MONTHLY_LIMIT,
-          });
-          return c.json(
-            {
-              error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
-              code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
-            },
-            429,
-          );
-        }
-
-        const textParts: string[] = [];
-        // Use new name if provided, otherwise current name
-        textParts.push(`Theme Name: ${validated.nm || currentTheme.nm}`);
-        // Use new description if provided, otherwise current description
-        if (validated.desc || currentTheme.desc) {
-          textParts.push(`Description: ${validated.desc || currentTheme.desc}`);
-        }
-
-        const combinedText = textParts.join('\n');
-        const moderationProvider = getContentModerationProvider();
-        const moderationResult =
-          await moderationProvider.moderateText(combinedText);
-
-        // Log moderation usage (free - does not count toward AI credits limit)
-        if (moderationResult.usage) {
-          await aiUsageRepo.recordUsage({
-            userId: pgUser.id,
-            endpoint: 'themes.publish.moderation',
-            model: moderationResult.usage.api,
-            promptTokens: 0,
-            completionTokens: 0,
-            totalTokens: 0,
-            responseTimeMs: moderationResult.usage.responseTimeMs,
-            promptCostCents: 0,
-            completionCostCents: 0,
-            totalCostCents: moderationResult.usage.costCents,
-            correlationId,
-            billingSource: 'free',
-            metadata: {
-              themeId,
-              approved: moderationResult.approved,
-              flaggedCategories: moderationResult.flaggedCategories,
-            },
-          });
-        }
-
-        if (!moderationResult.approved) {
-          console.warn('[Theme] Moderation rejected theme publish:', {
-            themeId,
-            reason: moderationResult.rejectionReason,
-            categories: moderationResult.flaggedCategories,
-          });
-          return c.json(
-            {
-              error: 'Content moderation failed',
-              code: 'MODERATION_FAILED',
-              rejectionReason: moderationResult.rejectionReason,
-              rejectionDetails: moderationResult.rejectionDetails,
-              flaggedCategories: moderationResult.flaggedCategories,
-            },
-            400,
-          );
-        }
-      }
+      const refusal = await guardThemePublish(
+        createThemePublishDeps(options, correlationId),
+        pgUser.id,
+        themeId,
+        validated,
+        currentTheme,
+      );
+      if (refusal) return c.json(refusal.body, refusal.status);
     }
 
     const theme = await themeRepository.update(pgUser.id, themeId, validated);
@@ -557,7 +532,7 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
       }
     }
 
-    // If publishing (setting pub to true), run content moderation
+    // If publishing (setting pub to true), gate on premium and moderate
     if (validated.pub === true) {
       const currentTheme = await themeRepository.findByIdForUser(
         pgUser.id,
@@ -567,84 +542,14 @@ themeRoutes.patch('/:id', jsonValidator(UpdateThemeSchema), async (c) => {
         return c.json({ error: 'Theme not found' }, 404);
       }
 
-      // Only moderate if theme wasn't already public
-      if (!currentTheme.pub) {
-        // Check monthly publish limit before calling moderation API
-        const aiUsageRepo = createAIUsageRepository();
-        const monthlyCount = await aiUsageRepo.countMonthlyRequestsByEndpoint(
-          pgUser.id,
-          'themes.publish.moderation',
-        );
-
-        if (monthlyCount >= THEME_PUBLISH_MONTHLY_LIMIT) {
-          console.warn('[Theme] Monthly publish limit exceeded:', {
-            userId: pgUser.id,
-            monthlyCount,
-            limit: THEME_PUBLISH_MONTHLY_LIMIT,
-          });
-          return c.json(
-            {
-              error: `You have reached the monthly limit of ${THEME_PUBLISH_MONTHLY_LIMIT} theme publications. Please try again next month.`,
-              code: 'THEME_PUBLISH_MONTHLY_LIMIT_EXCEEDED',
-            },
-            429,
-          );
-        }
-
-        const textParts: string[] = [];
-        // Use new name if provided, otherwise current name
-        textParts.push(`Theme Name: ${validated.nm || currentTheme.nm}`);
-        // Use new description if provided, otherwise current description
-        if (validated.desc || currentTheme.desc) {
-          textParts.push(`Description: ${validated.desc || currentTheme.desc}`);
-        }
-
-        const combinedText = textParts.join('\n');
-        const moderationProvider = getContentModerationProvider();
-        const moderationResult =
-          await moderationProvider.moderateText(combinedText);
-
-        // Log moderation usage (free - does not count toward AI credits limit)
-        if (moderationResult.usage) {
-          await aiUsageRepo.recordUsage({
-            userId: pgUser.id,
-            endpoint: 'themes.publish.moderation',
-            model: moderationResult.usage.api,
-            promptTokens: 0,
-            completionTokens: 0,
-            totalTokens: 0,
-            responseTimeMs: moderationResult.usage.responseTimeMs,
-            promptCostCents: 0,
-            completionCostCents: 0,
-            totalCostCents: moderationResult.usage.costCents,
-            correlationId,
-            billingSource: 'free',
-            metadata: {
-              themeId,
-              approved: moderationResult.approved,
-              flaggedCategories: moderationResult.flaggedCategories,
-            },
-          });
-        }
-
-        if (!moderationResult.approved) {
-          console.warn('[Theme] Moderation rejected theme publish:', {
-            themeId,
-            reason: moderationResult.rejectionReason,
-            categories: moderationResult.flaggedCategories,
-          });
-          return c.json(
-            {
-              error: 'Content moderation failed',
-              code: 'MODERATION_FAILED',
-              rejectionReason: moderationResult.rejectionReason,
-              rejectionDetails: moderationResult.rejectionDetails,
-              flaggedCategories: moderationResult.flaggedCategories,
-            },
-            400,
-          );
-        }
-      }
+      const refusal = await guardThemePublish(
+        createThemePublishDeps(options, correlationId),
+        pgUser.id,
+        themeId,
+        validated,
+        currentTheme,
+      );
+      if (refusal) return c.json(refusal.body, refusal.status);
     }
 
     const theme = await themeRepository.update(pgUser.id, themeId, validated);

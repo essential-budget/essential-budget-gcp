@@ -15,7 +15,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   const { name, number } = parseItemName(displayName);
 
-  // Calculate period days for tracking items
+  // Calculate period days for tracking flows
   let periodDays: number | undefined;
   if (itemEvent?.periodStart && itemEvent?.periodEnd) {
     const startDate = DateUtils.toDateAtNoon(new Date(itemEvent.periodStart));
@@ -28,8 +28,8 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   const badgeText = formatBadgeText(number, periodDays);
 
-  // Check if this item has tracking enabled
-  const isTracked = itemEvent?.item?.trk === true;
+  // Show Spending Progress: the per-flow progress-bar setting
+  const isTracked = itemEvent?.item?.prg === true;
 
   // Check category type for color logic
   const isIncome = itemEvent?.item?.category?.typ === 'I';
@@ -57,7 +57,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
     </div>
   );
 
-  // If tracking spending, show progress bar (even if no transactions yet)
+  // Show the progress bar (even if no transactions yet)
   if (isTracked) {
     return (
       <div style={{ width: '100%', paddingTop: '4px' }}>

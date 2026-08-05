@@ -157,9 +157,21 @@ async function fetchAreaCellRows(
   area: CommunityArea,
 ): Promise<CellRow[]> {
   if (products.length === 0 || !area.country) return [];
+  // The three price columns are numeric(12,4) (migration 108 widened them from
+  // integer to carry fractional per-unit RATES like 2.7 cents/fl oz). porsager
+  // returns `numeric` as a STRING, because it does not fit a double without
+  // precision loss in the general case, so without these casts the declared
+  // `number` type above is a lie and "600.0000" travels all the way to
+  // `ItemPrice.estUnitPrice`, which the shared schema declares `z.number()`
+  // (D-026). float8, not integer: rounding here would undo exactly the
+  // fractional precision migration 108 was written to gain, and a
+  // numeric(12,4) has far fewer significant digits than a double carries.
   return sql<CellRow[]>`
-    SELECT product_canonical, geo_level, unit, median_unit_price,
-           p25_unit_price, p75_unit_price, contributor_count,
+    SELECT product_canonical, geo_level, unit,
+           median_unit_price::float8 AS median_unit_price,
+           p25_unit_price::float8 AS p25_unit_price,
+           p75_unit_price::float8 AS p75_unit_price,
+           contributor_count,
            to_char(week, 'YYYY-MM-DD') AS week
     FROM community_price_rollups
     WHERE product_canonical = ANY(${products}::text[])

@@ -59,6 +59,7 @@ import {
   REPORT_STORE_MIN_PURCHASES,
   REPORT_SAVINGS_MIN_CENTS,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { minusDays } from '../utils/date-only';
 
 // --- inputs -----------------------------------------------------------------
 
@@ -137,12 +138,6 @@ function daysBetween(a: string, b: string): number {
   );
 }
 
-/** 'YYYY-MM-DD' minus N days. */
-function minusDays(date: string, days: number): string {
-  const t = Date.parse(`${date}T00:00:00Z`) - days * 86_400_000;
-  return new Date(t).toISOString().slice(0, 10);
-}
-
 /** Previous calendar month of a 'YYYY-MM'. */
 function priorMonth(month: string): string {
   const [y, m] = month.split('-').map(Number);
@@ -206,6 +201,8 @@ export interface PricedPurchase {
   rcptId: string;
   printedQty: number | null;
   printedUnit: string | null;
+  /** The line's normalized name (the receipt-name variant), when present. */
+  name: string | null;
 }
 
 export interface PricedProduct {
@@ -318,6 +315,7 @@ export function buildPricedProducts(
         rcptId: c.receipt.id,
         printedQty: c.line.qty,
         printedUnit: c.line.unit,
+        name: c.line.name ?? null,
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
     out.set(prod, {
@@ -511,6 +509,15 @@ export function computePrices(
     let best = p.purchases[0];
     for (const x of p.purchases) if (x.rate < best.rate) best = x;
     const spendCents = trailing.reduce((s, x) => s + x.totalCents, 0);
+    // The receipt-name variants behind this product (nested in the UI).
+    const nameCounts = new Map<string, number>();
+    for (const x of p.purchases) {
+      const key = x.name ?? p.name;
+      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+    }
+    const names = [...nameCounts]
+      .map(([name, n]) => ({ name, n }))
+      .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
     summaries.push({
       prod: p.prod,
       name: p.name,
@@ -526,6 +533,7 @@ export function computePrices(
       bestDate: best.date,
       trend: productTrend(p, now),
       spendCents,
+      names,
     });
   }
   summaries.sort((a, b) => b.spendCents - a.spendCents);
@@ -547,8 +555,14 @@ export function computePriceDetail(
   p: PricedProduct,
   cur: string,
   community: CommunityBandInput | null,
-): ReceiptPriceDetail {
-  const points = p.purchases.map((x) => ({
+  /** Restrict the series to one receipt-name variant (the nested list). */
+  nameFilter: string | null = null,
+): ReceiptPriceDetail | null {
+  const purchases = nameFilter
+    ? p.purchases.filter((x) => (x.name ?? p.name) === nameFilter)
+    : p.purchases;
+  if (purchases.length === 0) return null;
+  const points = purchases.map((x) => ({
     date: x.date,
     rate: displayRate(p, x.rate),
     store: x.store,
@@ -559,7 +573,7 @@ export function computePriceDetail(
         : null,
   }));
   const byStore = new Map<string, PricedPurchase[]>();
-  for (const x of p.purchases) {
+  for (const x of purchases) {
     const arr = byStore.get(x.store);
     if (arr) arr.push(x);
     else byStore.set(x.store, [x]);
@@ -576,7 +590,7 @@ export function computePriceDetail(
     );
   const sizes =
     p.basis.kind === 'measure'
-      ? p.purchases
+      ? purchases
           .filter((x) => x.printedQty != null && x.printedUnit)
           .map((x) => ({
             date: x.date,

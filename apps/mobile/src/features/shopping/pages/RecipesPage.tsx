@@ -45,6 +45,7 @@ import {
 import { EBToolbar } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -102,6 +103,7 @@ const RecipesPage: React.FC = () => {
     scanRecipe,
   } = useRecipes(budgetId);
   const { captureFromCamera, pickFromLibrary, pickFiles } = useReceiptCapture();
+  const { presentApiError } = useAppToast();
   // Reactive premium gate from the canonical subscription hook (mirrors
   // ShoppingListDetailPage's AI gate).
   const { isPremium } = useSubscriptionInfo();
@@ -229,8 +231,11 @@ const RecipesPage: React.FC = () => {
   };
 
   // Run one scan from the chosen capture source, then open the new recipe. The
-  // hook throws on failure (showErrorToast surfaces 422 "couldn't read this" /
-  // 429 limits); a premium 403 (lapsed subscription) routes to the paywall.
+  // hook throws on failure with its own toast suppressed, because only this page
+  // can tell the two outcomes apart: a premium 403 (lapsed subscription) belongs
+  // in the paywall, and EVERY other failure has to reach the user as a toast. A
+  // silent branch here would mean an unreadable photo (422), the daily scan limit
+  // and an exhausted AI budget (429) all look like the scan never happened.
   const runScan = async (
     capture: () => Promise<PreparedReceipt | null>,
   ): Promise<void> => {
@@ -243,8 +248,9 @@ const RecipesPage: React.FC = () => {
     } catch (err) {
       if (err instanceof Error && /premium|subscription/i.test(err.message)) {
         setShowUpgrade(true);
+      } else {
+        presentApiError(err, 'scan recipe');
       }
-      // Other errors already surfaced via the hook's toast (422 / 429).
     } finally {
       setScanning(false);
     }

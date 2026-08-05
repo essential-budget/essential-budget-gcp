@@ -74,8 +74,8 @@ export interface OnboardingIconSetsResult {
 }
 
 /**
- * Sample budget data in backup JSON format.
- * This data is based on /Users/j/Downloads/Sample-Budget.json
+ * Sample budget data in backup JSON format, matching the shape the
+ * backup/restore importer consumes.
  */
 const SAMPLE_BUDGET_DATA = {
   backupDate: new Date().toISOString(),
@@ -171,7 +171,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Income',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 80000,
@@ -191,7 +192,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Health Insurance',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 20645,
@@ -211,7 +213,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Vision Insurance',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 1055,
@@ -231,7 +234,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Dental Insurance',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 2412,
@@ -251,7 +255,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Life Insurance',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 3769,
@@ -271,7 +276,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Subscriptions',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 392,
@@ -291,7 +297,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Subscriptions',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 1387,
@@ -320,7 +327,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Rent',
       auto: false,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 60263,
@@ -340,7 +348,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Housing',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 1507,
@@ -360,7 +369,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Maintenance',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 3014,
@@ -380,7 +390,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Insurance',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 5576,
@@ -400,7 +411,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Childcare',
       auto: false,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 3014,
@@ -420,7 +432,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Childcare',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 11032,
@@ -440,7 +453,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Subscriptions',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 4371,
@@ -460,7 +474,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Utilities',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 8000,
@@ -480,7 +495,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Utilities',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 2563,
@@ -500,7 +516,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Utilities',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 4673,
@@ -520,7 +537,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Utilities',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 7084,
@@ -540,7 +558,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Home Services',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 1055,
@@ -560,7 +579,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Pets',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 1959,
@@ -580,7 +600,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Car Payment',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 14621,
@@ -600,7 +621,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Auto Insurance',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 8591,
@@ -620,7 +642,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Personal Services',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 2563,
@@ -640,7 +663,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Medications',
       auto: false,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 1776,
@@ -659,7 +683,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Food',
       auto: false,
-      trk: true,
+      prg: true,
+      rng: true,
       sch: [
         {
           amt: 9556,
@@ -678,7 +703,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Transportation',
       auto: false,
-      trk: true,
+      prg: true,
+      rng: true,
       sch: [
         {
           amt: 2109,
@@ -697,7 +723,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Dining Out',
       auto: false,
-      trk: true,
+      prg: true,
+      rng: true,
       sch: [
         {
           amt: 3769,
@@ -715,7 +742,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Christmas',
       auto: false,
-      trk: true,
+      prg: true,
+      rng: true,
       sch: [
         {
           amt: 30000,
@@ -733,7 +761,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Christmas',
       auto: false,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 7500,
@@ -751,7 +780,8 @@ const SAMPLE_BUDGET_DATA = {
       act: 'Account 1',
       cat: 'Subscriptions',
       auto: true,
-      trk: false,
+      prg: false,
+      rng: false,
       sch: [
         {
           amt: 1500,

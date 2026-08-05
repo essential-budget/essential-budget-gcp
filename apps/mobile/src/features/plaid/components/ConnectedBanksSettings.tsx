@@ -6,6 +6,7 @@ import {
   IonItem,
   IonLabel,
   IonList,
+  IonNote,
   IonText,
   IonSpinner,
 } from '@ionic/react';
@@ -45,6 +46,8 @@ interface ConnectedBanksSettingsProps {
   refresh: () => void | Promise<void>;
   onConnect: () => void;
   connectLoading: boolean;
+  /** Premium has lapsed: the connections are kept but cannot pull. */
+  paused?: boolean;
 }
 
 /**
@@ -60,6 +63,7 @@ export function ConnectedBanksSettings({
   refresh,
   onConnect,
   connectLoading,
+  paused = false,
 }: ConnectedBanksSettingsProps) {
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
@@ -105,6 +109,14 @@ export function ConnectedBanksSettings({
 
   return (
     <div className="connected-banks-settings">
+      {paused && (
+        <IonNote className="banks-paused-note">
+          Your subscription has ended, so these banks are paused. Nothing has
+          been deleted: renew Premium and they start pulling again, or
+          disconnect any you no longer want.
+        </IonNote>
+      )}
+
       {items.length === 0 ? (
         <div className="empty-state">
           <IonText>

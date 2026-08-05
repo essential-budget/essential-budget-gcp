@@ -15,6 +15,7 @@ const ACCOUNT_BALANCE_SETTINGS_KEY = 'account-balance-chart-settings';
 const CASH_FLOW_BAR_SETTINGS_KEY = 'cash-flow-bar-chart-settings';
 const UNPAID_EXPENSES_SETTINGS_KEY = 'unresolved-expenses-chart-settings';
 const RECEIPT_SPENDING_SETTINGS_KEY = 'receipt-spending-chart-settings';
+const RECEIPT_PRICES_SETTINGS_KEY = 'receipt-prices-chart-settings';
 const CACHED_THEME_KEY = 'cached-theme-data';
 const SELECTED_CHART_KEY = 'selected-chart';
 const BUDGET_CLICK_DESTINATION_KEY = 'budget-click-destination';
@@ -555,11 +556,44 @@ export const StorageUtils = {
   },
 
   /**
+   * Saves receipt Price History report settings
+   */
+  saveReceiptPricesSettings: async (settings: {
+    labelBy?: 'receipt' | 'product';
+  }): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: RECEIPT_PRICES_SETTINGS_KEY,
+        value: JSON.stringify(settings),
+      });
+    } catch (error) {
+      console.error('Error saving receipt Price History settings:', error);
+    }
+  },
+
+  /**
+   * Retrieves receipt Price History report settings
+   */
+  getReceiptPricesSettings: async (): Promise<{
+    labelBy?: 'receipt' | 'product';
+  } | null> => {
+    try {
+      const { value } = await Preferences.get({
+        key: RECEIPT_PRICES_SETTINGS_KEY,
+      });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving receipt Price History settings:', error);
+      return null;
+    }
+  },
+
+  /**
    * Saves Unresolved expenses chart settings
    */
   saveUnpaidExpensesSettings: async (settings: {
     hiddenAccountIds?: string[];
-    showTransactionTracked?: boolean;
+    showDateRangeExpenses?: boolean;
     normalizeBarHeights?: boolean;
   }): Promise<void> => {
     try {
@@ -577,7 +611,7 @@ export const StorageUtils = {
    */
   getUnpaidExpensesSettings: async (): Promise<{
     hiddenAccountIds?: string[];
-    showTransactionTracked?: boolean;
+    showDateRangeExpenses?: boolean;
     normalizeBarHeights?: boolean;
   } | null> => {
     try {

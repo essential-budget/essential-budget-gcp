@@ -453,7 +453,7 @@ describe('FlowRepository bulk/composite SSE wire (slice 5.2)', () => {
  * Slice 6.1 read-path coverage: the find/list surface over the RENAMED
  * `flows` table (migration 107) and its batched relations, the create/update
  * guard branches, the delete receipt-detach hook, the schedule-position RLS
- * writes, and bulkCreate - all over a purpose-built dispatching sql stub.
+ * writes - all over a purpose-built dispatching sql stub.
  */
 describe('FlowRepository read/guard paths (renamed flows schema)', () => {
   const SCH = '66666666-6666-4666-8666-666666666666';
@@ -472,12 +472,6 @@ describe('FlowRepository read/guard paths (renamed flows schema)', () => {
     const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
       const q = Array.isArray(strings) ? strings.join(' ') : String(strings);
       captured.push({ query: q, values });
-      if (
-        /INSERT INTO flows \(\s*budget_id, account_id, category_id, name, schedules/.test(
-          q,
-        )
-      )
-        return Promise.resolve([]); // bulkCreate
       if (/INSERT INTO flows/.test(q)) {
         if (rows.insertError) return Promise.reject(rows.insertError);
         return Promise.resolve(rows.insertRow ?? [dbFlowRow()]);
@@ -869,27 +863,5 @@ describe('FlowRepository read/guard paths (renamed flows schema)', () => {
       expect(ins.query).toContain('INNER JOIN flows i ON i.id = s.flow_id');
       expect(ins.query).toContain("permission IN ('edit', 'owner')");
     }
-  });
-
-  it('bulkCreate issues one RLS-guarded INSERT INTO flows for the batch', async () => {
-    const captured: Captured[] = [];
-    const repo = readRepo(captured, {});
-    await repo.bulkCreate(PG_USER, BUDGET, [
-      {
-        accountId: ACC,
-        categoryId: CAT,
-        name: 'Restored',
-        schedules: '[]',
-        trackingMode: false,
-        sortOrder: 100,
-      },
-    ]);
-    const q = captured.find((c) => /INSERT INTO flows/.test(c.query))!;
-    expect(q.query).toContain('WHERE EXISTS');
-    expect(q.query).toContain('budget_access');
-    // empty batch short-circuits without SQL
-    const captured2: Captured[] = [];
-    await readRepo(captured2, {}).bulkCreate(PG_USER, BUDGET, []);
-    expect(captured2).toEqual([]);
   });
 });

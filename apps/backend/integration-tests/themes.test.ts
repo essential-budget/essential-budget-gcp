@@ -143,6 +143,13 @@ describe('Theme Management (/api/themes)', () => {
     await setUsernameForTestUser(otherUser);
     await acceptUGCConsentForTestUser(owner);
     await acceptUGCConsentForTestUser(otherUser);
+
+    // Grant premium to owner (required to publish themes). Community
+    // Publishing is a premium feature and the publish gate returns
+    // PREMIUM_REQUIRED without it; icon-sets.test.ts was updated for this and
+    // this file was not, so its publish test had been failing on a 403 that
+    // had nothing to do with moderation (D-032).
+    await db.grantPremiumByFirebaseUid(owner.uid);
   });
 
   afterAll(async () => {

@@ -1,6 +1,6 @@
 import { Schedule } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, type DateFormatType } from '@my-eb-app/shared';
 import { getOrdinal } from '@/core/utils/IntlUtils';
 
 /**
@@ -112,12 +112,19 @@ const ensureValidDate = (value: unknown): Date | null => {
 };
 
 /**
- * Formats a schedule into a human-readable summary string with currency and event estimates
+ * Formats a schedule into a human-readable summary string with currency and event estimates.
+ *
+ * `dateFormat` comes from the user's Date Format setting via
+ * `useDateFormatContext()`. It is a parameter rather than a hook call because
+ * this is a plain utility, not a component. Omitting it falls back to the
+ * 'medium' default inside `formatDate`, which is what every caller used to do
+ * and is what made the setting look ignored (D-014).
  */
 export const formatScheduleSummary = (
   schedule: Schedule,
   currency: string,
   index: number = 0,
+  dateFormat?: DateFormatType,
 ): string => {
   if (!schedule) return '';
 
@@ -129,7 +136,7 @@ export const formatScheduleSummary = (
     if (!validDate) {
       return `Schedule ${index + 1}: ${amount}`;
     }
-    const date = DateUtils.formatDate(validDate);
+    const date = DateUtils.formatDate(validDate, dateFormat);
     return `${amount} on ${date}`;
   }
 
@@ -140,11 +147,11 @@ export const formatScheduleSummary = (
     if (schedule.beg) {
       const validBegDate = ensureValidDate(schedule.beg);
       if (validBegDate) {
-        const startDate = DateUtils.formatDate(validBegDate);
+        const startDate = DateUtils.formatDate(validBegDate, dateFormat);
         if (schedule.hasEnd && schedule.end) {
           const validEndDate = ensureValidDate(schedule.end);
           if (validEndDate) {
-            const endDate = DateUtils.formatDate(validEndDate);
+            const endDate = DateUtils.formatDate(validEndDate, dateFormat);
             dateRange = ` from ${startDate} to ${endDate}`;
           } else {
             dateRange = ` starting ${startDate}`;

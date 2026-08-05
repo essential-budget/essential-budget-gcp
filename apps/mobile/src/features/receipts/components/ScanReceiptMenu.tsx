@@ -17,17 +17,11 @@
  */
 
 import React from 'react';
-import { IonActionSheet, IonItem, IonLabel, IonList } from '@ionic/react';
+
 import { Capacitor } from '@capacitor/core';
-import {
-  cameraOutline,
-  imagesOutline,
-  documentOutline,
-  cloudUploadOutline,
-} from 'ionicons/icons';
+import { cameraOutline, imagesOutline, documentOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Icon } from '@/core/components/Icon';
-import StandardModalLayout from '@/core/components/StandardModalLayout';
+import CaptureMenu from '@/core/components/CaptureMenu';
 import { useHasCamera } from '../hooks/useHasCamera';
 import { useReceiptFileDrop } from '../hooks/useReceiptFileDrop';
 
@@ -45,13 +39,6 @@ interface ScanReceiptMenuProps {
   /** Files dropped onto the desktop dialog's drop zone. */
   onDropFiles: (files: File[]) => void;
 }
-
-type ActionSheetButton = {
-  text: string;
-  icon?: string;
-  role?: 'cancel';
-  handler?: () => void;
-};
 
 export default function ScanReceiptMenu({
   isOpen,
@@ -74,104 +61,61 @@ export default function ScanReceiptMenu({
     onClose();
   }, isMobile);
 
-  if (isMobile) {
-    const buttons: ActionSheetButton[] = [
-      hasCamera && {
-        text: 'Take Photo',
-        icon: cameraOutline,
-        handler: onTakePhoto,
-      },
-      isNative && {
-        text: 'Choose from Library',
-        icon: imagesOutline,
-        handler: onChooseLibrary,
-      },
-      {
-        text: 'Upload File or PDF',
-        icon: documentOutline,
-        handler: onPickFiles,
-      },
-      hasCamera && {
-        text: 'Long Receipt (several photos)',
-        icon: cameraOutline,
-        handler: onLongReceipt,
-      },
-      hasCamera &&
-        onLongReceiptSweep && {
-          text: 'Long Receipt (sweep)',
-          icon: cameraOutline,
-          handler: onLongReceiptSweep,
-        },
-      { text: 'Cancel', role: 'cancel' as const },
-    ].filter(Boolean) as ActionSheetButton[];
-
-    return (
-      <IonActionSheet
-        isOpen={isOpen}
-        onDidDismiss={onClose}
-        header={title}
-        buttons={buttons}
-      />
-    );
-  }
-
-  // Desktop: a real dialog instead of a bottom drawer. The drop zone is both the
-  // drag target and the "Upload File or PDF" action (click to browse), so there
-  // is no separate upload row to duplicate it.
   return (
-    <StandardModalLayout
+    <CaptureMenu
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      hideSave
       className="scan-receipt-dialog"
-    >
-      <div className="scan-receipt-dialog__body">
-        <button
-          type="button"
-          data-testid="scan-upload-dropzone"
-          className={`scan-receipt-dropzone${
-            isDragging ? ' scan-receipt-dropzone--active' : ''
-          }`}
-          onClick={() => {
-            onPickFiles();
-            onClose();
-          }}
-          {...dragProps}
-        >
-          <Icon
-            ionIcon={cloudUploadOutline}
-            size="48px"
-            color="var(--ion-color-medium)"
-          />
-          <span className="scan-receipt-dropzone__title">
-            Drag a receipt or PDF here
-          </span>
-          <span className="scan-receipt-dropzone__hint">
-            or click to browse your files
-          </span>
-        </button>
-
-        {hasCamera && (
-          <IonList className="scan-receipt-dialog__options" lines="none">
-            <IonItem
-              button
-              detail={false}
-              onClick={() => {
-                onTakePhoto();
-                onClose();
-              }}
-            >
-              <Icon
-                slot="start"
-                ionIcon={cameraOutline}
-                color="var(--ion-color-medium)"
-              />
-              <IonLabel>Take Photo</IonLabel>
-            </IonItem>
-          </IonList>
-        )}
-      </div>
-    </StandardModalLayout>
+      options={[
+        {
+          id: 'take-photo',
+          text: 'Take Photo',
+          icon: cameraOutline,
+          available: hasCamera,
+          showOnDesktop: true,
+          onSelect: onTakePhoto,
+        },
+        {
+          // Native only: on the web this opens the same file picker as
+          // "Upload File or PDF", so it would be a duplicate row.
+          id: 'library',
+          text: 'Choose from Library',
+          icon: imagesOutline,
+          available: isNative,
+          onSelect: onChooseLibrary,
+        },
+        {
+          id: 'upload',
+          text: 'Upload File or PDF',
+          icon: documentOutline,
+          onSelect: onPickFiles,
+        },
+        {
+          // Multi-photo phone flows: the desktop dialog never offers them.
+          id: 'long',
+          text: 'Long Receipt (several photos)',
+          icon: cameraOutline,
+          available: hasCamera,
+          onSelect: onLongReceipt,
+        },
+        {
+          id: 'long-sweep',
+          text: 'Long Receipt (sweep)',
+          icon: cameraOutline,
+          available: hasCamera && !!onLongReceiptSweep,
+          onSelect: onLongReceiptSweep ?? (() => {}),
+        },
+      ]}
+      dropzone={{
+        title: 'Drag a receipt or PDF here',
+        hint: 'or click to browse your files',
+        onPickFiles,
+        onDropFiles,
+        isDragging,
+        dragProps,
+        testId: 'scan-upload-dropzone',
+      }}
+    />
   );
 }

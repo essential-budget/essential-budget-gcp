@@ -122,8 +122,12 @@
     }
   }
 
-  &--selected {
-    background: var(--eb-theme-surface-alt, var(--ion-item-background));
+  // Selection is the accent, distinct from the hover surface step, so the
+  // active row reads in BOTH themes (surface-alt matches the panel in light
+  // mode and disappears) and never twins with a hovered row.
+  &--selected,
+  &--selected:hover {
+    background: rgba(var(--ion-color-primary-rgb), 0.12);
   }
 
   &__name {
@@ -228,6 +232,26 @@
 
 // Names the price-strip glyphs (dot / star / tick / diamond). Inset to the
 // same horizontal padding as the store-row cards beneath it.
+// Marker labels flow beneath each price strip and wrap to more lines when
+// space is tight (plain flex wrap, no measurement script). Each label leads
+// with its marker's glyph, so it never has to sit at the marker's x-position,
+// which is what made long labels collide.
+.rr-strip__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px $r-space-3;
+  margin-top: $r-space-1;
+  font-size: $r-text-sub;
+  color: var(--eb-theme-text-muted, var(--ion-color-medium));
+}
+
+.rr-strip__label {
+  display: inline-flex;
+  align-items: center;
+  gap: $r-space-1;
+  white-space: nowrap;
+}
+
 .rr-marker-key {
   display: flex;
   flex-wrap: wrap;
@@ -257,6 +281,26 @@
   flex-direction: column;
   gap: $r-space-3;
   padding: $r-space-1 $r-space-2 $r-space-5 0;
+}
+
+// A bare note dropped straight into the scroll body (window-empty and error
+// states) needs its own side padding: .rr-stores deliberately has none on
+// the left for flush row lists, which would pin the text to the screen edge.
+.rr-stores > .rr-basis {
+  padding-inline: $r-space-4;
+}
+
+// The recap is a feed of shareable surface cards, not a flush row list:
+// symmetric side padding plus a centered reading column keep the cards off
+// the screen edges at every width.
+.rr-stores--recap {
+  padding-inline: $r-space-4;
+
+  > * {
+    width: 100%;
+    max-width: $r-column;
+    margin-inline: auto;
+  }
 }
 
 .rr-store-row {

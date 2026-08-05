@@ -7,6 +7,28 @@
 
 import type { SanitizedError } from '../types.js';
 
+/**
+ * Markers that mean a server message is leaked internals rather than copy
+ * written for a user.
+ *
+ * `at` MUST be matched on word boundaries. It used to be the bare substring
+ * `'at '`, which occurs inside "th{at} ", "wh{at} " and "form{at} ", so any
+ * friendly message containing one of those ordinary words was discarded and the
+ * user got the generic fallback for the status code instead. Recipe URL import
+ * surfaced it, because every one of its messages begins "That...", but the reach
+ * was every 400/403/409/410/422/429 in the app. `\bat\b` still catches a real
+ * stack frame ("Error at Object.execute") and no longer catches English.
+ */
+const SENSITIVE_MARKERS: readonly RegExp[] = [
+  /stack/,
+  /trace/,
+  /path/,
+  /file:/,
+  /line:/,
+  /column:/,
+  /\bat\s/,
+];
+
 export class ApiErrorHandler {
   sanitize(error: unknown): SanitizedError {
     const err = error as Record<string, unknown>;
@@ -156,24 +178,18 @@ export class ApiErrorHandler {
       message.length > 0 &&
       message.length < 200
     ) {
-      const sensitive = [
-        'stack',
-        'trace',
-        'path',
-        'file:',
-        'line:',
-        'column:',
-        'at ',
-      ];
-      const hasSensitive = sensitive.some((keyword) =>
-        message.toLowerCase().includes(keyword.toLowerCase()),
-      );
-      if (!hasSensitive) {
+      if (!this.looksLikeStackTrace(message)) {
         return message;
       }
     }
 
     return null;
+  }
+
+  /** Whether a server message reads as leaked internals (see SENSITIVE_MARKERS). */
+  private looksLikeStackTrace(message: string): boolean {
+    const lower = message.toLowerCase();
+    return SENSITIVE_MARKERS.some((pattern) => pattern.test(lower));
   }
 
   private sanitizeMessage(message: string): string {

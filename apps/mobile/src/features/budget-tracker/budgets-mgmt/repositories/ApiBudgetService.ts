@@ -80,6 +80,12 @@ export class ApiBudgetService implements BudgetService {
   private extractUpdateableFields(budget: Budget): Partial<Budget> {
     const updates: Partial<Budget> = {};
 
+    // Optimistic locking. This whitelist is the second place a version can be
+    // dropped (BudgetEditModal is the first), and dropping it silently turns
+    // budget.repository.update's conflict check off: it only runs when `ver`
+    // arrives, so a missing version is a last-write-wins overwrite.
+    if (budget.ver !== undefined) updates.ver = budget.ver;
+
     // Required fields
     if (budget.nm !== undefined) updates.nm = budget.nm;
     if (budget.cur !== undefined) updates.cur = budget.cur;

@@ -63,15 +63,42 @@ export function stripBankFields(items: (Flow | null)[]): Flow[] {
 }
 
 /**
+ * One schedule entry, in EITHER direction.
+ *
+ * The same function reads the abbreviated frontend shape and the full
+ * PostgreSQL shape, so every field is optional: which half is populated depends
+ * on `toBackend`. Typed rather than `any` so a renamed field is a compile
+ * error here instead of silently becoming `undefined` in the output.
+ */
+export interface ScheduleEntryShape {
+  // Frontend (abbreviated)
+  am?: number;
+  tp?: string;
+  rec?: boolean;
+  dts?: unknown[];
+  st?: string | number | Date | null;
+  en?: string | number | Date | null;
+  nts?: string;
+  auto?: boolean;
+  // Backend (PostgreSQL)
+  amount?: number;
+  type?: string;
+  recurring?: boolean;
+  recurring_days?: unknown[];
+  start_date?: Date | string | null;
+  end_date?: Date | string | null;
+  notes?: string;
+  auto_pay?: boolean;
+}
+
+/**
  * Transform schedule array between frontend and backend formats
  * Frontend uses abbreviated format, backend uses full format
  */
 export function transformSchedule(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  schedule: any[],
+  schedule: ScheduleEntryShape[],
   toBackend: boolean,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): any[] {
+): Record<string, unknown>[] {
   if (!Array.isArray(schedule)) return [];
 
   return schedule.map((sch) => {
@@ -86,7 +113,6 @@ export function transformSchedule(
         end_date: sch.en ? new Date(sch.en) : null,
         notes: sch.nts || '',
         auto_pay: sch.auto || false,
-        track_actuals: sch.trk || false,
       };
     } else {
       // Convert from PostgreSQL to frontend format
@@ -99,21 +125,26 @@ export function transformSchedule(
         en: sch.end_date,
         nts: sch.notes || '',
         auto: sch.auto_pay || false,
-        trk: sch.track_actuals || false,
       };
     }
   });
+}
+
+/** One transaction hash, in either direction. See `ScheduleEntryShape`. */
+export interface TransactionHashShape {
+  h?: string;
+  t?: string | number | Date | null;
+  hash?: string;
+  timestamp?: Date | string | null;
 }
 
 /**
  * Transform transaction hashes between formats
  */
 export function transformTransactionHashes(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  hashes: any[],
+  hashes: TransactionHashShape[],
   toBackend: boolean,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): any[] {
+): Record<string, unknown>[] {
   if (!Array.isArray(hashes)) return [];
 
   return hashes.map((hash) => {
@@ -145,9 +176,8 @@ export function transformItemData(
   // Transform schedules
   if (item.sch || item.schedules) {
     const scheduleField = toBackend ? 'sch' : 'schedules';
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     transformed.schedules = transformSchedule(
-      item[scheduleField] as any[],
+      item[scheduleField] as ScheduleEntryShape[],
       toBackend,
     );
     if (toBackend && item.sch) {
@@ -158,9 +188,8 @@ export function transformItemData(
   // Transform transaction hashes
   if (item.txHsh || item.transaction_hashes) {
     const hashField = toBackend ? 'txHsh' : 'transaction_hashes';
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     transformed.transaction_hashes = transformTransactionHashes(
-      item[hashField] as any[],
+      item[hashField] as TransactionHashShape[],
       toBackend,
     );
     if (toBackend && item.txHsh) {

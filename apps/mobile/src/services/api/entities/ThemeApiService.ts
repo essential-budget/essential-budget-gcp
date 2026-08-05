@@ -194,6 +194,7 @@ export class ThemeApiService {
     limit?: number;
     offset?: number;
     bookmarkedOnly?: boolean;
+    likedOnly?: boolean;
   }): Promise<CommunityThemeResponse> {
     const queryParams = new URLSearchParams();
     if (params.search) queryParams.set('q', params.search);
@@ -201,6 +202,7 @@ export class ThemeApiService {
     if (params.limit) queryParams.set('limit', params.limit.toString());
     if (params.offset) queryParams.set('offset', params.offset.toString());
     if (params.bookmarkedOnly) queryParams.set('bookmarkedOnly', 'true');
+    if (params.likedOnly) queryParams.set('likedOnly', 'true');
 
     const queryString = queryParams.toString();
     const path = queryString
@@ -381,12 +383,17 @@ export class ThemeApiService {
 
   /**
    * Get usage information for a theme
+   *
+   * The route wraps its payload as `{ usage }`. Returning the response
+   * unwrapped used to be typed as the bare payload, so `totalBudgets` read
+   * `undefined`, `undefined > 0` was false, and the "Theme In Use" warning
+   * could never open. Unwrap here, not at the call sites.
    */
   async getUsage(themeId: string): Promise<ThemeUsageResponse> {
-    return this.apiClient.request<ThemeUsageResponse>(
-      'GET',
-      `/api/themes/${themeId}/usage`,
-    );
+    const response = await this.apiClient.request<{
+      usage: ThemeUsageResponse;
+    }>('GET', `/api/themes/${themeId}/usage`);
+    return response.usage;
   }
 
   /**

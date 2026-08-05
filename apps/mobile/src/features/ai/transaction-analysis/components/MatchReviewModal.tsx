@@ -31,6 +31,7 @@ import ReceiptSettlementCards from '@/features/receipts/components/ReceiptSettle
 import { calculateTrackingGroupTotals } from '../utils/projectedBalance';
 import { logOrphanMatch } from '../utils/orphanMatchDiagnostic';
 import './MatchReviewModal.scss';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 
 // Match interface based on backend response
 export interface TransactionMatch {
@@ -51,7 +52,7 @@ export interface TransactionMatch {
     | 'name_date'
     | 'exact_match'
     | string;
-  isTracking?: boolean; // Whether item has track_actuals enabled (added during enhancement)
+  rng?: boolean; // Whether the flow is due over a date range (derived during enhancement)
   transaction: {
     date: string;
     description: string;
@@ -95,6 +96,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   // initial set was larger than what we're showing — e.g. matches whose
   // event vanished get filtered out of enhancedMatches and would otherwise
   // make Y silently shrink to match X.
+  const dateFormat = useDateFormatPreference();
   const originalMatchCountRef = useRef<number>(0);
 
   // Track remaining matches after batches are resolved
@@ -145,12 +147,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     [settlementSignature],
   );
 
-  // Function to get period from tracking item event
+  // Function to get the date range from a range-flow event
   const getPeriodForTrackingItem = (
     flowEvent: FlowEvent | undefined,
   ): { start: string; end: string } | null => {
     if (
-      !flowEvent?.item?.trk ||
+      !flowEvent?.item?.rng ||
       !flowEvent?.periodStart ||
       !flowEvent?.periodEnd
     )
@@ -240,7 +242,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           transaction, // Add the transaction object
           flowEvent,
           id: `${index}`,
-          isTracking: flowEvent?.item?.trk === true, // Add tracking indicator
+          rng: flowEvent?.item?.rng === true, // range-flow indicator
         };
       });
 
@@ -267,8 +269,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           return false;
         }
 
-        // Filter out matches outside the period for tracking items
-        if (!match.isTracking) return true; // Keep non-tracking items
+        // Filter out matches outside the range for range flows
+        if (!match.rng) return true; // dated flows keep every match
 
         const period = getPeriodForTrackingItem(match.flowEvent);
         if (!period) return true; // Keep if we can't determine the period
@@ -292,7 +294,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       const fallback = remainingMatches.map((match, index) => ({
         ...match,
         id: `${index}`,
-        isTracking: false,
+        rng: false,
       }));
       return { enhanced: fallback, orphans: [] as typeof fallback };
     }
@@ -387,7 +389,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
 
       const accountGroup = accountGroups.get(accountId)!;
 
-      if (match.isTracking) {
+      if (match.rng) {
         const groupKey = `${match.itemId}-${match.eventPos}`;
         if (!accountGroup.trackingGroups.has(groupKey)) {
           accountGroup.trackingGroups.set(groupKey, []);
@@ -857,12 +859,14 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                                 DateUtils.toDateAtNoon(
                                                   period.start,
                                                 ),
+                                                dateFormat,
                                               )}{' '}
                                               to{' '}
                                               {DateUtils.formatDate(
                                                 DateUtils.toDateAtNoon(
                                                   period.end,
                                                 ),
+                                                dateFormat,
                                               )}
                                             </p>
                                           );
@@ -880,6 +884,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                               {firstMatch.flowEvent?.dueOn
                                                 ? DateUtils.formatDate(
                                                     firstMatch.flowEvent.dueOn,
+                                                    dateFormat,
                                                   )
                                                 : 'N/A'}
                                             </p>
@@ -1019,6 +1024,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                                   DateUtils.toDateAtNoon(
                                                     match.transaction.date,
                                                   ),
+                                                  dateFormat,
                                                 )
                                               : 'N/A'}{' '}
                                             •{' '}
@@ -1078,7 +1084,10 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                               >
                                 Due:{' '}
                                 {match.flowEvent?.dueOn
-                                  ? DateUtils.formatDate(match.flowEvent.dueOn)
+                                  ? DateUtils.formatDate(
+                                      match.flowEvent.dueOn,
+                                      dateFormat,
+                                    )
                                   : 'N/A'}
                               </p>
                               <p style={{ fontSize: '0.9em' }}>
@@ -1090,6 +1099,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                       DateUtils.toDateAtNoon(
                                         match.transaction.date,
                                       ),
+                                      dateFormat,
                                     )
                                   : 'N/A'}
                                 {' • '}

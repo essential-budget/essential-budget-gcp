@@ -161,6 +161,58 @@ describe('ItemRow price cell', () => {
   });
 });
 
+describe('ItemRow on a chosen trip plan', () => {
+  it('shows the store price for the row, at its quantity', () => {
+    render(
+      <ItemRow
+        item={item({ estSource: 'manual', estUnitPrice: 599, lineTotal: 599 })}
+        cur="USD"
+        planPrice={430}
+        onToggle={noop}
+        onEdit={noop}
+        onDelete={noop}
+      />,
+    );
+    expect(screen.getByText('$4.30')).toBeInTheDocument();
+    // The plan price replaces the shopper's own estimate rather than sitting
+    // beside it, so the row and its section subtotal are the same arithmetic.
+    expect(screen.queryByText('$5.99')).not.toBeInTheDocument();
+    expect(screen.queryByText('set price')).not.toBeInTheDocument();
+  });
+
+  it('multiplies the store price by the row quantity', () => {
+    render(
+      <ItemRow
+        item={item({ qty: 3, estSource: 'none' })}
+        cur="USD"
+        planPrice={430}
+        onToggle={noop}
+        onEdit={noop}
+        onDelete={noop}
+      />,
+    );
+    expect(screen.getByText('$12.90')).toBeInTheDocument();
+  });
+
+  it('prices an item the plan cannot cover the usual way', () => {
+    render(
+      <ItemRow
+        item={item({
+          estSource: 'personal',
+          estUnitPrice: 350,
+          lineTotal: 350,
+        })}
+        cur="USD"
+        onToggle={noop}
+        onEdit={noop}
+        onDelete={noop}
+      />,
+    );
+    expect(screen.getByText('$3.50')).toBeInTheDocument();
+    expect(screen.getByText('your price')).toBeInTheDocument();
+  });
+});
+
 describe('ItemRow assignee affordance (7.1b)', () => {
   it('prompts to assign when the item is unassigned', () => {
     render(
@@ -189,6 +241,22 @@ describe('ItemRow assignee affordance (7.1b)', () => {
       />,
     );
     expect(screen.getByText('For Sam')).toBeInTheDocument();
+  });
+
+  it('reads "For you" on the viewer\'s own item, never "For Mine"', () => {
+    render(
+      <ItemRow
+        item={item({ nm: 'milk', asgn: 'me' })}
+        cur="USD"
+        onToggle={noop}
+        onEdit={noop}
+        onDelete={noop}
+        assigneeLabel="you"
+        onAssign={noop}
+      />,
+    );
+    expect(screen.getByText('For you')).toBeInTheDocument();
+    expect(screen.queryByText('For Mine')).not.toBeInTheDocument();
   });
 
   it('shows a neutral "Assigned" when the label is not yet resolved', () => {

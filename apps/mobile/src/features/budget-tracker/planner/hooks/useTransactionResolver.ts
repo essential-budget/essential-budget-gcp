@@ -41,7 +41,7 @@ export function useTransactionResolver() {
   } = useAppToast();
 
   const resolveFlowEvents = async (
-    resolutions: any[], // Matches with isTracking and transaction fields
+    resolutions: any[], // Matches with transaction fields
     flowEvents: FlowEvent[],
   ) => {
     // Get current budget ID
@@ -102,7 +102,6 @@ export function useTransactionResolver() {
           scheduleId,
           eventPos: resolution.eventPos,
           eventDueDate, // Pass the effective due date (what user sees in grid) to backend
-          isTracking: resolution.isTracking, // Must be included in resolution data
           transaction: resolution.transaction, // Full transaction object
           matchReason: resolution.matchReason,
           confidence: resolution.confidence,

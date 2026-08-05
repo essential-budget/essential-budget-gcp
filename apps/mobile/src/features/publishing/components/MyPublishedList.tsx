@@ -25,6 +25,7 @@ import {
 import { globeOutline, openOutline, shareOutline } from 'ionicons/icons';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import type { PublishedItemSet } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -36,6 +37,7 @@ import '../publishing.scss';
 const MyPublishedList: React.FC = () => {
   const { navigate } = useNavigation();
   const { request } = useApiRequest();
+  const { presentSuccess, presentError } = useAppToast();
 
   const [published, setPublished] = useState<PublishedItemSet[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +57,16 @@ const MyPublishedList: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Same feedback contract as the publish dialog's Share link button: the
+  // OS share sheet is its own confirmation, but the clipboard fallback is
+  // silent without a toast.
+  const handleShare = async (item: PublishedItemSet) => {
+    const result = await sharePublicLink(item.title, item.slug);
+    if (result === 'copied') presentSuccess('Link copied');
+    else if (result === 'failed')
+      presentError('Could not share the link', 'share link');
+  };
 
   const handleUnpublish = async (item: PublishedItemSet) => {
     // Optimistically drop the row; reconcile via refetch if the server rejects
@@ -100,7 +112,7 @@ const MyPublishedList: React.FC = () => {
           slot="end"
           fill="clear"
           size="small"
-          onClick={() => void sharePublicLink(item.title, item.slug)}
+          onClick={() => void handleShare(item)}
           aria-label={`Share ${item.title}`}
         >
           <IonIcon slot="icon-only" icon={shareOutline} />

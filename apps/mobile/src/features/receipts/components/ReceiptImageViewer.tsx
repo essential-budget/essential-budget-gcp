@@ -11,11 +11,12 @@
  * fullscreen wiring live in one focused, testable place.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { expandOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import ZoomableImage from '@/core/components/ZoomableImage';
 import { useFullscreenOverlay } from '@/core/contexts/FullscreenOverlayContext';
+import { ImageCarousel } from '@/core/components/ImageCarousel';
 import '../receipts.scss';
 
 interface ReceiptImageViewerProps {
@@ -26,10 +27,6 @@ interface ReceiptImageViewerProps {
 const ReceiptImageViewer: React.FC<ReceiptImageViewerProps> = ({ urls }) => {
   const { showFullscreen, hideFullscreen } = useFullscreenOverlay();
   const wrapRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
-  // The segment currently snapped into view (drives the dots + counter),
-  // derived from scroll position - the same signal the recap deck reads.
-  const [active, setActive] = useState(0);
 
   if (urls.length === 0) {
     return (
@@ -69,68 +66,31 @@ const ReceiptImageViewer: React.FC<ReceiptImageViewerProps> = ({ urls }) => {
     );
   }
 
-  // Long receipt: a swipeable scroll-snap deck over the segments.
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (el.clientWidth > 0) {
-      setActive(Math.round(el.scrollLeft / el.clientWidth));
-    }
-  };
-
-  const goTo = (i: number) => {
-    const el = trackRef.current;
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
-  };
-
+  // Long receipt: the shared scroll-snap deck (core/components/ImageCarousel),
+  // extracted in the recipe photos slice so photos reuse it rather than growing
+  // a second carousel. Every class name, alt string and testId below is the one
+  // this component already used, so the extraction changed nothing here.
   return (
-    <div
-      className="receipt-carousel"
-      ref={wrapRef}
-      data-testid="receipt-image-carousel"
-    >
-      <div
-        className="receipt-carousel__track"
-        ref={trackRef}
-        onScroll={onScroll}
-      >
-        {urls.map((url, i) => (
-          <div className="receipt-carousel__slide" key={i}>
-            <img
-              src={url}
-              alt={`Receipt photo ${i + 1} of ${urls.length}`}
-              className="receipt-review-image"
-            />
-            <IconButton
-              ionIcon={expandOutline}
-              onClick={() => openFullscreen(url)}
-              ariaLabel={`View receipt photo ${i + 1} fullscreen`}
-              className="receipt-review-image-expand"
-              testId={`receipt-image-expand-${i}`}
-            />
-          </div>
-        ))}
-      </div>
-      <div className="receipt-carousel__nav">
-        <div className="receipt-carousel__dots">
-          {urls.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              className={`receipt-carousel__dot${i === active ? ' is-active' : ''}`}
-              aria-label={`Go to receipt photo ${i + 1}`}
-              aria-current={i === active}
-              onClick={() => goTo(i)}
-            />
-          ))}
-        </div>
-        <span
-          className="receipt-carousel__counter"
-          data-testid="carousel-counter"
-        >
-          {active + 1} / {urls.length}
-        </span>
-      </div>
-    </div>
+    <ImageCarousel
+      urls={urls}
+      wrapRef={wrapRef}
+      classPrefix="receipt-carousel"
+      imageClassName="receipt-review-image"
+      showArrows={false}
+      labels={{
+        slideAlt: (i, total) => `Receipt photo ${i + 1} of ${total}`,
+        expandLabel: (i) => `View receipt photo ${i + 1} fullscreen`,
+        dotLabel: (i) => `Go to receipt photo ${i + 1}`,
+        previousLabel: 'Previous receipt photo',
+        nextLabel: 'Next receipt photo',
+      }}
+      testIds={{
+        carousel: 'receipt-image-carousel',
+        counter: 'carousel-counter',
+        expand: (i) => `receipt-image-expand-${i}`,
+      }}
+      onExpand={(url) => openFullscreen(url)}
+    />
   );
 };
 

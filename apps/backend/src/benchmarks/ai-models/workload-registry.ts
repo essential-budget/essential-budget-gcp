@@ -9,13 +9,13 @@ import {
 import { buildIconMetadataBenchmarkCase } from './icon-metadata';
 import { buildProductFlowMapBenchmarkCase } from './product-flow-map';
 import { buildReceiptParseBenchmarkCase } from './receipt-parse';
-import { buildReceiptProductClarifyBenchmarkCase } from './receipt-product-clarify';
 import {
   loadProductFlowMapFixture,
   loadReceiptParseBenchmarkFixture,
-  loadReceiptProductClarifyCases,
+  loadRecipePhotoReviewFixture,
   loadRecipeScanFixture,
 } from './receipt-shopping-fixture';
+import { buildRecipePhotoReviewBenchmarkCase } from './recipe-photo-review';
 import { buildRecipeScanBenchmarkCase } from './recipe-scan';
 import {
   BENCHMARK_FEATURE_IDS,
@@ -47,22 +47,23 @@ async function loadBudgetContracts(): Promise<StructuredFinancialContract[]> {
 }
 
 async function loadReceiptContracts(): Promise<StructuredFinancialContract[]> {
-  const [parse, clarify, flow, recipe] = await Promise.all([
+  const [parse, flow, recipe, photo] = await Promise.all([
     loadReceiptParseBenchmarkFixture(),
-    loadReceiptProductClarifyCases(),
     loadProductFlowMapFixture(),
     loadRecipeScanFixture(),
+    loadRecipePhotoReviewFixture(),
   ]);
   const recipeContracts = await Promise.all(
     recipe.cases.map((item) => buildRecipeScanBenchmarkCase(recipe, item)),
   );
+  const photoContracts = await Promise.all(
+    photo.cases.map((item) => buildRecipePhotoReviewBenchmarkCase(photo, item)),
+  );
   return [
     ...parse.cases.map((item) => buildReceiptParseBenchmarkCase(parse, item)),
-    ...clarify.cases.map((item) =>
-      buildReceiptProductClarifyBenchmarkCase(clarify, item),
-    ),
     ...flow.cases.map((item) => buildProductFlowMapBenchmarkCase(flow, item)),
     ...recipeContracts,
+    ...photoContracts,
   ];
 }
 

@@ -404,9 +404,15 @@ vi.mock('firebase/app', () => ({
 
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(() => ({})),
-  GoogleAuthProvider: vi.fn().mockImplementation(() => ({
-    setCustomParameters: vi.fn(),
-  })),
+  // MUST be a class, not vi.fn(). `firebase-config.ts` runs
+  // `new GoogleAuthProvider()`, and Vitest constructs the mock's
+  // implementation directly, so an arrow function throws "is not a
+  // constructor". A vi.fn() mock appears to work right up until some import in
+  // the file's chain actually reaches firebase-config, and then the whole file
+  // fails with an error that looks unrelated to the change that caused it.
+  GoogleAuthProvider: class {
+    setCustomParameters = vi.fn();
+  },
   connectAuthEmulator: vi.fn(),
 }));
 
@@ -499,6 +505,15 @@ function createTestItem(
 - See **Prevent Page-Load Waterfalls** above
 
 ---
+
+## DEFECT LOG
+
+Every defect candidate found while working (docs verification, support
+triage, code reading) is logged to `docs/defects/defects.md`; fixed or
+dismissed entries move to `docs/defects/defects-resolved.md`. IDs are
+permanent sequential `D-NNN` numbers shared across both files. Read
+`docs/defects/CLAUDE.md` before logging or resolving an entry. Logging is
+not fixing: entries are acted on only when I direct it.
 
 ## CUSTOMER SUPPORT EMAILS
 

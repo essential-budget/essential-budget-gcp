@@ -34,10 +34,9 @@ const CLEAN_FEATURES = [
   'product-flow-map',
   'icon-metadata-text',
   'icon-metadata-vision',
-  'receipt-product-clarify',
   'transaction-match-deterministic',
 ];
-const HISTORICAL_FEATURES = ['receipt-budget-facts'];
+const HISTORICAL_FEATURES = ['receipt-budget-facts', 'receipt-product-clarify'];
 
 interface AcceptedArtifact {
   runs: BenchmarkRunRow[];

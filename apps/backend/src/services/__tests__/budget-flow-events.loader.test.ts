@@ -8,10 +8,33 @@
  * FlowEventCalculator tests; the real RLS/persistence in integration tests.
  */
 
-import { describe, it, expect, mock } from 'bun:test';
+import { describe, it, expect, mock, afterAll } from 'bun:test';
 import type postgres from 'postgres';
 import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { loadBudgetFlowEvents } from '../receipt/budget-flow-events.loader';
+import { budgetDataLoaderDeps } from '../budget-data.loader';
+import { FlowRepository } from '../../repositories/flow.repository';
+import { FlowEventChangeRepository } from '../../repositories/flow-event-change.repository';
+import { AccountRepository } from '../../repositories/account.repository';
+import { CategoryRepository } from '../../repositories/category.repository';
+
+// The fan-out goes through budgetDataLoaderDeps. Inject new-instance
+// factories over the REAL classes: the holder's load-time factory bindings
+// can be casualties of other files' process-global module mocks (D-035),
+// while the classes are real in every configuration. The repositories still
+// honor the injected repoOptions.transactionClient below.
+const realDeps = { ...budgetDataLoaderDeps };
+budgetDataLoaderDeps.createFlowRepository = (options) =>
+  new FlowRepository(options);
+budgetDataLoaderDeps.createFlowEventChangeRepository = (options) =>
+  new FlowEventChangeRepository(options);
+budgetDataLoaderDeps.createAccountRepository = (options) =>
+  new AccountRepository(options);
+budgetDataLoaderDeps.createCategoryRepository = (options) =>
+  new CategoryRepository(options);
+afterAll(() => {
+  Object.assign(budgetDataLoaderDeps, realDeps);
+});
 
 // Capturing sql client: every list query returns no rows, so each repository's
 // findByBudgetId short-circuits to []. We only need the helper's wiring covered.

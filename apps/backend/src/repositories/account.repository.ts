@@ -7,6 +7,7 @@ import type { BalanceChangeSource } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 import { FlowRepository } from './flow.repository';
 import { VersionConflictError } from '../errors/version-conflict.error';
+import { OwnerRequiredForLinkedAccountError } from '../errors/account.errors';
 
 // Account type mapping: Database uses integers (1=checking, 2=savings)
 // Frontend uses strings ('checking', 'savings')
@@ -586,9 +587,12 @@ export class AccountRepository extends BaseRepository<Account> {
           id: string;
           budget_id: string;
           name: string;
+          plaid_account_id: string | null;
+          permission: string;
         }>
       >`
-        SELECT a.id, a.budget_id, a.name FROM accounts a
+        SELECT a.id, a.budget_id, a.name, a.plaid_account_id, ba.permission
+        FROM accounts a
         INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
         WHERE a.id = ${accountId}
           AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -597,6 +601,16 @@ export class AccountRepository extends BaseRepository<Account> {
         FOR UPDATE OF a
       `;
       if (!accountRow) return;
+
+      // Deleting a bank-linked account detaches its bank link as a side effect
+      // (plaid_accounts.budget_account_id is ON DELETE SET NULL), and unlinking
+      // is owner-only, so edit access here would route around that. The row is
+      // locked above, so plaid_account_id cannot change under this check, and
+      // the check runs BEFORE the flow cascade below: refusing afterwards would
+      // already have destroyed every flow on the account.
+      if (accountRow.plaid_account_id && accountRow.permission !== 'owner') {
+        throw new OwnerRequiredForLinkedAccountError();
+      }
 
       const budgetId = accountRow.budget_id;
 
@@ -625,7 +639,10 @@ export class AccountRepository extends BaseRepository<Account> {
         );
       }
 
-      // Defense-in-depth: Atomic DELETE with RLS check in WHERE clause
+      // Defense-in-depth: Atomic DELETE with RLS check in WHERE clause.
+      // The permission predicate also encodes the owner-only rule for
+      // bank-linked accounts, so the guard holds even if the check above is
+      // ever bypassed: edit access deletes only an unlinked account.
       const result = await this.sqlClient`
         DELETE FROM accounts a
         WHERE a.id = ${accountId}
@@ -635,7 +652,10 @@ export class AccountRepository extends BaseRepository<Account> {
             WHERE ba.budget_id = a.budget_id
               AND ba.shared_with_user_id = ${pgUserId}::uuid
               AND ba.accepted_at IS NOT NULL
-              AND ba.permission IN ('edit', 'owner')
+              AND (
+                ba.permission = 'owner'
+                OR (ba.permission = 'edit' AND a.plaid_account_id IS NULL)
+              )
           )
       `;
 
@@ -666,51 +686,6 @@ export class AccountRepository extends BaseRepository<Account> {
         ),
       );
     });
-  }
-
-  // ============================================================================
-  // BULK RESTORE METHODS (for AtomicOperations service - no SSE events)
-  // ============================================================================
-
-  /**
-   * Bulk create accounts for restore operations
-   * Does not emit SSE events - caller handles event publishing
-   * @param pgUserId - PostgreSQL user ID for RLS verification
-   */
-  async bulkCreate(
-    pgUserId: string,
-    budgetId: string,
-    accounts: Array<{
-      name: string;
-      type: string;
-      balance: number;
-      sortOrder: number;
-    }>,
-  ): Promise<void> {
-    if (accounts.length === 0) return;
-
-    const names = accounts.map((a) => a.name);
-    const types = accounts.map((a) => a.type);
-    const balances = accounts.map((a) => a.balance);
-    const sortOrders = accounts.map((a) => a.sortOrder);
-
-    // Defense-in-depth: Bulk INSERT with RLS check
-    await this.sqlClient`
-      INSERT INTO accounts (budget_id, name, type, balance, sort_order)
-      SELECT
-        ${budgetId}::uuid,
-        unnest(${names}::text[]),
-        unnest(${types}::text[]),
-        unnest(${balances}::numeric[]),
-        unnest(${sortOrders}::int[])
-      WHERE EXISTS (
-        SELECT 1 FROM budget_access ba
-        WHERE ba.budget_id = ${budgetId}::uuid
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-          AND ba.permission IN ('edit', 'owner')
-      )
-    `;
   }
 
   /**

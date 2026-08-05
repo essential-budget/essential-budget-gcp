@@ -155,7 +155,7 @@ export async function reverseReceiptPostings(opts: {
   let balanceChanges: AccountBalanceChange[] = [];
   if (balanceMoved.length > 0) {
     // Negative magnitude = "transaction removed -> reverse impact"; the helper
-    // derives the per-item sign from the category type. Lazy import keeps the
+    // derives the per-flow sign from the category type. Lazy import keeps the
     // static module graph acyclic (the leaf-module guarantee above).
     const { createAccountRepository } = await import(
       '../repositories/account.repository'

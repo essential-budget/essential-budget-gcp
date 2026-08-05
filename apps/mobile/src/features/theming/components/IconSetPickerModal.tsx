@@ -119,6 +119,7 @@ export function IconSetPickerModal({
           sortBy: 'popular',
           limit: 50,
           bookmarkedOnly: filters.includes('bookmarked') || undefined,
+          likedOnly: filters.includes('liked') || undefined,
         });
         setCommunityIconSets(response.iconSets);
       } catch (error) {

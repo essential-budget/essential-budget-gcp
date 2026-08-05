@@ -37,12 +37,26 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getAuthenticatedPgUser } from '../utils/user-helpers';
 import { snapshotToEntries } from '../services/shopping/item-set.service';
 import {
+  recipeImagePaths,
+  publishedImagePaths,
+} from '../services/shopping/recipe-image.service';
+import {
+  copyObject,
+  downloadObject,
+  uploadObjectPair,
+  deleteObjects,
+} from '../services/object-storage.service';
+import { createRecipeImageRepository } from '../repositories/recipe-image.repository';
+import { randomUUID, createHash } from 'crypto';
+import type { PublishOutcome } from '../repositories/published-item-set.repository';
+import {
   PublishHeadlineSchema,
   ImportSnapshotSchema,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type {
   ImportResult,
   PublishedSnapshot,
+  PublishedSnapshotImage,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -56,6 +70,117 @@ const publishingApp = new Hono<{
 
 publishingApp.use('*', authMiddleware);
 
+/**
+ * Storage collaborator, injected rather than `mock.module`'d, for the same
+ * reason `recipePhotoDeps` is: mocking `object-storage.service` process-wide
+ * would strip the real module for its own unit test in the same run.
+ */
+export const publishingPhotoDeps = {
+  copyObject,
+  downloadObject,
+  uploadObjectPair,
+  deleteObjects,
+};
+
+/**
+ * Copy a published recipe's photos into the IMPORTER's own budget and rows
+ * (decision 8, assumption A2).
+ *
+ * FROM THE PUBLISHED COPIES, never the publisher's budget objects. That is what
+ * makes an import survive the publisher unpublishing or deleting afterwards, and
+ * it is the only prefix an importer is entitled to read anyway.
+ *
+ * NEW IMAGE IDS, not the published ones. Reusing them would collide the moment
+ * anyone imported the same recipe twice, since the id is the primary key, and it
+ * would tie two budgets' rows to one identifier for no benefit.
+ *
+ * NOT RE-MODERATED. Every photo passed SafeSearch and Gemini at the publisher's
+ * upload; moderation gates the ROW, and this is a copy of an already-gated one.
+ * Re-running it would charge the platform twice for the same verdict.
+ *
+ * NOT PREMIUM-GATED either: a copy is not an upload, and a free user importing a
+ * recipe should get the recipe they were shown.
+ *
+ * BEST EFFORT, deliberately unlike the publish path. Publishing returns 500 on a
+ * failed copy because re-publishing is idempotent and repairs it. Re-importing
+ * is not: it would create a SECOND recipe. So a photo that fails to copy is
+ * logged and skipped, and the user keeps the recipe and ingredients they asked
+ * for rather than being pushed into duplicating them.
+ */
+async function importPublishedPhotos(
+  publishedId: string,
+  images: PublishedSnapshotImage[],
+  pgUserId: string,
+  budgetId: string,
+  recipeId: string,
+  options: ReturnType<typeof getRepositoryOptions>,
+): Promise<void> {
+  const repo = createRecipeImageRepository(options);
+  for (const image of images) {
+    const imageId = randomUUID();
+    const from = publishedImagePaths(publishedId, image.id);
+    const to = recipeImagePaths(budgetId, recipeId, imageId);
+    try {
+      const [full, thumb] = await Promise.all([
+        publishingPhotoDeps.downloadObject(from.imagePath),
+        publishingPhotoDeps.downloadObject(from.thumbnailPath),
+      ]);
+      // Objects first, row second, compensating on failure - the same ordering
+      // the upload path uses. A reclaimable orphan beats a row pointing at
+      // nothing, which renders as a permanently broken image.
+      await publishingPhotoDeps.uploadObjectPair(to, full, thumb);
+      try {
+        await repo.insert(pgUserId, budgetId, recipeId, {
+          id: imageId,
+          sha256: createHash('sha256').update(full).digest('hex'),
+          width: image.w,
+          height: image.h,
+          bytes: full.length,
+        });
+      } catch (error) {
+        await publishingPhotoDeps.deleteObjects([
+          to.imagePath,
+          to.thumbnailPath,
+        ]);
+        throw error;
+      }
+    } catch (error) {
+      console.error(
+        `[Import] photo ${image.id} of published ${publishedId} did not copy:`,
+        error,
+      );
+    }
+  }
+}
+
+/**
+ * Copy a published recipe's photos into the published prefix (decision 8).
+ *
+ * COPIES, never references. The snapshot is frozen, so the publisher deleting or
+ * replacing a photo afterwards must not mutate what a reader sees, and serving
+ * the public page from budget-scoped paths would put live budget ids in public
+ * URLs.
+ *
+ * Sequential and small (ten photos at most). Runs AFTER the publish transaction
+ * commits, because the published id names the destination and does not exist
+ * until then; the repository has already enqueued the copies this publish
+ * retired, so the only failure this can leave behind is a photo that does not
+ * serve until the owner publishes again.
+ */
+async function copyPublishedPhotos(outcome: PublishOutcome): Promise<void> {
+  if (!outcome.sourceRecipeId) return;
+  for (const image of outcome.imagesToCopy) {
+    const from = recipeImagePaths(
+      outcome.sourceBudgetId,
+      outcome.sourceRecipeId,
+      image.id,
+    );
+    const to = publishedImagePaths(outcome.published.id, image.id);
+    await publishingPhotoDeps.copyObject(from.imagePath, to.imagePath);
+    await publishingPhotoDeps.copyObject(from.thumbnailPath, to.thumbnailPath);
+  }
+}
+
 // POST publish (or re-publish in place) a shopping list to the owner's profile.
 publishingApp.post(
   '/budgets/:budgetId/shopping-lists/:listId/publish',
@@ -68,11 +193,11 @@ publishingApp.post(
     const { headlineTotal } = c.req.valid('json');
     try {
       const repo = createPublishedItemSetRepository(getRepositoryOptions(c));
-      const published = await repo.publishList(pgUserId, budgetId, listId, {
+      const outcome = await repo.publishList(pgUserId, budgetId, listId, {
         ...(headlineTotal !== undefined && { headlineTotal }),
       });
-      if (!published) return c.json({ error: 'List not found' }, 404);
-      return c.json(published, 201);
+      if (!outcome) return c.json({ error: 'List not found' }, 404);
+      return c.json(outcome.published, 201);
     } catch (error) {
       console.error('Error publishing list:', error);
       return c.json({ error: 'Failed to publish list' }, 500);
@@ -92,11 +217,12 @@ publishingApp.post(
     const { headlineTotal } = c.req.valid('json');
     try {
       const repo = createPublishedItemSetRepository(getRepositoryOptions(c));
-      const published = await repo.publishRecipe(pgUserId, budgetId, recipeId, {
+      const outcome = await repo.publishRecipe(pgUserId, budgetId, recipeId, {
         ...(headlineTotal !== undefined && { headlineTotal }),
       });
-      if (!published) return c.json({ error: 'Recipe not found' }, 404);
-      return c.json(published, 201);
+      if (!outcome) return c.json({ error: 'Recipe not found' }, 404);
+      await copyPublishedPhotos(outcome);
+      return c.json(outcome.published, 201);
     } catch (error) {
       console.error('Error publishing recipe:', error);
       return c.json({ error: 'Failed to publish recipe' }, 500);
@@ -150,7 +276,7 @@ publishingApp.post(
     try {
       const options = getRepositoryOptions(c);
       const pubRepo = createPublishedItemSetRepository(options);
-      const source = await pubRepo.getForImportBySlug(slug);
+      const source = await pubRepo.getBySlugWithId(slug);
       if (!source) return c.json({ error: 'Published item not found' }, 404);
 
       const snapshot: PublishedSnapshot = source.snapshot;
@@ -186,6 +312,19 @@ publishingApp.post(
             budgetId,
             created.id,
             entries,
+          );
+        }
+        // Photos travel with the import (decision 8, A2): the importer gets
+        // their OWN copies, so their storage and their deletes never reach into
+        // the publisher's budget, and their gallery survives an unpublish.
+        if (snapshot.images?.length) {
+          await importPublishedPhotos(
+            source.id,
+            snapshot.images,
+            pgUserId,
+            budgetId,
+            created.id,
+            options,
           );
         }
         const result: ImportResult = { kind: 'recipe', id: created.id };

@@ -147,6 +147,31 @@ Always test locally before production:
 
 ---
 
+## Schema Provenance Warning (D-021)
+
+**The local dev database can be a SUPERSET of production.** Prototype
+branches (notably `feature/receipt-based-budgeting`) carry their own
+migration series; running them locally leaves objects behind that no
+migration on `main` creates (`plaid_unlink_tombstones` and its user-delete
+trigger, `premium_access_cleanup_*`, `paddle_customer_owners`,
+`economic_occurrences`, `card_settlement_preferences`,
+`receipt_budget_builder_*`, the `clear_inactive_warning_on_login` trigger,
+and more).
+
+**Never verify production behavior from a live local query** (FK rules,
+triggers, `\d table`). Verify against the migration FILES in this
+directory; if an object has no migration here, production does not have
+it.
+
+`types.generated.ts` is immune to this since the D-021 fix: it is
+generated from a scratch database (`my_eb_app_schema_types`) rebuilt from
+this directory on every run
+(`scripts/database/local/generate-types-from-migrations.sh`, called by
+`bun run migrate-local`), never from the dev database. On a prototype
+branch checkout, that branch's own migrations are correctly included.
+
+---
+
 ## Quick Reference
 
 ```sql

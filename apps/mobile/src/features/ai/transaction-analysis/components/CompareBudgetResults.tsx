@@ -155,7 +155,8 @@ export function CompareBudgetResults({
       sort: 0,
       bnk: editingNewFlow.bnk,
       plaidStreamId: editingNewFlow.pld,
-      trk: editingNewFlow.trk,
+      prg: editingNewFlow.rng,
+      rng: editingNewFlow.rng,
       upd: new Date().toISOString(),
       sch: [{ id: '', ...schedule }],
     } as Flow;
@@ -268,7 +269,7 @@ export function CompareBudgetResults({
                       )}
                       {formatFrequency(newFlow.freq)}
                       {newFlow.typ === 'I' ? ' · Income' : ''}
-                      {newFlow.trk ? ' · Tracking' : ''}
+                      {newFlow.rng ? ' · Date range' : ''}
                     </p>
                     <p
                       style={{

@@ -11,8 +11,15 @@
  * construction: it reads only the public `PublishedSnapshot`, which already
  * carries items + functional metadata and NEVER prices or stores (D8). The
  * functional content is uncopyrightable facts/procedures (ingredients + steps,
- * plan 8.5 legal guardrail); we never store or emit the descriptive headnote or
- * source photos.
+ * plan 8.5 legal guardrail); we never store or emit the descriptive headnote.
+ *
+ * PHOTOS ARE EMITTED (recipe photos plan, assumption A3, decided 2026-08-02).
+ * This file previously said "we never store or emit ... source photos", which
+ * was true when nothing could attach one. A published recipe now carries the
+ * publisher's own photos, which are already public on the same page, so `image`
+ * is emitted and is a real SEO win for published recipes. The distinction that
+ * still holds is the one that matters legally: we emit the publisher's OWN
+ * photographs, never a photo scraped from the source a recipe was imported from.
  */
 
 import type {
@@ -30,14 +37,49 @@ export type JsonLdDocument = Record<string, unknown>;
  * `Recipe` for a recipe, an `ItemList` for a list. The output is a portable,
  * machine-readable representation a recipe site or our own importer can consume.
  */
-export function snapshotToJsonLd(view: PublicSnapshotView): JsonLdDocument {
+export function snapshotToJsonLd(
+  view: PublicSnapshotView,
+  /** Absolute origin for photo URLs. Omit to leave `image` off entirely. */
+  baseUrl?: string,
+): JsonLdDocument {
   return view.kind === 'recipe'
-    ? recipeJsonLd(view.snapshot)
+    ? recipeJsonLd(view.snapshot, view.slug, baseUrl)
     : listJsonLd(view.snapshot);
 }
 
+/**
+ * The public URLs of a published recipe's photos, primary first.
+ *
+ * Primary first because schema.org treats the first `image` as the preferred
+ * one, and the primary is exactly the photo the publisher chose to represent the
+ * dish. Only the full-size variant: a 320px thumbnail is below what rich results
+ * accept and would misrepresent the available resolution.
+ *
+ * Returns an empty array without a base URL, so the caller decides whether an
+ * absolute URL is available rather than this emitting a relative one a scraper
+ * cannot resolve.
+ */
+function photoUrls(
+  snapshot: PublishedSnapshot,
+  slug: string,
+  baseUrl: string | undefined,
+): string[] {
+  if (!baseUrl) return [];
+  const images = snapshot.images ?? [];
+  return [...images]
+    .sort((a, b) => Number(b.prim) - Number(a.prim) || a.sort - b.sort)
+    .map(
+      (i) =>
+        `${baseUrl}/api/published/${encodeURIComponent(slug)}/images/${i.id}/image`,
+    );
+}
+
 /** schema.org/Recipe from a recipe snapshot (functional content only, D10). */
-function recipeJsonLd(snapshot: PublishedSnapshot): JsonLdDocument {
+function recipeJsonLd(
+  snapshot: PublishedSnapshot,
+  slug: string,
+  baseUrl: string | undefined,
+): JsonLdDocument {
   const doc: JsonLdDocument = {
     '@context': 'https://schema.org',
     '@type': 'Recipe',
@@ -70,6 +112,10 @@ function recipeJsonLd(snapshot: PublishedSnapshot): JsonLdDocument {
   if (snapshot.sourceUrl !== undefined) {
     // Provenance/attribution (plan 8.5): link back to where the recipe came from.
     doc.isBasedOn = snapshot.sourceUrl;
+  }
+  const images = photoUrls(snapshot, slug, baseUrl);
+  if (images.length > 0) {
+    doc.image = images;
   }
   return doc;
 }

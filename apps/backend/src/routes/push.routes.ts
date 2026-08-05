@@ -4,6 +4,7 @@ import { authMiddleware } from '../middleware/auth';
 import {
   RegisterPushTokenSchema,
   DeletePushTokenSchema,
+  SetPushTokenEnabledSchema,
 } from '@my-eb-app/shared/schemas';
 import { createPushTokenRepository } from '../repositories/push-token.repository';
 import { createNotificationPrefsRepository } from '../repositories/notification-prefs.repository';
@@ -35,6 +36,11 @@ pushRoutes.use('*', authMiddleware);
  * first registration also creates the prefs row with push enabled; later
  * re-syncs never flip the master switch (the client re-posts the token on
  * every app start while permission is granted, because FCM rotates tokens).
+ *
+ * Returns this DEVICE's push switch (D-017) so the settings toggle can show
+ * the state of the device the user is holding without a second round trip.
+ * A re-registration never changes it, so the value reflects what the user
+ * last chose here.
  */
 pushRoutes.post('/tokens', async (c) => {
   const options = getRepositoryOptions(c);
@@ -56,10 +62,52 @@ pushRoutes.post('/tokens', async (c) => {
       options,
     ).enablePushOnFirstRegistration(pgUser.id);
 
-    return c.json({ success: true });
+    const pushEnabled = await createPushTokenRepository(options).isEnabled(
+      pgUser.id,
+      body.token,
+    );
+
+    return c.json({ success: true, pushEnabled: pushEnabled ?? true });
   } catch (error) {
     console.error('Error registering push token:', error);
     return c.json({ error: 'Failed to register push token' }, 500);
+  }
+});
+
+/**
+ * PUT /api/push/tokens/enabled
+ * Turn push on or off for ONE device (defect D-017).
+ *
+ * The row is kept when disabling rather than deleted: the client re-registers
+ * its token on every app start while OS permission is granted, so a deleted
+ * row would come straight back and push would silently resume on a device the
+ * user turned off. DELETE /tokens stays the "forget this device entirely"
+ * operation (sign-out, token pruning).
+ *
+ * 404 when the token is not this user's, so a caller cannot flip a device it
+ * does not own.
+ */
+pushRoutes.put('/tokens/enabled', async (c) => {
+  const options = getRepositoryOptions(c);
+
+  const body = await validateRequestBody(c, SetPushTokenEnabledSchema);
+  if (!body) return;
+
+  try {
+    const pgUser = await getAuthenticatedPgUser(c, options);
+    const updated = await createPushTokenRepository(options).setEnabled(
+      pgUser.id,
+      body.token,
+      body.enabled,
+    );
+
+    if (!updated) {
+      return c.json({ error: 'Push token not found' }, 404);
+    }
+    return c.json({ success: true, pushEnabled: body.enabled });
+  } catch (error) {
+    console.error('Error updating push token state:', error);
+    return c.json({ error: 'Failed to update push token' }, 500);
   }
 });
 

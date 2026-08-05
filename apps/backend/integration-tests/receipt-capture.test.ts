@@ -583,63 +583,6 @@ describe('user edits', () => {
     expect(updated!.corrected).toBe(true);
   });
 
-  test('clarifyLineProducts renames + re-points, clears review, marks corrected', async () => {
-    const receipt = await createPending();
-    await repo().completeParse(
-      userId,
-      budgetId,
-      receipt.id,
-      {
-        mer: 'Walmart',
-        merN: 'WALMART',
-        dt: '2026-06-08',
-        tot: 100,
-        model: 'test',
-        conf: 0.5,
-        fp: `fp-clarify-${RUN_ID}`,
-        review: true,
-      },
-      [{ line: 1, raw: 'MISC ITEM', tot: 100, prod: 'other' }],
-    );
-    const [line] = await repo().getLineItems(userId, budgetId, receipt.id);
-
-    const updated = await repo().clarifyLineProducts(
-      userId,
-      budgetId,
-      receipt.id,
-      [{ id: line.id, nm: 'shower curtain rings', prod: 'curtain rings' }],
-    );
-    expect(updated!.review).toBe(false);
-    expect(updated!.corrected).toBe(true);
-    const [after] = await repo().getLineItems(userId, budgetId, receipt.id);
-    expect(after.nm).toBe('shower curtain rings');
-    expect(after.prod).toBe('curtain rings');
-  });
-
-  // Clarify only renames lines (never their amounts), so clarifying an
-  // under-parse leaves the math still broken - the review flag must survive
-  // (the clarify path re-runs the reconciliation guard too).
-  test('clarifyLineProducts keeps review on an under-parse it cannot reconcile (d585d0c6)', async () => {
-    const receipt = await createUnderParse(`fp-clarify-underparse-${RUN_ID}`);
-    const lines = await repo().getLineItems(userId, budgetId, receipt.id);
-    const target = lines.find((l) => l.raw === 'KLX ML 4X')!;
-
-    const updated = await repo().clarifyLineProducts(
-      userId,
-      budgetId,
-      receipt.id,
-      [{ id: target.id, nm: 'Kleenex Ultra Soft', prod: 'facial tissue' }],
-    );
-    // Renamed, marked corrected, but the 3 lines still total $12.64 vs the
-    // $157.83 subtotal -> the receipt stays flagged for review.
-    expect(updated!.review).toBe(true);
-    expect(updated!.corrected).toBe(true);
-    const after = await repo().getLineItems(userId, budgetId, receipt.id);
-    expect(after.find((l) => l.id === target.id)!.nm).toBe(
-      'Kleenex Ultra Soft',
-    );
-  });
-
   test('markReviewed clears the flag WITHOUT marking corrected; idempotent', async () => {
     const receipt = await createPending();
     await repo().completeParse(

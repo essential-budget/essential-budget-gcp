@@ -429,6 +429,29 @@ function parseSqlQuery(sql: string): ParsedSql {
 }
 
 /**
+ * The alias on a `table` node, or null when the reference is unaliased.
+ *
+ * `pgsql-ast-parser` puts the alias on the NAME node as a plain string:
+ * `FROM categories c` parses to `{ type: 'table', name: { name: 'categories',
+ * alias: 'c' } }`, with nothing at all at `node.alias`. Reading `node.alias.name`
+ * (the shape this used to assume) therefore yielded undefined for every aliased
+ * table and the caller silently fell back to the table's own name, so a
+ * `c.budget_id = ...` filter was never recognized and correctly scoped queries
+ * were reported as RLS bypasses (defect D-024). Both shapes are accepted here
+ * so a future parser change in either direction cannot re-break it, and
+ * `extract-table-references.test.ts` pins the behaviour.
+ */
+function aliasOf(node: any): string | null {
+  const candidates = [node?.name?.alias, node?.alias?.name, node?.alias];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate) {
+      return candidate.toLowerCase();
+    }
+  }
+  return null;
+}
+
+/**
  * Extract all table references from SQL AST with alias resolution
  */
 function extractTableReferences(statements: Statement[]): TableReference[] {
@@ -443,7 +466,7 @@ function extractTableReferences(statements: Statement[]): TableReference[] {
       if (tableName) {
         refs.push({
           tableName,
-          alias: node.alias?.name?.toLowerCase() || tableName,
+          alias: aliasOf(node) ?? tableName,
           joinType,
         });
       }
@@ -464,6 +487,91 @@ function extractTableReferences(statements: Statement[]): TableReference[] {
 
   statements.forEach((stmt) => visit(stmt));
   return refs;
+}
+
+/** A predicate a statement filters on, and what it is allowed to scope. */
+interface StatementPredicate {
+  expr: any;
+  /**
+   * null for the WHERE clause, which restricts every table in the statement.
+   * Set for a JOIN's ON condition, which is credited ONLY to the table that
+   * join attaches. That restriction is deliberate: in a LEFT JOIN, an ON
+   * predicate naming the LEFT table does not remove any of its rows, so
+   * counting it as that table's RLS filter would be a false negative, and a
+   * security scanner must fail toward the false positive.
+   */
+  joinedTable: { tableName: string; alias: string } | null;
+}
+
+/**
+ * Every predicate a statement filters on: the WHERE clause plus each JOIN's ON
+ * condition.
+ *
+ * Only the WHERE clause used to be consulted (defect D-027), so a budget filter
+ * written into a JOIN's ON condition was invisible and the joined table read as
+ * unscoped. `FROM a JOIN b ON ...` puts the join on the JOINED table's node, so
+ * the ON expression is reached from the same `from` walk that collects table
+ * references.
+ */
+function collectPredicates(stmt: any): StatementPredicate[] {
+  const predicates: StatementPredicate[] = [];
+  if (stmt?.where) predicates.push({ expr: stmt.where, joinedTable: null });
+
+  const joinedTableOf = (node: any) => {
+    const tableName = node?.name?.name?.toLowerCase();
+    if (!tableName) return null;
+    return { tableName, alias: aliasOf(node) ?? tableName };
+  };
+
+  const visitFrom = (node: any) => {
+    if (!node) return;
+    if (node.join?.on) {
+      predicates.push({
+        expr: node.join.on,
+        joinedTable: joinedTableOf(node),
+      });
+    }
+    // Defensive: accept an array of joins hung off a parent node too, the
+    // shape `extractTableReferences` already tolerates.
+    if (Array.isArray(node.join)) {
+      for (const join of node.join) {
+        if (join?.on) {
+          predicates.push({
+            expr: join.on,
+            joinedTable: joinedTableOf(join.table),
+          });
+        }
+      }
+    }
+    if (Array.isArray(node.from)) node.from.forEach(visitFrom);
+    visitFrom(node.left);
+    visitFrom(node.right);
+  };
+  if (Array.isArray(stmt?.from)) stmt.from.forEach(visitFrom);
+
+  return predicates;
+}
+
+/**
+ * Whether the statement filters `table` on `columnName`, considering the WHERE
+ * clause and the table's own JOIN ON condition.
+ */
+function filtersOn(
+  stmt: any,
+  columnName: string,
+  table: TableReference,
+  validAliases: Set<string>,
+): boolean {
+  return collectPredicates(stmt).some((predicate) => {
+    const scope = predicate.joinedTable;
+    if (
+      scope &&
+      (scope.tableName !== table.tableName || scope.alias !== table.alias)
+    ) {
+      return false;
+    }
+    return hasColumnFilter(predicate.expr, columnName, validAliases);
+  });
 }
 
 /**
@@ -835,7 +943,12 @@ function checkRowLevelSecurity(
 
     for (const table of tables) {
       const { tableName, alias } = table;
-      const aliasSet = new Set([alias]);
+      // Both names a column can legitimately be qualified with: the alias when
+      // the reference has one, and the table's own name when it does not.
+      // Including the table name is not a loosening - an aliased table cannot
+      // be referenced by its bare name in Postgres, so `categories.budget_id`
+      // only ever matches a genuinely unaliased `FROM categories`.
+      const aliasSet = new Set([alias, tableName]);
 
       // Skip public tables
       if (CONFIG.publicTables.has(tableName)) continue;
@@ -870,9 +983,7 @@ function checkRowLevelSecurity(
       // Check budget-scoped tables
       if (CONFIG.budgetScopedTables.has(tableName)) {
         const hasFilter =
-          ('where' in stmt &&
-            hasColumnFilter(stmt.where, 'budget_id', aliasSet)) ||
-          hasBudgetAccess;
+          filtersOn(stmt, 'budget_id', table, aliasSet) || hasBudgetAccess;
 
         // DEBUG: Uncomment to trace false positives
         // if (query.line === 380 && ctx.filePath.includes('item.repository')) {
@@ -901,14 +1012,11 @@ function checkRowLevelSecurity(
 
       // Check user-scoped tables
       if (CONFIG.userScopedTables.has(tableName)) {
-        const hasUserFilter =
-          'where' in stmt && hasColumnFilter(stmt.where, 'user_id', aliasSet);
+        const hasUserFilter = filtersOn(stmt, 'user_id', table, aliasSet);
 
         // For 'users' table, WHERE id = ... is also valid
         const hasIdFilter =
-          tableName === 'users' &&
-          'where' in stmt &&
-          hasColumnFilter(stmt.where, 'id', aliasSet);
+          tableName === 'users' && filtersOn(stmt, 'id', table, aliasSet);
 
         if (!hasUserFilter && !hasIdFilter) {
           addVulnerability(ctx, {
@@ -926,8 +1034,7 @@ function checkRowLevelSecurity(
 
       // Check budget_access required tables
       if (CONFIG.budgetAccessRequiredTables.has(tableName)) {
-        const hasUserFilter =
-          'where' in stmt && hasColumnFilter(stmt.where, 'user_id', aliasSet);
+        const hasUserFilter = filtersOn(stmt, 'user_id', table, aliasSet);
 
         if (!hasBudgetAccess && !hasUserFilter) {
           addVulnerability(ctx, {
@@ -952,14 +1059,11 @@ function checkRowLevelSecurity(
         const isInsert = stmt.type === 'insert';
 
         // Check for owner filter
-        const hasOwnerFilter =
-          'where' in stmt && hasColumnFilter(stmt.where, ownerColumn, aliasSet);
+        const hasOwnerFilter = filtersOn(stmt, ownerColumn, table, aliasSet);
 
         // Check for is_public filter (only valid for reads)
         const hasPublicFilter =
-          !isMutation &&
-          'where' in stmt &&
-          hasColumnFilter(stmt.where, 'is_public', aliasSet);
+          !isMutation && filtersOn(stmt, 'is_public', table, aliasSet);
 
         // Check for auth function in query
         const hasAuthFunction =
@@ -1003,8 +1107,7 @@ function checkRowLevelSecurity(
         const isMutation = ['update', 'delete', 'insert'].includes(stmt.type);
 
         // Check if FK column is parameterized (safe) vs missing
-        const hasFkFilter =
-          'where' in stmt && hasColumnFilter(stmt.where, fkColumn, aliasSet);
+        const hasFkFilter = filtersOn(stmt, fkColumn, table, aliasSet);
 
         // For inherited tables, we check that the FK is present
         // The actual authorization should be handled by the parent query

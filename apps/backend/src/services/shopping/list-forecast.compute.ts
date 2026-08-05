@@ -22,14 +22,13 @@ import type {
  *
  * - `priced`: the list's items enriched with a price estimate (holder context).
  * - `mappings`: the remembered rules for those products (resolveForCanonicals).
- * - `flows`: the budget's live Flows, for the name / category type / track flag.
+ * - `flows`: the budget's live Flows, for the name / category type.
  * - `cur`: the currency the prices are in.
  *
  * A line with no canonical is not mappable and is ignored. A canonical with no
  * live rule is `unmapped` (actionable). A mapped line with no price estimate is
  * `unpriced` (counted, but adds no draw). A mapped + priced line adds its line
- * total to that Flow's draw. Non-tracking Flows still appear (M6), flagged
- * `trk: false`.
+ * total to that Flow's draw.
  */
 export function buildListForecast(
   priced: EnrichedShoppingListItem[],
@@ -69,7 +68,6 @@ export function buildListForecast(
         flowId,
         nm: f.nm,
         typ: f.category.typ,
-        trk: f.trk === true,
         draw,
       };
     })

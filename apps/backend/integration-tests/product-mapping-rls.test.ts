@@ -68,7 +68,7 @@ async function makeItem(
   await sql`INSERT INTO categories (id, budget_id, name, type, sort_order) VALUES (${categoryId}, ${bId}, ${name}, 'E', 0)`;
   const flowId = randomUUID();
   await sql`
-    INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+    INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
     VALUES (${flowId}, ${bId}, ${accountId}, ${categoryId}, ${name}, ${track}, 0)
   `;
   return flowId;
@@ -216,7 +216,7 @@ describe('product mapping behavior (M2/M6/M8/M10, D15)', () => {
   test('a product may map to any Item incl. a non-tracking one (M6)', async () => {
     const m = await repo(ownerId).upsertMapping(ownerId, budgetId, {
       prod: 'paper towels',
-      flowId: itemB, // itemB has track_actuals = false
+      flowId: itemB, // itemB has spans_period = false
       src: 'M',
     });
     expect(m?.flowId).toBe(itemB);

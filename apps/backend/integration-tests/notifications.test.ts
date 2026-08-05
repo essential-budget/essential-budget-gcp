@@ -303,46 +303,6 @@ describe('Notification Management (/api/notifications)', () => {
     });
   });
 
-  describe('POST /api/notifications/dismiss-app-update', () => {
-    it('should require authentication', async () => {
-      const response = await apiRequest({
-        method: 'POST',
-        path: '/api/notifications/dismiss-app-update',
-        body: { appUpdateId: 'test-id' },
-        testName: 'dismiss-app-update-no-auth',
-      });
-
-      expect(response.status).toBe(401);
-    });
-
-    it('should validate appUpdateId', async () => {
-      const response = await apiRequest({
-        method: 'POST',
-        path: '/api/notifications/dismiss-app-update',
-        user: user1,
-        body: {}, // Missing appUpdateId
-        testName: 'dismiss-app-update-invalid',
-      });
-
-      // Validation error may return 400 or 500
-      expect([400, 500]).toContain(response.status);
-    });
-
-    it('should handle dismissing non-existent app update', async () => {
-      const response = await apiRequest({
-        method: 'POST',
-        path: '/api/notifications/dismiss-app-update',
-        user: user1,
-        body: { appUpdateId: '00000000-0000-0000-0000-000000000000' },
-        testName: 'dismiss-app-update-nonexistent',
-      });
-
-      // Should succeed silently (no error if already dismissed or doesn't exist)
-      // May return 200 or 500 depending on implementation
-      expect([200, 500]).toContain(response.status);
-    });
-  });
-
   describe('Stale Budget Invite Notification Cleanup', () => {
     it('should automatically clean up stale budget_invite notifications when fetching', async () => {
       // 1. Create a budget and share with user2 to get a valid invite

@@ -154,7 +154,8 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           />
         </IonItem>
 
-        {/* Install App CTA - prominent at top, only shown on mobile browsers */}
+        {/* Install App CTA - prominent at top, shown on every platform until
+            the app is already running installed (usePWAInstall.canShowInstall). */}
         {canShowInstall && (
           <div className="install-app-cta">
             <IonButton expand="block" onClick={handleInstallClick}>

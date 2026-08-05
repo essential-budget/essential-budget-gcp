@@ -21,7 +21,26 @@ import { FlowRepository } from '../../repositories/flow.repository';
 import { FlowEventChangeRepository } from '../../repositories/flow-event-change.repository';
 import { AccountRepository } from '../../repositories/account.repository';
 import { CategoryRepository } from '../../repositories/category.repository';
-import { loadBudgetData } from '../budget-data.loader';
+import { loadBudgetData, budgetDataLoaderDeps } from '../budget-data.loader';
+
+// The loader reads its factories from budgetDataLoaderDeps at call time.
+// Inject new-instance factories over the REAL classes here: the module-level
+// factory bindings the holder captured at load can be casualties of other
+// files' process-global module mocks (D-035), while the classes imported
+// above are real in every configuration, so the prototype spies below
+// intercept deterministically.
+const realDeps = { ...budgetDataLoaderDeps };
+budgetDataLoaderDeps.createFlowRepository = (options) =>
+  new FlowRepository(options);
+budgetDataLoaderDeps.createFlowEventChangeRepository = (options) =>
+  new FlowEventChangeRepository(options);
+budgetDataLoaderDeps.createAccountRepository = (options) =>
+  new AccountRepository(options);
+budgetDataLoaderDeps.createCategoryRepository = (options) =>
+  new CategoryRepository(options);
+afterAll(() => {
+  Object.assign(budgetDataLoaderDeps, realDeps);
+});
 
 const PG_USER = '11111111-1111-4111-8111-111111111111';
 const BUDGET = '22222222-2222-4222-8222-222222222222';

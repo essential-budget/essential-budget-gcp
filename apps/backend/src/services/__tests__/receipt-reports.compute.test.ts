@@ -265,14 +265,34 @@ describe('computePriceDetail', () => {
         },
       ],
     });
-    expect(detail.points.map((p) => p.date)).toEqual([
+    expect(detail!.points.map((p) => p.date)).toEqual([
       '2026-06-01',
       '2026-07-01',
     ]);
-    expect(detail.points[0].size).toBe('1 gal');
+    expect(detail!.points[0].size).toBe('1 gal');
     // Band arrives per canonical fl oz; the detail displays per gallon.
-    expect(detail.community!.weeks[0].median).toBeCloseTo(349, 0);
-    expect(detail.community!.level).toBe('S');
+    expect(detail!.community!.weeks[0].median).toBeCloseTo(349, 0);
+    expect(detail!.community!.level).toBe('S');
+  });
+
+  test('a receipt-name variant filter restricts the series to that name', () => {
+    const r1 = receipt({ date: '2026-06-01' });
+    const r2 = receipt({ date: '2026-07-01' });
+    const facts = factsOf(
+      [r1, r2],
+      [line(r1.id), line(r2.id, { name: 'WHL MLK GAL', totalCents: 355 })],
+    );
+    const milk = buildPricedProducts(facts).get('milk')!;
+    const filtered = computePriceDetail(milk, 'USD', null, 'WHL MLK GAL');
+    expect(filtered!.points.map((p) => p.date)).toEqual(['2026-07-01']);
+    // Variants list on the summaries side carries both names with counts.
+    const report = computePrices(facts, buildPricedProducts(facts), 'USD', NOW);
+    expect(report.products[0].names).toEqual([
+      { name: 'WHL MLK GAL', n: 1 },
+      { name: 'Whole Milk', n: 1 },
+    ]);
+    // An unknown variant has no purchases: the detail is null, not empty.
+    expect(computePriceDetail(milk, 'USD', null, 'NOPE')).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { IonSegment, IonSegmentButton, IonLabel } from '@ionic/react';
 import { AIModeToggle } from '@/core/components/AIModeToggle';
+import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import { PromptCopySection } from './PromptCopySection';
 import { PasteResponseSection } from './PasteResponseSection';
 
@@ -37,6 +38,13 @@ export interface TransactionInputPanelProps {
   inputContent: React.ReactNode;
   /** Hide the AI mode toggle (when parent renders it separately) */
   hideAIToggle?: boolean;
+  /**
+   * Whether choosing Integrated AI in this mode needs a subscription. True for
+   * Compare Budget, which calls an AI provider. False for matching, which is
+   * deterministic and free, so a free user must reach the input rather than an
+   * upgrade panel.
+   */
+  integratedRequiresPremium?: boolean;
 }
 
 /**
@@ -70,7 +78,15 @@ export const TransactionInputPanel: React.FC<TransactionInputPanelProps> = ({
   onResponseChange,
   inputContent,
   hideAIToggle = false,
+  integratedRequiresPremium = true,
 }) => {
+  // Blocked only where Integrated AI actually costs something to run. The
+  // toggle renders the upgrade panel itself; when it is hidden (a budget
+  // holding bank data, where Bring Your Own AI is refused outright) this panel
+  // must render the explanation instead, or the step would come up empty.
+  const premiumBlocked =
+    integratedRequiresPremium && useIntegratedAI && !isPremium;
+
   return (
     <>
       {/* AI Mode Toggle — only on input step */}
@@ -81,7 +97,11 @@ export const TransactionInputPanel: React.FC<TransactionInputPanelProps> = ({
           useIntegratedAI={useIntegratedAI}
           onToggle={onToggleAI}
           onCancelPremiumGate={onCancelPremiumGate}
+          showPremiumGate={integratedRequiresPremium}
         />
+      )}
+      {step === 'input' && hideAIToggle && premiumBlocked && (
+        <SubscriptionView onClose={onCancelPremiumGate} />
       )}
 
       {/* Transaction Source Toggle (file vs plaid) — input step + integrated AI + showSourceToggle */}
@@ -103,7 +123,7 @@ export const TransactionInputPanel: React.FC<TransactionInputPanelProps> = ({
       )}
 
       {/* Content — gated by premium check */}
-      {!(useIntegratedAI && !isPremium) && (
+      {!premiumBlocked && (
         <>
           {(effectiveUseIntegratedAI || step === 'input') &&
           step === 'input' ? (

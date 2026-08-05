@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { PIXEL_PINS_ENFORCED } from './hash';
+import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { z } from 'zod';
 import {
@@ -80,53 +82,6 @@ export type ReceiptParseBenchmarkFixture = Omit<
   ReceiptParseFixtureData,
   'cases'
 > & { cases: ReceiptParseBenchmarkCase[] };
-
-const clarifyMatchSchema = z
-  .object({ id: z.string().min(1), canonical: z.string().nullable() })
-  .strict();
-
-export const ReceiptProductClarifySuiteSchema = z
-  .object({
-    suite_version: z.string().min(1),
-    dataset_version: z.string().min(1),
-    expected_version: z.string().min(1),
-    feature_id: z.literal('receipt-product-clarify'),
-    benchmark_id: z.literal('canonical-product-exact-match'),
-    schema_hash: sha256Schema,
-    provenance: FixtureProvenanceSchema,
-    cases: z
-      .array(
-        z
-          .object({
-            case_id: caseIdSchema,
-            prompt_hash: sha256Schema,
-            input: z
-              .object({
-                products: z
-                  .array(
-                    z
-                      .object({ id: z.string().min(1), nm: z.string().min(1) })
-                      .strict(),
-                  )
-                  .min(1),
-              })
-              .strict(),
-            expected: z
-              .object({
-                matches: z.array(clarifyMatchSchema).min(1),
-                invariants: z.array(z.string().min(1)).min(1),
-              })
-              .strict(),
-          })
-          .strict(),
-      )
-      .min(1),
-  })
-  .strict();
-
-export type ReceiptProductClarifySuite = z.infer<
-  typeof ReceiptProductClarifySuiteSchema
->;
 
 const candidateFlowSchema = z
   .object({
@@ -292,14 +247,6 @@ export async function loadReceiptParseBenchmarkFixture(): Promise<ReceiptParseBe
   };
 }
 
-export async function loadReceiptProductClarifyCases(): Promise<ReceiptProductClarifySuite> {
-  return ReceiptProductClarifySuiteSchema.parse(
-    await Bun.file(
-      new URL('receipt-product-clarify.v1.json', FIXTURE_ROOT),
-    ).json(),
-  );
-}
-
 export async function loadProductFlowMapFixture(): Promise<ProductFlowMapFixture> {
   return ProductFlowMapFixtureSchema.parse(
     await Bun.file(new URL('product-flow-map.v1.json', FIXTURE_ROOT)).json(),
@@ -329,7 +276,31 @@ async function normalizeGeneratedRecipePdf(pdfBase64: string): Promise<string> {
   return Buffer.from(bytes).toString('base64');
 }
 
-export async function renderRecipeScanBenchmarkSource(
+/**
+ * One rendering per case, cached for the life of the process. The contract
+ * is "the source the model actually sees", singular: the test harness keys
+ * canned responses by prompt hash, and the prompt embeds the rendered
+ * bytes, so the map-building render and the benchmark-run render must be
+ * THE SAME bytes. On Linux the image renderer is not even self-consistent
+ * across calls (fontconfig-dependent rasterization), which broke that
+ * agreement; caching makes it hold by construction on every platform.
+ */
+const renderedSourceCache = new Map<
+  string,
+  Promise<{ source: ParseSource; sourceSha256: string }>
+>();
+
+export function renderRecipeScanBenchmarkSource(
+  fixtureCase: RecipeScanFixtureCase,
+): Promise<{ source: ParseSource; sourceSha256: string }> {
+  const cached = renderedSourceCache.get(fixtureCase.case_id);
+  if (cached) return cached;
+  const rendering = renderRecipeScanBenchmarkSourceUncached(fixtureCase);
+  renderedSourceCache.set(fixtureCase.case_id, rendering);
+  return rendering;
+}
+
+async function renderRecipeScanBenchmarkSourceUncached(
   fixtureCase: RecipeScanFixtureCase,
 ): Promise<{ source: ParseSource; sourceSha256: string }> {
   const rendered = await renderSyntheticDocument({
@@ -360,4 +331,85 @@ export function parseReceiptBenchmarkContent(
   } catch {
     return null;
   }
+}
+
+// --- Recipe photo review (recipe photos plan, P.4a) -------------------------
+
+const RecipePhotoReviewCaseSchema = z.object({
+  case_id: z.string(),
+  feature_id: z.literal('recipe-photo-review'),
+  benchmark_id: z.string(),
+  provenance: z.object({
+    kind: z.enum(['synthetic', 'generated', 'public_attributed']),
+    public_safe: z.boolean(),
+    description: z.string(),
+  }),
+  input: z.object({
+    recipe_title: z.string(),
+    ingredient_names: z.array(z.string()),
+  }),
+  art: z.object({
+    generator: z.literal('sharp-svg-png-v1'),
+    svg: z.string(),
+    svg_sha256: z.string(),
+    png_sha256: z.string(),
+  }),
+  expected: z.object({
+    response: z.object({
+      isFood: z.boolean(),
+      matchesRecipe: z.boolean(),
+      isAppropriate: z.boolean(),
+    }),
+    accept: z.boolean(),
+    note: z.string(),
+  }),
+});
+
+const RecipePhotoReviewFixtureSchema = z.object({
+  suite_version: z.string(),
+  dataset_version: z.string(),
+  expected_version: z.string(),
+  schema_hash: z.string(),
+  cases: z.array(RecipePhotoReviewCaseSchema),
+});
+
+export type RecipePhotoReviewFixtureCase = z.infer<
+  typeof RecipePhotoReviewCaseSchema
+>;
+export type RecipePhotoReviewFixture = z.infer<
+  typeof RecipePhotoReviewFixtureSchema
+>;
+
+/**
+ * Render a fixture's SVG to the PNG the model actually sees.
+ *
+ * Both hashes are verified. The SVG hash catches an edited fixture; the PNG
+ * hash catches the renderer itself drifting, which would silently change what
+ * every model in the matrix was shown and make the comparison meaningless.
+ */
+export async function renderRecipePhotoReviewArt(
+  fixtureCase: RecipePhotoReviewFixtureCase,
+): Promise<{ imageBase64: string; imageSha256: string }> {
+  const svgHash = createHash('sha256')
+    .update(fixtureCase.art.svg)
+    .digest('hex');
+  if (svgHash !== fixtureCase.art.svg_sha256) {
+    throw new Error(
+      `Recipe photo SVG provenance drifted for ${fixtureCase.case_id}`,
+    );
+  }
+  const png = await sharp(Buffer.from(fixtureCase.art.svg))
+    .png({ compressionLevel: 9, palette: false })
+    .toBuffer();
+  const imageSha256 = createHash('sha256').update(png).digest('hex');
+  if (PIXEL_PINS_ENFORCED && imageSha256 !== fixtureCase.art.png_sha256) {
+    throw new Error(`Recipe photo pixels drifted for ${fixtureCase.case_id}`);
+  }
+  return { imageBase64: png.toString('base64'), imageSha256 };
+}
+
+export async function loadRecipePhotoReviewFixture(): Promise<RecipePhotoReviewFixture> {
+  return RecipePhotoReviewFixtureSchema.parse(
+    await Bun.file(new URL('recipe-photo-review.v1.json', FIXTURE_ROOT)).json(),
+  );
 }

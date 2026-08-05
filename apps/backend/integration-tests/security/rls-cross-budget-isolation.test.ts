@@ -418,49 +418,6 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
 
       expect(afterHistory.length).toBe(beforeHistory.length);
     });
-
-    it('ISO-16: Bulk create items with mixed budget references fails entirely', async () => {
-      const beforeCount = (
-        await itemRepo.findByBudgetId(
-          fixtureA.owner.pgUserId,
-          fixtureA.budget.id,
-        )
-      ).length;
-
-      try {
-        await itemRepo.bulkCreate(fixtureA.owner.pgUserId, fixtureA.budget.id, [
-          {
-            nm: 'Valid Item',
-            act: fixtureA.accounts[0].id,
-            cat: fixtureA.categories[0].id,
-            auto: false,
-            sort: 100,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any,
-          {
-            nm: 'Invalid Item',
-            act: fixtureB.accounts[0].id, // Cross-budget reference!
-            cat: fixtureA.categories[0].id,
-            auto: false,
-            sort: 101,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any,
-        ]);
-        expect(true).toBe(false);
-      } catch (error) {
-        expect(error).toBeDefined();
-      }
-
-      // Verify NO items were created (atomic failure)
-      const afterCount = (
-        await itemRepo.findByBudgetId(
-          fixtureA.owner.pgUserId,
-          fixtureA.budget.id,
-        )
-      ).length;
-
-      expect(afterCount).toBe(beforeCount);
-    });
   });
 
   // ==========================================================================

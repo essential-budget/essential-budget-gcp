@@ -81,8 +81,10 @@ shoppingListsApp.get(
   },
 );
 
-// GET add-item autocomplete (purchase history + taxonomy cold-start). Declared
-// before /:listId so the static segment is never captured as a list id.
+// GET add-item autocomplete. ONE source: the holder's own purchase history. The
+// taxonomy backs canonicalization for pricing but is never volunteered as a
+// suggestion (autocomplete.service.ts:8-13). Declared before /:listId so the
+// static segment is never captured as a list id.
 shoppingListsApp.get(
   '/budgets/:budgetId/shopping-lists/autocomplete',
   requireBudgetAccess(),
@@ -167,9 +169,10 @@ shoppingListsApp.get(
   },
 );
 
-// GET "where to buy" for a list: cheapest single store + per-item multi-store
+// GET the list's trip plan: cheapest single store + per-item multi-store
 // breakdown, from the holder's own per-store receipt history (plan 7.2). The
-// basket is the list's unchecked items that carry a canonical key.
+// basket is the list's unchecked items that carry a canonical key, at their
+// list quantities.
 shoppingListsApp.get(
   '/budgets/:budgetId/shopping-lists/:listId/store-comparison',
   requireBudgetAccess(),
@@ -182,18 +185,18 @@ shoppingListsApp.get(
       const list = await repo.getListById(pgUserId, budgetId, listId);
       if (!list) return c.json({ error: 'Shopping list not found' }, 404);
       const items = await repo.getItems(pgUserId, budgetId, listId);
-      const basketProds = items
+      const basket = items
         .filter((i) => !i.chk && i.prod)
-        .map((i) => i.prod as string);
+        .map((i) => ({ prod: i.prod as string, qty: i.qty ?? 1 }));
       const comparison = await getListStoreComparison(
         pgUserId,
         budgetId,
-        basketProds,
+        basket,
       );
       return c.json(comparison);
     } catch (error) {
-      console.error('Error computing store comparison:', error);
-      return c.json({ error: 'Failed to compute store comparison' }, 500);
+      console.error('Error computing trip plan:', error);
+      return c.json({ error: 'Failed to compute trip plan' }, 500);
     }
   },
 );

@@ -8,6 +8,7 @@ const {
   mockGetMessaging,
   mockRegisterToken,
   mockDeleteToken,
+  mockSetTokenEnabled,
 } = vi.hoisted(() => ({
   mockGetToken: vi.fn(),
   mockIsSupported: vi.fn(),
@@ -15,6 +16,7 @@ const {
   mockGetMessaging: vi.fn(() => ({ kind: 'messaging' })),
   mockRegisterToken: vi.fn(),
   mockDeleteToken: vi.fn(),
+  mockSetTokenEnabled: vi.fn(),
 }));
 
 vi.mock('firebase/messaging', () => ({
@@ -32,6 +34,7 @@ vi.mock('@/services/api/entities/PushApiService', () => ({
   pushApi: {
     registerToken: mockRegisterToken,
     deleteToken: mockDeleteToken,
+    setTokenEnabled: mockSetTokenEnabled,
   },
 }));
 
@@ -370,5 +373,67 @@ describe('usePushToken', () => {
     });
 
     expect(mockDeleteToken).toHaveBeenCalledWith('fcm-token-1');
+  });
+
+  describe('per-device push switch (D-017)', () => {
+    it('exposes the switch the register call reported', async () => {
+      // The register response carries this device's state, so the settings
+      // toggle needs no extra round trip.
+      mockRegisterToken.mockResolvedValue(false);
+      stubNotification('granted');
+      const { result } = renderHook(() => usePushToken());
+
+      await waitFor(() => expect(result.current.deviceEnabled).toBe(false));
+    });
+
+    it('is null until the token has registered', () => {
+      // Null is "not known yet", which the toggle must not treat as off.
+      stubNotification('default');
+      const { result } = renderHook(() => usePushToken());
+      expect(result.current.deviceEnabled).toBeNull();
+    });
+
+    it('setDeviceEnabled(false) disables THIS token and keeps the row', async () => {
+      mockRegisterToken.mockResolvedValue(true);
+      stubNotification('granted');
+      const { result } = renderHook(() => usePushToken());
+      await waitFor(() => expect(mockRegisterToken).toHaveBeenCalled());
+
+      await act(async () => {
+        await result.current.setDeviceEnabled(false);
+      });
+
+      expect(mockSetTokenEnabled).toHaveBeenCalledWith('fcm-token-1', false);
+      // Deleting would let the app-start re-registration resurrect the device.
+      expect(mockDeleteToken).not.toHaveBeenCalled();
+      expect(result.current.deviceEnabled).toBe(false);
+    });
+
+    it('setDeviceEnabled(true) re-enables this token', async () => {
+      mockRegisterToken.mockResolvedValue(false);
+      stubNotification('granted');
+      const { result } = renderHook(() => usePushToken());
+      await waitFor(() => expect(mockRegisterToken).toHaveBeenCalled());
+
+      await act(async () => {
+        await result.current.setDeviceEnabled(true);
+      });
+
+      expect(mockSetTokenEnabled).toHaveBeenCalledWith('fcm-token-1', true);
+      expect(result.current.deviceEnabled).toBe(true);
+    });
+
+    it('is a no-op when no token can be obtained', async () => {
+      // Nothing to scope the switch to, so it must not call the API at all.
+      mockGetToken.mockResolvedValue('');
+      stubNotification('default');
+      const { result } = renderHook(() => usePushToken());
+
+      await act(async () => {
+        await result.current.setDeviceEnabled(false);
+      });
+
+      expect(mockSetTokenEnabled).not.toHaveBeenCalled();
+    });
   });
 });

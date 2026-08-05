@@ -109,9 +109,20 @@ interface MerchantAliasBackupRow {
  */
 export class BackupRepository extends BaseRepository<unknown> {
   /**
-   * Export a specific budget with all its data in frontend format
+   * Export a specific budget with all its data in frontend format.
+   *
+   * `selectedFlowIds` narrows the export to those flows (a partial backup);
+   * omitted or covering every flow, the export is complete. Account balances
+   * are NEVER exported (owner decision 2026-07-29, defect log D-001): a
+   * backup is budget structure a user may hand to someone else, and balances
+   * were leaking through the old always-complete export. Restore defaults
+   * missing balances to zero.
    */
-  async exportBudget(userId: string, budgetId: string): Promise<Backup | null> {
+  async exportBudget(
+    userId: string,
+    budgetId: string,
+    selectedFlowIds?: string[],
+  ): Promise<Backup | null> {
     // Verify budget access (budgets don't have user_id, access is managed via budget_access table)
     const [budget] = await this.sqlClient<BudgetRow[]>`
       SELECT b.* FROM budgets b
@@ -297,12 +308,29 @@ export class BackupRepository extends BaseRepository<unknown> {
       schedulesMap.get(schedule.flow_id)!.push(backupSchedule);
     }
 
+    // Partial backups keep only the selected flows; unknown ids are ignored
+    // rather than failing the export, since a flow deleted mid-dialog should
+    // not strand the backup.
+    const selected =
+      selectedFlowIds && selectedFlowIds.length > 0
+        ? new Set(selectedFlowIds)
+        : null;
+    const exportFlows = selected
+      ? flows.filter((f) => selected.has(f.id))
+      : flows;
+    const backupType =
+      exportFlows.length < flows.length
+        ? ('partial' as const)
+        : ('complete' as const);
+
     // Transform to shared Backup format (the `flows` array key is the export
     // format since slice 5.1; import still accepts legacy `items`-keyed files, L7)
     // Note: sort property is omitted - flows are exported in sort_order but field is not included
+    // Note: account balances are never exported (see method doc); restore
+    // creates accounts at a zero balance.
     const backupData: Backup = {
       backupDate: new Date().toISOString(),
-      backupType: 'complete' as const,
+      backupType,
       budget: {
         nm: budget.name,
         cur: budget.currency || 'USD',
@@ -310,7 +338,6 @@ export class BackupRepository extends BaseRepository<unknown> {
       accounts: accounts.map((a) => ({
         nm: a.name,
         des: a.description || '',
-        bal: a.balance,
         icn: a.icon_name || '',
         typ: (a.type === 2 ? 'savings' : 'checking') as 'checking' | 'savings',
       })),
@@ -334,7 +361,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           par: parentName,
         };
       }),
-      flows: flows.map((i) => {
+      flows: exportFlows.map((i) => {
         // Look up account and category names from the arrays
         const account = accounts.find((a) => a.id === i.account_id);
         const category = categories.find((c) => c.id === i.category_id);
@@ -353,7 +380,8 @@ export class BackupRepository extends BaseRepository<unknown> {
           cat: category?.name || '', // Export category name
           xfr: transferToAccount?.name, // Export transfer destination account name
           auto: i.auto_pay ?? false,
-          trk: i.track_actuals ?? false,
+          prg: i.show_progress ?? false,
+          rng: i.spans_period ?? false,
           sch: flowSchedules, // Include actual schedule data
         };
       }),
@@ -814,7 +842,12 @@ export class BackupRepository extends BaseRepository<unknown> {
           cat: categoryId,
           xfr: transferToAccountId,
           auto: flowData.auto || false,
-          trk: flowData.trk || false,
+          // New backups carry prg/rng. A pre-109 backup carries `trk`; map it
+          // to both settings on, the same base rule the retire-tracking
+          // migration applied (its receipt-provenance refinement cannot apply
+          // here: a backup restores no transactions).
+          prg: flowData.prg ?? flowData.trk ?? false,
+          rng: flowData.rng ?? flowData.trk ?? false,
           sort: 100 + flowIndex,
           sch: schedules,
         } as Parameters<typeof flowRepo.create>[2]);

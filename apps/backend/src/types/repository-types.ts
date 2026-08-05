@@ -95,7 +95,8 @@ export interface ItemViewResult {
   auto: boolean;
   sort: number;
   bnk: string | null;
-  trk: boolean | null;
+  prg: boolean | null;
+  rng: boolean | null;
   del: number[] | null;
   res: number[] | null;
   txHsh: Array<{

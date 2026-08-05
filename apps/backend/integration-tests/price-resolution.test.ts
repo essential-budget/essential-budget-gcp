@@ -230,5 +230,36 @@ describe('resolvePrices community geo-fallback (plan section 7.1 step 3)', () =>
     expect(prices[0].estSource).toBe('community');
     expect(prices[0].communityLevel).toBe('S'); // finer than national
     expect(prices[0].estUnitPrice).toBe(600);
+    // The price columns are numeric(12,4) since migration 108, and porsager
+    // hands `numeric` back as a STRING. Without the read-path cast this was
+    // "600.0000" reaching a field the shared schema declares z.number()
+    // (D-026). toBe() alone catches it, but only by accident of strict
+    // equality, so state the type outright.
+    expect(typeof prices[0].estUnitPrice).toBe('number');
+  });
+
+  test('a fractional per-unit rate survives the read as a number', async () => {
+    // Migration 108 widened these columns precisely to carry rates like
+    // 2.7 cents per fluid ounce, so the read cast must be float8 and not a
+    // rounding integer cast: rounding here would undo the migration.
+    await sql`
+      INSERT INTO community_price_rollups
+        (product_canonical, taxonomy_version, geo_level, country, state, city, postal,
+         week, currency, unit, median_unit_price, p25_unit_price, p75_unit_price,
+         sample_count, contributor_count)
+      VALUES ('olive oil', 1, 'N', 'US', null, null, null,
+         ${TEST_WEEK}, 'USD', 'floz', 2.7, 2.5, 2.9, 25, 25)
+    `;
+
+    const { prices } = await resolvePrices(
+      [{ prod: 'olive oil', qty: 16, unit: 'floz' }],
+      { pgUserId: ownerId, budgetId, sql },
+      'purchase',
+    );
+    expect(prices[0].estSource).toBe('community');
+    expect(typeof prices[0].estUnitPrice).toBe('number');
+    expect(prices[0].estUnitPrice).toBeCloseTo(2.7, 4);
+    // 16 fl oz at 2.7 cents each, rounded once to integer cents.
+    expect(prices[0].lineTotal).toBe(43);
   });
 });

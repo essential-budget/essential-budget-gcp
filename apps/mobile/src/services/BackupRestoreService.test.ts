@@ -58,6 +58,65 @@ beforeEach(() => {
   mockFetchWithAuth.mockReset();
 });
 
+describe('createBackup (D-001 fix: selection wired, balances never leave)', () => {
+  it('posts the flow selection to the export endpoint', async () => {
+    const service = new BackupRestoreService();
+    mockFetchWithAuth.mockResolvedValueOnce(
+      okResponse({
+        ...backupFile('flows'),
+        backupType: 'partial',
+        accounts: [{ nm: 'Checking', des: '', icn: 'Wallet', typ: 'checking' }],
+      }),
+    );
+
+    await service.createBackup({
+      budgetId: 'b1',
+      selectedItemIds: ['f1', 'f2'],
+    });
+
+    const [url, init] = mockFetchWithAuth.mock.calls[0] as [
+      string,
+      { method: string; body?: string },
+    ];
+    expect(url).toContain('/api/backup/budget/b1/export');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body ?? '{}')).toEqual({ flowIds: ['f1', 'f2'] });
+  });
+
+  it('posts an empty body for a complete backup and names the file backup', async () => {
+    const service = new BackupRestoreService();
+    mockFetchWithAuth.mockResolvedValueOnce(okResponse(backupFile('flows')));
+
+    await service.createBackup({ budgetId: 'b1' });
+
+    const [, init] = mockFetchWithAuth.mock.calls[0] as [
+      string,
+      { body?: string },
+    ];
+    expect(JSON.parse(init.body ?? 'null')).toEqual({});
+    const { saveFile } = await import('../utils/fileSaver');
+    const fileName = (saveFile as ReturnType<typeof vi.fn>).mock.calls.at(
+      -1,
+    )?.[1] as string;
+    expect(fileName).toContain('_backup_');
+  });
+
+  it('names a partial export with the partial suffix', async () => {
+    const service = new BackupRestoreService();
+    mockFetchWithAuth.mockResolvedValueOnce(
+      okResponse({ ...backupFile('flows'), backupType: 'partial' }),
+    );
+
+    await service.createBackup({ budgetId: 'b1', selectedItemIds: ['f1'] });
+
+    const { saveFile } = await import('../utils/fileSaver');
+    const fileName = (saveFile as ReturnType<typeof vi.fn>).mock.calls.at(
+      -1,
+    )?.[1] as string;
+    expect(fileName).toContain('_partial_');
+  });
+});
+
 describe('validateBackupData (both formats, L7)', () => {
   it('accepts a legacy items-keyed file and counts its flows', async () => {
     const service = new BackupRestoreService();

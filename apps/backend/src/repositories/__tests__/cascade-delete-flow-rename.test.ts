@@ -38,9 +38,19 @@ function stubSql(captured: Captured[]) {
       return Promise.resolve(
         rows([{ access_type: 1, firebase_uid: 'fb-uid' }]),
       );
-    if (/SELECT a\.id, a\.budget_id, a\.name FROM accounts a/.test(q))
+    // The locked account row now also carries plaid_account_id and the
+    // caller's permission, for the owner-only guard on bank-linked accounts.
+    if (/SELECT a\.id, a\.budget_id, a\.name, a\.plaid_account_id/.test(q))
       return Promise.resolve(
-        rows([{ id: ACC, budget_id: BUDGET, name: 'Checking' }]),
+        rows([
+          {
+            id: ACC,
+            budget_id: BUDGET,
+            name: 'Checking',
+            plaid_account_id: null,
+            permission: 'owner',
+          },
+        ]),
       );
     if (/SELECT c\.id, c\.budget_id FROM categories c/.test(q))
       return Promise.resolve(rows([{ id: CAT, budget_id: BUDGET }]));

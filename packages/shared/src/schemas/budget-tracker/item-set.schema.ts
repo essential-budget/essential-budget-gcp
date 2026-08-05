@@ -89,6 +89,29 @@ export const RecipeCostSchema = z.object({
 export type RecipeCost = z.infer<typeof RecipeCostSchema>;
 
 /**
+ * One photo inside a published snapshot (recipe photos plan, locked decision 4).
+ *
+ * Deliberately NOT a `RecipeImage`: the published copy is a different object in
+ * a different id space, and it carries only what a viewer needs to lay the
+ * gallery out. No sha256 (an integrity check for the publisher's own storage, of
+ * no use to a reader), no byte count, no creation time.
+ *
+ * `id` addresses the PUBLISHED copy under `published/{publishedId}/`, not the
+ * publisher's budget-scoped original. It reuses the source image's id, which is
+ * what lets the copy be derived without storing a path (locked decision 8).
+ */
+export const PublishedSnapshotImageSchema = z.object({
+  id: z.string().uuid(),
+  sort: z.number().int(),
+  prim: z.boolean(),
+  w: z.number().int(),
+  h: z.number().int(),
+});
+export type PublishedSnapshotImage = z.infer<
+  typeof PublishedSnapshotImageSchema
+>;
+
+/**
  * The public, read-only snapshot a publish freezes (plan sections 5, 8). Carries
  * items by canonical + name + qty + unit + brand + note and NEVER personal
  * prices or stores (D8). `kind` distinguishes a list from a recipe; recipe
@@ -99,6 +122,18 @@ export const PublishedSnapshotSchema = z.object({
   kind: z.enum(['list', 'recipe']),
   title: z.string(),
   items: z.array(ItemSetEntrySchema),
+  /**
+   * Photos travelling with a published recipe (recipe photos plan, decision 4).
+   *
+   * OPTIONAL, not `.default([])`, unlike `RecipeDetail.images`. That field is
+   * rebuilt by our code on every read, so defaulting it makes every constructor
+   * supply it. A snapshot is the opposite: a frozen historical document read
+   * straight out of jsonb, and every row published before this feature genuinely
+   * has no `images` key. Defaulting would let the TYPE claim an array while the
+   * stored value is undefined, which is the shape of bug that surfaces as a
+   * crash on the oldest data.
+   */
+  images: z.array(PublishedSnapshotImageSchema).optional(),
   // Recipe-only metadata (omitted for lists).
   instructions: z.string().optional(),
   servings: z.number().int().optional(),

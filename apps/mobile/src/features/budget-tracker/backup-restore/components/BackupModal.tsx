@@ -10,7 +10,6 @@ import {
   IonButtons,
   IonButton,
 } from '@ionic/react';
-import { EBToggle } from '@/core/components/EBToggle';
 import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -44,7 +43,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
     new Set(),
   );
-  const [includeAccountBalances, setIncludeAccountBalances] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [currency, setCurrency] = useState<string>('USD');
 
@@ -147,7 +145,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       const isPartial = selectedItemIds.size < items.length;
       await backupService.createBackup({
         budgetId,
-        includeAccountBalances,
         selectedItemIds: isPartial ? Array.from(selectedItemIds) : undefined,
       });
 
@@ -207,16 +204,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
               </IonItemDivider>
 
               <IonItem>
-                <IonLabel>Include account balances</IonLabel>
-                <EBToggle
-                  checked={includeAccountBalances}
-                  onIonChange={(e) =>
-                    setIncludeAccountBalances(e.detail.checked)
-                  }
-                />
-              </IonItem>
-
-              <IonItem>
                 <IonLabel>
                   <h3>Backup Type</h3>
                   <p>
@@ -226,6 +213,15 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 <IonChip color={isPartialBackup ? 'warning' : 'success'}>
                   {selectedItemIds.size} of {items.length} flows
                 </IonChip>
+              </IonItem>
+
+              {/* Balances are never exported (owner decision 2026-07-29):
+                  a backup is structure a user may hand to someone else. */}
+              <IonItem lines="none">
+                <IonNote>
+                  Account balances are not included in backups. A restored
+                  budget starts its accounts at zero.
+                </IonNote>
               </IonItem>
             </IonList>
 

@@ -24,8 +24,10 @@ export const UsernameSchema = z
  * These are blocked to prevent brand impersonation.
  */
 const RESERVED_USERNAME_PATTERNS = [
-  /essential[_]?budget/i, // Essential_Budget or EssentialBudget
-  /eb[_]?app/i, // EB_APP or EBAPP
+  // Usernames allow hyphens, so the separator class must cover them too or
+  // essential-budget / eb-app would slip past the brand block.
+  /essential[-_]?budget/i, // EssentialBudget, Essential_Budget, essential-budget
+  /eb[-_]?app/i, // EBAPP, EB_APP, eb-app
 ];
 
 const RESERVED_USERNAME_EXACT = ['eb', 'official'];
@@ -52,7 +54,7 @@ export const UserBaseSchema = z.object({
   un: UsernameSchema.optional().nullable(), // public username for attribution
   prv: z.string().optional(), // firebase auth provider
   loc: z.string().optional(), // user's selected locale (en-US by default)
-  vis: z.boolean().optional(), // profile visibility (false = hidden, can't receive invites from strangers)
+  vis: z.boolean().optional(), // profile visibility (false = the profile page 404s for others and community grids drop the by-line)
   visBudgets: z.boolean().optional(), // public budgets visibility on profile page
   visThemes: z.boolean().optional(), // themes visibility on profile page
   visIconSets: z.boolean().optional(), // icon sets visibility on profile page
@@ -89,7 +91,7 @@ export const UpdateUserSchema = UserBaseSchema.partial();
 // Profile update schema (for profile editing - username and visibility)
 export const UpdateProfileSchema = z.object({
   un: UsernameSchema.optional(),
-  vis: z.boolean().optional(), // profile visibility (false = hidden, can't receive invites from strangers)
+  vis: z.boolean().optional(), // profile visibility (false = the profile page 404s for others and community grids drop the by-line)
   visBudgets: z.boolean().optional(), // public budgets visibility on profile
   visThemes: z.boolean().optional(), // themes visibility on profile
   visIconSets: z.boolean().optional(), // icon sets visibility on profile

@@ -19,6 +19,7 @@ import SetupEmptyState from './SetupEmptyState';
 import { useTreeSearch } from '@/features/budget-tracker/categories-mgmt/hooks/useTreeSearch';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useTheme } from '@/core/contexts/ThemeContext';
 
@@ -35,6 +36,7 @@ interface CategoriesViewProps {
 const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
   const { requestOrThrow } = useApiRequest();
+  const { presentWarning } = useAppToast();
   const { canEditContent } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
@@ -275,6 +277,21 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     const currentParent = draggedCategory.par || '';
     const newParent = parentId || '';
     const needsParentUpdate = currentParent !== newParent;
+
+    // A subcategory must share its parent's type. Outside search the three
+    // types render as separate trees, so this cannot happen; the search view
+    // flattens them into one tree where dropping an expense under an income
+    // parent IS reachable. Refuse it here so the row snaps back, rather than
+    // letting it round-trip to the backend's rejection.
+    if (needsParentUpdate && newParent) {
+      const newParentCategory = categories?.find((c) => c.id === newParent);
+      if (newParentCategory && newParentCategory.typ !== draggedCategory.typ) {
+        presentWarning(
+          'A category can only sit under a parent of the same type.',
+        );
+        throw new Error('Cross-type reparenting is not allowed');
+      }
+    }
     const needsSortUpdate = draggedCategory.sort !== newSort;
 
     if (needsParentUpdate || needsSortUpdate) {

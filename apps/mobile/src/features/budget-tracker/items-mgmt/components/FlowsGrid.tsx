@@ -71,9 +71,9 @@ const FlowsGrid: React.FC<FlowsGridProps> = ({
       cellRenderer: 'AutoPayCellRenderer',
     },
     {
-      key: 'trk',
-      field: 'trk',
-      headerName: 'Transaction Tracking',
+      key: 'rng',
+      field: 'rng',
+      headerName: 'Date Range',
       flex: 1,
       align: 'center',
       cellRenderer: 'TrackingCellRenderer',

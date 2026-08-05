@@ -71,7 +71,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
                   Premium Subscriber Credits
                   <InfoPopover
                     iconSize={16}
-                    content="Each credit equals 1 cent of AI compute. Your 500-credit ($5) monthly allowance covers features like budget creation (~12 credits), theme generation (~2 credits), and transaction matching. Resets each billing cycle."
+                    content="Each credit equals 1 cent of AI compute. Your 500-credit ($5) monthly allowance covers Integrated AI features like budget creation (~12 credits), theme generation (~2 credits), and receipt and recipe scans (~2 credits each). Resets monthly on the day your Premium started."
                   />
                 </span>
               </div>
@@ -98,7 +98,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
                 Premium Subscriber Credits
                 <InfoPopover
                   iconSize={16}
-                  content="Subscribe to get 500 monthly AI credits ($5 value). Each credit equals 1 cent of AI compute, covering budget creation (~12 credits), theme generation (~2 credits), and transaction matching."
+                  content="Subscribe to get 500 monthly AI credits ($5 value). Each credit equals 1 cent of AI compute, covering budget creation (~12 credits), theme generation (~2 credits), and receipt and recipe scans (~2 credits each)."
                 />
               </span>
               <IonButton

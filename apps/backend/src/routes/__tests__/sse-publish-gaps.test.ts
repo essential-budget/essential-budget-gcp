@@ -145,13 +145,97 @@ const fakeAuth = async (c: Context<TestEnv>, next: Next) => {
   await next();
 };
 
+// Every mock below spreads the real module and gates its overrides on this
+// flag (flipped in afterAll): bun's mock.module is process-global with no
+// unmock, and this file's old naked replacements (empty `class {}` stand-ins
+// for real repository classes, a two-method redisService) gutted those
+// namespaces for every later file in the run (D-035). redisService itself is
+// intercepted with spyOn on the real singleton, never module-mocked.
+let gapsMockActive = true;
+afterAll(() => {
+  gapsMockActive = false;
+});
+
+const realAuth = { ...(await import('../../middleware/auth')) };
+const realDb = await import('../../db/config');
+const realPlaidRepoModule = {
+  ...(await import('../../repositories/plaid.repository')),
+};
+const realPlaidSyncModule = {
+  ...(await import('../../repositories/plaid-sync.repository')),
+};
+const realThemeModule = {
+  ...(await import('../../repositories/theme.repository')),
+};
+const realIconSetModule = {
+  ...(await import('../../repositories/icon-set.repository')),
+};
+const realUserRepoModule = {
+  ...(await import('../../repositories/user.repository')),
+};
+const realAIUsageModule = {
+  ...(await import('../../repositories/ai-usage.repository')),
+};
+const realUserHelpers = { ...(await import('../../utils/user-helpers')) };
+const realSubscriptionModule = {
+  ...(await import('../../lib/services/subscription.service')),
+};
+const realModerationModule = {
+  ...(await import('../../lib/ai-providers/content-moderation.provider')),
+};
+
+const gatedFakeAuth = (async (c: never, next: never) =>
+  fakeAuth(c, next)) as typeof fakeAuth;
+
 mock.module('../../middleware/auth', () => ({
-  requireAuth: fakeAuth,
-  requirePremium: fakeAuth,
-  authMiddleware: fakeAuth,
-  requireBetaFeature: () => fakeAuth,
-  requireSysCheckKey: fakeAuth,
-  shouldRecordLogin: () => false,
+  ...realAuth,
+  requireAuth: (async (c: never, next: never) =>
+    gapsMockActive
+      ? gatedFakeAuth(c, next)
+      : (realAuth.requireAuth as unknown as typeof fakeAuth)(
+          c,
+          next,
+        )) as unknown as typeof realAuth.requireAuth,
+  requirePremium: (async (c: never, next: never) =>
+    gapsMockActive
+      ? gatedFakeAuth(c, next)
+      : (realAuth.requirePremium as unknown as typeof fakeAuth)(
+          c,
+          next,
+        )) as unknown as typeof realAuth.requirePremium,
+  authMiddleware: (async (c: never, next: never) =>
+    gapsMockActive
+      ? gatedFakeAuth(c, next)
+      : (realAuth.authMiddleware as unknown as typeof fakeAuth)(
+          c,
+          next,
+        )) as unknown as typeof realAuth.authMiddleware,
+  requireUGCConsent: (async (c: never, next: never) =>
+    gapsMockActive
+      ? gatedFakeAuth(c, next)
+      : (realAuth.requireUGCConsent as unknown as typeof fakeAuth)(
+          c,
+          next,
+        )) as unknown as typeof realAuth.requireUGCConsent,
+  requireBetaFeature: ((...args: never[]) =>
+    gapsMockActive
+      ? gatedFakeAuth
+      : (realAuth.requireBetaFeature as (...a: never[]) => unknown)(
+          ...args,
+        )) as unknown as typeof realAuth.requireBetaFeature,
+  requireSysCheckKey: (async (c: never, next: never) =>
+    gapsMockActive
+      ? gatedFakeAuth(c, next)
+      : (realAuth.requireSysCheckKey as unknown as typeof fakeAuth)(
+          c,
+          next,
+        )) as unknown as typeof realAuth.requireSysCheckKey,
+  shouldRecordLogin: ((...args: never[]) =>
+    gapsMockActive
+      ? false
+      : (realAuth.shouldRecordLogin as (...a: never[]) => unknown)(
+          ...args,
+        )) as unknown as typeof realAuth.shouldRecordLogin,
 }));
 
 // Tagged-template stand-in for the transaction client. The link/unlink
@@ -165,26 +249,42 @@ const transactionRunner = mock(async (fn: (tx: unknown) => Promise<unknown>) =>
 );
 
 mock.module('../../db/config', () => ({
-  transaction: transactionRunner,
-  sql: txClient,
-  checkConnection: async () => true,
-  closeConnection: async () => undefined,
+  sql: new Proxy(realDb.sql, {
+    apply: (target, thisArg, args) =>
+      gapsMockActive
+        ? txClient(...(args as never[]))
+        : Reflect.apply(target, thisArg, args as never[]),
+    get: (target, prop, receiver) =>
+      gapsMockActive ? undefined : Reflect.get(target, prop, receiver),
+  }),
+  transaction: async (cb: (tx: unknown) => Promise<unknown>) =>
+    gapsMockActive
+      ? transactionRunner(cb)
+      : realDb.transaction(async (tx) => cb(tx)),
+  checkConnection: async () =>
+    gapsMockActive ? true : realDb.checkConnection(),
+  closeConnection: async () =>
+    gapsMockActive ? undefined : realDb.closeConnection(),
 }));
 
-mock.module('../../services/redis', () => ({
-  RedisService: class {},
-  redisService: {
-    publish: redisPublish,
-    getPublisher: () => ({
-      get: async () => null,
-      set: async () => 'OK',
-      setex: async () => 'OK',
-      del: async () => 1,
-      mget: async () => [],
-      eval: async () => null,
-    }),
-  },
-}));
+import { redisService } from '../../services/redis';
+const gapsPublishSpy = spyOn(redisService, 'publish').mockImplementation(
+  redisPublish as unknown as typeof redisService.publish,
+);
+const gapsGetPublisherSpy = spyOn(redisService, 'getPublisher').mockReturnValue(
+  {
+    get: async () => null,
+    set: async () => 'OK',
+    setex: async () => 'OK',
+    del: async () => 1,
+    mget: async () => [],
+    eval: async () => null,
+  } as unknown as ReturnType<typeof redisService.getPublisher>,
+);
+afterAll(() => {
+  gapsPublishSpy.mockRestore();
+  gapsGetPublisherSpy.mockRestore();
+});
 
 // --- Plaid repositories ---
 
@@ -227,20 +327,27 @@ const createAccounts = mock<(...args: unknown[]) => Promise<unknown[]>>(
 );
 
 mock.module('../../repositories/plaid.repository', () => ({
-  PlaidRepository: class {},
-  createPlaidRepository: () => ({
-    getAccountById,
-    linkToBudgetAccount,
-    unlinkFromBudgetAccount,
-    getItemById,
-    getAccountsByIds,
-    getAccessToken,
-    updateItemCursor,
-    updateItemStatus,
-    upsertInstitution,
-    createItem,
-    createAccounts,
-  }),
+  ...realPlaidRepoModule,
+  createPlaidRepository: (
+    ...args: Parameters<typeof realPlaidRepoModule.createPlaidRepository>
+  ) =>
+    gapsMockActive
+      ? ({
+          getAccountById,
+          linkToBudgetAccount,
+          unlinkFromBudgetAccount,
+          getItemById,
+          getAccountsByIds,
+          getAccessToken,
+          updateItemCursor,
+          updateItemStatus,
+          upsertInstitution,
+          createItem,
+          createAccounts,
+        } as unknown as ReturnType<
+          typeof realPlaidRepoModule.createPlaidRepository
+        >)
+      : realPlaidRepoModule.createPlaidRepository(...args),
 }));
 
 const getExistingTransactionIds = mock<
@@ -251,13 +358,20 @@ const storeSyncedTransactions = mock<
 >(async () => undefined);
 
 mock.module('../../repositories/plaid-sync.repository', () => ({
-  PlaidSyncRepository: class {},
-  createPlaidSyncRepository: () => ({
-    getExistingTransactionIds,
-    storeSyncedTransactions,
-    updateSyncedTransactions: mock(async () => undefined),
-    removeSyncedTransactions: mock(async () => undefined),
-  }),
+  ...realPlaidSyncModule,
+  createPlaidSyncRepository: (
+    ...args: Parameters<typeof realPlaidSyncModule.createPlaidSyncRepository>
+  ) =>
+    gapsMockActive
+      ? ({
+          getExistingTransactionIds,
+          storeSyncedTransactions,
+          updateSyncedTransactions: mock(async () => undefined),
+          removeSyncedTransactions: mock(async () => undefined),
+        } as unknown as ReturnType<
+          typeof realPlaidSyncModule.createPlaidSyncRepository
+        >)
+      : realPlaidSyncModule.createPlaidSyncRepository(...args),
 }));
 
 // --- Theme / icon-set repositories (re-exported through repositories/index,
@@ -274,12 +388,19 @@ const themeFindById = mock<(themeId: string) => Promise<unknown | null>>(
 );
 
 mock.module('../../repositories/theme.repository', () => ({
-  ThemeRepository: class {},
-  createThemeRepository: () => ({
-    isRevoked: themeIsRevoked,
-    revoke: themeRevoke,
-    findById: themeFindById,
-  }),
+  ...realThemeModule,
+  createThemeRepository: (
+    ...args: Parameters<typeof realThemeModule.createThemeRepository>
+  ) =>
+    gapsMockActive
+      ? ({
+          isRevoked: themeIsRevoked,
+          revoke: themeRevoke,
+          findById: themeFindById,
+        } as unknown as ReturnType<
+          typeof realThemeModule.createThemeRepository
+        >)
+      : realThemeModule.createThemeRepository(...args),
 }));
 
 const iconSetIsRevoked = mock<(iconSetId: string) => Promise<boolean>>(
@@ -300,49 +421,96 @@ const publishIconSet = mock<
 >(async () => NEW_ICON_SET_ID);
 
 mock.module('../../repositories/icon-set.repository', () => ({
-  IconSetRepository: class {},
-  createIconSetRepository: () => ({
-    isRevoked: iconSetIsRevoked,
-    revoke: iconSetRevoke,
-    findById: iconSetFindById,
-    getEffectiveIcons,
-    publishIconSet,
-  }),
+  ...realIconSetModule,
+  createIconSetRepository: (
+    ...args: Parameters<typeof realIconSetModule.createIconSetRepository>
+  ) =>
+    gapsMockActive
+      ? ({
+          isRevoked: iconSetIsRevoked,
+          revoke: iconSetRevoke,
+          findById: iconSetFindById,
+          getEffectiveIcons,
+          publishIconSet,
+        } as unknown as ReturnType<
+          typeof realIconSetModule.createIconSetRepository
+        >)
+      : realIconSetModule.createIconSetRepository(...args),
 }));
 
 mock.module('../../repositories/user.repository', () => ({
-  UserRepository: class {},
-  createUserRepository: () => ({
-    getUsername: async () => 'tester',
-  }),
+  ...realUserRepoModule,
+  createUserRepository: (
+    ...args: Parameters<typeof realUserRepoModule.createUserRepository>
+  ) =>
+    gapsMockActive
+      ? ({
+          getUsername: async () => 'tester',
+        } as unknown as ReturnType<
+          typeof realUserRepoModule.createUserRepository
+        >)
+      : realUserRepoModule.createUserRepository(...args),
 }));
 
 mock.module('../../repositories/ai-usage.repository', () => ({
-  AIUsageRepository: class {},
-  createAIUsageRepository: () => ({
-    countMonthlyRequestsByEndpoint: async () => 0,
-    recordUsage: async () => undefined,
-  }),
+  ...realAIUsageModule,
+  createAIUsageRepository: (
+    ...args: Parameters<typeof realAIUsageModule.createAIUsageRepository>
+  ) =>
+    gapsMockActive
+      ? ({
+          countMonthlyRequestsByEndpoint: async () => 0,
+          recordUsage: async () => undefined,
+        } as unknown as ReturnType<
+          typeof realAIUsageModule.createAIUsageRepository
+        >)
+      : realAIUsageModule.createAIUsageRepository(...args),
 }));
 
 mock.module('../../utils/user-helpers', () => ({
-  ensurePostgresUser: async () => ({ id: PG_USER_ID }),
-  getAuthenticatedPgUser: async () => ({ id: PG_USER_ID }),
+  ...realUserHelpers,
+  ensurePostgresUser: ((...args: never[]) =>
+    gapsMockActive
+      ? Promise.resolve({ id: PG_USER_ID } as never)
+      : (realUserHelpers.ensurePostgresUser as (...a: never[]) => unknown)(
+          ...args,
+        )) as unknown as typeof realUserHelpers.ensurePostgresUser,
+  getAuthenticatedPgUser: ((...args: never[]) =>
+    gapsMockActive
+      ? Promise.resolve({ id: PG_USER_ID } as never)
+      : (realUserHelpers.getAuthenticatedPgUser as (...a: never[]) => unknown)(
+          ...args,
+        )) as unknown as typeof realUserHelpers.getAuthenticatedPgUser,
 }));
 
 mock.module('../../lib/services/subscription.service', () => ({
-  SubscriptionService: class {},
-  createSubscriptionService: () => ({
-    getSubscriptionStatus: async () => ({ isPremium: true }),
-  }),
+  ...realSubscriptionModule,
+  createSubscriptionService: (
+    ...args: Parameters<typeof realSubscriptionModule.createSubscriptionService>
+  ) =>
+    gapsMockActive
+      ? ({
+          getSubscriptionStatus: async () => ({ isPremium: true }),
+        } as unknown as ReturnType<
+          typeof realSubscriptionModule.createSubscriptionService
+        >)
+      : realSubscriptionModule.createSubscriptionService(...args),
 }));
 
 mock.module('../../lib/ai-providers/content-moderation.provider', () => ({
-  ContentModerationProvider: class {},
-  getContentModerationProvider: () => ({
-    moderateText: async () => ({ approved: true, flaggedCategories: [] }),
-  }),
-  clearContentModerationProvider: () => undefined,
+  ...realModerationModule,
+  getContentModerationProvider: ((...args: never[]) =>
+    gapsMockActive
+      ? ({
+          moderateText: async () => ({ approved: true, flaggedCategories: [] }),
+        } as never)
+      : (
+          realModerationModule.getContentModerationProvider as (
+            ...a: never[]
+          ) => unknown
+        )(
+          ...args,
+        )) as unknown as typeof realModerationModule.getContentModerationProvider,
 }));
 
 // PlaidService is stubbed at the prototype level so the module itself

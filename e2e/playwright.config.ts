@@ -13,6 +13,12 @@ import { resolve } from 'path';
 import {
   E2E_SYS_CHECK_API_KEY,
   E2E_CRON_AUTH_TOKEN,
+  E2E_BACKEND_PORT,
+  E2E_BACKEND_URL,
+  E2E_DATABASE_URL,
+  E2E_CONTRIBUTOR_KEY_SECRET,
+  E2E_RECEIPT_STORAGE_DIR,
+  E2E_FRONTEND_PORT,
 } from './fixtures/test-env';
 
 const isCI = !!process.env.CI;
@@ -30,7 +36,7 @@ const currentUser = process.env.USER || process.env.USERNAME || 'postgres';
 // Environment variables for backend instances
 // NOTE: Use 'your-firebase-app' to match Firebase Auth Emulator project ID
 const BACKEND_ENV = {
-  DATABASE_URL: `postgresql://${currentUser}@localhost:5432/my_eb_app_e2e`,
+  DATABASE_URL: E2E_DATABASE_URL,
   FIREBASE_AUTH_EMULATOR_HOST: 'localhost:9099',
   USE_FIREBASE_EMULATOR: 'true',
   FIREBASE_PROJECT_ID: 'your-firebase-app',
@@ -43,7 +49,7 @@ const BACKEND_ENV = {
   CRON_AUTH_TOKEN: E2E_CRON_AUTH_TOKEN,
   // Community-prices contributor salt (required; no fallback). Arbitrary fixed
   // value for e2e - the pool data is seeded + thrown away each run.
-  RECEIPT_CONTRIBUTOR_KEY_SECRET: 'e2e-receipt-contributor-key-secret',
+  RECEIPT_CONTRIBUTOR_KEY_SECRET: E2E_CONTRIBUTOR_KEY_SECRET,
   // Receipt vision parse is stubbed (deterministic fixture JSON keyed by
   // image hash); e2e never spends AI tokens (receipt plan 1, 10.1).
   // Images land on local disk (no Storage emulator in this harness).
@@ -52,7 +58,7 @@ const BACKEND_ENV = {
     __dirname,
     'fixtures/receipt-parse-fixtures.json',
   ),
-  RECEIPT_STORAGE_DIR: '/tmp/eb-e2e-receipt-storage',
+  RECEIPT_STORAGE_DIR: E2E_RECEIPT_STORAGE_DIR,
   // Relax the monthly budget-creation cap (premium 10 / free 3): the suite
   // builds many budgets for a few fixed users against a long-lived DB, so the
   // production anti-abuse limit would 429 mid-suite once a month's runs pile
@@ -64,9 +70,18 @@ const BACKEND_ENV = {
   PADDLE_CREDITS_250_PRICE_ID: 'e2e-price-250',
   PADDLE_CREDITS_500_PRICE_ID: 'e2e-price-500',
   PADDLE_CREDITS_1000_PRICE_ID: 'e2e-price-1000',
+  // Plaid is never contacted in e2e. These exist only so `new PlaidService()`
+  // can be constructed: without them the constructor throws and
+  // GET /api/plaid/balances answers 500, which hides the Bank Connection
+  // section the documentation captures need. The seeded access tokens are
+  // deliberately not real ciphertext, so the decrypt ahead of every Plaid call
+  // fails first and the route falls back to the stored balance. No request
+  // leaves the machine.
+  PLAID_CLIENT_ID: 'e2e-plaid-client-id',
+  PLAID_SECRET: 'e2e-plaid-secret',
+  PLAID_ENV: 'sandbox',
   FRONTEND_URL: 'http://localhost:5173',
-  ALLOWED_ORIGINS:
-    'http://localhost:4000,https://localhost:4000,http://localhost:5173,https://localhost:5173',
+  ALLOWED_ORIGINS: `http://localhost:${E2E_FRONTEND_PORT},https://localhost:${E2E_FRONTEND_PORT},http://localhost:5173,https://localhost:5173`,
 };
 
 export default defineConfig({
@@ -113,7 +128,7 @@ export default defineConfig({
   // Shared settings for all projects
   use: {
     // Base URL for tests (HTTPS locally, HTTP in CI where certs don't exist)
-    baseURL: `${FRONTEND_PROTOCOL}://localhost:4000`,
+    baseURL: `${FRONTEND_PROTOCOL}://localhost:${E2E_FRONTEND_PORT}`,
 
     // Ignore HTTPS errors for self-signed localhost certs
     ignoreHTTPSErrors: true,
@@ -332,14 +347,17 @@ export default defineConfig({
   // For multi-instance mode, all 3 backends + nginx are needed.
 
   webServer: [
-    // Backend (single instance for E2E tests - port 3000)
+    // Backend (single instance for E2E tests, on its OWN port: see
+    // E2E_BACKEND_PORT. Sharing 3000 with local dev meant any other process
+    // holding that port got silently adopted, because reuseExistingServer is
+    // true outside CI.)
     {
-      command: `PORT=3000 ${envToString(BACKEND_ENV)} bun run dev`,
+      command: `PORT=${E2E_BACKEND_PORT} ${envToString(BACKEND_ENV)} bun run dev`,
       cwd: resolve(PROJECT_ROOT, 'apps/backend'),
       // /internal/health was removed from the backend in #99 (Dec 2025);
       // Playwright treats 404 as not-ready, so fresh-server boots hung for
       // 60s and failed. /api/health is the real unauthenticated probe.
-      url: 'http://localhost:3000/api/health',
+      url: `${E2E_BACKEND_URL}/api/health`,
       reuseExistingServer: !isCI,
       timeout: 60000,
       stdout: 'pipe',
@@ -347,12 +365,17 @@ export default defineConfig({
     },
 
     // Frontend (Vite dev server - HTTPS locally, HTTP in CI)
-    // Proxies /api to backend on port 3000 by default
     // Uses --mode e2e to load .env.e2e (connects to Firebase Auth Emulator)
+    //
+    // VITE_BACKEND_PROXY_TARGET is set explicitly: vite.config.ts defaults the
+    // proxy to :3000, which is the DEV backend. Without this the e2e frontend
+    // would send every /api call to whatever is on 3000 instead of the e2e
+    // backend, and the run would either fail confusingly or, worse, pass while
+    // talking to the dev database.
     {
-      command: 'bun run dev -- --mode e2e',
+      command: `VITE_BACKEND_PROXY_TARGET=${E2E_BACKEND_URL} bun run dev -- --mode e2e --port ${E2E_FRONTEND_PORT} --strictPort`,
       cwd: resolve(PROJECT_ROOT, 'apps/mobile'),
-      url: `${FRONTEND_PROTOCOL}://localhost:4000`,
+      url: `${FRONTEND_PROTOCOL}://localhost:${E2E_FRONTEND_PORT}`,
       ignoreHTTPSErrors: true,
       reuseExistingServer: !isCI,
       timeout: 60000,

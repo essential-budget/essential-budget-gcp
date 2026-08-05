@@ -12,7 +12,7 @@ const aiResponse = JSON.stringify([
   {
     actId: 'acct-1',
     events: [
-      { flowId: 'flow-1', pos: 3, trk: false, matches: [{ hash: 'hash-1' }] },
+      { flowId: 'flow-1', pos: 3, rng: false, matches: [{ hash: 'hash-1' }] },
     ],
   },
 ]);
@@ -77,7 +77,7 @@ describe('usePlannerMode.processAIResponse (flowId wire key)', () => {
           {
             itmId: 'flow-1',
             pos: 3,
-            trk: false,
+            rng: false,
             matches: [{ hash: 'hash-1' }],
           },
         ],
@@ -114,7 +114,7 @@ describe('usePlannerMode.processTransactionMatching (non-premium prompt path)', 
         item: {
           id: 'flow-1',
           nm: 'Rent',
-          trk: true,
+          rng: true,
           account: { id: 'acct-1', nm: 'Checking' },
           sch: [{ evy: 1, dts: [1] }],
         },
@@ -132,7 +132,7 @@ describe('usePlannerMode.processTransactionMatching (non-premium prompt path)', 
         item: {
           id: 'flow-2',
           nm: 'Salary',
-          trk: false,
+          rng: false,
           account: { id: 'acct-OTHER', nm: 'Savings' },
           sch: [{ weekly: true, evy: 2 }],
         },

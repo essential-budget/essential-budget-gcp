@@ -281,18 +281,61 @@ export class IntelligentTransactionParser {
   }
 
   /**
-   * Detect column type from header text
+   * Order in which header categories are tested. First match wins, so the
+   * narrower money columns are checked before the broader ones: a header
+   * reading "Debit Amount" is a debit column, not an amount column.
+   */
+  private static readonly HEADER_MATCH_ORDER: readonly (keyof typeof IntelligentTransactionParser.COLUMN_KEYWORDS)[] =
+    [
+      'hash',
+      'debit',
+      'credit',
+      'balance',
+      'date',
+      'description',
+      'amount',
+      'reference',
+    ];
+
+  /**
+   * Fold a header to lowercase and strip diacritics, so the unaccented
+   * Spanish keyword lists match the accented spellings banks actually
+   * export ("Débito", "Descripción", "Número").
+   */
+  private static foldHeader(header: string): string {
+    return header
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  /**
+   * Detect column type from header text.
+   *
+   * Keywords match on word boundaries rather than as bare substrings. Several
+   * keywords are two letters ("in", "id", "out"), and a substring test made
+   * them fire inside unrelated words: "Running Balance" and "Closing Balance"
+   * both contain "in", so they were classified as CREDIT and the running
+   * balance was imported as the transaction amount.
    */
   private static detectColumnTypeFromHeader(header: string): FieldType {
-    const lower = header.toLowerCase().trim();
+    const folded = this.foldHeader(header);
 
-    for (const [type, keywords] of Object.entries(this.COLUMN_KEYWORDS)) {
-      if (keywords.some((keyword) => lower.includes(keyword))) {
+    for (const type of this.HEADER_MATCH_ORDER) {
+      const keywords = this.COLUMN_KEYWORDS[type];
+      if (keywords.some((keyword) => this.headerHasKeyword(folded, keyword))) {
         return type as FieldType;
       }
     }
 
     return FieldType.UNKNOWN;
+  }
+
+  /** Whole-word (or whole-phrase) test for one keyword within a header. */
+  private static headerHasKeyword(folded: string, keyword: string): boolean {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`).test(folded);
   }
 
   /**
@@ -337,6 +380,7 @@ export class IntelligentTransactionParser {
    * - Currency symbols: $100.00 -> 100.00
    * - Thousands separators: 1,000.00 -> 1000.00
    * - Parenthetical negatives: (100.00), $(100.00), ($100.00) -> -100.00
+   * - Trailing-minus negatives: 100.00-, $1,000.00- -> -100.00, -1000.00
    * - Negative signs: -100.00 -> -100.00
    */
   private static normalizeNumericValue(value: string): string {
@@ -351,6 +395,20 @@ export class IntelligentTransactionParser {
 
     // Remove currency symbols, commas, and whitespace
     normalized = normalized.replace(/[$,\s]/g, '');
+
+    // Trailing-minus negatives (`100.00-`), the convention several bank and
+    // accounting exports use instead of a leading sign or parentheses. This
+    // runs AFTER the strip so the symbol and separators are already gone.
+    // Without it the damage is twofold (D-018): detectFieldType's numeric test
+    // rejects the value, so a whole amount column can fail to be recognized;
+    // and where a header maps the column anyway, parseFloat reads the leading
+    // digits and returns a POSITIVE number, so a debit imports as income with
+    // no warning. Requires digits before the sign, so a reference like
+    // `INV-` is untouched, and skips anything already carrying a sign.
+    const trailingMinus = normalized.match(/^(\d*\.?\d+)-$/);
+    if (trailingMinus) {
+      normalized = `-${trailingMinus[1]}`;
+    }
 
     return normalized;
   }
@@ -433,10 +491,11 @@ export class IntelligentTransactionParser {
           numericColumns.push(col);
           break;
         case FieldType.BALANCE:
-          if (!columnMap.balanceCol) columnMap.balanceCol = col;
+          if (columnMap.balanceCol === undefined) columnMap.balanceCol = col;
           break;
         case FieldType.REFERENCE:
-          if (!columnMap.referenceCol) columnMap.referenceCol = col;
+          if (columnMap.referenceCol === undefined)
+            columnMap.referenceCol = col;
           break;
       }
     }
@@ -647,12 +706,14 @@ export class IntelligentTransactionParser {
   private static isHeaderRow(fields: string[]): boolean {
     if (fields.length < 2) return false;
 
-    // Check if fields contain common header keywords
+    // Check if fields contain common header keywords. Uses the same
+    // whole-word, diacritic-folded test as detectColumnTypeFromHeader so a
+    // row is not counted as headings on an accidental substring hit.
     let keywordCount = 0;
     for (const field of fields) {
-      const lower = field.toLowerCase();
+      const folded = this.foldHeader(field);
       for (const keywords of Object.values(this.COLUMN_KEYWORDS)) {
-        if (keywords.some((kw) => lower.includes(kw))) {
+        if (keywords.some((kw) => this.headerHasKeyword(folded, kw))) {
           keywordCount++;
           break;
         }
@@ -913,7 +974,11 @@ export class IntelligentTransactionParser {
         };
       }
 
-      if (!columnMap.amountCol && !columnMap.debitCol && !columnMap.creditCol) {
+      if (
+        columnMap.amountCol === undefined &&
+        columnMap.debitCol === undefined &&
+        columnMap.creditCol === undefined
+      ) {
         return {
           success: false,
           error:

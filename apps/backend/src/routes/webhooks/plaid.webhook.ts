@@ -233,6 +233,24 @@ const ITEM_ERROR_CODE_MAP: Record<string, 'requires_update' | 'disabled'> = {
 };
 
 /**
+ * Plaid error codes in the terminal (`disabled`) bucket that really are a
+ * withdrawn permission. Everything else in that bucket ended for a reason the
+ * user cannot fix at their bank's website.
+ */
+const PERMISSION_REVOKED_ERROR_CODES = new Set(['ACCESS_NOT_GRANTED']);
+
+/** Which of the three reauth messages an ITEM:ERROR should produce. */
+function reauthReasonFor(
+  targetStatus: 'requires_update' | 'disabled',
+  errorCode: string | undefined,
+): 'login_required' | 'permission_revoked' | 'connection_ended' {
+  if (targetStatus === 'requires_update') return 'login_required';
+  return errorCode && PERMISSION_REVOKED_ERROR_CODES.has(errorCode)
+    ? 'permission_revoked'
+    : 'connection_ended';
+}
+
+/**
  * Parse a Plaid-supplied date string and return undefined on anything
  * that does not produce a valid Date. The route-level schema already
  * rejects malformed strings, so this is a defense-in-depth check for
@@ -305,10 +323,11 @@ export async function handleItemWebhook(
         break;
       }
 
-      // Both targetStatus values surface the same user-facing notification:
-      // "your bank needs reconnection." The reason field discriminates so
-      // monitoring and the mobile renderer can tell recoverable from
-      // terminal cases. The map decides the item-level status.
+      // The map decides the item-level status; the reason decides which of
+      // the three user-facing messages is shown. Only a genuine permission
+      // withdrawal gets the "re-grant permission at your bank" advice: the
+      // other terminal codes (locked item, unsupported institution, no
+      // eligible accounts) have no permission for the user to re-grant.
       await transaction(async (tx) => {
         const plaidRepo = createPlaidRepository(tx);
         const notificationRepo = createNotificationRepository({
@@ -320,9 +339,7 @@ export async function handleItemWebhook(
           pgUserId,
           item.id,
           item.institution_name,
-          targetStatus === 'requires_update'
-            ? 'login_required'
-            : 'permission_revoked',
+          reauthReasonFor(targetStatus, errorCode),
           firebaseUid ?? undefined,
         );
       });

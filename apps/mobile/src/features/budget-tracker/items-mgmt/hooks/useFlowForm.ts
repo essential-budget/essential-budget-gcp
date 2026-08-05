@@ -15,7 +15,8 @@ export interface FlowFormData {
   auto: boolean;
   sort: number;
   bnk?: string;
-  trk?: boolean;
+  prg?: boolean;
+  rng?: boolean;
   sch: ScheduleForFlowUpdate[];
 }
 
@@ -46,7 +47,8 @@ const DEFAULT_FLOW_FORM: FlowFormData = {
   cat: '',
   xfr: undefined,
   auto: false,
-  trk: false,
+  prg: false,
+  rng: false,
   sort: 0,
   sch: [
     {
@@ -132,7 +134,8 @@ function flowToFormData(flow: Flow): FlowFormData {
     auto: flow.auto,
     sort: flow.sort,
     bnk: flow.bnk || '',
-    trk: flow.trk || false,
+    prg: flow.prg || false,
+    rng: flow.rng || false,
     sch: flow.sch ? [...flow.sch] : [],
   };
 }
@@ -300,8 +303,10 @@ export function useFlowForm({
     const accountChanged = formData.act !== originalFlow.act;
     const categoryChanged = formData.cat !== originalFlow.cat;
     const autoPayChanged = formData.auto !== originalFlow.auto;
-    const trackSpendingChanged =
-      normalizeBool(formData.trk) !== normalizeBool(originalFlow.trk);
+    const progressChanged =
+      normalizeBool(formData.prg) !== normalizeBool(originalFlow.prg);
+    const rangeChanged =
+      normalizeBool(formData.rng) !== normalizeBool(originalFlow.rng);
     const bankNameChanged =
       normalizeString(formData.bnk).trim() !==
       normalizeString(originalFlow.bnk).trim();
@@ -391,7 +396,8 @@ export function useFlowForm({
       accountChanged ||
       categoryChanged ||
       autoPayChanged ||
-      trackSpendingChanged ||
+      progressChanged ||
+      rangeChanged ||
       bankNameChanged ||
       schedulesChanged
     );

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, mock } from 'bun:test';
+import { afterAll, describe, expect, it, mock, spyOn } from 'bun:test';
 import { Hono } from 'hono';
 import { getCorsHeaders, parseAllowedOrigins } from '../../middleware/cors';
 
@@ -14,34 +14,64 @@ afterAll(() => {
   process.env.ALLOWED_ORIGINS = originalAllowedOrigins;
 });
 
+// Every mock below spreads the real module and gates its overrides on this
+// flag (flipped in afterAll): bun's mock.module is process-global with no
+// unmock, and this file's old naked replacements (an ackEvents-only
+// redisService, an authMiddleware-only middleware/auth) gutted those
+// namespaces for every later file in the run (D-035).
+let corsMockActive = true;
+afterAll(() => {
+  corsMockActive = false;
+});
+
+const realAuth = { ...(await import('../../middleware/auth')) };
+const realSseManagerModule = {
+  ...(await import('../../services/sse-manager')),
+};
+
 mock.module('../../middleware/auth', () => ({
-  authMiddleware: async (
+  ...realAuth,
+  authMiddleware: (async (
     c: { set: (key: string, value: unknown) => void },
     next: () => Promise<void>,
   ) => {
+    if (!corsMockActive) {
+      return realAuth.authMiddleware(c as never, next as never);
+    }
     c.set('user', { uid: 'firebase-user-1' });
     c.set('pgUserId', '00000000-0000-0000-0000-000000000001');
     await next();
-  },
+  }) as typeof realAuth.authMiddleware,
 }));
 
 const addConnection = mock(() => 'connection-1');
 const removeConnection = mock(() => undefined);
 const getStats = mock(() => ({ totalConnections: 1 }));
 
+const sseManagerStub: Record<string | symbol, unknown> = {
+  addConnection,
+  removeConnection,
+  getStats,
+};
 mock.module('../../services/sse-manager', () => ({
-  sseManager: {
-    addConnection,
-    removeConnection,
-    getStats,
-  },
+  ...realSseManagerModule,
+  sseManager: new Proxy(realSseManagerModule.sseManager, {
+    get: (target, prop, receiver) =>
+      corsMockActive && prop in sseManagerStub
+        ? sseManagerStub[prop]
+        : Reflect.get(target, prop, receiver),
+  }),
 }));
 
-mock.module('../../services/redis', () => ({
-  redisService: {
-    ackEvents: mock(async () => undefined),
-  },
-}));
+// redisService is a singleton OBJECT: spyOn patches the one instance every
+// importer holds, in any load order; the module itself is never mocked.
+import { redisService } from '../../services/redis';
+const ackEventsSpy = spyOn(redisService, 'ackEvents').mockImplementation(
+  async () => undefined,
+);
+afterAll(() => {
+  ackEventsSpy.mockRestore();
+});
 
 const { default: sseApp } = await import('../sse');
 

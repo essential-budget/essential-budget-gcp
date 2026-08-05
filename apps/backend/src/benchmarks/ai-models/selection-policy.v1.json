@@ -26,14 +26,6 @@
       "non_inferiority_margin": 0.02,
       "structured_financial": true
     },
-    "receipt-product-clarify": {
-      "minimum_samples": 2,
-      "minimum_quality": 1,
-      "maximum_failure_rate": 0,
-      "maximum_mean_cost_microusd": 50000,
-      "non_inferiority_margin": 0,
-      "structured_financial": true
-    },
     "product-flow-map": {
       "minimum_samples": 2,
       "minimum_quality": 0.9,
@@ -72,6 +64,14 @@
       "maximum_failure_rate": 0,
       "maximum_mean_cost_microusd": 75000,
       "non_inferiority_margin": 0.05,
+      "structured_financial": false
+    },
+    "recipe-photo-review": {
+      "minimum_samples": 12,
+      "minimum_quality": 0.9,
+      "maximum_failure_rate": 0,
+      "maximum_mean_cost_microusd": 50000,
+      "non_inferiority_margin": 0.02,
       "structured_financial": false
     }
   }

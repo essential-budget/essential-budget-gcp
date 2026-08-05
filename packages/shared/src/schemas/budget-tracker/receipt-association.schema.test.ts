@@ -31,7 +31,6 @@ const event = {
 const bucket = {
   flowId: 'i1',
   flowNm: 'Groceries',
-  trk: false,
   event,
   events: [event],
   lines: [line],
@@ -148,14 +147,12 @@ describe('confirm-association schemas', () => {
     const parsed = ConfirmAssociationResponseSchema.parse({
       posted: 2,
       resolved: 1,
-      flowsTracked: ['i1', 'i2'],
     });
     expect(parsed.posted).toBe(2);
     expect(
       ConfirmAssociationResponseSchema.safeParse({
         posted: 1.5,
         resolved: 0,
-        flowsTracked: [],
       }).success,
     ).toBe(false);
   });
@@ -213,19 +210,12 @@ describe('Flow wire keys only (flow rename slice 5.1, L5)', () => {
     ).toBe(false);
   });
 
-  it('requires flowsTracked on a confirm response (itemsTracked is gone)', () => {
+  it('carries no tracked-flip list on a confirm response (tracking retired)', () => {
     const parsed = ConfirmAssociationResponseSchema.parse({
       posted: 1,
       resolved: 0,
-      flowsTracked: ['i1'],
+      flowsTracked: ['i1'], // legacy key from an old client: stripped, not an error
     });
-    expect(parsed.flowsTracked).toEqual(['i1']);
-    expect(
-      ConfirmAssociationResponseSchema.safeParse({
-        posted: 1,
-        resolved: 0,
-        itemsTracked: ['i1'],
-      }).success,
-    ).toBe(false);
+    expect(parsed).not.toHaveProperty('flowsTracked');
   });
 });

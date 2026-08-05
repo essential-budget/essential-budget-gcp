@@ -21,8 +21,7 @@ const FlowEventDeleteConfirmDialog: React.FC<
   // impact — the user is the source of truth for balance accuracy
   // here. Surface a warning so the user knows to update their account
   // balance manually if it matters for this event.
-  const hasInsertedTxs =
-    !!flowEvent?.item?.trk && (flowEvent?.change?.txs?.length ?? 0) > 0;
+  const hasInsertedTxs = (flowEvent?.change?.txs?.length ?? 0) > 0;
 
   return (
     <ConfirmDeleteDialog

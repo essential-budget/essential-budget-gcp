@@ -650,6 +650,19 @@
   color: $r-down;
 }
 
+// The reduction's printed name: read-only and demoted (muted tier), it anchors
+// the credit amount and disabled Ded box to the same name | price | Ded grid
+// as the editable product rows. The Ionic fallback is load-bearing: the base
+// theme does not define --eb-theme-text-muted, and an unresolved var() would
+// inherit the row's credit green.
+.receipt-line-items__credit-label {
+  color: var(--eb-theme-text-muted, var(--ion-color-medium));
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .receipt-line-items__price {
   display: flex;
   align-items: center;

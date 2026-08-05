@@ -5,18 +5,13 @@
  */
 
 import { createSubscriptionService } from '../lib/services/subscription.service';
-import type { createReceiptRepository } from '../repositories';
-import {
-  anniversaryWindowStart,
-  monthStartUTC,
-  RECEIPT_QUOTA_FREE_MONTHLY,
-} from './receipt-quota';
+import { createAIUsageRepository } from '../repositories/ai-usage.repository';
+import { RECEIPT_QUOTA_FREE_MONTHLY } from './receipt-quota';
 
 /**
  * The caller's scan allowance right now.
  *
- * FREE users get RECEIPT_QUOTA_FREE_MONTHLY scans (a numeric count cap) against
- * a window anchored to their SIGN-UP day each month (Plan 2 decision 10): the
+ * FREE users get RECEIPT_QUOTA_FREE_MONTHLY scans (a numeric count cap): the
  * count is the on-ramp, and the upload INSERT enforces it atomically. The
  * window counts ALL consuming (P/C) scans since its start regardless of the
  * tier they were made under, so a user who scanned heavily as premium and then
@@ -24,13 +19,17 @@ import {
  *
  * PREMIUM users have NO count cap (`limit: null`): their scanning is bounded by
  * the shared monthly AI dollar budget (MONTHLY_AI_BUDGET_CENTS), which receipt
- * scans, recipe scans, and general AI all draw from. The calendar-month
- * `windowStart` is still returned for the (unused-for-gating) usage count.
+ * scans, recipe scans, and general AI all draw from.
+ *
+ * Both tiers use the SAME window: the anniversary window from
+ * `AIUsageRepository.getAllowanceWindow` (owner rule 2026-07-29, defect log
+ * D-002/D-003), anchored to the premium activation day and falling back to
+ * the signup day for never-premium users. That keeps the free count and the
+ * premium dollar budget rolling over on the same day.
  * `now` is injectable for deterministic tests.
  */
 export async function getQuotaContext(
   pgUserId: string,
-  receiptRepository: ReturnType<typeof createReceiptRepository>,
   now: Date = new Date(),
 ): Promise<{
   /** Monthly scan count cap (free), or null when there is no count cap (premium). */
@@ -38,26 +37,14 @@ export async function getQuotaContext(
   windowStart: Date | null;
   isPremium: boolean;
 }> {
-  const status =
-    await createSubscriptionService().getSubscriptionStatus(pgUserId);
-  if (!status.isPremium) {
-    // Free allowance resets on the user's sign-up day each month. Fall back to
-    // the calendar month only if the signup date is somehow unavailable.
-    const signupDate = await receiptRepository.getScannerSignupDate(pgUserId);
-    return {
-      limit: RECEIPT_QUOTA_FREE_MONTHLY,
-      windowStart: signupDate
-        ? anniversaryWindowStart(signupDate, now)
-        : monthStartUTC(now),
-      isPremium: false,
-    };
-  }
+  const [status, window] = await Promise.all([
+    createSubscriptionService().getSubscriptionStatus(pgUserId),
+    createAIUsageRepository().getAllowanceWindow(pgUserId, now),
+  ]);
 
-  // Premium: no count cap; bounded by the shared AI dollar budget. The
-  // calendar-month window aligns the usage count with that budget's window.
   return {
-    limit: null,
-    windowStart: monthStartUTC(now),
-    isPremium: true,
+    limit: status.isPremium ? null : RECEIPT_QUOTA_FREE_MONTHLY,
+    windowStart: window.start,
+    isPremium: status.isPremium,
   };
 }

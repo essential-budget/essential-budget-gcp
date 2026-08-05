@@ -33,14 +33,29 @@ export class PushApiService {
   async registerToken(
     token: string,
     platform: PushPlatform = 'web',
-  ): Promise<void> {
-    await this.client.request<{ success: boolean }>(
-      'POST',
-      '/api/push/tokens',
-      {
-        token,
-        platform,
-      },
+  ): Promise<boolean> {
+    const result = await this.client.request<{
+      success: boolean;
+      pushEnabled: boolean;
+    }>('POST', '/api/push/tokens', {
+      token,
+      platform,
+    });
+    // This DEVICE's push switch (D-017). A re-registration never changes it,
+    // so it reflects what the user last chose on this device.
+    return result?.pushEnabled ?? true;
+  }
+
+  /**
+   * Turn push on or off for THIS device only (D-017). The row is kept when
+   * disabling, so the app-start re-registration cannot silently switch the
+   * device back on.
+   */
+  async setTokenEnabled(token: string, enabled: boolean): Promise<void> {
+    await this.client.request<{ success: boolean; pushEnabled: boolean }>(
+      'PUT',
+      '/api/push/tokens/enabled',
+      { token, enabled },
     );
   }
 

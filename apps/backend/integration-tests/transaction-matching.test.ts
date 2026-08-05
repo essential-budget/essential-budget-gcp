@@ -79,7 +79,7 @@ describe('Transaction Matching & History Undo', () => {
     // Create tracking item (for transaction matching)
     trackingItemId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, description, spans_period, auto_pay, sort_order)
       VALUES (
         ${trackingItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId},
         'Grocery Shopping', 'Weekly grocery expenses at various stores',
@@ -97,7 +97,7 @@ describe('Transaction Matching & History Undo', () => {
     // Create non-tracking item
     nonTrackingItemId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
       VALUES (
         ${nonTrackingItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId},
         'Netflix Subscription', false, true, 1
@@ -319,7 +319,7 @@ describe('Transaction Matching & History Undo', () => {
       const undoItemId = randomUUID();
       const undoScheduleId = randomUUID();
       await sql`
-        INSERT INTO flows (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, description, spans_period, auto_pay, sort_order)
         VALUES (
           ${undoItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId},
           'Undo Test Item', 'Item description for undo test',
@@ -428,7 +428,7 @@ describe('Transaction Matching & History Undo', () => {
       // Create an item and history record
       const tempItemId = randomUUID();
       await sql`
-        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
         VALUES (${tempItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Temp Item', true, 20)
       `;
 
@@ -473,7 +473,7 @@ describe('Transaction Matching & History Undo', () => {
       modifiedItemId = randomUUID();
       modifiedScheduleId = randomUUID();
       await sql`
-        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
         VALUES (${modifiedItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'To Be Modified', true, 30)
       `;
 
@@ -580,7 +580,7 @@ describe('Transaction Matching & History Undo', () => {
       const firstItemId = randomUUID();
       const firstScheduleId = randomUUID();
       await sql`
-        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
         VALUES (${firstItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'First Item', true, 40)
       `;
 
@@ -647,7 +647,7 @@ describe('Transaction Matching & History Undo', () => {
       const secondItemId = randomUUID();
       const secondScheduleId = randomUUID();
       await sql`
-        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
         VALUES (${secondItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Second Item', true, 41)
       `;
 
@@ -725,7 +725,7 @@ describe('Transaction Matching & History Undo', () => {
       const cleanItemId = randomUUID();
       const cleanScheduleId = randomUUID();
       await sql`
-        INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, sort_order)
+        INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, sort_order)
         VALUES (${cleanItemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, 'Clean Undo Item', true, 50)
       `;
 

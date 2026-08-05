@@ -66,7 +66,7 @@ describe('delete-event is idempotent (no duplicate D history rows)', () => {
 
     itemId = randomUUID();
     await sql`
-      INSERT INTO flows (id, budget_id, account_id, category_id, name, track_actuals, auto_pay, sort_order)
+      INSERT INTO flows (id, budget_id, account_id, category_id, name, spans_period, auto_pay, sort_order)
       VALUES (${itemId}, ${testBudgetId}, ${accountId}, ${categoryId}, 'Walmart', false, false, 0)
     `;
 
@@ -120,7 +120,6 @@ describe('delete-event is idempotent (no duplicate D history rows)', () => {
           nm: 'Walmart',
           act: accountId,
           cat: categoryId,
-          trk: false,
         },
       },
       FlowEventStatus.Deleted,

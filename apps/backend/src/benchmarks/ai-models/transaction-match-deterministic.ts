@@ -69,7 +69,7 @@ function flattenDeterministicMatches(
     account.events.flatMap((event) =>
       event.matches.map(
         (match) =>
-          `${account.actId}:${event.flowId}:${event.pos}:${event.trk}:${match.hash}`,
+          `${account.actId}:${event.flowId}:${event.pos}:${event.rng}:${match.hash}`,
       ),
     ),
   );

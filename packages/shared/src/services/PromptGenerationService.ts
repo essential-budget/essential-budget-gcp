@@ -491,7 +491,7 @@ ${preCreatedItems.map((item) => `   - "${sanitizeForPrompt(item.nm)}" (account: 
           `flowId: ${flow.flowId}`,
         ];
         if (flow.bnk) parts.push(`bnk: "${sanitizeForPrompt(flow.bnk)}"`);
-        if (flow.isTracking) parts.push('tracking');
+        if (flow.isTracking) parts.push('date-range');
         if (flow.plaidStreamId) parts.push(`pld: ${flow.plaidStreamId}`);
         return `- ${parts.join(' | ')}`;
       })
@@ -542,7 +542,7 @@ Return a JSON object with:
 
 {
   "newFlows": [
-    {"nm": "Flow Name", "bnk": "MERCHANT DESC", "act": "Account Name", "cat": "Category Name", "amt": 1599, "freq": "monthly", "trk": false, "typ": "E", "pld": "streamId-if-from-bank-detection", "reason": "Brief explanation"}
+    {"nm": "Flow Name", "bnk": "MERCHANT DESC", "act": "Account Name", "cat": "Category Name", "amt": 1599, "freq": "monthly", "rng": false, "typ": "E", "pld": "streamId-if-from-bank-detection", "reason": "Brief explanation"}
   ],
   "updates": [
     {"flowId": "existing-flow-uuid", "currentAmt": 40000, "suggestedAmt": 62000, "reason": "Grocery spending averaged $620/mo over last 3 months"}
@@ -564,7 +564,7 @@ Return a JSON object with:
    - Annually (~365 days): annual renewals
    Also include known recurring charges (bank-detected) that have no matching budget flow. Include "pld" with the streamId for those.
 
-2. AMOUNT CHANGES (the "updates" array): Compare actual spending to budgeted amounts over recent months. Flag if actual differs by >15% from budget. For tracking flows, sum all transactions matching the merchant/category over the period. Compare at the flow's own frequency (weekly flows weekly, monthly flows monthly).
+2. AMOUNT CHANGES (the "updates" array): Compare actual spending to budgeted amounts over recent months. Flag if actual differs by >15% from budget. For date-range flows, sum all transactions matching the merchant/category over the period. Compare at the flow's own frequency (weekly flows weekly, monthly flows monthly).
 
 3. FLOWS TO REVIEW (the "removals" array): Budget flows where no matching transactions appear in recent history (3+ months), suggesting the charge stopped. Match by bnk field or name similarity to transaction descriptions. IMPORTANT: Flows with a "pld" field came from bank-detected recurring charges. Check these against the KNOWN RECURRING CHARGES section by matching the pld value to a streamId. If the stream is still listed there, the flow is still active — do NOT flag it for removal.
 
@@ -574,9 +574,9 @@ Return a JSON object with:
 
 6. Reference existing flowId exactly for updates and removals.
 
-7. TRACKING:
-   - "trk": true → Discretionary variable spending (groceries, gas, dining, rideshare, coffee, fast food)
-   - "trk": false → Fixed predictable charges (subscriptions, rent, insurance, salary)
+7. DATE RANGE ("rng"):
+   - "rng": true → Discretionary variable spending across the period (groceries, gas, dining, rideshare, coffee, fast food)
+   - "rng": false → Fixed predictable charges due on a date (subscriptions, rent, insurance, salary)
    - Default to false when unsure.
 
 8. "typ": "I" for income (inflow), "E" for expense (outflow).
@@ -624,14 +624,14 @@ ${
           const pos = event.pos ?? 0;
           // bnk from transformed format or nested item
           const bnk = event.bnk || event.item?.bnk;
-          // trk from transformed format or nested item
-          const trk = event.trk || event.item?.trk;
+          // rng from transformed format or nested item
+          const rng = event.rng || event.item?.rng;
 
           return `${i + 1}. ${name} | $${(amount / 100).toFixed(
             2,
           )} | ${date} | flowId:${flowId} | pos:${pos}${
             bnk ? ` | BNK:${bnk}` : ''
-          }${trk ? ' | trk:true' : ''}${
+          }${rng ? ' | rng:true' : ''}${
             event.periodStart
               ? ` | Period:${event.periodStart}-${event.periodEnd}`
               : ''
@@ -670,10 +670,10 @@ All three criteria are equally important for a confident match:
 
 === FLOW TYPES ===
 
-FIXED FLOWS (no trk flag): Match ONE transaction per scheduled occurrence
+FIXED FLOWS (no rng flag): Match ONE transaction per scheduled occurrence
 - All applicable criteria must align (date, amount, and BNK if present)
 
-TRACKING FLOWS (trk=true): Match ALL transactions in the period by category
+DATE-RANGE FLOWS (rng=true): Match ALL transactions in the period by category
 - Match by category type (groceries→supermarkets, gas→stations, dining→restaurants)
 - Budget amount represents spending limit, not exact match
 
@@ -689,14 +689,14 @@ TRANSFERS: Match debits from source account OR credits to destination account
       {
         "flowId": "flow_uuid_from_scheduled_flow",
         "pos": 1,
-        "trk": false,
+        "rng": false,
         "matches": [{"hash": "hash_from_transaction"}]
       }
     ]
   }
 ]
 
-Field abbreviations: actId=account ID, flowId=flow ID, pos=position, trk=tracking
+Field abbreviations: actId=account ID, flowId=flow ID, pos=position, rng=due over a date range
 
 === CRITICAL RULES ===
 

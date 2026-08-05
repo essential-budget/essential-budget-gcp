@@ -10,12 +10,12 @@ export const AI_FEATURE_IDS = [
   'budget-create',
   'budget-analyze',
   'receipt-parse',
-  'receipt-product-clarify',
   'product-flow-map',
   'recipe-scan',
   'theme-colors',
   'icon-metadata-text',
   'icon-metadata-vision',
+  'recipe-photo-review',
 ] as const;
 
 export type AIFeatureId = (typeof AI_FEATURE_IDS)[number];
@@ -29,7 +29,7 @@ export const STABLE_GEMINI_MODEL_IDS = [
 export type StableGeminiModelId = (typeof STABLE_GEMINI_MODEL_IDS)[number];
 
 export const ACCEPTED_AI_BENCHMARK_DIGEST =
-  '0349ea1576776edb4fb853d033543ab62e3cc20346e00d95a77b171bdebae61a';
+  'cc52648cf993c383280261777f79406e787de881467a43d40ed7a61943587695';
 
 interface FeatureModelSelection {
   model: StableGeminiModelId;
@@ -74,10 +74,6 @@ export const AI_MODEL_POLICY = {
       model: 'gemini-3.5-flash-lite',
       baselineFallback: false,
     },
-    'receipt-product-clarify': {
-      model: 'gemini-3.5-flash-lite',
-      baselineFallback: false,
-    },
     'product-flow-map': {
       model: 'gemini-3.5-flash-lite',
       baselineFallback: false,
@@ -98,6 +94,13 @@ export const AI_MODEL_POLICY = {
       model: 'gemini-3.5-flash-lite',
       baselineFallback: false,
     },
+    // Recipe photo moderation. Judges food relevance and appropriateness only;
+    // adult, violent and racy imagery is Vision SafeSearch's job and never
+    // reaches this model. Platform cost, so it never draws a user's AI budget.
+    'recipe-photo-review': {
+      model: 'gemini-3.5-flash-lite',
+      baselineFallback: false,
+    },
   } satisfies Record<AIFeatureId, FeatureModelSelection>,
 } as const;
 
@@ -106,7 +109,6 @@ export const TRACKED_AI_ENDPOINT_FEATURES = {
   'budget-create': 'budget-create',
   'budget-analyze': 'budget-analyze',
   'receipt-parse': 'receipt-parse',
-  'receipt-product-clarify': 'receipt-product-clarify',
   'product-mapping-suggest': 'product-flow-map',
   'recipe-scan': 'recipe-scan',
   'theme-colors': 'theme-colors',
@@ -115,6 +117,11 @@ export const TRACKED_AI_ENDPOINT_FEATURES = {
 export const DIRECT_PROVIDER_AI_FEATURE_IDS = [
   'icon-metadata-text',
   'icon-metadata-vision',
+  // Moderation is a platform cost, not the user's spend, so it must not go
+  // through the tracked provider: that gates on the $5 monthly budget
+  // unconditionally, which would make an upload fail for a user who had simply
+  // used their allowance elsewhere.
+  'recipe-photo-review',
 ] as const satisfies readonly AIFeatureId[];
 
 export function getAIModelForFeature(

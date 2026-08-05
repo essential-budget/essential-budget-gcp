@@ -53,6 +53,17 @@ export const DeletePushTokenSchema = z.object({
   token: z.string().min(1).max(4096),
 });
 
+/**
+ * PUT /api/push/tokens/enabled body: turn push on or off for ONE device
+ * (defect D-017). The settings toggle is labelled "Enable on this device", so
+ * it writes the token's own switch rather than the account-level master flag,
+ * which used to stop push on every device at once.
+ */
+export const SetPushTokenEnabledSchema = z.object({
+  token: z.string().min(1).max(4096),
+  enabled: z.boolean(),
+});
+
 export type NotificationChannelPref = z.infer<
   typeof NotificationChannelPrefSchema
 >;
@@ -64,3 +75,4 @@ export type UpdateNotificationPrefs = z.infer<
 export type PushPlatform = z.infer<typeof PushPlatformSchema>;
 export type RegisterPushToken = z.infer<typeof RegisterPushTokenSchema>;
 export type DeletePushToken = z.infer<typeof DeletePushTokenSchema>;
+export type SetPushTokenEnabled = z.infer<typeof SetPushTokenEnabledSchema>;

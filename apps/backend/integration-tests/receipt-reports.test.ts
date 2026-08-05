@@ -370,7 +370,13 @@ describe('prices report', () => {
   });
 
   test('price detail returns chronological points and null for unknown products', async () => {
-    const detail = await buildPriceDetailReport(userId, budgetId, 'milk', sql);
+    const detail = await buildPriceDetailReport(
+      userId,
+      budgetId,
+      'milk',
+      null,
+      sql,
+    );
     expect(detail).not.toBeNull();
     expect(detail!.points.map((p) => p.date)).toEqual([
       '2026-01-10',
@@ -381,7 +387,13 @@ describe('prices report', () => {
     expect(detail!.points[2].rate).toBeCloseTo(340, 0);
     expect(detail!.community).toBeNull(); // not sharing
 
-    const none = await buildPriceDetailReport(userId, budgetId, 'caviar', sql);
+    const none = await buildPriceDetailReport(
+      userId,
+      budgetId,
+      'caviar',
+      null,
+      sql,
+    );
     expect(none).toBeNull();
   });
 });
@@ -532,6 +544,7 @@ describe('RLS', () => {
       strangerId,
       budgetId,
       'milk',
+      null,
       sql,
     );
     expect(detail).toBeNull();

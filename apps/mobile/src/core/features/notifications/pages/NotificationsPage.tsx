@@ -76,7 +76,10 @@ const NotificationsPage: React.FC = () => {
   const handleSelect = (notificationId: string) => {
     setSelectedId(notificationId);
     const target = notifications?.find((n) => n.id === notificationId);
-    if (target && !target.readAt) {
+    // The app-update row stays unread until the update is applied (D-008):
+    // its read state is synthesized server-side, so marking it here would
+    // only flicker read until the next refetch.
+    if (target && !target.readAt && target.type !== 'app_update') {
       markAsRead([notificationId]);
     }
   };

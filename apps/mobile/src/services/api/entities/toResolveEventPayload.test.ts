@@ -25,7 +25,8 @@ const fatEvent = {
     act: 'b3b1f6a0-0000-4000-8000-000000000003',
     cat: 'b3b1f6a0-0000-4000-8000-000000000004',
     xfr: undefined,
-    trk: true,
+    prg: true,
+    rng: true,
     // The fat part: every schedule on the item
     sch: [{ id: 's1' }, { id: 's2' }, { id: 's3' }],
     sort: 1,
@@ -62,7 +63,7 @@ describe('toResolveEventPayload (C-M4)', () => {
       ].sort(),
     );
     expect(Object.keys(payload.item).sort()).toEqual(
-      ['act', 'cat', 'des', 'id', 'nm', 'trk', 'xfr'].sort(),
+      ['act', 'cat', 'des', 'id', 'nm', 'prg', 'rng', 'xfr'].sort(),
     );
     expect(Object.keys(payload.change!).sort()).toEqual(
       ['act', 'amt', 'cat', 'des', 'id', 'nm', 'pdOn', 'xfr'].sort(),

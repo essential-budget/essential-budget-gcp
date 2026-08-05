@@ -22,7 +22,7 @@ import {
 const MOCK_RESPONSES: Record<string, string> = {
   // Transaction matching response - new schema format
   // Returns array of account events with abbreviated field names:
-  // [{ actId, events: [{ flowId, pos, trk, matches: [{ hash }] }] }]
+  // [{ actId, events: [{ flowId, pos, rng, matches: [{ hash }] }] }]
   // Using mock UUIDs - in real usage these would be actual item/account UUIDs
   'transaction-match': JSON.stringify([
     {
@@ -31,7 +31,7 @@ const MOCK_RESPONSES: Record<string, string> = {
         {
           flowId: 'mock-item-uuid-0000-0000-000000000001',
           pos: 0,
-          trk: false,
+          rng: false,
           matches: [
             {
               hash: 'abc123def456789012345678901234567890123456789012345678901234',
@@ -41,7 +41,7 @@ const MOCK_RESPONSES: Record<string, string> = {
         {
           flowId: 'mock-item-uuid-0000-0000-000000000002',
           pos: 0,
-          trk: true,
+          rng: true,
           matches: [
             {
               hash: 'def456abc789012345678901234567890123456789012345678901234567',
@@ -121,7 +121,7 @@ const MOCK_RESPONSES: Record<string, string> = {
         cat: 'Subscriptions',
         auto: true,
         bnk: 'STREAMINGCO.COM', // Bank statement pattern for matching
-        trk: true, // Transaction Tracking
+        trk: true, // AI wire: variable spending -> maps to prg+rng on import
         sch: [
           {
             amt: 1599, // $15.99 in cents

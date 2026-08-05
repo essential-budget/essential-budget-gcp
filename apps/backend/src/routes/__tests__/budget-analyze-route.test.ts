@@ -71,8 +71,24 @@ const realPlaidHelpers = await import('../../services/plaid-budget.helpers');
 const realPlaidHelpersBarrel = { ...realPlaidHelpers };
 mock.module('../../services/plaid-budget.helpers', () => ({
   ...realPlaidHelpersBarrel,
-  rejectPlaidBudgetIfNotAuthorized: async () => undefined,
-  getBudgetPlaidLinkState: async () => ({ activeLinkedAccountCount }),
+  rejectPlaidBudgetIfNotAuthorized: (async (...args: never[]) =>
+    routeMockActive
+      ? undefined
+      : (
+          realPlaidHelpersBarrel.rejectPlaidBudgetIfNotAuthorized as (
+            ...a: never[]
+          ) => unknown
+        )(
+          ...args,
+        )) as typeof realPlaidHelpersBarrel.rejectPlaidBudgetIfNotAuthorized,
+  getBudgetPlaidLinkState: (async (...args: never[]) =>
+    routeMockActive
+      ? { activeLinkedAccountCount }
+      : (
+          realPlaidHelpersBarrel.getBudgetPlaidLinkState as (
+            ...a: never[]
+          ) => unknown
+        )(...args)) as typeof realPlaidHelpersBarrel.getBudgetPlaidLinkState,
   syncPlaidDataForAnalysis: async () =>
     plaidDataNull
       ? null
@@ -91,8 +107,19 @@ mock.module('../../services/plaid-budget.helpers', () => ({
         },
 }));
 
+const realTelemetry = {
+  ...(await import('../../services/compare-budget.telemetry')),
+};
 mock.module('../../services/compare-budget.telemetry', () => ({
-  recordCompareBudgetInvocation: () => undefined,
+  ...realTelemetry,
+  recordCompareBudgetInvocation: ((...args: never[]) =>
+    routeMockActive
+      ? undefined
+      : (
+          realTelemetry.recordCompareBudgetInvocation as (
+            ...a: never[]
+          ) => unknown
+        )(...args)) as typeof realTelemetry.recordCompareBudgetInvocation,
 }));
 
 // AI-consuming paths: premium gate + tracked provider. Capture-then-delegate
@@ -141,35 +168,66 @@ mock.module('../../lib/services/ai-provider-tracked.service', () => ({
       : realCreateTrackedAIProvider(...args),
 }));
 
+const realRateLimiter = { ...(await import('../../utils/rate-limiter')) };
 mock.module('../../utils/rate-limiter', () => ({
-  checkRateLimit: async () => ({ allowed: true }),
-  RATE_LIMITS: new Proxy(
-    {},
-    { get: () => ({ windowMs: 1000, max: 5 }) },
-  ) as Record<string, unknown>,
+  ...realRateLimiter,
+  checkRateLimit: ((
+    ...args: Parameters<typeof realRateLimiter.checkRateLimit>
+  ) =>
+    routeMockActive
+      ? Promise.resolve({ allowed: true } as never)
+      : realRateLimiter.checkRateLimit(
+          ...args,
+        )) as typeof realRateLimiter.checkRateLimit,
+  RATE_LIMITS: new Proxy(realRateLimiter.RATE_LIMITS, {
+    get: (target, prop, receiver) =>
+      routeMockActive
+        ? { windowMs: 1000, max: 5 }
+        : Reflect.get(target, prop, receiver),
+  }) as typeof realRateLimiter.RATE_LIMITS,
 }));
 
+const realUserHelpers = { ...(await import('../../utils/user-helpers')) };
 mock.module('../../utils/user-helpers', () => ({
-  getAuthenticatedPgUser: async () => ({ id: PG_USER_ID }),
+  ...realUserHelpers,
+  getAuthenticatedPgUser: ((...args: never[]) =>
+    routeMockActive
+      ? Promise.resolve({ id: PG_USER_ID } as never)
+      : (realUserHelpers.getAuthenticatedPgUser as (...a: never[]) => unknown)(
+          ...args,
+        )) as typeof realUserHelpers.getAuthenticatedPgUser,
 }));
 
+const realDb = await import('../../db/config');
+// The handler's raw sql is used for the budget_access gate and (file path)
+// the accounts lookup - dispatch on the query text.
+const analyzeStubSql = (strings: TemplateStringsArray) => {
+  const q = Array.isArray(strings) ? strings.join(' ') : String(strings);
+  // NOTE: the accounts lookup ALSO contains a budget_access EXISTS
+  // subquery, so it must be matched first.
+  if (/FROM accounts a/.test(q))
+    return Promise.resolve([{ id: ACC, name: 'Checking' }]);
+  if (/FROM budget_access ba/.test(q))
+    return Promise.resolve([{ permission: 'owner' }]);
+  return Promise.resolve([]);
+};
 mock.module('../../db/config', () => ({
-  // The handler's raw sql is used for the budget_access gate and (file path)
-  // the accounts lookup - dispatch on the query text.
-  sql: (strings: TemplateStringsArray) => {
-    const q = Array.isArray(strings) ? strings.join(' ') : String(strings);
-    // NOTE: the accounts lookup ALSO contains a budget_access EXISTS
-    // subquery, so it must be matched first.
-    if (/FROM accounts a/.test(q))
-      return Promise.resolve([{ id: ACC, name: 'Checking' }]);
-    if (/FROM budget_access ba/.test(q))
-      return Promise.resolve([{ permission: 'owner' }]);
-    return Promise.resolve([]);
-  },
-  transaction: async (cb: (tx: unknown) => unknown) =>
-    cb(() => Promise.resolve([])),
-  checkConnection: async () => true,
-  closeConnection: async () => {},
+  sql: new Proxy(realDb.sql, {
+    apply: (target, thisArg, args) =>
+      routeMockActive
+        ? analyzeStubSql(args[0] as TemplateStringsArray)
+        : Reflect.apply(target, thisArg, args as never[]),
+    get: (target, prop, receiver) =>
+      routeMockActive ? undefined : Reflect.get(target, prop, receiver),
+  }),
+  transaction: async (cb: (tx: unknown) => Promise<unknown>) =>
+    routeMockActive
+      ? cb(() => Promise.resolve([]))
+      : realDb.transaction(async (tx) => cb(tx)),
+  checkConnection: async () =>
+    routeMockActive ? true : realDb.checkConnection(),
+  closeConnection: async () =>
+    routeMockActive ? undefined : realDb.closeConnection(),
 }));
 
 const delegatingFlowFactory = (

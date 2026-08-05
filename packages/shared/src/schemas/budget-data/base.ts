@@ -159,6 +159,8 @@ export const baseFlowSchema = z
     cat: z.string().min(1).max(50), // Category name
     xfr: z.string().max(50).optional(), // Transfer destination account
     auto: z.boolean().optional(),
+    // AI wire: `trk` means "variable spending tracked across the period"
+    // (e.g. groceries). importBudget maps it to prg+rng on the created flow.
     trk: z.boolean().optional(),
     bnk: z.string().max(100).optional(), // Bank merchant pattern
     pld: z.string().optional(), // Plaid recurring stream ID for deterministic sync
@@ -177,6 +179,10 @@ export const baseBackupFlowSchema = z
     cat: z.string().min(1).max(50), // Category name
     xfr: z.string().max(50).optional(), // Transfer destination account
     auto: z.boolean().optional(),
+    // Post-109 backups carry prg/rng; `trk` is accepted for pre-109 backups
+    // (restore maps trk:true to both settings on).
+    prg: z.boolean().optional(),
+    rng: z.boolean().optional(),
     trk: z.boolean().optional(),
     bnk: z.string().max(100).optional(), // Bank merchant pattern
     pld: z.string().optional(), // Plaid recurring stream ID for deterministic sync

@@ -70,7 +70,7 @@ export function mergeResolvedItemsIntoEvents(
   }
 
   // Create a map of history entries by flowId, scheduleId, and position for quick lookup
-  // Using schId in the key is critical for items with multiple one-time schedules,
+  // Using schId in the key is critical for flows with multiple one-time schedules,
   // which all have pos=1 but different schedule IDs.
   const historyMap = new Map<string, HistoryItem>();
   historyItems.forEach((historyItem) => {
@@ -322,7 +322,7 @@ export function mergeResolvedItemsIntoEvents(
       historyId: historyItem.id,
     };
 
-    // Determine account for the item
+    // Determine account for the flow
     let account: Account;
     if (historyItem.actId && accountMap.has(historyItem.actId)) {
       // Account still exists, use current account data
@@ -343,7 +343,7 @@ export function mergeResolvedItemsIntoEvents(
       };
     }
 
-    // Now populate the item with all required fields
+    // Now populate the flow with all required fields
     // Mark position as resolved or deleted based on history status
     const isDeleted = historyItem.sts === FlowEventStatus.Deleted;
     newEvent.item = {
