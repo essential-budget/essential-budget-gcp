@@ -5,7 +5,7 @@ import {
   type AccountDeletionResult,
 } from '../services/account-deletion.service';
 import { createAccountDeletionDeps } from '../services/account-deletion.deps';
-import { sendEmail } from '../services/email.service';
+import { sendEmail, brandedEmailHtml } from '../services/email.service';
 
 /**
  * Inactive-account removal (Privacy Policy "Data Retention"): an account
@@ -60,9 +60,10 @@ export interface InactiveAccountRow {
 }
 
 /**
- * The removal-notice email. Exported for tests; the copy mirrors the
- * in-app and push wording (notificationPresentation.ts,
- * push-dispatch.service.ts).
+ * The removal-notice email. Exported for tests; it carries the same facts
+ * as the in-app and push wording (notificationPresentation.ts,
+ * push-dispatch.service.ts) in a warmer register, since it goes to someone
+ * who tried the app and moved on.
  */
 export function buildAccountRemovalNoticeEmail(
   graceDays: number,
@@ -70,15 +71,22 @@ export function buildAccountRemovalNoticeEmail(
 ): { subject: string; html: string; text: string } {
   const subject = `Your Essential Budget account will be removed in ${graceDays} days`;
   const text =
-    `Your Essential Budget account has not been signed in to for ${INACTIVITY_MONTHS} months, ` +
-    `so it is scheduled for removal in ${graceDays} days, along with the budgets and data it holds.\n\n` +
-    `Signing in again is all it takes to keep it, and cancels the removal automatically: ${appUrl}\n\n` +
-    `If you want the account removed, no action is needed.`;
-  const html =
-    `<p>Your Essential Budget account has not been signed in to for ${INACTIVITY_MONTHS} months, ` +
-    `so it is scheduled for removal in ${graceDays} days, along with the budgets and data it holds.</p>` +
-    `<p><a href="${appUrl}">Signing in again</a> is all it takes to keep it, and cancels the removal automatically.</p>` +
-    `<p>If you want the account removed, no action is needed.</p>`;
+    `Thanks for trying Essential Budget. It looks like you haven't signed in for ` +
+    `${INACTIVITY_MONTHS} months, so your account is scheduled for removal in ${graceDays} days, ` +
+    `along with the budgets and data it holds.\n\n` +
+    `If you'd like to keep it, signing in again is all it takes, and the removal is ` +
+    `canceled automatically: ${appUrl}\n\n` +
+    `If you're finished with Essential Budget, no action is needed. Either way, we ` +
+    `appreciate you giving it a try.`;
+  const html = brandedEmailHtml(
+    `<p>Thanks for trying Essential Budget. It looks like you haven't signed in for ` +
+      `${INACTIVITY_MONTHS} months, so your account is scheduled for removal in ${graceDays} days, ` +
+      `along with the budgets and data it holds.</p>` +
+      `<p>If you'd like to keep it, <a href="${appUrl}">signing in again</a> is all it takes, ` +
+      `and the removal is canceled automatically.</p>` +
+      `<p>If you're finished with Essential Budget, no action is needed. Either way, we ` +
+      `appreciate you giving it a try.</p>`,
+  );
   return { subject, html, text };
 }
 

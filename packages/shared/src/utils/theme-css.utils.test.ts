@@ -8,8 +8,10 @@ import { describe, it, expect } from 'vitest';
 import {
   themeVariantToCssProperties,
   generateThemeCss,
+  generateIonicColorOverrides,
   getFontFamilyCss,
 } from './theme-css.utils';
+import { getContrastRatio } from './ColorContrastUtils';
 import type { ThemeVariant } from '../schemas/budget-tracker/theme.schema';
 import { ThemeVariantSchema } from '../schemas/budget-tracker/theme.schema';
 
@@ -163,6 +165,109 @@ describe('theme-css.utils', () => {
       expect(css['--eb-theme-font-heading']).toContain('BlinkMacSystemFont');
       expect(css['--eb-theme-font-body']).toContain('Georgia');
       expect(css['--eb-theme-font-body']).toContain('Times New Roman');
+    });
+  });
+
+  describe('generateIonicColorOverrides', () => {
+    const colors = createTestThemeVariant().colors;
+
+    it('maps --ion-color-dark to the contrast-enforced text color', () => {
+      const overrides = generateIonicColorOverrides(colors);
+      // Test palette text (#212529) already clears 4.5:1 on white.
+      expect(overrides['--ion-color-dark']).toBe('#212529'.toUpperCase());
+      expect(overrides['--ion-color-dark-contrast']).toBe(colors.background);
+      expect(overrides['--ion-color-dark-rgb']).toBe('33, 37, 41');
+    });
+
+    it('provides rgb companions for text and background', () => {
+      const overrides = generateIonicColorOverrides(colors);
+      expect(overrides['--ion-text-color-rgb']).toBe('33, 37, 41');
+      expect(overrides['--ion-background-color-rgb']).toBe('255, 255, 255');
+    });
+
+    it('forces text to black or white when the theme pairing lacks contrast', () => {
+      const overrides = generateIonicColorOverrides({
+        ...colors,
+        text: '#888888',
+        background: '#777777',
+      });
+      expect(['#000000', '#FFFFFF']).toContain(overrides['--ion-text-color']);
+      expect(overrides['--ion-color-dark']).toBe(overrides['--ion-text-color']);
+    });
+
+    it('generates the full stepped-color ladders between background and text', () => {
+      const overrides = generateIonicColorOverrides(colors);
+      // Low steps are surface/hairline roles: raw mixes stay subtle.
+      expect(overrides['--ion-color-step-150']).toBe('#dededf');
+      expect(overrides['--ion-color-step-50']).toBeDefined();
+      expect(overrides['--ion-color-step-950']).toBeDefined();
+      // Steps 400+ are text roles (card content is step-550): WCAG AA holds.
+      for (const step of [400, 550, 600, 850]) {
+        for (const surface of ['#ffffff', '#f1f3f5']) {
+          expect(
+            getContrastRatio(overrides[`--ion-color-step-${step}`], surface),
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      expect(overrides['--ion-text-color-step-500']).toBe('#909294');
+      // Background steps 50/100 stay the semantic surfaces...
+      expect(overrides['--ion-background-color-step-50']).toBe(
+        colors.backgroundAlt,
+      );
+      expect(overrides['--ion-background-color-step-100']).toBe(colors.surface);
+      // ...while the rest of the ladder is filled in.
+      expect(overrides['--ion-background-color-step-150']).toBeDefined();
+      expect(overrides['--ion-background-color-step-950']).toBeDefined();
+    });
+  });
+
+  describe('muted text contrast enforcement (D-037)', () => {
+    // Easter-like dark pairing: textSecondary sat near 3.0:1 on surfaceAlt.
+    const darkColors = {
+      ...createTestThemeVariant().colors,
+      background: '#2C1E19',
+      surface: '#483730',
+      surfaceAlt: '#56443C',
+      text: '#FDEEE7',
+      textSecondary: '#D1B7AC',
+      textMuted: '#A98F83',
+    };
+
+    it('forces --ion-color-medium and its shade to 4.5:1 on every surface', () => {
+      const overrides = generateIonicColorOverrides(darkColors);
+      for (const surface of ['#2C1E19', '#483730', '#56443C']) {
+        expect(
+          getContrastRatio(overrides['--ion-color-medium'], surface),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          getContrastRatio(overrides['--ion-color-medium-shade'], surface),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('forces the --eb-theme text ramp to 4.5:1 on every surface', () => {
+      const variant = createTestThemeVariant();
+      variant.colors = darkColors;
+      const properties = themeVariantToCssProperties(variant);
+      for (const varName of [
+        '--eb-theme-text',
+        '--eb-theme-text-secondary',
+        '--eb-theme-text-muted',
+      ]) {
+        for (const surface of ['#2C1E19', '#483730', '#56443C']) {
+          expect(
+            getContrastRatio(properties[varName], surface),
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+
+    it('leaves already-compliant colors untouched', () => {
+      const overrides = generateIonicColorOverrides({
+        ...createTestThemeVariant().colors,
+        textSecondary: '#495057',
+      });
+      expect(overrides['--ion-color-medium']).toBe('#495057'.toUpperCase());
     });
   });
 

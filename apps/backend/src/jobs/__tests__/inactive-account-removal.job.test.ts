@@ -69,9 +69,23 @@ describe('buildAccountRemovalNoticeEmail', () => {
     );
     expect(email.text).toContain(`${INACTIVITY_MONTHS} months`);
     expect(email.text).toContain('https://my.eb.app');
-    expect(email.text).toContain('cancels the removal automatically');
+    expect(email.text).toContain('canceled automatically');
     expect(email.html).toContain('<a href="https://my.eb.app">');
-    expect(email.html).toContain('If you want the account removed');
+    // The appreciative register (owner direction, 2026-08-05) alongside the
+    // no-action-needed fact.
+    expect(email.text).toContain('Thanks for trying Essential Budget');
+    expect(email.html).toContain('no action is needed');
+  });
+
+  it('carries the brand header (logo + wordmark) in the HTML body only', () => {
+    const email = buildAccountRemovalNoticeEmail(REMOVAL_NOTICE_DAYS);
+
+    expect(email.html).toContain('https://eb.app/images/logo/eb-logo-main.png');
+    expect(email.html).toContain('alt="Essential Budget Logo"');
+    // The wordmark next to the logo, as in the site's .logo lockup.
+    expect(email.html).toContain('>Essential Budget</td>');
+    // Plain text stays plain: no image URL in the text part.
+    expect(email.text).not.toContain('eb-logo-main.png');
   });
 });
 

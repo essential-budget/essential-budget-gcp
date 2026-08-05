@@ -127,6 +127,7 @@ import { BalanceChangeToastMount } from '@/hooks/BalanceChangeToastMount';
 import {
   ThemeContext,
   useThemeApplication,
+  appDarkModeClasses,
   type CustomThemeState,
 } from '@/core/contexts/ThemeContext';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -677,8 +678,11 @@ const App: React.FC = () => {
     isLoading: false,
   });
 
-  // Apply custom theme to DOM when it changes
-  useThemeApplication(isDark ?? false, customTheme);
+  // Apply custom theme to DOM when it changes. While a custom theme is
+  // applied, Ionic's `ion-palette-dark` class must stay off <html> and
+  // IonApp: dark.class.css would re-scope every --ion-* variable over the
+  // theme's values (pages then render default dark instead of the theme).
+  const customThemeApplied = useThemeApplication(isDark ?? false, customTheme);
 
   // Compute palette and background color for dynamic category/account colors
   const { palette, backgroundColor } = useMemo(() => {
@@ -755,16 +759,22 @@ const App: React.FC = () => {
     initializeThemes();
   }, []);
 
+  // Sync Ionic's dark palette class on <html>. ThemeContext removes the class
+  // when it applies a custom theme and restores it when it clears one; this
+  // effect enforces the same rule (via customThemeApplied), so effect ordering
+  // between the two can never leave a stale class behind.
+  useEffect(() => {
+    if (isDark !== null) {
+      document.documentElement.classList.toggle(
+        'ion-palette-dark',
+        isDark && !customThemeApplied,
+      );
+    }
+  }, [isDark, customThemeApplied]);
+
   useEffect(() => {
     // Only save theme if it's been initialized
     if (isDark !== null) {
-      // Apply theme class to html element to sync with index.html
-      if (isDark) {
-        document.documentElement.classList.add('ion-palette-dark');
-      } else {
-        document.documentElement.classList.remove('ion-palette-dark');
-      }
-
       const saveTheme = async () => {
         try {
           await Preferences.set({
@@ -875,7 +885,7 @@ const App: React.FC = () => {
     return null;
   }
 
-  const darkClasses = isDark ? ['dark', 'ion-palette-dark'] : [];
+  const darkClasses = appDarkModeClasses(isDark, customThemeApplied);
 
   return (
     <IonApp className={darkClasses.join(' ')}>

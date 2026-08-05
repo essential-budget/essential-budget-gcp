@@ -134,11 +134,11 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   const { platform, isInstalled } = usePWAInstall();
   const { presentError } = useAppToast();
 
-  // Draft state; persisted on Save. `pushEnabled` is THIS DEVICE's switch
-  // (D-017), not the account-level flag it used to be: turning it off here
-  // once stopped push on every device the user owned. It is applied
-  // immediately rather than on Save, because enabling also runs the OS
-  // permission prompt and token registration, which cannot be deferred.
+  // Every control applies immediately; there is no Save. `pushEnabled` is
+  // THIS DEVICE's switch (D-017), not the account-level flag it used to be:
+  // turning it off here once stopped push on every device the user owned. It
+  // goes through the token endpoint (OS permission prompt + registration);
+  // everything else persists through updatePrefs on each change.
   const [pushEnabled, setPushEnabled] = useState(false);
   const [types, setTypes] = useState<NotificationPrefs['types']>({});
   const [digestFrequency, setDigestFrequency] =
@@ -147,7 +147,8 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   const [includePastDue, setIncludePastDue] = useState(false);
   const [deliveryHour, setDeliveryHour] = useState(9);
 
-  // Re-seed the draft each time the modal opens.
+  // Re-seed local state whenever the modal opens or canonical prefs land
+  // (each successful updatePrefs response flows back through here).
   useEffect(() => {
     if (!isOpen) return;
     // Seeded from the device's own switch, falling back to the account flag
@@ -159,6 +160,24 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     setIncludePastDue(prefs?.includePastDue ?? false);
     setDeliveryHour(prefs?.deliveryHour ?? 9);
   }, [isOpen, prefs, deviceEnabled]);
+
+  /**
+   * Persist one preference change immediately. On failure, surface the error
+   * and roll local state back to the last canonical prefs so the controls
+   * never show a state the server rejected.
+   */
+  const applyPrefsUpdate = (
+    updates: Parameters<typeof updatePrefs>[0],
+  ): void => {
+    updatePrefs(updates).catch(() => {
+      presentError("Couldn't save notification settings");
+      setTypes(prefs?.types ?? {});
+      setDigestFrequency(prefs?.digestFrequency ?? 'daily');
+      setDigestWeekday(prefs?.digestWeekday ?? 1);
+      setIncludePastDue(prefs?.includePastDue ?? false);
+      setDeliveryHour(prefs?.deliveryHour ?? 9);
+    });
+  };
 
   // Live recovery: when the user unblocks notifications in browser settings
   // and returns, the hook observes denied -> granted (and registers the
@@ -198,10 +217,14 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     channel: 'inApp' | 'push',
     value: boolean,
   ) => {
-    setTypes((prev) => ({
-      ...prev,
-      [type]: { ...prev[type], [channel]: value },
-    }));
+    // Send the full merged map so rapid consecutive toggles converge (each
+    // request carries every change made so far; last write wins).
+    const next = {
+      ...types,
+      [type]: { ...types[type], [channel]: value },
+    };
+    setTypes(next);
+    applyPrefsUpdate({ types: next });
   };
 
   /**
@@ -244,26 +267,11 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
     }
   };
 
-  const handleSave = async () => {
-    // `pushEnabled` is NOT sent: it is this device's switch now, already
-    // applied through the token endpoint. Sending it here is exactly what
-    // made one device's toggle silence every device (D-017).
-    await updatePrefs({
-      types,
-      digestFrequency,
-      digestWeekday,
-      includePastDue,
-      deliveryHour,
-    });
-    onClose();
-  };
-
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
       title="Notification Settings"
-      onSave={handleSave}
       className="notification-settings-modal"
     >
       <IonList>
@@ -271,7 +279,8 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
           <IonLabel className="ion-text-wrap">
             <p>
               These settings control how you are alerted. Every notification
-              always appears on the notifications page.
+              always appears on the notifications page. Changes are saved
+              automatically.
             </p>
           </IonLabel>
         </IonItem>
@@ -404,9 +413,11 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
           <IonSelect
             slot="end"
             value={digestFrequency}
-            onIonChange={(e) =>
-              setDigestFrequency(e.detail.value as DigestFrequency)
-            }
+            onIonChange={(e) => {
+              const value = e.detail.value as DigestFrequency;
+              setDigestFrequency(value);
+              applyPrefsUpdate({ digestFrequency: value });
+            }}
             interface="popover"
             aria-label="Bill reminder frequency"
           >
@@ -421,7 +432,11 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
             <IonSelect
               slot="end"
               value={digestWeekday}
-              onIonChange={(e) => setDigestWeekday(Number(e.detail.value))}
+              onIonChange={(e) => {
+                const value = Number(e.detail.value);
+                setDigestWeekday(value);
+                applyPrefsUpdate({ digestWeekday: value });
+              }}
               interface="popover"
               aria-label="Weekly digest day of week"
             >
@@ -442,7 +457,10 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
           <EBToggle
             slot="end"
             checked={includePastDue}
-            onIonChange={(e) => setIncludePastDue(e.detail.checked)}
+            onIonChange={(e) => {
+              setIncludePastDue(e.detail.checked);
+              applyPrefsUpdate({ includePastDue: e.detail.checked });
+            }}
             aria-label="Show past-due bills"
           />
         </IonItem>
@@ -452,7 +470,11 @@ const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
           <IonSelect
             slot="end"
             value={deliveryHour}
-            onIonChange={(e) => setDeliveryHour(Number(e.detail.value))}
+            onIonChange={(e) => {
+              const value = Number(e.detail.value);
+              setDeliveryHour(value);
+              applyPrefsUpdate({ deliveryHour: value });
+            }}
             interface="popover"
             aria-label="Bill reminder delivery time"
           >

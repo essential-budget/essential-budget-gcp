@@ -366,7 +366,7 @@ jobs:
               --image "$IMAGE" \
               --service-account "$RUNNER" \
               --set-cloudsql-instances "${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
-              --set-env-vars "SSE_PUBLISH_URL=https://api.eb.app/internal/sse-publish" \
+              --set-env-vars "SSE_PUBLISH_URL=https://api.eb.app/internal/sse-publish,FRONTEND_URL=https://my.eb.app,DATABASE_URL=postgresql://eb-jobs-runner%40your-jobs-project.iam@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
               --set-secrets "SSE_PUBLISH_TOKEN=projects/${{ env.PROJECT_NUMBER }}/secrets/SSE_PUBLISH_TOKEN:latest,PLAID_CLIENT_ID=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_CLIENT_ID:latest,PLAID_SECRET=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/RESEND_API_KEY:latest" \
               --command "bun" \
               --args "run,src/scripts/run-scheduled-job.ts,$NAME" \

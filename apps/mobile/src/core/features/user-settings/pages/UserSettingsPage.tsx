@@ -282,6 +282,7 @@ export const UserSettingsPage: React.FC = () => {
       : []),
     { id: 'theme', label: 'Theme Variant', icon: isDark ? moon : sunny },
     { id: 'timezone', label: 'Timezone', icon: timeOutline },
+    { id: 'notifications', label: 'Notifications', icon: notificationsOutline },
     { id: 'date-format', label: 'Date Format', icon: calendarOutline },
     { id: 'privacy', label: 'Privacy & Blocking', icon: banOutline },
     // Linked Accounts requires premium (usePlaidAccess, no budget check:
@@ -320,7 +321,10 @@ export const UserSettingsPage: React.FC = () => {
             <ul>
               {sections.map((section) => (
                 <li key={section.id}>
-                  <button onClick={() => scrollToSection(section.id)}>
+                  <button
+                    data-section-id={section.id}
+                    onClick={() => scrollToSection(section.id)}
+                  >
                     <Icon ionIcon={section.icon} icon={section.lucideIcon} />
                     <span>{section.label}</span>
                   </button>

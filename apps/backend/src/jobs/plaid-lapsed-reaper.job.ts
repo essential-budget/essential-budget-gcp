@@ -1,7 +1,7 @@
 import { sql } from '../db/config';
 import { createNotificationRepository } from '../repositories/notification.repository';
 import { removePlaidConnectionsForUser } from '../services/plaid-teardown.service';
-import { sendEmail } from '../services/email.service';
+import { sendEmail, brandedEmailHtml } from '../services/email.service';
 
 /**
  * Nightly reaper for bank connections belonging to users who are no longer
@@ -69,17 +69,18 @@ export function buildPlaidRemovalWarningEmail(
   const connections = `${connectionCount} bank connection${connectionCount === 1 ? '' : 's'}`;
   const subject = 'Your bank connections are scheduled for removal';
   const text =
-    `Your Essential Budget subscription is no longer active, so the ${connections} ` +
-    `on your account are scheduled to be removed.\n\n` +
-    `Renewing keeps them connected: ${appUrl}\n\n` +
-    `If they are removed, your budgets, transactions and history all stay. ` +
-    `You would need to link your bank again to resume automatic updates.`;
-  const html =
-    `<p>Your Essential Budget subscription is no longer active, so the ${connections} ` +
-    `on your account are scheduled to be removed.</p>` +
-    `<p><a href="${appUrl}">Renewing</a> keeps them connected.</p>` +
-    `<p>If they are removed, your budgets, transactions and history all stay. ` +
-    `You would need to link your bank again to resume automatic updates.</p>`;
+    `Thanks for subscribing to Essential Budget. Your subscription is no longer active, ` +
+    `so the ${connections} on your account are scheduled to be removed.\n\n` +
+    `If you'd like to keep them connected, renewing is all it takes: ${appUrl}\n\n` +
+    `If they are removed, your budgets, transactions, and history all stay. ` +
+    `You'd just need to link your bank again to resume automatic updates.`;
+  const html = brandedEmailHtml(
+    `<p>Thanks for subscribing to Essential Budget. Your subscription is no longer active, ` +
+      `so the ${connections} on your account are scheduled to be removed.</p>` +
+      `<p>If you'd like to keep them connected, <a href="${appUrl}">renewing</a> is all it takes.</p>` +
+      `<p>If they are removed, your budgets, transactions, and history all stay. ` +
+      `You'd just need to link your bank again to resume automatic updates.</p>`,
+  );
   return { subject, html, text };
 }
 

@@ -351,6 +351,11 @@ describe('warning', () => {
     expect(message.to).toBe('lapsed@example.com');
     expect(message.subject).toContain('bank connections');
     expect(message.text).toContain('3 bank connections');
+    // Brand logo in the HTML body only; the text part stays plain.
+    expect(message.html).toContain(
+      'https://eb.app/images/logo/eb-logo-main.png',
+    );
+    expect(message.text).not.toContain('eb-logo-main.png');
     // Deduped by Resend for 24h so a retry cannot double-send.
     expect(message.idempotencyKey).toBe('plaid-removal-warning-user-1');
   });
@@ -370,7 +375,9 @@ describe('warning', () => {
 
     const [message] = sendEmail.mock.calls[0];
     expect(message.text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    expect(message.text).toMatch(/renewing keeps them/i);
+    expect(message.text).toMatch(/renewing is all it takes/i);
+    // The appreciative register (owner direction, 2026-08-05).
+    expect(message.text).toContain('Thanks for subscribing');
   });
 
   it('withholds the stamp when the EMAIL fails, and sends nothing else', async () => {

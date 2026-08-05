@@ -49,13 +49,15 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
     onClose: () => void;
     title: string;
     children: React.ReactNode;
-    onSave: () => Promise<void>;
+    onSave?: () => Promise<void>;
   }) =>
     isOpen ? (
       <div data-testid="modal" data-title={title}>
-        <button data-testid="save-button" onClick={() => void onSave()}>
-          Save
-        </button>
+        {onSave && (
+          <button data-testid="save-button" onClick={() => void onSave()}>
+            Save
+          </button>
+        )}
         <button data-testid="close-button" onClick={onClose}>
           Close
         </button>
@@ -313,30 +315,59 @@ describe('NotificationSettingsModal', () => {
     expect(queryByLabelText('toggle')).not.toBeInTheDocument();
   });
 
-  it('persists the draft via updatePrefs on save and closes', async () => {
-    const onClose = vi.fn();
-    const { getByLabelText, getByTestId } = render(
-      <NotificationSettingsModal isOpen onClose={onClose} />,
+  it('renders no Save button: every change applies immediately', () => {
+    const { queryByTestId } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+    expect(queryByTestId('save-button')).not.toBeInTheDocument();
+  });
+
+  it('persists a type-toggle change immediately as a partial update', async () => {
+    const { getByLabelText } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
     );
 
     // Mute the budget invite toast.
     fireEvent.click(getByLabelText('Budget invitations: in-app alert'));
-    fireEvent.click(getByTestId('save-button'));
 
     await waitFor(() => {
-      // `pushEnabled` is deliberately ABSENT (D-017). It is this device's
-      // switch now, written straight to the token endpoint by the toggle.
-      // Sending it here is exactly what let one device's Save silence push on
-      // every other device the user owned.
+      // Only the changed field is sent. `pushEnabled` stays deliberately
+      // ABSENT (D-017): it is this device's switch, written straight to the
+      // token endpoint by the master toggle.
       expect(mockUpdatePrefs).toHaveBeenCalledWith({
         types: { budget_invite: { inApp: false } },
-        digestFrequency: 'daily',
-        digestWeekday: 1,
-        includePastDue: false,
-        deliveryHour: 9,
       });
-      expect(onClose).toHaveBeenCalled();
     });
+  });
+
+  it('persists a bill-reminder change immediately as a partial update', async () => {
+    const { getByLabelText } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+
+    fireEvent.click(getByLabelText('Show past-due bills'));
+
+    await waitFor(() => {
+      expect(mockUpdatePrefs).toHaveBeenCalledWith({ includePastDue: true });
+    });
+  });
+
+  it('rolls the controls back and shows an error when a change fails to save', async () => {
+    mockUpdatePrefs.mockRejectedValue(new Error('offline'));
+    const { getByLabelText } = render(
+      <NotificationSettingsModal isOpen onClose={vi.fn()} />,
+    );
+
+    const toggle = getByLabelText('Budget invitations: in-app alert');
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(mockPresentError).toHaveBeenCalledWith(
+        "Couldn't save notification settings",
+      );
+    });
+    // Reverted to the canonical prefs (matrix default: in-app on).
+    expect(getByLabelText('Budget invitations: in-app alert')).toBeChecked();
   });
 
   it('disables per-type push toggles until push is active', () => {

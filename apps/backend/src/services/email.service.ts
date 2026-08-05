@@ -18,6 +18,39 @@
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 
+/**
+ * The eb.app logo, loaded from the public site (the standard email pattern:
+ * a remote image, no attachment). Email clients that block remote images
+ * show the alt text instead, and the fixed size keeps the reserved box
+ * from collapsing. The source PNG is 163x157.
+ */
+const EMAIL_LOGO_URL = 'https://eb.app/images/logo/eb-logo-main.png';
+
+/**
+ * Wrap an email's body HTML with the shared brand header: the logo next to
+ * the "Essential Budget" wordmark, mirroring the public site's `.logo`
+ * lockup (light theme: 45px logo, 10px gap, 1.25rem/600 text in #1e293b,
+ * Inter stack; eb-app common.css / variables.css). Laid out as a one-row
+ * table because email clients like desktop Outlook ignore flexbox. Every
+ * HTML email the app sends goes through this so the branding stays in one
+ * place.
+ */
+export function brandedEmailHtml(bodyHtml: string): string {
+  return (
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">` +
+    `<tr>` +
+    `<td style="padding:0 10px 0 0;line-height:0;">` +
+    `<img src="${EMAIL_LOGO_URL}" alt="Essential Budget Logo" width="47" height="45" ` +
+    `style="display:block;width:47px;height:45px;" />` +
+    `</td>` +
+    `<td style="font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen,Ubuntu,sans-serif;` +
+    `font-size:20px;font-weight:600;color:#1e293b;white-space:nowrap;">Essential Budget</td>` +
+    `</tr>` +
+    `</table>` +
+    bodyHtml
+  );
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;

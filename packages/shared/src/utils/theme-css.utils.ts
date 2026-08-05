@@ -12,6 +12,34 @@ import type {
   GridColors,
 } from '../schemas/budget-tracker/theme.schema';
 import { isSafeFontName } from './font-name.utils';
+import {
+  ensureContrastRatio,
+  getContrastRatio,
+  MIN_TEXT_CONTRAST,
+} from './ColorContrastUtils';
+
+/**
+ * Force a text color to clear WCAG AA (4.5:1) against EVERY surface it can
+ * render on (page background, item surface, card surface). Nudges against
+ * the worst-contrast surface first; if the nudged color still fails any
+ * surface, falls back to black or white, whichever clears the most.
+ */
+export function ensureContrastOnSurfaces(
+  foreground: string,
+  surfaces: string[],
+  minContrast: number = MIN_TEXT_CONTRAST,
+): string {
+  const worst = surfaces.reduce((a, b) =>
+    getContrastRatio(foreground, a) <= getContrastRatio(foreground, b) ? a : b,
+  );
+  const adjusted = ensureContrastRatio(foreground, worst, minContrast);
+  const minRatio = (color: string) =>
+    Math.min(...surfaces.map((s) => getContrastRatio(color, s)));
+  if (minRatio(adjusted) >= minContrast) {
+    return adjusted;
+  }
+  return minRatio('#000000') >= minRatio('#FFFFFF') ? '#000000' : '#FFFFFF';
+}
 
 /**
  * CSS variable prefix for theme properties
@@ -120,6 +148,22 @@ function colorsToCss(colors: ColorPalette): Record<string, string> {
     const cssName = COLOR_CSS_MAP[key as keyof ColorPalette];
     if (cssName && typeof value === 'string') {
       css[`${CSS_PREFIX}-${cssName}`] = value;
+    }
+  }
+
+  // Text ramp legibility (D-037): the text colors feature styles consume
+  // directly must clear WCAG AA on every theme surface, matching the
+  // enforcement generateIonicColorOverrides applies to the --ion-* text vars.
+  if (colors.background && colors.surface && colors.surfaceAlt) {
+    const surfaces = [colors.background, colors.surface, colors.surfaceAlt];
+    for (const key of ['text', 'textSecondary', 'textMuted'] as const) {
+      const value = colors[key];
+      if (typeof value === 'string') {
+        css[`${CSS_PREFIX}-${COLOR_CSS_MAP[key]}`] = ensureContrastOnSurfaces(
+          value,
+          surfaces,
+        );
+      }
     }
   }
 
@@ -267,7 +311,46 @@ export function generateIonicColorOverrides(
   const secondaryRgb = hexToRgb(colors.secondary);
   const surfaceAltRgb = hexToRgb(colors.surfaceAlt);
 
+  // Accessibility: text must clear WCAG AA (4.5:1) against every surface it
+  // renders on (page background, item surface, card surface). A well-formed
+  // theme passes through unchanged; a bad pairing is nudged (or falls back to
+  // black/white). Every text-derived variable below builds on these enforced
+  // colors so fonts stay legible even when the theme data itself is off.
+  const textSurfaces = [colors.background, colors.surface, colors.surfaceAlt];
+  const accessibleText = ensureContrastOnSurfaces(colors.text, textSurfaces);
+  const accessibleSecondary = ensureContrastOnSurfaces(
+    colors.textSecondary,
+    textSurfaces,
+  );
+
+  // Ionic's stepped colors blend background toward text (step-50 nearest the
+  // background, step-950 nearest the text). Components use them for muted
+  // text, hairlines, and subtle fills; without them those pieces fall back to
+  // Ionic's light-palette defaults and vanish on themed surfaces.
+  const stepVars: Record<string, string> = {};
+  for (let step = 50; step <= 950; step += 50) {
+    let mixed = mixHexColors(colors.background, accessibleText, step / 1000);
+    // Steps from 400 up are used by Ionic components as muted TEXT (card
+    // content is step-550, hint text step-400), so they must clear WCAG AA
+    // like every other font color (D-037). Lower steps are surface and
+    // hairline roles and stay subtle.
+    if (step >= 400) {
+      mixed = ensureContrastOnSurfaces(mixed, textSurfaces);
+    }
+    stepVars[`--ion-color-step-${step}`] = mixed;
+    // 50/100 stay semantic (backgroundAlt/surface, set below); fill the rest.
+    if (step > 100) {
+      stepVars[`--ion-background-color-step-${step}`] = mixed;
+    }
+    stepVars[`--ion-text-color-step-${step}`] = mixHexColors(
+      accessibleText,
+      colors.background,
+      step / 1000,
+    );
+  }
+
   return {
+    ...stepVars,
     // Primary (with RGB for gradients/transparency)
     '--ion-color-primary': colors.primary,
     '--ion-color-primary-rgb': primaryRgb,
@@ -313,17 +396,30 @@ export function generateIonicColorOverrides(
     '--ion-color-light-shade': adjustColorBrightness(colors.surfaceAlt, -10),
     '--ion-color-light-tint': adjustColorBrightness(colors.surfaceAlt, 10),
 
-    // Medium color (for secondary text, icons)
-    '--ion-color-medium': colors.textSecondary,
+    // Medium color (secondary text, icons): contrast-enforced (D-037), and
+    // the shade (which components also use for text) re-enforced after the
+    // darkening step so it cannot dip back below the threshold.
+    '--ion-color-medium': accessibleSecondary,
     '--ion-color-medium-contrast': colors.background,
-    '--ion-color-medium-shade': adjustColorBrightness(
-      colors.textSecondary,
-      -15,
+    '--ion-color-medium-shade': ensureContrastOnSurfaces(
+      adjustColorBrightness(accessibleSecondary, -15),
+      textSurfaces,
     ),
-    '--ion-color-medium-tint': adjustColorBrightness(colors.textSecondary, 15),
+    '--ion-color-medium-tint': adjustColorBrightness(accessibleSecondary, 15),
+
+    // Dark color: Ionic's semantic "highest contrast against the background"
+    // (near-black in the light palette, near-white in the dark palette).
+    // Components use it for emphasized text, so it maps to the theme's
+    // contrast-enforced text color, never a fixed dark value.
+    '--ion-color-dark': accessibleText,
+    '--ion-color-dark-rgb': hexToRgb(accessibleText),
+    '--ion-color-dark-contrast': colors.background,
+    '--ion-color-dark-shade': adjustColorBrightness(accessibleText, -15),
+    '--ion-color-dark-tint': adjustColorBrightness(accessibleText, 15),
 
     // Background/Surface
     '--ion-background-color': colors.background,
+    '--ion-background-color-rgb': hexToRgb(colors.background),
     '--ion-background-color-step-50': colors.backgroundAlt,
     '--ion-background-color-step-100': colors.surface,
     '--ion-item-background': colors.surface,
@@ -333,12 +429,31 @@ export function generateIonicColorOverrides(
     '--eb-theme-surface': colors.surface,
     '--eb-theme-surface-alt': colors.surfaceAlt,
 
-    // Text
-    '--ion-text-color': colors.text,
+    // Text (contrast-enforced; see accessibleText above). The rgb companion
+    // feeds Ionic internals like rgba(var(--ion-text-color-rgb), 0.6), which
+    // segment buttons use for their unselected labels.
+    '--ion-text-color': accessibleText,
+    '--ion-text-color-rgb': hexToRgb(accessibleText),
 
     // Border
     '--ion-border-color': colors.border,
   };
+}
+
+/**
+ * Mix two hex colors: ratio 0 returns `from`, 1 returns `to`.
+ */
+function mixHexColors(from: string, to: string, ratio: number): string {
+  const f = from.replace('#', '');
+  const t = to.replace('#', '');
+  const channel = (offset: number) => {
+    const a = parseInt(f.substring(offset, offset + 2), 16);
+    const b = parseInt(t.substring(offset, offset + 2), 16);
+    return Math.round(a + (b - a) * ratio)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${channel(0)}${channel(2)}${channel(4)}`;
 }
 
 /**

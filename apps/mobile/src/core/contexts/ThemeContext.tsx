@@ -69,6 +69,114 @@ export const useTheme = (): ThemeContextType => useContext(ThemeContext);
 const THEME_STYLE_ID = 'eb-custom-theme-styles';
 
 /**
+ * Select the theme variant that can actually be applied for the current mode.
+ *
+ * Returns null when there is no theme data or the variant is incomplete
+ * (missing colors, typography, or grid). Both useThemeApplication and the
+ * App-level palette-class logic must use this same predicate: an applied
+ * custom theme and Ionic's `ion-palette-dark` class are mutually exclusive,
+ * because dark.class.css redefines every `--ion-*` variable under that class
+ * and would override the theme's :root values for the whole subtree.
+ */
+export function selectApplicableVariant(
+  themeData: ThemeData | null,
+  isDark: boolean,
+): ThemeVariant | null {
+  if (!themeData) return null;
+  const variant = isDark ? themeData.dark : themeData.light;
+  const isComplete = variant?.colors && variant?.typography && variant?.grid;
+  return isComplete ? (variant as ThemeVariant) : null;
+}
+
+/**
+ * Classes for IonApp that drive dark mode. `ion-palette-dark` is only allowed
+ * when NO custom theme is applied: on IonApp it would re-scope Ionic's default
+ * dark palette over the custom theme for every descendant (the exact bug that
+ * left pages half-themed in dark mode).
+ */
+export function appDarkModeClasses(
+  isDark: boolean,
+  customThemeApplied: boolean,
+): string[] {
+  if (!isDark) return [];
+  return customThemeApplied ? ['dark'] : ['dark', 'ion-palette-dark'];
+}
+
+/**
+ * Temporarily strip an applied custom theme from the DOM (login page: a
+ * consistent branded experience, but the user's light/dark preference is
+ * kept). Returns a restore function for unmount.
+ *
+ * `isDark` must be the app's actual dark-mode state: while the custom theme
+ * is suspended, Ionic's dark palette class carries dark mode, and when the
+ * theme is restored the class must go again (they are mutually exclusive,
+ * see selectApplicableVariant).
+ */
+export function suspendCustomTheme(isDark: boolean): () => void {
+  const root = document.documentElement;
+
+  const hadCustomThemeClass = root.classList.contains('eb-custom-theme');
+  const themeStyleElement = document.getElementById(THEME_STYLE_ID);
+  const savedThemeStyles = themeStyleElement?.textContent || null;
+
+  // Save inline theme styles (custom theme properties only)
+  const savedInlineStyles: { prop: string; value: string }[] = [];
+  const themePrefixes = [
+    '--eb-theme-',
+    '--ion-color-',
+    '--ion-background',
+    '--ion-text',
+    '--ion-item',
+    '--ion-toolbar',
+    '--ion-card',
+    '--ion-tab',
+    '--ion-border',
+    '--ion-font',
+  ];
+  for (let i = 0; i < root.style.length; i++) {
+    const prop = root.style[i];
+    if (themePrefixes.some((prefix) => prop.startsWith(prefix))) {
+      savedInlineStyles.push({
+        prop,
+        value: root.style.getPropertyValue(prop),
+      });
+    }
+  }
+
+  // Clear custom theme only - preserve dark mode
+  root.classList.remove('eb-custom-theme');
+  themeStyleElement?.remove();
+  savedInlineStyles.forEach(({ prop }) => root.style.removeProperty(prop));
+
+  // The custom theme kept ion-palette-dark off; with the theme suspended,
+  // dark mode needs the class back (D-036: this used to check a `dark`
+  // class that never exists on <html>, so dark mode showed light defaults).
+  if (hadCustomThemeClass && isDark) {
+    root.classList.add('ion-palette-dark');
+  }
+
+  return () => {
+    if (hadCustomThemeClass) root.classList.add('eb-custom-theme');
+    if (savedThemeStyles) {
+      let styleEl = document.getElementById(THEME_STYLE_ID);
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = THEME_STYLE_ID;
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = savedThemeStyles;
+    }
+    savedInlineStyles.forEach(({ prop, value }) =>
+      root.style.setProperty(prop, value),
+    );
+    // Custom themes and ion-palette-dark are mutually exclusive
+    if (hadCustomThemeClass) {
+      root.classList.remove('ion-palette-dark');
+    }
+  };
+}
+
+/**
  * Apply theme CSS properties to a DOM element
  * Uses injected <style> element and removes Ionic's dark palette class to prevent conflicts
  */
@@ -422,53 +530,55 @@ function removeThemeFromElement(
 /**
  * Hook to manage custom theme application to the DOM
  * Used internally by ThemeProvider
+ *
+ * Returns whether a custom theme variant is applied for the current mode, so
+ * the caller can keep `ion-palette-dark` off IonApp and <html> while a custom
+ * theme is active (see selectApplicableVariant).
  */
 export function useThemeApplication(
   isDark: boolean,
   customTheme: CustomThemeState,
-): void {
+): boolean {
   const appliedThemeRef = useRef<string | null>(null);
+
+  const applicableVariant = selectApplicableVariant(
+    customTheme.themeData,
+    isDark,
+  );
 
   useEffect(() => {
     const rootElement = document.documentElement;
 
-    // If we have theme data, apply the appropriate variant
+    if (applicableVariant) {
+      applyThemeToElement(rootElement, applicableVariant);
+      appliedThemeRef.current = customTheme.themeId;
+      return;
+    }
+
     if (customTheme.themeData) {
+      // Theme data exists but the variant is incomplete
+      // Schema simplified: themes are now colors + typography (fonts) + grid only
       const variant = isDark
         ? customTheme.themeData.dark
         : customTheme.themeData.light;
+      const missing = ['colors', 'typography', 'grid'].filter(
+        (prop) => !variant?.[prop as keyof typeof variant],
+      );
+      console.warn(
+        '[ThemeContext] Theme variant missing properties:',
+        missing,
+        'Full variant:',
+        variant,
+      );
+    }
 
-      // Defensive check: only apply if variant has required properties
-      // Schema simplified: themes are now colors + typography (fonts) + grid only
-      const hasRequiredProps =
-        variant?.colors && variant?.typography && variant?.grid;
-
-      if (hasRequiredProps) {
-        applyThemeToElement(rootElement, variant as ThemeVariant);
-        appliedThemeRef.current = customTheme.themeId;
-      } else {
-        // Log which properties are missing to help debug
-        const missing = ['colors', 'typography', 'grid'].filter(
-          (prop) => !variant?.[prop as keyof typeof variant],
-        );
-        console.warn(
-          '[ThemeContext] Theme variant missing properties:',
-          missing,
-          'Full variant:',
-          variant,
-        );
-        // Clear any previously applied theme since this one is invalid
-        if (appliedThemeRef.current !== null) {
-          removeThemeFromElement(rootElement, isDark);
-          appliedThemeRef.current = null;
-        }
-      }
-    } else if (appliedThemeRef.current !== null) {
-      // Theme was removed, clear custom properties and restore Ionic dark palette if in dark mode
+    // Clear any previously applied theme (removed, or invalid for this mode)
+    // and restore Ionic dark palette if in dark mode
+    if (appliedThemeRef.current !== null) {
       removeThemeFromElement(rootElement, isDark);
       appliedThemeRef.current = null;
     }
-  }, [isDark, customTheme.themeId, customTheme.themeData]);
+  }, [isDark, customTheme.themeId, customTheme.themeData, applicableVariant]);
 
   // Cleanup on unmount - restore dark mode if needed
   useEffect(() => {
@@ -479,4 +589,6 @@ export function useThemeApplication(
       }
     };
   }, []);
+
+  return applicableVariant !== null;
 }

@@ -11,7 +11,8 @@ import { EBCheckbox } from '@/core/components/EBCheckbox';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { Icon } from '@/core/components/Icon';
 import { warningOutline } from 'ionicons/icons';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useTheme, suspendCustomTheme } from '@/core/contexts/ThemeContext';
 import { useHistory, useLocation } from 'react-router-dom';
 import { signInWithPopup, AuthError } from 'firebase/auth';
 import { auth, provider } from '@/core/config/firebase-config';
@@ -67,70 +68,13 @@ const LoginPage: React.FC = () => {
 
   // Disable custom theme on login page - keep light/dark mode but ignore custom themes
   // This ensures a consistent branded experience while respecting user's dark mode preference
-  useEffect(() => {
-    const root = document.documentElement;
-    const THEME_STYLE_ID = 'eb-custom-theme-styles';
-
-    // Save current custom theme state to restore on unmount (not dark mode)
-    const hadCustomThemeClass = root.classList.contains('eb-custom-theme');
-    const themeStyleElement = document.getElementById(THEME_STYLE_ID);
-    const savedThemeStyles = themeStyleElement?.textContent || null;
-
-    // Save inline theme styles (custom theme properties only)
-    const savedInlineStyles: { prop: string; value: string }[] = [];
-    const themePrefixes = [
-      '--eb-theme-',
-      '--ion-color-',
-      '--ion-background',
-      '--ion-text',
-      '--ion-item',
-      '--ion-toolbar',
-      '--ion-card',
-      '--ion-tab',
-      '--ion-border',
-      '--ion-font',
-    ];
-    for (let i = 0; i < root.style.length; i++) {
-      const prop = root.style[i];
-      if (themePrefixes.some((prefix) => prop.startsWith(prefix))) {
-        savedInlineStyles.push({
-          prop,
-          value: root.style.getPropertyValue(prop),
-        });
-      }
-    }
-
-    // Clear custom theme only - preserve dark mode class
-    root.classList.remove('eb-custom-theme');
-    themeStyleElement?.remove();
-    savedInlineStyles.forEach(({ prop }) => root.style.removeProperty(prop));
-
-    // If we had a custom theme, restore Ionic's dark palette class (custom themes remove it)
-    if (hadCustomThemeClass && root.classList.contains('dark')) {
-      root.classList.add('ion-palette-dark');
-    }
-
-    return () => {
-      // Restore custom theme state when leaving login page
-      if (hadCustomThemeClass) root.classList.add('eb-custom-theme');
-      if (savedThemeStyles) {
-        let styleEl = document.getElementById(THEME_STYLE_ID);
-        if (!styleEl) {
-          styleEl = document.createElement('style');
-          styleEl.id = THEME_STYLE_ID;
-          document.head.appendChild(styleEl);
-        }
-        styleEl.textContent = savedThemeStyles;
-      }
-      savedInlineStyles.forEach(({ prop, value }) =>
-        root.style.setProperty(prop, value),
-      );
-      // Custom themes remove ion-palette-dark, so remove it again when restoring
-      if (hadCustomThemeClass) {
-        root.classList.remove('ion-palette-dark');
-      }
-    };
-  }, []);
+  // Read isDark through a ref so the suspend effect runs exactly once on
+  // mount: re-running it after the clear would capture (and later restore)
+  // an already-stripped state.
+  const { isDark } = useTheme();
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
+  useEffect(() => suspendCustomTheme(isDarkRef.current), []);
 
   // Get redirect path from query parameter
   const getRedirectPath = (): string => {
