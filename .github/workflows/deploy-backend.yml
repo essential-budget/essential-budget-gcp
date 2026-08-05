@@ -39,6 +39,10 @@ env:
   # Scheduled jobs live in their own project so a job's execution never
   # depends on the API and a compromised job cannot reach the API project.
   JOBS_PROJECT_ID: your-jobs-project
+  # Cross-project secret references REQUIRE the project number, not the ID
+  # (docs.cloud.google.com/run/docs/configuring/services/secrets). Using the
+  # ID fails deploy validation with "is not a valid secret name".
+  PROJECT_NUMBER: '000000000000'
   SERVICE: backend
   REGION: us-central1
   DEFAULT_BACKEND_SERVICE: backend-service
@@ -363,7 +367,7 @@ jobs:
               --service-account "$RUNNER" \
               --set-cloudsql-instances "${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
               --set-env-vars "SSE_PUBLISH_URL=https://api.eb.app/internal/sse-publish" \
-              --set-secrets "SSE_PUBLISH_TOKEN=projects/${{ env.PROJECT_ID }}/secrets/SSE_PUBLISH_TOKEN:latest,PLAID_CLIENT_ID=projects/${{ env.PROJECT_ID }}/secrets/PLAID_CLIENT_ID:latest,PLAID_SECRET=projects/${{ env.PROJECT_ID }}/secrets/PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=projects/${{ env.PROJECT_ID }}/secrets/PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=projects/${{ env.PROJECT_ID }}/secrets/RESEND_API_KEY:latest" \
+              --set-secrets "SSE_PUBLISH_TOKEN=projects/${{ env.PROJECT_NUMBER }}/secrets/SSE_PUBLISH_TOKEN:latest,PLAID_CLIENT_ID=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_CLIENT_ID:latest,PLAID_SECRET=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/RESEND_API_KEY:latest" \
               --command "bun" \
               --args "run,src/scripts/run-scheduled-job.ts,$NAME" \
               --max-retries 0 \
