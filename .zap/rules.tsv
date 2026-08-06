@@ -1,0 +1,15 @@
+# ZAP baseline rule configuration (tab-separated).
+# Used by the zap-baseline job in .github/workflows/ci.yml.
+#
+# One rule per line:  <rule-id><TAB><IGNORE|WARN|FAIL><TAB>(<rule name, for humans>)
+# Rule IDs appear in the scan output and the zap_scan artifact.
+#
+# Triage protocol: a finding is either FIXED in the backend or IGNOREd here
+# with a comment saying why it is a false positive for this app. fail_action
+# is true in ci.yml, so any alert not listed here fails the build.
+
+# 2026-08-05 first-run triage: flagged the API's 404 fallback (/, robots.txt,
+# sitemap.xml) for lacking Cache-Control: no-store. Empty 404s hold nothing
+# sensitive. Revisit if the scan gains an authenticated pass or error
+# responses ever carry user data.
+10049	IGNORE	(Storable and Cacheable Content)

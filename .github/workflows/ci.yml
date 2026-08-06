@@ -185,3 +185,150 @@ jobs:
         run: |
           cd apps/mobile
           bun run test
+
+  # ===========================================================================
+  # Stage 2b: ZAP Baseline Scan (dynamic scan of the running backend)
+  # ===========================================================================
+  # OWASP Zed Attack Proxy in baseline (passive) mode: spiders the live API
+  # for ~1 minute and reports on what it observes (security headers, cookie
+  # flags, information leaks). It sends no attack payloads, so it is safe to
+  # run on every PR. Complements the static SQL scanner (reads code) and
+  # Trivy in deploy-backend.yml (scans the container image); only this job
+  # sees runtime HTTP behavior. The active (attacking) scan belongs in the
+  # staging workflow, never here and never against prod.
+  #
+  # The scan runs unauthenticated, so it covers the public surface only:
+  # health, auth endpoints, response headers, and confirms protected routes
+  # reject anonymous requests. For an authenticated pass later, the action
+  # forwards ZAP_AUTH_HEADER / ZAP_AUTH_HEADER_VALUE / ZAP_AUTH_HEADER_SITE
+  # env vars into the ZAP container; mint a token from the Auth emulator.
+  #
+  # fail_action is true: any alert not IGNOREd in .zap/rules.tsv fails the
+  # build. The first run (2026-08-05) passed 66 rules with one warning,
+  # triaged into rules.tsv; new findings are either fixed in the backend or
+  # IGNOREd there with a reason. The full report uploads as the zap_scan
+  # artifact on every run.
+  zap-baseline:
+    name: ZAP Baseline Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: quality
+
+    services:
+      # postgres:18, not 17: migration 028 uses native uuidv7() when the
+      # server has it and otherwise installs the pg_uuidv7 extension, which
+      # stock postgres images do not ship (local Homebrew 17 has it; this
+      # container would not). 18 takes the native path and matches staging
+      # Cloud SQL (POSTGRES_18), where the full migration chain runs green.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # Pinned, not latest: the backend suite is verified against this
+          # exact version, and bun releases have changed module-registry
+          # behavior under test (1.3.14 deadlocked a file order 1.3.13 runs
+          # green; see D-035's resolution). Bump deliberately, with a green
+          # local full suite on the new version first.
+          bun-version: 1.3.13
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build backend workspace packages
+        run: bun run build --filter=@my-eb-app/shared --filter=@eb-app/sse-server
+
+      - name: Create and migrate database
+        # The script's CI branch uses PGUSER/PGPASSWORD/PGHOST from the
+        # workflow env and the runner's preinstalled psql/createdb. It
+        # creates the db_owner/db_app roles and runs every migration.
+        run: ./scripts/database/e2e/reset-e2e-db.sh
+
+      - name: Start Firebase Auth emulator
+        run: |
+          mkdir -p logs
+          nohup npx --yes firebase-tools emulators:start --only auth \
+            --project your-firebase-app > logs/zap-auth-emulator.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:9099 >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          echo "Auth emulator did not become ready; log tail:" >&2
+          tail -50 logs/zap-auth-emulator.log >&2
+          exit 1
+
+      - name: Start backend
+        # Env mirrors BACKEND_ENV in e2e/playwright.config.ts (the proven
+        # boot recipe). If a variable becomes required there, add it here.
+        working-directory: apps/backend
+        env:
+          PORT: '3100'
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/my_eb_app_e2e
+          FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
+          USE_FIREBASE_EMULATOR: 'true'
+          FIREBASE_PROJECT_ID: your-firebase-app
+          GOOGLE_CLOUD_PROJECT: your-firebase-app
+          REDIS_URL: redis://localhost:6379
+          NODE_ENV: test
+          SYS_CHECK_API_KEY: e2e-sys-check-key
+          CRON_AUTH_TOKEN: e2e-cron-auth-token
+          RECEIPT_CONTRIBUTOR_KEY_SECRET: e2e-receipt-contributor-key-secret
+          E2E_STUB_PARSE: '1'
+          E2E_PARSE_FIXTURES_PATH: ${{ github.workspace }}/e2e/fixtures/receipt-parse-fixtures.json
+          RECEIPT_STORAGE_DIR: /tmp/eb-zap-receipt-storage
+          PADDLE_CREDITS_100_PRICE_ID: e2e-price-100
+          PADDLE_CREDITS_250_PRICE_ID: e2e-price-250
+          PADDLE_CREDITS_500_PRICE_ID: e2e-price-500
+          PADDLE_CREDITS_1000_PRICE_ID: e2e-price-1000
+          PLAID_CLIENT_ID: e2e-plaid-client-id
+          PLAID_SECRET: e2e-plaid-secret
+          PLAID_ENV: sandbox
+          FRONTEND_URL: http://localhost:5173
+          ALLOWED_ORIGINS: http://localhost:5173
+        run: |
+          nohup bun run dev > ../../logs/zap-backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:3100/api/health >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          echo "Backend did not become ready; log tail:" >&2
+          tail -50 ../../logs/zap-backend.log >&2
+          exit 1
+
+      - name: ZAP Baseline Scan
+        # The action runs ZAP in Docker with --network=host, so the
+        # localhost target is reachable. Report uploads as the zap_scan
+        # artifact on every run.
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: 'http://localhost:3100'
+          rules_file_name: '.zap/rules.tsv'
+          fail_action: true
+          allow_issue_writing: false
+
+      - name: Backend log (on failure)
+        if: failure()
+        run: tail -100 logs/zap-backend.log 2>/dev/null || true
