@@ -25,6 +25,7 @@ const { mockService, routeState, mockHistoryPush } = vi.hoisted(() => ({
     getCurrentBudgetId: vi.fn(() => null as string | null),
     hasBudgetContext: vi.fn(() => false),
     hasCoreBudgetData: vi.fn(() => false),
+    hasBudgetProfileData: vi.fn(() => false),
     accounts$: null as any,
     categories$: null as any,
     flows$: null as any,
@@ -78,7 +79,7 @@ vi.mock(
     BudgetEntryBootstrapService: {
       resolveIncludesForPath: (path: string) =>
         path.includes('/receipts')
-          ? ['permission']
+          ? ['permission', 'categories', 'flows']
           : ['permission', 'accounts', 'categories', 'flows', 'changes'],
     },
   }),
@@ -146,12 +147,15 @@ beforeEach(() => {
   mockService.getCurrentBudgetId.mockReturnValue(null);
   mockService.hasBudgetContext.mockReturnValue(false);
   mockService.hasCoreBudgetData.mockReturnValue(false);
+  mockService.hasBudgetProfileData.mockReturnValue(false);
   mockService.selectBudget.mockImplementation(async () => {
     mockService.hasBudgetContext.mockReturnValue(true);
     mockService.hasCoreBudgetData.mockReturnValue(true);
+    mockService.hasBudgetProfileData.mockReturnValue(true);
   });
   mockService.selectBudgetContext.mockImplementation(async () => {
     mockService.hasBudgetContext.mockReturnValue(true);
+    mockService.hasBudgetProfileData.mockReturnValue(true);
   });
   mockService.accounts$ = new BehaviorSubject<unknown>(null);
   mockService.categories$ = new BehaviorSubject<unknown>(null);
@@ -192,10 +196,11 @@ describe('TabsContainer', () => {
     );
   });
 
-  it('renders a receipt route immediately when that budget is already selected', async () => {
+  it('renders a receipt route immediately when its profile data is already loaded', async () => {
     routeState.pathname = '/tracker/budget/budget-1/receipts';
     mockService.getCurrentBudgetId.mockReturnValue('budget-1');
     mockService.hasBudgetContext.mockReturnValue(true);
+    mockService.hasBudgetProfileData.mockReturnValue(true);
 
     render(<TabsContainer />);
 
@@ -204,9 +209,28 @@ describe('TabsContainer', () => {
     expect(mockService.selectBudgetContext).not.toHaveBeenCalled();
   });
 
+  it('loads categories + flows through the context path on a direct receipt landing', async () => {
+    // Regression: the receipt-route profile must carry the entities the
+    // line-item Map pickers render (categories + flows). A permission-only
+    // context left the pickers with zero options after a reload landing
+    // directly on a receipt page.
+    routeState.pathname = '/tracker/budget/budget-1/receipts';
+
+    render(<TabsContainer />);
+
+    await screen.findByTestId(`route-${ROUTES.BUDGET_TRACKER_RECEIPTS}`);
+    expect(mockService.selectBudget).not.toHaveBeenCalled();
+    expect(mockService.selectBudgetContext).toHaveBeenCalledWith('budget-1', [
+      'permission',
+      'categories',
+      'flows',
+    ]);
+  });
+
   it('keeps Planner reachable from a receipt-only context', async () => {
     routeState.pathname = '/tracker/budget/budget-1/receipts';
     mockService.hasBudgetContext.mockReturnValue(true);
+    mockService.hasBudgetProfileData.mockReturnValue(true);
 
     render(<TabsContainer />);
 
@@ -222,6 +246,7 @@ describe('TabsContainer', () => {
   it('blocks Planner rendering until full selection recalculates core data', async () => {
     routeState.pathname = '/tracker/budget/budget-1/receipts';
     mockService.hasBudgetContext.mockReturnValue(true);
+    mockService.hasBudgetProfileData.mockReturnValue(true);
     const view = render(<TabsContainer />);
     await screen.findByTestId(`route-${ROUTES.BUDGET_TRACKER_RECEIPTS}`);
 

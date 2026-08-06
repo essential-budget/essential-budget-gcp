@@ -42,10 +42,15 @@ describe('BudgetEntryBootstrapService', () => {
     expect(result.permission).toBe('owner');
   });
 
-  it('loads a receipt entry with only the permission needed by that route', async () => {
+  it('loads a receipt entry with permission plus the categories and flows the Map pickers need', async () => {
+    // Regression: with a permission-only profile, a direct landing on a
+    // receipt route left EntityStateStore without flows/categories, so the
+    // line-item Map pickers rendered an empty dropdown in edit mode.
     mockRequest.mockResolvedValue({
       budget: { id: 'budget-1', nm: 'Receipt Budget' },
       permission: 'owner',
+      categories: [],
+      flows: [],
     });
 
     await BudgetEntryBootstrapService.load({
@@ -55,7 +60,7 @@ describe('BudgetEntryBootstrapService', () => {
 
     expect(mockRequest).toHaveBeenCalledWith(
       'GET',
-      '/api/budgets/budget-1/bootstrap?include=permission',
+      '/api/budgets/budget-1/bootstrap?include=permission&include=categories&include=flows',
     );
   });
 

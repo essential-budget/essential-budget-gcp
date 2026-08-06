@@ -1,4 +1,11 @@
-import React, { useEffect, useState, lazy, Suspense, useRef } from 'react';
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+  lazy,
+  Suspense,
+  useRef,
+} from 'react';
 import {
   Switch,
   Redirect,
@@ -109,20 +116,25 @@ const TabsContainer: React.FC = () => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreTabRef = useRef<HTMLElement | null>(null);
 
-  const includeProfile = BudgetEntryBootstrapService.resolveIncludesForPath(
-    location.pathname,
+  const includeProfile = useMemo(
+    () => BudgetEntryBootstrapService.resolveIncludesForPath(location.pathname),
+    [location.pathname],
   );
   const profileKey = includeProfile.join(',');
-  const routeNeedsCoreData = includeProfile.some(
-    (include) => include !== 'permission',
-  );
+  // Only a route that consumes planner events needs the full selectBudget()
+  // (its event recalculation runs off the 'changes' slice). A profile carrying
+  // entities but no 'changes' (receipts: categories + flows for the Map
+  // pickers) loads through the lighter selectBudgetContext with its includes.
+  const routeNeedsCoreData = includeProfile.includes('changes');
   const hasBudgetContext = budgetTrackerService.hasBudgetContext(budgetId);
   const hasCoreBudgetData = budgetTrackerService.hasCoreBudgetData(budgetId);
-  const isRouteDataReady =
-    hasBudgetContext && (!routeNeedsCoreData || hasCoreBudgetData);
+  const isRouteDataReady = routeNeedsCoreData
+    ? hasBudgetContext && hasCoreBudgetData
+    : budgetTrackerService.hasBudgetProfileData(budgetId, includeProfile);
 
-  // Load the profile required by the current route. Receipt routes select only
-  // access context; every route that can consume planner entities goes through
+  // Load the profile required by the current route. Receipt routes load access
+  // context plus categories + flows (the Map pickers' options) without the
+  // planner core; every route that can consume planner events goes through
   // full selectBudget(), whose promise resolves after event recalculation.
   useEffect(() => {
     // Prevent duplicate loads for the same budget
@@ -145,7 +157,7 @@ const TabsContainer: React.FC = () => {
 
     const selection = routeNeedsCoreData
       ? budgetTrackerService.selectBudget(budgetId)
-      : budgetTrackerService.selectBudgetContext(budgetId);
+      : budgetTrackerService.selectBudgetContext(budgetId, includeProfile);
     selection
       .then(() => {
         // Verify we're still loading this budget (not stale)
@@ -171,6 +183,7 @@ const TabsContainer: React.FC = () => {
   }, [
     budgetId,
     budgetTrackerService,
+    includeProfile,
     isRouteDataReady,
     location.pathname,
     profileKey,
@@ -224,7 +237,7 @@ const TabsContainer: React.FC = () => {
 
     const selection = routeNeedsCoreData
       ? budgetTrackerService.selectBudget(budgetId)
-      : budgetTrackerService.selectBudgetContext(budgetId);
+      : budgetTrackerService.selectBudgetContext(budgetId, includeProfile);
     selection
       .then(() => {
         setLoadingState('ready');

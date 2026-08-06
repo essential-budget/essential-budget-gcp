@@ -378,17 +378,15 @@ it('picking an item on a group calls onMap(prod, taxonomyVer, itemId)', () => {
   expect(edit.onMap).toHaveBeenCalledWith('avocados', 4, 'i-groc');
 });
 
-it('reductions have no Map picker and a disabled Deductible control', () => {
+it('reductions have no Map picker and no Deductible control', () => {
   const edit = makeEdit();
   renderCard({ edit });
   expect(screen.queryByLabelText('Map Coupon')).toBeNull();
-  // The reduction row keeps its Reduction chip and a disabled, unchecked Ded.
+  // The reduction row keeps its Reduction chip; its Ded cell is empty. A
+  // reduction is never deductible, so rendering a disabled checkbox would
+  // only imply the state could change (it confused a real user).
   expect(screen.getByTestId('chip-reduction-c1')).toBeTruthy();
-  const dedCredit = screen.getByLabelText(
-    'Deductible line 1',
-  ) as HTMLInputElement;
-  expect(dedCredit.disabled).toBe(true);
-  expect(dedCredit.checked).toBe(false);
+  expect(screen.queryByLabelText('Deductible line 1')).toBeNull();
 });
 
 it('shows Suggest with AI (and, for free users, the premium note) when products are unmapped', () => {

@@ -73,6 +73,8 @@ import { HeaderTypeState } from './state/HeaderTypeState';
 import { ForecastMonthsState } from './state/ForecastMonthsState';
 import {
   BudgetEntryBootstrapService,
+  CORE_BUDGET_ENTRY_INCLUDES,
+  type BudgetBootstrapInclude,
   type BudgetEntryBootstrapData,
 } from './BudgetEntryBootstrapService';
 import {
@@ -111,6 +113,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private isLoadingBudget = false;
   private budgetContextReadyId: string | null = null;
   private coreDataBudgetId: string | null = null;
+  // Bootstrap slices hydrated for the context-ready budget. Lets a route
+  // profile that needs entities but not the planner core (receipts: categories
+  // + flows for the Map pickers) verify its slices are loaded without forcing
+  // the full selectBudget() recalculation. Reset whenever the budget changes.
+  private contextIncludesLoaded = new Set<BudgetBootstrapInclude>();
 
   // Optimistic resolution tracking - stores full event data for events being resolved
   // Key format: `${itemId}_${schId}_${pos}` to uniquely identify event positions per schedule
@@ -551,6 +558,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.budgetId = null;
     this.budgetContextReadyId = null;
     this.coreDataBudgetId = null;
+    this.contextIncludesLoaded = new Set();
     // Clear all cached data from ApiService
     this.budgetRepository.clearAllData();
     // Clear resolved history cache and budget context
@@ -574,6 +582,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   public hasCoreBudgetData = (budgetId: string): boolean => {
     return this.coreDataBudgetId === budgetId;
+  };
+
+  /**
+   * True when every bootstrap slice a route profile needs is already hydrated
+   * for this budget, either by the full core load or by a prior
+   * selectBudgetContext() carrying those includes.
+   */
+  public hasBudgetProfileData = (
+    budgetId: string,
+    include: readonly BudgetBootstrapInclude[],
+  ): boolean => {
+    if (this.hasCoreBudgetData(budgetId)) return true;
+    return (
+      this.hasBudgetContext(budgetId) &&
+      include.every((inc) => this.contextIncludesLoaded.has(inc))
+    );
   };
 
   async ensureUserReady(fbUser: FirebaseUser): Promise<void> {
@@ -766,6 +790,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Planner route may render only after this marker is set.
     this.coreDataBudgetId = budgetId;
     this.budgetContextReadyId = budgetId;
+    this.contextIncludesLoaded = new Set(CORE_BUDGET_ENTRY_INCLUDES);
   }
 
   private hydrateSelectedBudgetContext(
@@ -831,6 +856,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (this.budgetId !== budgetId) {
         this.budgetContextReadyId = null;
         this.coreDataBudgetId = null;
+        this.contextIncludesLoaded = new Set();
       }
       this.budgetId = budgetId;
 
@@ -847,25 +873,30 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async selectBudgetContext(budgetId: string): Promise<void> {
+  async selectBudgetContext(
+    budgetId: string,
+    include: readonly BudgetBootstrapInclude[] = ['permission'],
+  ): Promise<void> {
     try {
       if (!this.userId) {
         throw new Error('User ID not set.');
       }
-      if (this.budgetContextReadyId === budgetId) return;
+      if (this.hasBudgetProfileData(budgetId, include)) return;
 
       if (this.budgetId !== budgetId) {
         this.budgetContextReadyId = null;
         this.coreDataBudgetId = null;
+        this.contextIncludesLoaded = new Set();
         this.flowEventState.cancelCurrentCalculation();
         this.flowEventState.clearFlowEvents();
       }
 
       const bootstrap = await BudgetEntryBootstrapService.load({
         budgetId,
-        include: ['permission'],
+        include: [...include],
       });
       this.hydrateSelectedBudgetContext(budgetId, bootstrap);
+      for (const inc of include) this.contextIncludesLoaded.add(inc);
       this.budgetContextReadyId = budgetId;
     } catch (error) {
       await this.handleError(error as Error, {

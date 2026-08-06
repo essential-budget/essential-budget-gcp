@@ -32,6 +32,13 @@ const { mockBootstrapLoad } = vi.hoisted(() => ({
 }));
 vi.mock('./BudgetEntryBootstrapService', () => ({
   BudgetEntryBootstrapService: { load: mockBootstrapLoad },
+  CORE_BUDGET_ENTRY_INCLUDES: [
+    'permission',
+    'accounts',
+    'categories',
+    'flows',
+    'changes',
+  ],
 }));
 
 import { BudgetTrackerService } from './BudgetTrackerService';
@@ -247,6 +254,114 @@ describe('BudgetTrackerService flow-event delegation', () => {
       budgetId: 'budget-1',
       include: ['permission'],
     });
+    service.dispose();
+  });
+
+  it('hydrates categories and flows for the receipt profile without planner calculation', async () => {
+    // Regression: the receipt line-item Map pickers read the budget's flows +
+    // categories out of the entity store. A permission-only context left them
+    // unloaded on a direct receipt-route landing, so edit mode rendered an
+    // empty Map dropdown while the view chips (server proposal) looked fine.
+    const { service, repositories } = makeHarness();
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget,
+      permission: 'owner',
+      categories: [category],
+      flows: [item],
+    });
+    await service.ensureUserReady({ uid: 'user-1' } as never);
+
+    await service.selectBudgetContext('budget-1', [
+      'permission',
+      'categories',
+      'flows',
+    ]);
+
+    expect(mockBootstrapLoad).toHaveBeenCalledWith({
+      budgetId: 'budget-1',
+      include: ['permission', 'categories', 'flows'],
+    });
+    expect(repositories.apiService.hydrateBudgetBootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ categories: [category], items: [item] }),
+    );
+    expect(
+      service.hasBudgetProfileData('budget-1', [
+        'permission',
+        'categories',
+        'flows',
+      ]),
+    ).toBe(true);
+    expect(service.hasCoreBudgetData('budget-1')).toBe(false);
+    expect(service.getCurrentFlowEvents()).toEqual([]);
+
+    // Re-entering the same profile is a no-op: everything is already loaded.
+    mockBootstrapLoad.mockClear();
+    await service.selectBudgetContext('budget-1', [
+      'permission',
+      'categories',
+      'flows',
+    ]);
+    expect(mockBootstrapLoad).not.toHaveBeenCalled();
+    service.dispose();
+  });
+
+  it('refetches when a broader profile follows a permission-only context', async () => {
+    const { service } = makeHarness();
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget,
+      permission: 'owner',
+    });
+    await service.ensureUserReady({ uid: 'user-1' } as never);
+    await service.selectBudgetContext('budget-1');
+
+    expect(
+      service.hasBudgetProfileData('budget-1', ['permission', 'flows']),
+    ).toBe(false);
+
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget,
+      permission: 'owner',
+      categories: [category],
+      flows: [item],
+    });
+    await service.selectBudgetContext('budget-1', [
+      'permission',
+      'categories',
+      'flows',
+    ]);
+
+    expect(mockBootstrapLoad).toHaveBeenLastCalledWith({
+      budgetId: 'budget-1',
+      include: ['permission', 'categories', 'flows'],
+    });
+    expect(
+      service.hasBudgetProfileData('budget-1', ['permission', 'flows']),
+    ).toBe(true);
+    service.dispose();
+  });
+
+  it('treats core data as satisfying any profile and resets loaded slices on budget switch', async () => {
+    const { service } = await makeSelectedService();
+    expect(
+      service.hasBudgetProfileData('budget-1', [
+        'permission',
+        'categories',
+        'flows',
+      ]),
+    ).toBe(true);
+
+    const otherBudget = { id: 'budget-2', nm: 'Other' } as Budget;
+    mockBootstrapLoad.mockResolvedValueOnce({
+      budget: otherBudget,
+      permission: 'view',
+    });
+    await service.selectBudgetContext('budget-2');
+
+    // budget-2 loaded permission only; budget-1's slices must not leak over.
+    expect(
+      service.hasBudgetProfileData('budget-2', ['permission', 'flows']),
+    ).toBe(false);
+    expect(service.hasBudgetProfileData('budget-2', ['permission'])).toBe(true);
     service.dispose();
   });
 

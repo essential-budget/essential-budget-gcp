@@ -21,8 +21,8 @@
  * "Map all" picker beside the counts maps every still-unmapped product to one
  * chosen flow in a tap. Mapping is still per canonical product -
  * there is no per-row multi-select (no select-all, no per-row selection
- * checkbox). Reductions show their amount as a credit with the Deductible
- * control disabled and no mapping (a reduction is never a deduction). The
+ * checkbox). Reductions show their amount as a credit with no mapping and no
+ * Deductible control (a reduction is never a deduction). The
  * controls are
  * DELEGATED: the association owns the proposal, the mapping handlers, and the
  * draft state; the review body owns the line drafts (via the page's
@@ -400,10 +400,11 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         </div>
         {reduction ? (
           // A reduction is display-only here: its printed name anchors the row
-          // in the Name column (an empty cell reads as an orphaned checkbox),
-          // the credit amount sits under the Price column, and the disabled
-          // Ded under the Ded column, so the grid lines up over reduction and
-          // product rows alike.
+          // in the Name column and the credit amount sits under the Price
+          // column. The Ded cell stays EMPTY: a reduction can never be
+          // deductible (it is not spending), and a disabled checkbox would
+          // imply the state could change. The grid column itself keeps the
+          // row aligned with the product rows.
           <div className="receipt-line-items__editline receipt-line-items__editline--credit">
             <span
               className="receipt-line-items__credit-label"
@@ -413,13 +414,6 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
             </span>
             <span className="receipt-line-items__credit-amt">
               -{formatCents(g.total, cur)}
-            </span>
-            <span className="receipt-line-items__ded">
-              <IonCheckbox
-                aria-label={`Deductible line ${memberLines[0]?.line ?? g.key}`}
-                checked={false}
-                disabled
-              />
             </span>
           </div>
         ) : (

@@ -265,6 +265,12 @@ export default function StandardModalLayout({
   // all modals are dismissed (iOS PWA bug where rapid open/close or interrupted
   // swipe-to-close gestures can leave overflow:hidden on document.body).
   const handleDidDismiss = useCallback(() => {
+    // The modal has genuinely dismissed, but Ionic will call dismiss() once
+    // more when the parent reacts to onClose() by flipping isOpen to false,
+    // and that redundant call re-runs canDismiss BEFORE noticing the modal is
+    // no longer presented. Mark the dismissal confirmed so internally
+    // initiated closes (Escape, backdrop, swipe) don't re-prompt the user.
+    dismissConfirmedRef.current = true;
     requestAnimationFrame(() => {
       const hasVisibleOverlay = document.querySelector(
         'ion-modal.show-modal, ion-alert.show-alert, ion-action-sheet.show-action-sheet',

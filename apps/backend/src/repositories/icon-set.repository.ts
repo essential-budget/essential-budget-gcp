@@ -266,6 +266,20 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   }
 
   /**
+   * Guard the shape of preview_icons: it comes straight out of jsonb_agg and
+   * a malformed row must degrade to "no preview", never a crash.
+   */
+  private sanitizePreviewIcons(
+    raw: Array<{ id: string; key: string; svg: string }> | null | undefined,
+  ): Array<{ id: string; key: string; svg: string }> {
+    return Array.isArray(raw)
+      ? raw.filter(
+          (icon) => typeof icon?.svg === 'string' && icon.svg.length > 0,
+        )
+      : [];
+  }
+
+  /**
    * Transform icon item row to frontend format
    * @param row The database row
    * @param creatorUsername Optional creator username (fetched via JOIN with users table)
@@ -327,12 +341,40 @@ export class IconSetRepository extends BaseRepository<IconSet> {
   async findByUserId(userId: string): Promise<IconSetListItem[]> {
     // row-security-ignore: Owned data access - WHERE creator_id = userId
     // row-security-ignore: users table lookup for display name only
+    // preview_icons: same first-five-generated-icons aggregation the
+    // community search uses (fn_search_public_icon_sets, migration 122), so
+    // the picker's "My Icons" rows preview like its Community rows.
     const result = await this.sqlClient<
-      (IconSetRow & { username: string | null })[]
+      (IconSetRow & {
+        username: string | null;
+        preview_icons: Array<{ id: string; key: string; svg: string }> | null;
+      })[]
     >`
       SELECT
         s.*,
-        u.username
+        u.username,
+        COALESCE(
+          (
+            SELECT jsonb_agg(
+              jsonb_build_object(
+                'id', preview.id,
+                'key', preview.key,
+                'svg', preview.svg
+              )
+              ORDER BY preview.created_at, preview.id
+            )
+            FROM (
+              SELECT i.id, i.key, i.svg, i.created_at
+              FROM icon_set_items i
+              WHERE i.icon_set_id = s.id
+                AND i.status = 'generated'
+                AND i.svg IS NOT NULL
+              ORDER BY i.created_at, i.id
+              LIMIT 5
+            ) AS preview
+          ),
+          '[]'::jsonb
+        ) AS preview_icons
       FROM icon_sets s
       JOIN users u ON u.id = s.creator_id
       WHERE s.creator_id = ${userId}
@@ -357,6 +399,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         row.username || undefined,
       ),
       isBookmarked: userBookmarks.has(row.id),
+      previewIcons: this.sanitizePreviewIcons(row.preview_icons),
     }));
   }
 
@@ -1211,13 +1254,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       upd: row.created_at.toISOString(),
       isLiked: row.is_liked,
       isBookmarked: row.is_bookmarked,
-      // Guard the shape: preview_icons comes straight out of jsonb_agg and a
-      // malformed row must degrade to "no preview", never a crash.
-      previewIcons: Array.isArray(row.preview_icons)
-        ? row.preview_icons.filter(
-            (icon) => typeof icon?.svg === 'string' && icon.svg.length > 0,
-          )
-        : [],
+      previewIcons: this.sanitizePreviewIcons(row.preview_icons),
     }));
 
     return { iconSets, totalCount };
@@ -1492,7 +1529,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       periodLikes: parseInt(row.period_likes, 10),
       isLiked: row.is_liked,
       creatorUn: row.creator_username,
-      previewIcons: row.preview_icons ?? [],
+      previewIcons: this.sanitizePreviewIcons(row.preview_icons),
     }));
   }
 

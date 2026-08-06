@@ -10,12 +10,14 @@ const { captured } = vi.hoisted(() => ({
       | ((data?: unknown, role?: string) => Promise<boolean>)
       | boolean
       | undefined,
+    onDidDismiss: undefined as (() => void) | undefined,
   },
 }));
 
 vi.mock('@ionic/react', () => ({
-  IonModal: ({ isOpen, children, canDismiss }: any) => {
+  IonModal: ({ isOpen, children, canDismiss, onDidDismiss }: any) => {
     captured.canDismiss = canDismiss;
+    captured.onDidDismiss = onDidDismiss;
     return isOpen ? <div data-testid="ion-modal">{children}</div> : null;
   },
   IonContent: ({ children }: any) => <div>{children}</div>,
@@ -76,6 +78,7 @@ async function invokeIonicGate(): Promise<boolean> {
 describe('StandardModalLayout canDismiss gating', () => {
   beforeEach(() => {
     captured.canDismiss = undefined;
+    captured.onDidDismiss = undefined;
   });
 
   /**
@@ -121,6 +124,33 @@ describe('StandardModalLayout canDismiss gating', () => {
     renderModal({ canDismiss: confirmDiscard });
 
     await expect(invokeIonicGate()).resolves.toBe(true);
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Regression test for the double "Discard Changes?" prompt: dismissing via
+   * Escape, backdrop, or swipe runs the consumer confirm through Ionic's gate
+   * (not handleClose), the modal dismisses, and the parent then flips
+   * isOpen=false. Ionic's isOpen watcher calls dismiss() again, which re-runs
+   * canDismiss BEFORE noticing the modal is no longer presented. After a real
+   * dismissal (didDismiss fired), the gate must short-circuit so the confirm
+   * does not present a second alert over the already-closed page.
+   */
+  it('does not re-prompt after an internally initiated dismissal (Escape/backdrop/swipe)', async () => {
+    const confirmDiscard = vi.fn().mockResolvedValue(true);
+    const { props } = renderModal({ canDismiss: confirmDiscard });
+
+    // Ionic's gate runs the confirm once for the gesture dismissal
+    await expect(invokeIonicGate()).resolves.toBe(true);
+    expect(confirmDiscard).toHaveBeenCalledTimes(1);
+
+    // The modal finishes dismissing; Ionic fires didDismiss
+    captured.onDidDismiss?.();
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+
+    // Parent sets isOpen=false; Ionic's watcher calls dismiss() again
+    await expect(invokeIonicGate()).resolves.toBe(true);
+    // The consumer confirm must NOT run a second time
     expect(confirmDiscard).toHaveBeenCalledTimes(1);
   });
 

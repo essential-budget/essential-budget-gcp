@@ -87,14 +87,23 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
       return;
     }
 
-    // Open popover and fetch data if not already loaded
-    setPopoverState({ open: true, event: e.nativeEvent });
+    // A fetch from a previous click is still in flight
+    if (loading) {
+      return;
+    }
 
     // Only fetch if user is owner OR visibility is enabled
     const canViewShares =
       effectivePermission === 'owner' || (data as any).shrVis;
 
-    if (!sharingData && !loading && canViewShares) {
+    // Fetch BEFORE presenting: Ionic measures the popover once, at present
+    // time. Presenting with only the small spinner and letting the loaded
+    // list replace it left the popover sized to the spinner, so for rows
+    // near the bottom of the viewport the grown content ran off-screen.
+    // With the final content in place at present time, Ionic's overflow
+    // adjustment flips the popover above the trigger when needed.
+    if (!sharingData && canViewShares) {
+      const event = e.nativeEvent;
       setLoading(true);
       setError(null);
       try {
@@ -106,7 +115,11 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
       } finally {
         setLoading(false);
       }
+      setPopoverState({ open: true, event });
+      return;
     }
+
+    setPopoverState({ open: true, event: e.nativeEvent });
   };
 
   // Determine if we're showing limited view (non-owner without full access)
@@ -237,13 +250,20 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               padding: '0.25rem',
             }}
           >
-            <Icon
-              ionIcon={chevronDown}
-              size="1rem"
-              style={{
-                opacity: 0.7,
-              }}
-            />
+            {loading ? (
+              <IonSpinner
+                name="crescent"
+                style={{ width: '1rem', height: '1rem' }}
+              />
+            ) : (
+              <Icon
+                ionIcon={chevronDown}
+                size="1rem"
+                style={{
+                  opacity: 0.7,
+                }}
+              />
+            )}
           </div>
         )}
       </div>
@@ -262,7 +282,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
           {/* Fixed header section */}
           {isPublic && (
             <div
-              className={`share-details-header${isLimitedView && !loading && !error ? ' no-border' : ''}`}
+              className={`share-details-header${isLimitedView && !error ? ' no-border' : ''}`}
             >
               <div className="share-details-title">
                 <Icon ionIcon={globeOutline} size="1.25rem" />
@@ -281,15 +301,6 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
           {/* Scrollable content section */}
           <IonContent>
             <IonList>
-              {/* Loading state */}
-              {loading && (
-                <IonItem lines="none">
-                  <div className="share-details-loading">
-                    <IonSpinner />
-                  </div>
-                </IonItem>
-              )}
-
               {/* Error state */}
               {error && (
                 <IonItem lines="none">
@@ -298,7 +309,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               )}
 
               {/* Limited view message (non-owner without full visibility enabled) */}
-              {!isPublic && !loading && !error && isLimitedView && (
+              {!isPublic && !error && isLimitedView && (
                 <IonItem lines="none">
                   <div className="share-details-limited">
                     The budget owner has not enabled sharing details visibility.
@@ -307,7 +318,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               )}
 
               {/* Full view (owner or full visibility enabled - includes public budgets) */}
-              {!loading && !error && !isLimitedView && groupedShares && (
+              {!error && !isLimitedView && groupedShares && (
                 <>
                   {/* Owners Section */}
                   {groupedShares.owners.length > 0 && (

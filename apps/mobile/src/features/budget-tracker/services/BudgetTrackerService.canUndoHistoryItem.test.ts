@@ -45,6 +45,13 @@ const { mockBootstrapLoad } = vi.hoisted(() => ({
 }));
 vi.mock('./BudgetEntryBootstrapService', () => ({
   BudgetEntryBootstrapService: { load: mockBootstrapLoad },
+  CORE_BUDGET_ENTRY_INCLUDES: [
+    'permission',
+    'accounts',
+    'categories',
+    'flows',
+    'changes',
+  ],
 }));
 
 import { BudgetTrackerService } from './BudgetTrackerService';

@@ -32,7 +32,7 @@ interface BudgetEntryBootstrapOptions {
 
 const apiClient = ApiClient.getInstance();
 
-const CORE_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
+export const CORE_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
   'permission',
   'accounts',
   'categories',
@@ -40,8 +40,15 @@ const CORE_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
   'changes',
 ];
 
-const LIGHTWEIGHT_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
+// Receipt routes skip the planner core (accounts, changes, and the event
+// recalculation behind them) but still need categories + flows: the receipt
+// line-item Map pickers list the budget's expense Flows out of
+// EntityStateStore, which only this entry bootstrap hydrates on a direct
+// landing or reload.
+const RECEIPT_BUDGET_ENTRY_INCLUDES: readonly BudgetBootstrapInclude[] = [
   'permission',
+  'categories',
+  'flows',
 ];
 
 const ROUTE_INCLUDE_PROFILES: Array<{
@@ -50,7 +57,7 @@ const ROUTE_INCLUDE_PROFILES: Array<{
 }> = [
   {
     matches: (entryPath) => entryPath.includes('/receipts'),
-    include: LIGHTWEIGHT_BUDGET_ENTRY_INCLUDES,
+    include: RECEIPT_BUDGET_ENTRY_INCLUDES,
   },
   {
     matches: (entryPath) => entryPath.includes('/planner'),
