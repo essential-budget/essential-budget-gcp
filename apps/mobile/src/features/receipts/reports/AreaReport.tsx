@@ -18,7 +18,6 @@ import {
   IonLabel,
   IonList,
   IonListHeader,
-  IonNote,
   IonRadio,
   IonRadioGroup,
 } from '@ionic/react';
@@ -35,7 +34,7 @@ import type {
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { useThemeSeriesColors } from './useThemeSeriesColors';
-import { CommunityBanner, ReportStat } from './ReportPrimitives';
+import { CommunityBanner, ReportNote, ReportStat } from './ReportPrimitives';
 import { formatRate, formatPct, formatDayKey } from './reportFormat';
 import './receipt-reports.scss';
 
@@ -139,12 +138,12 @@ const AreaReport: React.FC<AreaReportProps> = ({
     if (!data) return null;
     if (data.communityStatus !== 'on') {
       return (
-        <div className="rr-stores" style={{ height: dimensions.height }}>
+        <ReportNote>
           <CommunityBanner
             status={data.communityStatus}
             progressPct={data.communityProgressPct}
           />
-        </div>
+        </ReportNote>
       );
     }
     if (!series || series.weeks.length === 0) return null;
@@ -288,7 +287,7 @@ const AreaReport: React.FC<AreaReportProps> = ({
                 We could not load this report.{' '}
                 <button
                   type="button"
-                  className="rr-retry"
+                  className="rr-link"
                   onClick={() => setReloadTick((t) => t + 1)}
                 >
                   Try again
@@ -359,12 +358,10 @@ const AreaReport: React.FC<AreaReportProps> = ({
                 shopping before you have receipts of your own.
               </p>
             )}
-            {data && data.communityStatus !== 'on' && (
-              <IonNote className="rr-basis">
-                Area prices unlock while you share receipt prices and have
-                scanned in the last month.
-              </IonNote>
-            )}
+            {/* No gate copy here: the CommunityBanner in the chart area is
+                the single explanation of why area prices are locked. A second
+                generic note contradicted it for statuses whose conditions the
+                user had already met (D-046). */}
           </div>
         }
       />

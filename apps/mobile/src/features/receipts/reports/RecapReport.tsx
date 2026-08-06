@@ -30,8 +30,8 @@ import {
 } from '../recap/recapPeriods';
 import { renderRecapImage } from '../recap/recapImage';
 import { shareRecapImage } from '../recap/shareRecap';
-import { ReportStat } from './ReportPrimitives';
-import { formatMoney, formatPct } from './reportFormat';
+import { ReportNote, ReportStat } from './ReportPrimitives';
+import { formatMoney, formatMonthKey, formatPct } from './reportFormat';
 import ChartLayout from '@/features/budget-tracker/reports/components/charts/ChartLayout';
 import './receipt-reports.scss';
 
@@ -89,10 +89,15 @@ const RecapReport: React.FC<RecapReportProps> = ({
 
   const cur = data?.cur ?? currency;
   const label = recapPeriodLabel(period, periodKey);
+  // The toolbar button gets the SHORT month form ("Aug 2026"), matching what
+  // Price History and Spending publish into the same control (D-044); the
+  // full name stays in prose (titles, notes, share captions).
+  const toolbarLabel =
+    period === 'year' ? periodKey : formatMonthKey(periodKey);
 
   useEffect(() => {
-    onDateRangeChange?.(label);
-  }, [label, onDateRangeChange]);
+    onDateRangeChange?.(toolbarLabel);
+  }, [toolbarLabel, onDateRangeChange]);
 
   useEffect(() => {
     const maxBack = period === 'year' ? MAX_BACK_YEARS : MAX_BACK_YEARS * 12;
@@ -136,14 +141,11 @@ const RecapReport: React.FC<RecapReportProps> = ({
     if (!data) return null;
     if (data.state === 'empty') {
       return (
-        <div
-          className="rr-stores rr-stores--recap"
-          style={{ height: dimensions.height }}
-        >
-          <IonNote className="rr-basis" data-testid="recap-empty">
+        <ReportNote>
+          <p className="rr-basis" data-testid="recap-empty">
             No receipts in {label} yet. Scan some to unlock this recap.
-          </IonNote>
-        </div>
+          </p>
+        </ReportNote>
       );
     }
     return (
@@ -320,9 +322,10 @@ const RecapReport: React.FC<RecapReportProps> = ({
             </IonButton>
           )}
           <p className="rr-basis">
-            Pick Monthly or Yearly above and use the arrows to move between
-            periods. Recaps are shareable as an image drawn in your theme&apos;s
-            colors; no receipt images or budget details leave the app.
+            The date control above switches between Monthly and Yearly recaps
+            and moves between periods. Recaps are shareable as an image drawn in
+            your theme&apos;s colors; no receipt images or budget details leave
+            the app.
           </p>
         </div>
       }

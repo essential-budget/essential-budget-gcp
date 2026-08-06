@@ -199,3 +199,27 @@ export function priceWindow(
     label: String(year),
   };
 }
+
+/**
+ * Backstop for the offsetForDayKey walk: weekly windows over ~25 years. Any
+ * real purchase date lands well inside it; a corrupt date returns offset 0
+ * instead of looping.
+ */
+const MAX_OFFSET_WALK = 1300;
+
+/**
+ * The toolbar offset (<= 0) whose window contains `dayKey` ('YYYY-MM-DD'),
+ * so a report can open on the most recent period that actually has data. A
+ * future or unparseable key returns 0 (the window containing today).
+ */
+export function offsetForDayKey(
+  zoom: PriceZoom,
+  dayKey: string,
+  now: Date,
+): number {
+  if (dayKey >= priceWindow(zoom, 0, now).endKeyExclusive) return 0;
+  for (let offset = 0; offset >= -MAX_OFFSET_WALK; offset--) {
+    if (dayKey >= priceWindow(zoom, offset, now).startKey) return offset;
+  }
+  return 0;
+}

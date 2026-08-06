@@ -324,6 +324,87 @@ describe('PricesReport', () => {
     );
   });
 
+  it('snaps the toolbar to the most recent period with purchases when the current window opens empty', async () => {
+    // Pin the clock (Date only, timers stay real for waitFor) so the "current
+    // month" is deterministic: Aug 2026, with all purchases back in Jan/Feb.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 7, 5));
+    try {
+      mockService.getPriceDetail.mockResolvedValue({
+        ...DETAIL,
+        points: [
+          {
+            date: '2026-01-10',
+            rate: 300,
+            store: 'Kroger',
+            rcptId: 'r1',
+            size: '1 gal',
+          },
+          {
+            date: '2026-02-10',
+            rate: 280,
+            store: 'Walmart',
+            rcptId: 'r2',
+            size: '1 gal',
+          },
+        ],
+        community: {
+          level: 'S',
+          weeks: [{ week: '2026-02-02', median: 295, p25: 280, p75: 310 }],
+        },
+      });
+      const onPeriodOffsetChange = vi.fn();
+      render(
+        <PricesReport
+          budgetId="b1"
+          currency="USD"
+          selectedPeriod="monthly"
+          periodOffset={0}
+          onPeriodOffsetChange={onPeriodOffsetChange}
+        />,
+      );
+      // Feb 2026 is 6 months behind the pinned Aug 2026 window.
+      await waitFor(() =>
+        expect(onPeriodOffsetChange).toHaveBeenCalledWith(-6),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never snaps while the current window already shows data', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 7, 5));
+    try {
+      mockService.getPriceDetail.mockResolvedValue({
+        ...DETAIL,
+        points: [
+          {
+            date: '2026-08-03',
+            rate: 300,
+            store: 'Kroger',
+            rcptId: 'r1',
+            size: '1 gal',
+          },
+        ],
+      });
+      const onPeriodOffsetChange = vi.fn();
+      render(
+        <PricesReport
+          budgetId="b1"
+          currency="USD"
+          selectedPeriod="monthly"
+          periodOffset={0}
+          onPeriodOffsetChange={onPeriodOffsetChange}
+        />,
+      );
+      await screen.findAllByTestId('price-point');
+      expect(onPeriodOffsetChange).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('calls out a shrinking package from the size history', async () => {
     mockService.getPriceDetail.mockResolvedValue({
       ...DETAIL,

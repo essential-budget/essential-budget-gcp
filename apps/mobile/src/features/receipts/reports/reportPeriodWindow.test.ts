@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import type { SpendingMonth } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   compactRangeLabel,
+  offsetForDayKey,
   priceWindow,
   spendingWindow,
 } from './reportPeriodWindow';
@@ -145,6 +146,34 @@ describe('priceWindow', () => {
       endKeyExclusive: '2026-01-01',
       label: '2025',
     });
+  });
+});
+
+describe('offsetForDayKey', () => {
+  it('returns the offset whose window contains the day, per zoom', () => {
+    // NOW is July 24, 2026.
+    expect(offsetForDayKey('monthly', '2026-07-02', NOW)).toBe(0);
+    expect(offsetForDayKey('monthly', '2026-02-10', NOW)).toBe(-5);
+    expect(offsetForDayKey('quarterly', '2026-02-10', NOW)).toBe(-2);
+    expect(offsetForDayKey('yearly', '2024-12-31', NOW)).toBe(-2);
+    // July 20 is the Monday of NOW's week; the day before is one week back.
+    expect(offsetForDayKey('weekly', '2026-07-20', NOW)).toBe(0);
+    expect(offsetForDayKey('weekly', '2026-07-19', NOW)).toBe(-1);
+  });
+
+  it('round-trips: the window at the returned offset always contains the key', () => {
+    const keys = ['2026-07-24', '2026-01-01', '2025-12-31', '2020-02-29'];
+    for (const zoom of ['weekly', 'monthly', 'quarterly', 'yearly'] as const) {
+      for (const key of keys) {
+        const w = priceWindow(zoom, offsetForDayKey(zoom, key, NOW), NOW);
+        expect(w.startKey <= key && key < w.endKeyExclusive).toBe(true);
+      }
+    }
+  });
+
+  it('future or malformed keys fall back to today (offset 0)', () => {
+    expect(offsetForDayKey('monthly', '2027-01-01', NOW)).toBe(0);
+    expect(offsetForDayKey('monthly', 'not-a-date', NOW)).toBe(0);
   });
 });
 

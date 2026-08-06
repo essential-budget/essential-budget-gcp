@@ -5,7 +5,6 @@
  */
 
 import React from 'react';
-import { IonButton } from '@ionic/react';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
 import type {
@@ -29,6 +28,21 @@ export function starPath(outer: number, inner: number, points = 5): string {
   }
   return `${d}Z`;
 }
+
+/**
+ * Standard container for a bare note shown in the chart area (window-empty,
+ * error, and gate states). One place owns the note margins: top-aligned,
+ * standard padding on every side, so every report's message starts at the
+ * same position instead of each report picking its own spacing.
+ */
+export const ReportNote: React.FC<{
+  testId?: string;
+  children: React.ReactNode;
+}> = ({ testId, children }) => (
+  <div className="rr-note" data-testid={testId}>
+    {children}
+  </div>
+);
 
 export const ReportStat: React.FC<{
   label: string;
@@ -72,9 +86,11 @@ const BANNER_COPY: Record<Exclude<CommunityStatus, 'on'>, string> = {
 };
 
 /**
- * Compact community participation banner (replaces the old full-page gates).
- * Shown only when area comparisons are NOT active; links to Settings where
- * the sharing toggle and area live.
+ * Community participation note (replaces the old full-page gates). Shown only
+ * when area comparisons are NOT active. Plain text with an inline link to
+ * Settings where the sharing toggle and area live: no card surface, so it
+ * reads as a note wherever it appears and the link never wraps to its own
+ * row below the copy.
  */
 export const CommunityBanner: React.FC<{
   status: CommunityStatus;
@@ -87,19 +103,17 @@ export const CommunityBanner: React.FC<{
       ? ` About ${progressPct}% of the way there.`
       : '';
   return (
-    <div className="rr-banner" data-testid={`community-banner-${status}`}>
-      <p className="rr-banner__text">
-        {BANNER_COPY[status]}
-        {progress}
-      </p>
-      <IonButton
-        fill="clear"
-        size="small"
+    <p className="rr-basis" data-testid={`community-banner-${status}`}>
+      {BANNER_COPY[status]}
+      {progress}{' '}
+      <button
+        type="button"
+        className="rr-link"
         data-testid="shared-settings-link"
         onClick={() => navigate(ROUTES.USER_SETTINGS)}
       >
         Sharing settings
-      </IonButton>
-    </div>
+      </button>
+    </p>
   );
 };

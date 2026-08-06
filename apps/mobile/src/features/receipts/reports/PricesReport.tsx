@@ -43,12 +43,13 @@ import type { PeriodType } from '@/features/budget-tracker/reports/components/ch
 import { receiptApiService } from '../services/ReceiptApiService';
 import {
   compactRangeLabel,
+  offsetForDayKey,
   priceWindow,
   type PriceZoom,
 } from './reportPeriodWindow';
 import { useReceiptReport, fetchPricesReport } from './useReceiptReport';
 import { useThemeSeriesColors } from './useThemeSeriesColors';
-import { BasisNote, starPath } from './ReportPrimitives';
+import { BasisNote, ReportNote, starPath } from './ReportPrimitives';
 import { formatRate, formatPct, formatDayKey } from './reportFormat';
 import './receipt-reports.scss';
 
@@ -62,6 +63,13 @@ interface PricesReportProps {
   selectedPeriod?: PeriodType;
   /** Toolbar arrow offset: 0 = the window containing today. */
   periodOffset?: number;
+  /**
+   * Lets the report move the toolbar window itself: on first load of a
+   * product whose current window is empty, it snaps to the most recent
+   * window with purchases so the chart never opens blank while the product
+   * list clearly has data.
+   */
+  onPeriodOffsetChange?: (offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
@@ -118,6 +126,7 @@ const PricesReport: React.FC<PricesReportProps> = ({
   onToolbarSettingsClick,
   selectedPeriod = 'yearly',
   periodOffset = 0,
+  onPeriodOffsetChange,
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
@@ -277,6 +286,40 @@ const PricesReport: React.FC<PricesReportProps> = ({
       isMobile ? compactRangeLabel(window.label) : window.label,
     );
   }, [window, isMobile, onDateRangeChange]);
+
+  // Open on data, once per product+zoom: when the detail arrives and the
+  // CURRENT window (offset 0, the default) holds no purchases and no
+  // community weeks, snap the toolbar to the most recent window that has a
+  // purchase. Marked before the emptiness check so Go to Today afterwards
+  // stays where the user put it.
+  const snappedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detail || !onPeriodOffsetChange || periodOffset !== 0) return;
+    const snapKey = `${effectiveProd}|${nameFilter ?? ''}|${zoom}`;
+    if (snappedFor.current === snapKey) return;
+    snappedFor.current = snapKey;
+    const inWindow = (d: string) =>
+      d >= window.startKey && d < window.endKeyExclusive;
+    const hasVisibleData =
+      detail.points.some((p) => inWindow(p.date)) ||
+      (detail.community?.weeks ?? []).some((w) => inWindow(w.week));
+    if (hasVisibleData) return;
+    const latest = detail.points.reduce(
+      (max, p) => (p.date > max ? p.date : max),
+      '',
+    );
+    if (!latest) return;
+    const target = offsetForDayKey(zoom, latest, new Date());
+    if (target !== 0) onPeriodOffsetChange(target);
+  }, [
+    detail,
+    zoom,
+    periodOffset,
+    window,
+    effectiveProd,
+    nameFilter,
+    onPeriodOffsetChange,
+  ]);
   useEffect(() => {
     // Back is allowed while any receipt in the report predates the window.
     const first = data?.window.firstDate ?? null;
@@ -313,12 +356,12 @@ const PricesReport: React.FC<PricesReportProps> = ({
     );
     if (points.length === 0 && weeks.length === 0) {
       return (
-        <div className="rr-stores" style={{ height: dimensions.height }}>
+        <ReportNote>
           <p className="rr-basis" data-testid="prices-window-empty">
-            No purchases of {labelName(detail)} in {window.label}. Use the
-            arrows above to move to another period.
+            No purchases of {labelName(detail)} in {window.label}. Choose
+            another period with the date control above.
           </p>
-        </div>
+        </ReportNote>
       );
     }
     const bandRates = weeks.flatMap((w) =>
@@ -583,7 +626,7 @@ const PricesReport: React.FC<PricesReportProps> = ({
             {error && (
               <p className="rr-basis" data-testid="prices-error">
                 We could not load this report.{' '}
-                <button type="button" className="rr-retry" onClick={reload}>
+                <button type="button" className="rr-link" onClick={reload}>
                   Try again
                 </button>
               </p>

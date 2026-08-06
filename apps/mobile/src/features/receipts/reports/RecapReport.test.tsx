@@ -187,6 +187,31 @@ describe('RecapReport', () => {
     expect(onNavigationStateChange).toHaveBeenCalledWith(true, false);
   });
 
+  it('publishes the SHORT month form to the toolbar, matching the other reports (D-044)', async () => {
+    // Pin the clock (Date only, timers stay real for waitFor) so the exact
+    // label is assertable: "Aug 2026", never "August 2026".
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 7, 5));
+    try {
+      const onDateRangeChange = vi.fn();
+      render(
+        <RecapReport
+          budgetId="b1"
+          currency="USD"
+          selectedPeriod="monthly"
+          periodOffset={0}
+          onDateRangeChange={onDateRangeChange}
+        />,
+      );
+      await waitFor(() => {
+        expect(onDateRangeChange).toHaveBeenCalledWith('Aug 2026');
+      });
+      expect(onDateRangeChange).not.toHaveBeenCalledWith('August 2026');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a sparse period shows the scan-more nudge instead of thin stats', async () => {
     mockService.getRecapMonth.mockResolvedValue({
       ...RECAP,

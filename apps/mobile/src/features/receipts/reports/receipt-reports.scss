@@ -193,8 +193,15 @@
   border-radius: 3px;
 }
 
-// Inline retry link inside an error line.
-.rr-retry {
+// Standard chart-area note container (window-empty, error, gate states):
+// top-aligned with the same padding on every side, owned here so no report
+// invents its own note spacing.
+.rr-note {
+  padding: $r-space-4;
+}
+
+// Inline text link inside a note line ("Try again", "Sharing settings").
+.rr-link {
   border: none;
   background: transparent;
   padding: 0;
@@ -206,27 +213,6 @@
   &:focus-visible {
     outline: 2px solid var(--ion-color-primary);
     outline-offset: 2px;
-  }
-}
-
-// --- community banner --------------------------------------------------------
-
-.rr-banner {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: $r-space-2 $r-space-3;
-  padding: $r-space-3 $r-space-4;
-  border-radius: $r-radius;
-  background: var(--eb-theme-surface-alt, var(--ion-item-background));
-
-  &__text {
-    flex: 1;
-    min-width: 200px;
-    margin: 0;
-    font-size: $r-text-sub;
-    color: var(--eb-theme-text-muted, var(--ion-color-medium));
-    text-wrap: pretty;
   }
 }
 
@@ -283,9 +269,9 @@
   padding: $r-space-1 $r-space-2 $r-space-5 0;
 }
 
-// A bare note dropped straight into the scroll body (window-empty and error
-// states) needs its own side padding: .rr-stores deliberately has none on
-// the left for flush row lists, which would pin the text to the screen edge.
+// A bare note inside the row feed (the community note above the store rows)
+// needs its own side padding: .rr-stores deliberately has none on the left
+// for flush row lists, which would pin the text to the screen edge.
 .rr-stores > .rr-basis {
   padding-inline: $r-space-4;
 }

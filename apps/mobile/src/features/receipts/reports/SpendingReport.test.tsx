@@ -103,10 +103,18 @@ vi.mock(
 vi.mock(
   '@/features/budget-tracker/reports/components/charts/d3/TreeLegend',
   () => ({
-    default: ({ items }: any) => (
+    default: ({ items, onItemClick, selectedItemId }: any) => (
       <ul data-testid="legend">
         {items.map((i: any) => (
-          <li key={i.id}>{i.name}</li>
+          <li key={i.id}>
+            <button
+              data-testid={`legend-item-${i.id}`}
+              data-selected={selectedItemId === i.id ? 'true' : 'false'}
+              onClick={() => onItemClick?.(i)}
+            >
+              {i.name}
+            </button>
+          </li>
         ))}
       </ul>
     ),
@@ -253,6 +261,72 @@ describe('SpendingReport', () => {
     expect(
       await screen.findByTestId('spending-window-empty'),
     ).toBeInTheDocument();
+  });
+
+  it('tapping a bar segment selects that series in the chart AND the legend; tapping again clears', async () => {
+    render(<SpendingReport budgetId="b1" currency="USD" />);
+    const dairySegment = await screen.findByTestId(
+      `spending-segment-${MONTH_A}-dairy-eggs`,
+    );
+    const produceSegment = screen.getByTestId(
+      `spending-segment-${MONTH_A}-produce`,
+    );
+
+    fireEvent.click(dairySegment);
+    // Chart side: the other series dims, the selected one stays full.
+    expect(produceSegment.getAttribute('opacity')).toBe('0.25');
+    expect(dairySegment.getAttribute('opacity')).toBe('1');
+    // Legend side: the same series is marked selected.
+    expect(screen.getByTestId('legend-item-dairy-eggs')).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+
+    fireEvent.click(dairySegment);
+    expect(produceSegment.getAttribute('opacity')).toBe('1');
+    expect(screen.getByTestId('legend-item-dairy-eggs')).toHaveAttribute(
+      'data-selected',
+      'false',
+    );
+  });
+
+  it('a legend click highlights the chart, and switching grouping clears a stale selection', async () => {
+    let gearHandler: (() => void) | null = null;
+    render(
+      <SpendingReport
+        budgetId="b1"
+        currency="USD"
+        onToolbarSettingsClick={(updater) => {
+          gearHandler =
+            typeof updater === 'function'
+              ? (updater as () => () => void)()
+              : updater;
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId('legend-item-produce'));
+    expect(
+      screen
+        .getByTestId(`spending-segment-${MONTH_A}-dairy-eggs`)
+        .getAttribute('opacity'),
+    ).toBe('0.25');
+    expect(screen.getByTestId('legend-item-produce')).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
+
+    // Departments -> Stores rebuilds the series; the selection cannot linger.
+    act(() => gearHandler!());
+    fireEvent.click(await screen.findByTestId('spending-mode-stores'));
+    expect(await screen.findByTestId('legend-item-Kroger')).toHaveAttribute(
+      'data-selected',
+      'false',
+    );
+    expect(
+      screen
+        .getByTestId(`spending-segment-${MONTH_A}-Kroger`)
+        .getAttribute('opacity'),
+    ).toBe('1');
   });
 
   it('shows an inline error with a working retry', async () => {

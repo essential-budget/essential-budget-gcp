@@ -247,6 +247,43 @@ describe('AreaReport', () => {
     ).toHaveTextContent('About 50% of the way there.');
   });
 
+  it('the gate shows exactly ONE explanation: the banner, with no generic unlock note beside it (D-046)', async () => {
+    mockService.getAreaReport.mockResolvedValue({
+      ...REPORT,
+      communityStatus: 'building',
+      communityProgressPct: 50,
+      level: null,
+      availableLevels: [],
+      products: [],
+    });
+    render(<AreaReport budgetId="b1" currency="USD" />);
+    await screen.findByTestId('community-banner-building');
+    expect(screen.queryByText(/Area prices unlock while you share/)).toBeNull();
+  });
+
+  it('the gate renders as a plain note in the standard container, with an inline settings link', async () => {
+    mockService.getAreaReport.mockResolvedValue({
+      ...REPORT,
+      communityStatus: 'building',
+      communityProgressPct: 50,
+      level: null,
+      availableLevels: [],
+      products: [],
+    });
+    render(<AreaReport budgetId="b1" currency="USD" />);
+    const banner = await screen.findByTestId('community-banner-building');
+    // Standard note container owns the margins (the old .rr-stores wrapper
+    // had zero left padding, pinning the text to the screen edge).
+    expect(banner.closest('.rr-note')).not.toBeNull();
+    // Plain paragraph, no card surface, and the link sits INSIDE the copy
+    // instead of wrapping to its own row beneath it.
+    expect(banner.tagName).toBe('P');
+    expect(document.querySelector('.rr-banner')).toBeNull();
+    const link = screen.getByTestId('shared-settings-link');
+    expect(banner.contains(link)).toBe(true);
+    expect(link).toHaveTextContent('Sharing settings');
+  });
+
   it('selecting another product fetches its series', async () => {
     mockService.getAreaSeries.mockImplementation(
       async (_b: string, prod: string) => ({ ...SERIES, prod, name: prod }),

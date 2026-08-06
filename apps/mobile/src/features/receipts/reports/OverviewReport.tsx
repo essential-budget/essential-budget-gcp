@@ -185,7 +185,7 @@ const OverviewReport: React.FC<OverviewReportProps> = ({
           {error && (
             <p className="rr-basis" data-testid="overview-error">
               We could not load this report.{' '}
-              <button type="button" className="rr-retry" onClick={reload}>
+              <button type="button" className="rr-link" onClick={reload}>
                 Try again
               </button>
             </p>

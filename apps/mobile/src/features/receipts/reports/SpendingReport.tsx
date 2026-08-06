@@ -41,7 +41,7 @@ import D3Tooltip, {
 import type { PeriodType } from '@/features/budget-tracker/reports/components/charts/PeriodSelector';
 import { useReceiptReport, fetchSpendingReport } from './useReceiptReport';
 import { useThemeSeriesColors } from './useThemeSeriesColors';
-import { BasisNote } from './ReportPrimitives';
+import { BasisNote, ReportNote } from './ReportPrimitives';
 import { formatMoney } from './reportFormat';
 import {
   compactRangeLabel,
@@ -99,6 +99,9 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
   const [mode, setMode] = useState<SpendMode>('departments');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  // Sticky selection, settable from EITHER side: tapping a bar segment or a
+  // legend row highlights that series in both places (hover stays transient).
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<{
     visible: boolean;
     position: TooltipPosition;
@@ -192,6 +195,17 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
     return entries;
   }, [data, window, mode, seriesColors, disabledColor]);
 
+  // A selection only survives while its series exists in the visible window
+  // (switching Departments/Stores or paging periods rebuilds the series).
+  useEffect(() => {
+    if (selectedKey !== null && !series.some((s) => s.key === selectedKey)) {
+      setSelectedKey(null);
+    }
+  }, [series, selectedKey]);
+
+  const toggleSelectedKey = (key: string) =>
+    setSelectedKey((current) => (current === key ? null : key));
+
   const foldedKeys = useMemo(() => {
     if (!data) return new Set<string>();
     const source = mode === 'departments' ? data.departments : data.stores;
@@ -236,12 +250,12 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
     const buckets = window.buckets;
     if (buckets.every((b) => b.receipts === 0)) {
       return (
-        <div className="rr-stores" style={{ height: dimensions.height }}>
+        <ReportNote>
           <p className="rr-basis" data-testid="spending-window-empty">
-            No receipts from {window.rangeLabel}. Use the arrows above to move
-            to a period with receipts.
+            No receipts from {window.rangeLabel}. Choose another period with the
+            date control above.
           </p>
-        </div>
+        </ReportNote>
       );
     }
     const margin = { top: 12, right: 8, bottom: 28, left: 56 };
@@ -254,7 +268,10 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
       .paddingInner(0.25)
       .paddingOuter(0.1);
     const maxTotal = Math.max(...buckets.map((b) => b.totalCents), 1);
-    const y = scaleLinear().domain([0, maxTotal]).nice().range([innerH, 0]);
+    // nice(4) matches ticks(4) below: without the count, d3 nices for its
+    // default 10 ticks, so the top DRAWN gridline could land below the
+    // tallest bar and the bar looked clipped past the axis.
+    const y = scaleLinear().domain([0, maxTotal]).nice(4).range([innerH, 0]);
     const barW = Math.min(x.bandwidth(), 48);
     const barPad = (x.bandwidth() - barW) / 2;
 
@@ -346,7 +363,8 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
                     const h = innerH - y(seg.cents);
                     const yTop = cursor - h;
                     cursor = yTop - 2; // 2px surface gap between segments
-                    const dim = hoveredKey !== null && hoveredKey !== seg.s.key;
+                    const activeKey = selectedKey ?? hoveredKey;
+                    const dim = activeKey !== null && activeKey !== seg.s.key;
                     const isTop = i === segments.length - 1;
                     return (
                       <rect
@@ -358,6 +376,9 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
                         rx={isTop ? 4 : 0}
                         fill={seg.s.color}
                         opacity={dim ? 0.25 : 1}
+                        style={{ cursor: 'pointer' }}
+                        data-testid={`spending-segment-${bucket.key}-${seg.s.key}`}
+                        onClick={() => toggleSelectedKey(seg.s.key)}
                       />
                     );
                   })}
@@ -421,7 +442,7 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
             {error && (
               <p className="rr-basis" data-testid="spending-error">
                 We could not load this report.{' '}
-                <button type="button" className="rr-retry" onClick={reload}>
+                <button type="button" className="rr-link" onClick={reload}>
                   Try again
                 </button>
               </p>
@@ -432,6 +453,8 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
               onItemHover={(item) =>
                 setHoveredKey(item ? String(item.id) : null)
               }
+              onItemClick={(item) => toggleSelectedKey(String(item.id))}
+              selectedItemId={selectedKey}
               isMobile={isMobile}
               fontSize={scaledFonts.legend}
             />

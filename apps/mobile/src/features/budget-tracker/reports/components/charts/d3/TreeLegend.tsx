@@ -26,6 +26,14 @@ const hasSelectedDescendant = (
   );
 };
 
+/**
+ * How long after a touchstart the row treats mouseenter as touch-derived.
+ * Browsers fire the synthetic mouse sequence within ~300ms of the tap; the
+ * margin covers slow devices without ever suppressing real mouse traffic,
+ * which is not preceded by a touchstart on the same row.
+ */
+const TOUCH_HOVER_SUPPRESS_MS = 1000;
+
 interface TreeLegendItemProps {
   item: TreeLegendItem;
   formatValue: (value: number) => string;
@@ -57,6 +65,10 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
   const [isExpanded, setIsExpanded] = useState(
     !isMobile && level < defaultExpandLevel,
   );
+  // Timestamp of the last touchstart on this row: a tap's synthetic
+  // mouseenter must not drive hover, because touch has no pointer to leave
+  // with and the highlight would stick to the row until the next tap (D-045).
+  const lastTouchAt = useRef(0);
   const hasChildren = item.children && item.children.length > 0;
   const isHovered = hoveredItemId === item.id;
   const isSelected = selectedItemId === item.id;
@@ -97,7 +109,13 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
           cursor: 'pointer',
           userSelect: 'none',
         }}
+        onTouchStart={() => {
+          lastTouchAt.current = Date.now();
+        }}
         onMouseEnter={() => {
+          if (Date.now() - lastTouchAt.current < TOUCH_HOVER_SUPPRESS_MS) {
+            return;
+          }
           onHover(item);
         }}
         onMouseLeave={() => {

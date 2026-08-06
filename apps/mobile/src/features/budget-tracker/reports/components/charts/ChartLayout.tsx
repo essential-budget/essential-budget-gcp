@@ -656,12 +656,17 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 chart(dimensions)}
               {isEmpty && (
                 <div
+                  data-testid="chart-empty-state"
                   style={{
                     position: 'absolute',
                     inset: 0,
+                    // Top-aligned with standard padding, like every other
+                    // in-chart note: a centered, edge-to-edge message reads
+                    // as a rendering glitch on phone widths.
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    alignItems: 'flex-start',
+                    justifyContent: 'flex-start',
+                    padding: '16px',
                     color: 'var(--ion-color-medium)',
                     zIndex: 5,
                   }}
