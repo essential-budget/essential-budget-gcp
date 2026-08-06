@@ -103,7 +103,10 @@ export function createFinancialAuditRepository(
           ${params.paddleTransactionId ?? null},
           ${params.paddleSubscriptionId ?? null},
           ${params.creditPackId ?? null},
-          ${JSON.stringify(params.eventData)},
+          -- ::jsonb cast so the stringified payload is parsed once; without
+          -- it the driver stores a double-encoded jsonb STRING (D-042, same
+          -- footgun that hit user_themes.theme_data in D-041).
+          ${JSON.stringify(params.eventData)}::jsonb,
           ${params.ipAddress ?? null},
           ${params.userAgent ?? null}
         )

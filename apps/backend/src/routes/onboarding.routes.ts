@@ -36,6 +36,15 @@ onboardingRoutes.get('/themes', async (c) => {
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    // The wizard's theme step shows COMMUNITY themes, which the account-wide
+    // UGC consent must cover (D-040). A brand-new user has not consented yet,
+    // so return an empty list instead of a 403: the wizard degrades to the
+    // default theme rather than breaking, and community themes appear in the
+    // pickers once consent is granted there.
+    const pgUser = await getAuthenticatedPgUser(c, getRepositoryOptions(c));
+    if (pgUser.ugc !== true) {
+      return c.json({ themes: [], defaultThemeId: null });
+    }
     const result = await getOnboardingThemes();
     return c.json(result);
   } catch (error) {
@@ -50,6 +59,11 @@ onboardingRoutes.get('/icon-sets', async (c) => {
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    // Same consent gate as /themes above (D-040): empty list pre-consent.
+    const pgUser = await getAuthenticatedPgUser(c, getRepositoryOptions(c));
+    if (pgUser.ugc !== true) {
+      return c.json({ iconSets: [], defaultIconSetId: null });
+    }
     const result = await getOnboardingIconSets();
     return c.json(result);
   } catch (error) {

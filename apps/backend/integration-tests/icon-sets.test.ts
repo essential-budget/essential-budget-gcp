@@ -239,6 +239,14 @@ describe('Icon Sets (/api/icon-sets)', () => {
       expect(response.status).toBe(200);
       expect(response.data.iconSets).toBeArray();
       expect(response.data).toHaveProperty('totalCount');
+      // Migration 122: every community row carries a previewIcons array (its
+      // first generated icons) for the picker's row previews; empty sets
+      // return an empty array, never a missing field.
+      for (const set of response.data.iconSets as Array<{
+        previewIcons?: unknown;
+      }>) {
+        expect(Array.isArray(set.previewIcons)).toBe(true);
+      }
     });
 
     it('should support query parameter', async () => {

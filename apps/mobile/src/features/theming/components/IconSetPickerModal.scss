@@ -1,0 +1,23 @@
+// Icon preview strip under each community icon-set row's text, the same
+// treatment as the Discover cards. SVG markup is community data rendered
+// through SafeSvg; only layout lives here.
+.icon-set-picker__preview-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+
+  .icon-set-picker__preview-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--eb-theme-surface-alt);
+
+    svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
+}

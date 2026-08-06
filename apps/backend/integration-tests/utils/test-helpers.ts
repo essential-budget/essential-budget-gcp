@@ -604,6 +604,20 @@ export const db = {
   },
 
   /**
+   * Mark an icon set public directly. The publish endpoint validates the set
+   * has generated icons, which integration tests cannot cheaply produce; the
+   * UGC-consent gates under test only care that the set IS public.
+   */
+  async makeIconSetPublic(iconSetId: string): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      UPDATE icon_sets
+      SET is_public = TRUE
+      WHERE id = ${iconSetId}::uuid
+    `;
+  },
+
+  /**
    * Set or clear the account-disable flag (migration 070) for a user.
    * Mirrors what the admin disable/enable endpoints do at the DB level.
    */

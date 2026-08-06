@@ -223,6 +223,17 @@ export type IconSet = z.infer<typeof IconSetSchema>;
 // Icon Set List Item Schema (lightweight for lists)
 // =====================================================
 
+/** A single preview icon attached to a featured icon set card */
+export const FeaturedIconSetPreviewIconSchema = z.object({
+  id: z.uuid(),
+  key: z.string(),
+  svg: z.string(),
+});
+
+export type FeaturedIconSetPreviewIcon = z.infer<
+  typeof FeaturedIconSetPreviewIconSchema
+>;
+
 export const IconSetListItemSchema = z.object({
   id: z.uuid(),
   nm: z.string(),
@@ -247,6 +258,8 @@ export const IconSetListItemSchema = z.object({
   upd: z.string(),
   /** Whether this icon set has been revoked by its creator */
   revoked: z.boolean().optional(),
+  /** First few generated icons for picker/list previews (community search) */
+  previewIcons: z.array(FeaturedIconSetPreviewIconSchema).optional(),
 });
 
 export type IconSetListItem = z.infer<typeof IconSetListItemSchema>;
@@ -456,17 +469,6 @@ export const FeaturedIconSchema = z.object({
 });
 
 export type FeaturedIcon = z.infer<typeof FeaturedIconSchema>;
-
-/** A single preview icon attached to a featured icon set card */
-export const FeaturedIconSetPreviewIconSchema = z.object({
-  id: z.uuid(),
-  key: z.string(),
-  svg: z.string(),
-});
-
-export type FeaturedIconSetPreviewIcon = z.infer<
-  typeof FeaturedIconSetPreviewIconSchema
->;
 
 /** Featured icon set for Discover page (top-liked icon sets) */
 export const FeaturedIconSetSchema = z.object({

@@ -229,6 +229,19 @@ themeRoutes.get('/:id', async (c) => {
       return c.json({ error: 'Theme not found' }, 404);
     }
 
+    // Viewing someone else's community theme is consuming UGC and requires
+    // the account-wide consent (D-040); a user's own themes never do, and
+    // must stay reachable pre-consent because budget theming loads them.
+    if (theme.userId !== pgUser.id && pgUser.ugc !== true) {
+      return c.json(
+        {
+          error: 'Community-content consent required',
+          code: 'UGC_CONSENT_REQUIRED',
+        },
+        403,
+      );
+    }
+
     return c.json({ theme });
   } catch (error) {
     console.error('Error fetching theme:', error);
@@ -262,7 +275,7 @@ themeRoutes.get('/:id/version', async (c) => {
 });
 
 // POST /api/themes/:id/download - Track theme download and increment counter
-themeRoutes.post('/:id/download', async (c) => {
+themeRoutes.post('/:id/download', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -672,7 +685,7 @@ themeRoutes.delete('/:id', async (c) => {
 // ============================================================================
 
 // POST /api/themes/:id/like - Toggle like on a theme
-themeRoutes.post('/:id/like', async (c) => {
+themeRoutes.post('/:id/like', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -704,7 +717,7 @@ themeRoutes.post('/:id/like', async (c) => {
 });
 
 // DELETE /api/themes/:id/like - Unlike a theme
-themeRoutes.delete('/:id/like', async (c) => {
+themeRoutes.delete('/:id/like', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -725,7 +738,7 @@ themeRoutes.delete('/:id/like', async (c) => {
 });
 
 // GET /api/themes/:id/liked - Check if user has liked a theme
-themeRoutes.get('/:id/liked', async (c) => {
+themeRoutes.get('/:id/liked', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -750,7 +763,7 @@ themeRoutes.get('/:id/liked', async (c) => {
 // ============================================================================
 
 // POST /api/themes/:id/bookmark - Toggle bookmark on a theme
-themeRoutes.post('/:id/bookmark', async (c) => {
+themeRoutes.post('/:id/bookmark', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -781,7 +794,7 @@ themeRoutes.post('/:id/bookmark', async (c) => {
 });
 
 // DELETE /api/themes/:id/bookmark - Remove bookmark from a theme
-themeRoutes.delete('/:id/bookmark', async (c) => {
+themeRoutes.delete('/:id/bookmark', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -802,7 +815,7 @@ themeRoutes.delete('/:id/bookmark', async (c) => {
 });
 
 // GET /api/themes/:id/bookmarked - Check if user has bookmarked a theme
-themeRoutes.get('/:id/bookmarked', async (c) => {
+themeRoutes.get('/:id/bookmarked', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 

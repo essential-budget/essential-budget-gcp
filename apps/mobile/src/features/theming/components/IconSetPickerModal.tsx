@@ -35,7 +35,9 @@ import { IconButton } from '@/core/components/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { UGCConsentBoundary } from '@/core/components/UGCConsentBoundary';
 import { useUGCConsent } from '@/core/hooks/useUGCConsent';
+import { SafeSvg } from '@/core/components/SafeSvg';
 import { IconSetApiService } from '@/services/api/entities/IconSetApiService';
+import './IconSetPickerModal.scss';
 import type {
   IconSetListItem,
   IconSet,
@@ -373,6 +375,25 @@ export function IconSetPickerModal({
                   <IonLabel>
                     <h2>{iconSet.nm}</h2>
                     {iconSet.desc && <p>{iconSet.desc}</p>}
+                    {/* Preview the set's actual icons, same treatment as the
+                        Discover cards. Community SVG renders through SafeSvg
+                        (sanitized), never raw. */}
+                    {iconSet.previewIcons &&
+                      iconSet.previewIcons.length > 0 && (
+                        <div
+                          className="icon-set-picker__preview-row"
+                          aria-hidden="true"
+                        >
+                          {iconSet.previewIcons.map((icon) => (
+                            <div
+                              key={icon.id}
+                              className="icon-set-picker__preview-icon"
+                            >
+                              <SafeSvg svg={icon.svg} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
                   </IonLabel>
                   {segment === 'community' && (
                     <div

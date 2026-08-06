@@ -1173,6 +1173,7 @@ export class IconSetRepository extends BaseRepository<IconSet> {
         created_at: Date;
         is_liked: boolean;
         is_bookmarked: boolean;
+        preview_icons: Array<{ id: string; key: string; svg: string }>;
         total_count: string;
       }>
     >`
@@ -1210,6 +1211,13 @@ export class IconSetRepository extends BaseRepository<IconSet> {
       upd: row.created_at.toISOString(),
       isLiked: row.is_liked,
       isBookmarked: row.is_bookmarked,
+      // Guard the shape: preview_icons comes straight out of jsonb_agg and a
+      // malformed row must degrade to "no preview", never a crash.
+      previewIcons: Array.isArray(row.preview_icons)
+        ? row.preview_icons.filter(
+            (icon) => typeof icon?.svg === 'string' && icon.svg.length > 0,
+          )
+        : [],
     }));
 
     return { iconSets, totalCount };

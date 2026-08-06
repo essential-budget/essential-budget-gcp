@@ -241,6 +241,18 @@ iconSetRoutes.get('/:id', async (c) => {
     // Determine if the current user owns this icon set
     const isMine = result.iconSet.creatorId === pgUser.id;
 
+    // Viewing someone else's community icon set is consuming UGC and
+    // requires the account-wide consent (D-040); a user's own sets never do.
+    if (!isMine && pgUser.ugc !== true) {
+      return c.json(
+        {
+          error: 'Community-content consent required',
+          code: 'UGC_CONSENT_REQUIRED',
+        },
+        403,
+      );
+    }
+
     return c.json({
       iconSet: result.iconSet,
       icons: result.icons,
@@ -581,7 +593,7 @@ iconSetRoutes.delete('/:id', async (c) => {
 // ============================================================================
 
 // POST /api/icon-sets/:id/like - Like an icon set
-iconSetRoutes.post('/:id/like', async (c) => {
+iconSetRoutes.post('/:id/like', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -602,7 +614,7 @@ iconSetRoutes.post('/:id/like', async (c) => {
 });
 
 // DELETE /api/icon-sets/:id/like - Unlike an icon set
-iconSetRoutes.delete('/:id/like', async (c) => {
+iconSetRoutes.delete('/:id/like', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -623,7 +635,7 @@ iconSetRoutes.delete('/:id/like', async (c) => {
 });
 
 // GET /api/icon-sets/:id/liked - Check if user has liked an icon set
-iconSetRoutes.get('/:id/liked', async (c) => {
+iconSetRoutes.get('/:id/liked', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -648,7 +660,7 @@ iconSetRoutes.get('/:id/liked', async (c) => {
 // ============================================================================
 
 // POST /api/icon-sets/:id/icons/:iconId/like - Like an individual icon
-iconSetRoutes.post('/:id/icons/:iconId/like', async (c) => {
+iconSetRoutes.post('/:id/icons/:iconId/like', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -675,32 +687,36 @@ iconSetRoutes.post('/:id/icons/:iconId/like', async (c) => {
 });
 
 // DELETE /api/icon-sets/:id/icons/:iconId/like - Unlike an individual icon
-iconSetRoutes.delete('/:id/icons/:iconId/like', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+iconSetRoutes.delete(
+  '/:id/icons/:iconId/like',
+  requireUGCConsent,
+  async (c) => {
+    const user = c.get('user');
+    if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
-  const iconId = c.req.param('iconId');
-  const options = getRepositoryOptions(c);
+    const iconId = c.req.param('iconId');
+    const options = getRepositoryOptions(c);
 
-  try {
-    const pgUser = await getAuthenticatedPgUser(c, options);
+    try {
+      const pgUser = await getAuthenticatedPgUser(c, options);
 
-    const iconSetRepository = createIconSetRepository(options);
-    await iconSetRepository.unlikeIconItem(pgUser.id, iconId);
+      const iconSetRepository = createIconSetRepository(options);
+      await iconSetRepository.unlikeIconItem(pgUser.id, iconId);
 
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error unliking icon:', error);
-    return c.json({ error: 'Failed to unlike icon' }, 500);
-  }
-});
+      return c.json({ success: true });
+    } catch (error) {
+      console.error('Error unliking icon:', error);
+      return c.json({ error: 'Failed to unlike icon' }, 500);
+    }
+  },
+);
 
 // ============================================================================
 // BOOKMARK
 // ============================================================================
 
 // POST /api/icon-sets/:id/bookmark - Toggle bookmark on an icon set
-iconSetRoutes.post('/:id/bookmark', async (c) => {
+iconSetRoutes.post('/:id/bookmark', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -731,7 +747,7 @@ iconSetRoutes.post('/:id/bookmark', async (c) => {
 });
 
 // DELETE /api/icon-sets/:id/bookmark - Remove bookmark from an icon set
-iconSetRoutes.delete('/:id/bookmark', async (c) => {
+iconSetRoutes.delete('/:id/bookmark', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
@@ -752,7 +768,7 @@ iconSetRoutes.delete('/:id/bookmark', async (c) => {
 });
 
 // GET /api/icon-sets/:id/bookmarked - Check if user has bookmarked an icon set
-iconSetRoutes.get('/:id/bookmarked', async (c) => {
+iconSetRoutes.get('/:id/bookmarked', requireUGCConsent, async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
