@@ -146,6 +146,14 @@
     }
   }
 
+  // Quiet plan caption on a choice card (D12): informative, never a badge
+  // that shouts. Theme variables only.
+  &__choice-plan {
+    margin-top: 8px;
+    font-size: 0.78rem;
+    color: var(--ion-color-medium);
+  }
+
   &__choice-badge {
     position: absolute;
     top: -10px;
@@ -176,6 +184,25 @@
       width: auto;
       min-width: 280px;
     }
+  }
+
+  // Receipts-first container name field (D4): sized like the theme grid so
+  // the form reads as part of the same column. The doubled ancestor class
+  // outranks Ionic's `.list-md.list-inset` 16px margins, which silently win
+  // against a single-class override.
+  & &__name-list {
+    width: 100%;
+    max-width: 340px;
+    margin: 0;
+
+    @media (min-width: 576px) {
+      max-width: 400px;
+    }
+  }
+
+  &__name-field {
+    width: 100%;
+    text-align: left;
   }
 
   &__primary-btn {

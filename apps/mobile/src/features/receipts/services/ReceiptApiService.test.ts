@@ -901,3 +901,61 @@ describe('delete (keepTransactions query)', () => {
     );
   });
 });
+
+describe('budget proposal endpoints (receipt-first workflow)', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+    mockApiClient.request.mockReset();
+  });
+
+  it('getBudgetProposal GETs the proposal endpoint and returns the payload', async () => {
+    const payload = {
+      state: 'collecting',
+      cur: 'USD',
+      progress: { receipts: 3, spanDays: 4, proposableDepartments: 0 },
+      proposals: [],
+      update: null,
+    };
+    mockApiClient.request.mockResolvedValue(payload);
+
+    const result = await service.getBudgetProposal('b-1');
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'GET',
+      '/api/budgets/b-1/receipts/budget-proposal',
+    );
+    expect(result).toEqual(payload);
+  });
+
+  it('applyBudgetProposal POSTs the request body with the correlationId (SSE confirmation)', async () => {
+    const applyResult = {
+      accountId: 'a-1',
+      accountCreated: false,
+      createdCategories: 1,
+      reusedCategories: 0,
+      createdFlows: 1,
+      revisedFlows: 0,
+      skipped: [],
+    };
+    mockApiClient.request.mockResolvedValue(applyResult);
+    const request = {
+      selections: [
+        { kind: 'category' as const, dept: 'produce', amountCents: 45000 },
+      ],
+      account: { kind: 'existing' as const, id: 'a-1' },
+    };
+
+    const result = await service.applyBudgetProposal('b-1', request, {
+      correlationId: 'corr-9',
+    });
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'POST',
+      '/api/budgets/b-1/receipts/budget-proposal/apply',
+      request,
+      { correlationId: 'corr-9' },
+    );
+    expect(result).toEqual(applyResult);
+  });
+});

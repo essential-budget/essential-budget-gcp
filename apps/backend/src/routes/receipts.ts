@@ -18,7 +18,10 @@ import { createReceiptRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { isVersionConflictError } from '../errors/version-conflict.error';
-import { isReceiptAdjustLinkError } from '../errors/receipt.errors';
+import {
+  isReceiptAdjustLinkError,
+  isReceiptProposalApplyError,
+} from '../errors/receipt.errors';
 import { normalizeMerchantString } from '../services/compare-budget.deterministic';
 import { computeReceiptFingerprint } from '../services/receipt-parse.schema';
 import {
@@ -54,6 +57,8 @@ import {
   buildReceiptRecap,
 } from '../services/receipt-reports.service';
 import type { CommunityGeoLevel } from '@my-eb-app/shared/schemas/budget-tracker';
+import { buildBudgetProposal } from '../services/receipt-budget.service';
+import { applyBudgetProposal } from '../services/receipt-budget-apply.service';
 import {
   emitBatchComplete,
   recordBatchProgress,
@@ -72,6 +77,7 @@ import {
   RECEIPT_BULK_EVENT_MAX_IDS,
   ConfirmAssociationRequestSchema,
   ProposedAssociationPreviewRequestSchema,
+  ApplyReceiptBudgetProposalRequestSchema,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -2134,6 +2140,59 @@ receiptsApp.get(
       return c.json({ error: 'No area data for this product yet' }, 404);
     }
     return c.json(series);
+  },
+);
+
+// Receipt budget proposal (receipt-first workflow): the deterministic
+// collecting | ready | built payload that drives the Receipts journey card,
+// Setup's build card, and the Build review. Computed at query time from the
+// budget's eligible receipts (the reports' eligibility) and its existing
+// structure. Read-only - no AI, no writes, no rate limit; the apply route
+// below owns every mutation.
+receiptsApp.get(
+  '/budgets/:budgetId/receipts/budget-proposal',
+  requireBudgetAccess('view'),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    return c.json(await buildBudgetProposal(pgUserId, budgetId));
+  },
+);
+
+// Apply the receipt budget proposal (D10): the Build review's confirmed rows
+// become real structure in ONE transaction through the existing
+// repositories: expense categories (same-name reused, never duplicated) with
+// monthly flows due the 1st from one explicit paying account, and update
+// mode amount revisions through the canonical flow-update pipeline. Standard
+// per-entity SSE events publish after commit. Deterministic, no AI (D9).
+receiptsApp.post(
+  '/budgets/:budgetId/receipts/budget-proposal/apply',
+  requireBudgetAccess('edit'),
+  jsonValidator(ApplyReceiptBudgetProposalRequestSchema),
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const validated = c.req.valid('json');
+    try {
+      const result = await applyBudgetProposal(
+        pgUserId,
+        budgetId,
+        validated,
+        getRepositoryOptions(c),
+      );
+      return c.json(result);
+    } catch (error) {
+      if (isReceiptProposalApplyError(error)) {
+        return c.json({ error: error.message }, error.statusCode);
+      }
+      // Repository resource limits (categories/flows/accounts, 250 each)
+      // surface as 429, the same mapping the entity routes use.
+      if (error instanceof Error && error.message.includes('limit reached')) {
+        return c.json({ error: error.message }, 429);
+      }
+      console.error('Error applying budget proposal:', error);
+      return c.json({ error: 'Failed to apply the budget proposal' }, 500);
+    }
   },
 );
 

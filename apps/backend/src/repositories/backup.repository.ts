@@ -334,6 +334,11 @@ export class BackupRepository extends BaseRepository<unknown> {
       budget: {
         nm: budget.name,
         cur: budget.currency || 'USD',
+        // Receipts-first mode (receipt plan 2026-08-06 D2): the backup must
+        // carry the flag or a restored budget silently reverts to classic
+        // with no path to ever set it again (the flag is creation-only).
+        // Omit-when-false keeps classic backup files byte-identical.
+        ...(budget.receipts_first && { receiptsFirst: true }),
       },
       accounts: accounts.map((a) => ({
         nm: a.name,
@@ -553,11 +558,16 @@ export class BackupRepository extends BaseRepository<unknown> {
       }
 
       // Create the budget (sort order automatically managed by database trigger)
+      // receiptsFirst: restoring a receipts-first backup IS a receipt-first
+      // creation entry point (D2: set at creation, never flipped), so the
+      // mode carries into the restored budget. The AI creation path cannot
+      // reach this: its schema strips the field before data gets here.
       const budget = await budgetRepo.create(userId, {
         nm: newBudgetName,
         cur: budgetData.cur,
         ...(validThmId && { thmId: validThmId }),
         ...(validIcnSetId && { icnSetId: validIcnSetId }),
+        ...(budgetData.receiptsFirst && { receiptsFirst: true }),
       });
 
       const budgetId = budget.id;

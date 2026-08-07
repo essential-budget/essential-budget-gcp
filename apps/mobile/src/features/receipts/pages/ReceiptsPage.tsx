@@ -103,6 +103,7 @@ import TaxReportModal from '../components/TaxReportModal';
 import ReceiptsFilterModal from '../components/ReceiptsFilterModal';
 import ScanReceiptMenu from '../components/ScanReceiptMenu';
 import ReceiptScanBenefits from '../components/ReceiptScanBenefits';
+import ReceiptJourneyCard from '../components/ReceiptJourneyCard';
 import '../receipts.scss';
 
 interface RouteParams {
@@ -863,6 +864,17 @@ const ReceiptsPage: React.FC = () => {
             </span>
           </div>
         )}
+
+        {/* Receipt-first journey card (D7): the single card at the top for
+            receipts-first budgets, driving collecting -> ready -> built. The
+            component gates itself (classic budgets, other budgets' stale
+            selection, and read-only members render nothing), and reloads its
+            proposal when parses settle, via the same pending-count rule the
+            quota line uses. */}
+        <ReceiptJourneyCard
+          budgetId={budgetId}
+          pendingParseCount={pendingCount}
+        />
 
         {/* Collapsed-by-default explainer of what scanning gets the user
             (budgeting, free insights, honest price comparison, recaps, tax

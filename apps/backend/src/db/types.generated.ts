@@ -507,6 +507,8 @@ export interface Budgets {
   /** Budget access level: 1 = Private (owner only), 2 = Shared (specific users), 3 = Public (anyone with link) */
   access_type: number;
   version: number;
+  /** Receipts-first workflow mode (plan 2026-08-06 D2). Set at creation by the receipt-first entry points; never flipped automatically. Drives the Receipts-Setup-Planner-Reports-More tab order and the receipts journey surfaces. Classic budgets stay false. */
+  receipts_first: boolean;
 }
 /** Budget table. NOTE: Ownership is stored in budget_access table, not here. Multiple users can be owners of a single budget. */
 export interface BudgetsInput {
@@ -534,10 +536,12 @@ export interface BudgetsInput {
   /** Budget access level: 1 = Private (owner only), 2 = Shared (specific users), 3 = Public (anyone with link) */
   access_type?: number;
   version?: number;
+  /** Receipts-first workflow mode (plan 2026-08-06 D2). Set at creation by the receipt-first entry points; never flipped automatically. Drives the Receipts-Setup-Planner-Reports-More tab order and the receipts journey surfaces. Classic budgets stay false. */
+  receipts_first?: boolean;
 }
 const budgets = {
   tableName: 'budgets',
-  columns: ['id', 'name', 'currency', 'is_ai_generated', 'is_integrated_ai', 'share_details_visible_to_all', 'created_at', 'updated_at', 'theme_id', 'icon_set_id', 'made_public_by_user_id', 'made_public_at', 'like_count', 'plaid_data_present', 'access_type', 'version'],
+  columns: ['id', 'name', 'currency', 'is_ai_generated', 'is_integrated_ai', 'share_details_visible_to_all', 'created_at', 'updated_at', 'theme_id', 'icon_set_id', 'made_public_by_user_id', 'made_public_at', 'like_count', 'plaid_data_present', 'access_type', 'version', 'receipts_first'],
   requiredForInsert: ['name'],
   primaryKey: 'id',
   foreignKeys: {
@@ -14075,6 +14079,7 @@ export interface VSettings {
   aiEnabled: boolean | null;
   aiReasoningLevel: string | null;
   useIntegratedAI: boolean | null;
+  welcomeComplete: boolean | null;
 }
 export interface VSettingsInput {
   user_id?: string | null;
@@ -14086,10 +14091,11 @@ export interface VSettingsInput {
   aiEnabled?: boolean | null;
   aiReasoningLevel?: string | null;
   useIntegratedAI?: boolean | null;
+  welcomeComplete?: boolean | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'welcomeComplete'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

@@ -59,7 +59,7 @@ import {
   REPORT_STORE_MIN_PURCHASES,
   REPORT_SAVINGS_MIN_CENTS,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import { minusDays } from '../utils/date-only';
+import { minusDays, daysBetween } from '../utils/date-only';
 
 // --- inputs -----------------------------------------------------------------
 
@@ -129,13 +129,6 @@ function mostCommon<T>(values: T[]): T | undefined {
 
 export function dominantCurrency(receipts: ReportReceipt[]): string {
   return mostCommon(receipts.map((r) => r.cur).filter(Boolean)) ?? 'USD';
-}
-
-/** Whole days between two 'YYYY-MM-DD' strings (b - a). */
-function daysBetween(a: string, b: string): number {
-  return Math.round(
-    (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000,
-  );
 }
 
 /** Previous calendar month of a 'YYYY-MM'. */

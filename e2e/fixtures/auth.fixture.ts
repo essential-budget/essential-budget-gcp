@@ -156,9 +156,14 @@ function createFirebaseAuthInitScript(
 }
 
 /**
- * Set up authentication for a context
+ * Set up authentication for a context.
+ *
+ * Exported for specs that sign up their own fresh users (utils/fresh-user.ts)
+ * and need a signed-in context outside the fixture users below; it applies
+ * the same themed-project init scripts, so fresh-user specs render correctly
+ * under chromium-themed and the docs projects too.
  */
-async function setupAuthentication(
+export async function setupAuthentication(
   context: BrowserContext,
   email: string,
   password: string,

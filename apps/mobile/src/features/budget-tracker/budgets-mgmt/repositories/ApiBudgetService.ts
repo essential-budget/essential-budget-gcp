@@ -109,13 +109,16 @@ export class ApiBudgetService implements BudgetService {
     batch?: any,
     select?: boolean,
     opts?: ApiCallOptions,
-  ): Promise<void> {
+  ): Promise<Budget | undefined> {
     if (!budget.id) {
       // Create new budget (sort order automatically created by database trigger)
       const created = await this.apiService.createBudget(budget, opts);
       if (select) {
         this.apiService.selectBudget(created);
       }
+      // Callers that create need the server-assigned id (e.g. the Welcome
+      // modal's receipts-first fork navigates to the new budget's Receipts tab)
+      return created;
     } else {
       // Update existing budget - extract only updateable fields
       const updates = this.extractUpdateableFields(budget);
@@ -126,6 +129,7 @@ export class ApiBudgetService implements BudgetService {
         const updated = budgets?.find((b) => b.id === budget.id) || budget;
         this.apiService.selectBudget(updated);
       }
+      return undefined;
     }
   }
 

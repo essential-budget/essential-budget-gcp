@@ -22,8 +22,6 @@ export interface DocShot {
 const manualReasons: Readonly<Record<string, string>> = {
   'accessibility-text-size':
     'The live settings source intentionally hides font scaling on the locked mobile viewport.',
-  'getting-started-welcome':
-    'The authenticated docs fixture has completed onboarding and cannot stage the first-run welcome choice screen.',
   'transactions-limit':
     'Needs 500 transactions on one event. Seeding them on the shared Groceries flow would distort every other planner capture, so it needs a dedicated fixture flow.',
 };
@@ -70,7 +68,8 @@ const docShotRows: readonly DocShot[] = [
   {"id":"flows-recurring-schedule","doc":"flows.md","match":"Edit Flow dialog for a Rent flow, scrolled to its schedule. The panel header reads \"$1,800.00 Monthly on 1st starting May 1, 2026 (12/year)\" with a red trash icon beside it. Inside the panel, Recurring is selected, a line reads \"1 resolved, 0 deleted\", First payment # is 1, Amount is $1,800.00, Frequency is Monthly, On the dates is 1st, Start date is May 1, 2026, and End date shows the placeholder \"No end date\". An Add Schedule row sits at the bottom.","alt":"Edit Flow dialog for a Rent flow, scrolled to its schedule. The panel header reads \"$1,800.00 Monthly on 1st starting May 1, 2026 (12/year)\" with a red trash icon beside it. Inside the panel, Recurring is selected, a line reads \"1 resolved, 0 deleted\", First payment # is 1, Amount is $1,800.00, Frequency is Monthly, On the dates is 1st, Start date is May 1, 2026, and End date shows the placeholder \"No end date\". An Add Schedule row sits at the bottom.","status":"capturable"},
   {"id":"flows-delete-schedule","doc":"flows.md","match":"Delete Schedule dialog for the Rent flow's only schedule. The body asks \"Are you sure you want to delete Schedule #1?\", then warns that 1 resolved or deleted event stays on your History but can no longer be undone once this schedule is gone. An outlined Cancel button sits above a solid red Delete Schedule button.","alt":"Delete Schedule dialog for the Rent flow's only schedule. The body asks \"Are you sure you want to delete Schedule #1?\", then warns that 1 resolved or deleted event stays on your History but can no longer be undone once this schedule is gone. An outlined Cancel button sits above a solid red Delete Schedule button.","status":"capturable"},
   {"id":"flows-delete-dialog","doc":"flows.md","match":"Delete Flow dialog for the Groceries flow. The body reads \"Are you sure you want to permanently delete 'Groceries'?\" followed by \"This will delete 1 schedule and all future planner events.\" A red Delete Flow button sits below.","alt":"Delete Flow dialog for the Groceries flow. The body reads \"Are you sure you want to permanently delete 'Groceries'?\" followed by \"This will delete 1 schedule and all future planner events.\" A red Delete Flow button sits below.","status":"capturable"},
-  {"id":"getting-started-welcome","doc":"getting-started.md","match":"Welcome dialog on the choice screen. Two cards side by side. The left card has a Recommended badge and reads \"Start with Sample Budget\"; the right card reads \"Start from Scratch\".","alt":"Welcome dialog on the choice screen. Two cards side by side. The left card has a Recommended badge and reads \"Start with Sample Budget\"; the right card reads \"Start from Scratch\".","status":"capturable"},
+  {"id":"getting-started-intent-fork","doc":"getting-started.md","match":"Welcome dialog on the \"How would you like to start?\" screen. Two stacked cards: \"Start with a budget\" with a wallet icon, and \"Start by capturing receipts\" with a receipt icon and, on the free plan, a small caption naming the monthly scan allowance.","alt":"Welcome dialog asking How would you like to start, with the Start with a budget and Start by capturing receipts cards.","status":"capturable"},
+  {"id":"getting-started-welcome","doc":"getting-started.md","match":"Welcome dialog on the budget choice screen. Two cards side by side. The left card has a Recommended badge and reads \"Start with Sample Budget\"; the right card reads \"Start from Scratch\".","alt":"Welcome dialog on the budget choice screen. Two cards side by side. The left card has a Recommended badge and reads \"Start with Sample Budget\"; the right card reads \"Start from Scratch\".","status":"capturable"},
   {"id":"getting-started-create-budget","doc":"getting-started.md","match":"The Budgets page with the Create Budget button highlighted in the top right toolbar.","alt":"The Budgets page with the Create Budget button highlighted in the top right toolbar.","status":"manual","reason":"Requires added highlight emphasis around the Create Budget control."},
   {"id":"getting-started-accounts-empty","doc":"getting-started.md","match":"Setup tab with the Accounts segment selected. The empty-state account list is visible, and the add button on the toolbar is highlighted.","alt":"Setup tab with the Accounts segment selected. The empty-state account list is visible, and the add button on the toolbar is highlighted.","status":"manual","reason":"Requires added highlight emphasis around the add control."},
   {"id":"getting-started-new-account","doc":"getting-started.md","match":"The New Account dialog with Account Name, Current Balance, and Account Type filled in.","alt":"The New Account dialog with Account Name, Current Balance, and Account Type filled in.","status":"capturable"},
@@ -133,8 +132,8 @@ const docShotRows: readonly DocShot[] = [
   {"id": "receipts-overview-report", "doc": "receipt-reports.md", "match": "The Overview report. Stat tiles for This month, Price trend, Potential savings, and Receipts in the side panel; a bar chart of monthly receipt spending; and the recap card with its View recaps button.", "alt": "The Overview report. Stat tiles for This month, Price trend, Potential savings, and Receipts in the side panel; a bar chart of monthly receipt spending; and the recap card with its View recaps button.", "status": "capturable"},
   {"id": "receipts-spending-report", "doc": "receipt-reports.md", "match": "The Spending report. Stacked monthly bars in theme colors with a legend listing departments and their totals.", "alt": "The Spending report. Stacked monthly bars in theme colors with a legend listing departments and their totals.", "status": "capturable"},
   {"id": "receipts-price-history-report", "doc": "receipt-reports.md", "match": "The Price History report for milk, zoomed to the current year by the date range control. Purchase dots colored by store along a time axis with the shaded area band, and the side panel showing Latest and Best stats with a product list below, the selected product expanded to its receipt-name variants.", "alt": "The Price History report for milk, zoomed to the current year by the date range control. Purchase dots colored by store along a time axis with the shaded area band, and the side panel showing Latest and Best stats with a product list below, the selected product expanded to its receipt-name variants.", "status": "capturable"},
-  {"id": "receipts-stores-savings-report", "doc": "receipt-reports.md", "match": "The Stores & Savings report. Product rows, each with a price strip of store dots and a diamond area marker, a yearly savings figure on the right, and the Potential savings summary in the side panel.", "alt": "The Stores & Savings report. Product rows, each with a price strip of store dots and a diamond area marker, a yearly savings figure on the right, and the Potential savings summary in the side panel.", "status": "capturable"},
-  {"id": "receipts-stores-area-active", "doc": "community-prices.md", "match": "The Stores & Savings report with area prices active. A product row whose price strip shows store dots plus the diamond Your area marker, and the note that area prices are anonymous medians from 20 or more shoppers.", "alt": "The Stores & Savings report with area prices active. A product row whose price strip shows store dots plus the diamond Your area marker, and the note that area prices are anonymous medians from 20 or more shoppers.", "status": "capturable"},
+  {"id": "receipts-stores-savings-report", "doc": "receipt-reports.md", "match": "The Stores & Savings report. Product rows, each with a price strip of per-store markers and a diamond area marker, a yearly savings figure on the right, and the Potential savings summary in the side panel.", "alt": "The Stores & Savings report. Product rows, each with a price strip of per-store markers and a diamond area marker, a yearly savings figure on the right, and the Potential savings summary in the side panel.", "status": "capturable"},
+  {"id": "receipts-stores-area-active", "doc": "community-prices.md", "match": "The Stores & Savings report with area prices active. A product row whose price strip shows each store's marker plus the diamond Your area marker, and the note that area prices are anonymous medians from 20 or more shoppers.", "alt": "The Stores & Savings report with area prices active. A product row whose price strip shows each store's marker plus the diamond Your area marker, and the note that area prices are anonymous medians from 20 or more shoppers.", "status": "capturable"},
   {"id": "receipts-area-report", "doc": "receipt-reports.md", "match": "The Area Prices report. The side panel shows a Prices in ZIP 83702 summary with a product list beneath it, each row carrying the area price per unit, its change percentage, and a smaller \"you pay\" line; the chart shows a weekly price line with a shaded band and a dashed \"you pay\" reference line.", "alt": "The Area Prices report. The side panel shows a Prices in ZIP 83702 summary with a product list beneath it, each row carrying the area price per unit, its change percentage, and a smaller \"you pay\" line; the chart shows a weekly price line with a shaded band and a dashed \"you pay\" reference line.", "status": "capturable"},
   {"id": "receipts-year-recap", "doc": "receipt-reports.md", "match": "The Recaps report on its yearly period. The cover card shows a large \"receipts scanned\" number with the recap title above it, followed by cards for top products, price movers, and highlights; the side panel shows the counters and the Share button, and the toolbar carries the date range control.", "alt": "The Recaps report on its yearly period. The cover card shows a large \"receipts scanned\" number with the recap title above it, followed by cards for top products, price movers, and highlights; the side panel shows the counters and the Share button, and the toolbar carries the date range control.", "status": "capturable"},
   {"id":"taxes-tax-report","doc":"taxes-and-deductibles.md","match":"The year-end tax report as the page showcase: the report for the current year with deductible line items grouped by category, the gross, refunds, and net figures at the top, and the PDF, CSV, and ZIP export buttons.","alt":"The year-end tax report: deductible items grouped by category with gross, refunds, and net figures and PDF, CSV, and ZIP exports.","status":"manual","reason":"The Tax report dialog is an Ionic overlay hidden by animation-disabled capture."},
@@ -205,6 +204,14 @@ const docShotRows: readonly DocShot[] = [
   {"id":"transactions-editor-viewer","doc":"transactions.md","match":"Side-by-side comparison of the Transactions section as Editor (with the Plus button visible at the section header and pencil + trash icons on each row) and as Viewer (header reads \"View Flow Event\", no Plus, no per-row icons, the transaction values still rendered in their cells).","alt":"Side-by-side comparison of the Transactions section as Editor (with the Plus button visible at the section header and pencil + trash icons on each row) and as Viewer (header reads \"View Flow Event\", no Plus, no per-row icons, the...","status":"manual","reason":"Requires a side-by-side role comparison composite."},
   {"id":"troubleshooting-bank-reauth","doc":"troubleshooting.md","match":"Linked Accounts card with one bank that needs reauth. The bank's row shows a primary \"Reconnect\" button on the right next to the red trash icon.","alt":"The Linked Accounts card with one bank showing a Reconnect button beneath its account line, and a second, healthy bank below it.","status":"capturable"},
   {"id":"troubleshooting-plaid-public-lock","doc":"troubleshooting.md","match":"Edit Budget dialog with the Access Level selector disabled. A short note below the selector reads \"This budget contains bank data imported from Plaid and cannot be made public.\"","alt":"The Edit Private Budget dialog with the Access Level selector greyed out, above a note reading This budget contains bank data imported from Plaid and cannot be made public.","status":"capturable"},
+  {"id":"receipt-budgeting-ready-card","doc":"receipt-based-budgeting.md","match":"The Receipts tab of a budget created from receipts. At the top, the \"Budget from receipts\" card in its ready state","alt":"The Receipts tab of a budget created from receipts, with the Budget from receipts card in its ready state and the Build My Budget button above the receipt list.","status":"capturable","reason":"Needs a receipts-first seeded budget state (fresh user through the fork plus stub-parsed receipts past the unlock dials) in the docs capture environment."},
+  {"id":"receipt-budgeting-welcome-fork","doc":"receipt-based-budgeting.md","match":"The welcome dialog's \"How would you like to start?\" step with its two choice cards","alt":"The Welcome dialog asking How would you like to start, with the Start with a budget and Start by capturing receipts cards.","status":"capturable","reason":"Needs a fresh user with the welcome walkthrough incomplete; the free-plan caption additionally needs the premium bypass off in the capture environment."},
+  {"id":"receipt-budgeting-create-from-receipts","doc":"receipt-based-budgeting.md","match":"The Create Budget dialog with the From Receipts option selected","alt":"The Create Budget dialog on its From Receipts segment, with the Name field prefilled with My Budget and the already-collecting notice.","status":"capturable","reason":"The free-plan caption needs the premium bypass off in the capture environment; the notice needs an existing receipts-first budget."},
+  {"id":"receipt-budgeting-collecting-card","doc":"receipt-based-budgeting.md","match":"The Budget from receipts card in its collecting state on the Receipts tab","alt":"The Budget from receipts card in its collecting state, showing the progress line toward the two-week unlock goal.","status":"capturable","reason":"Needs a receipts-first seeded budget below the unlock dials."},
+  {"id":"receipt-budgeting-build-review","doc":"receipt-based-budgeting.md","match":"The Build from Receipts dialog showing the Proposed Categories list","alt":"The Build from Receipts review with checked category rows, editable monthly amounts, and a basis line under each amount.","status":"capturable","reason":"Needs a receipts-first seeded budget past the unlock dials."},
+  {"id":"receipt-budgeting-paying-account","doc":"receipt-based-budgeting.md","match":"The Paying Account step of the Build from Receipts dialog","alt":"The Paying Account step with existing accounts as radio choices, none preselected, and the New account option.","status":"capturable","reason":"Needs a receipts-first seeded budget past the unlock dials."},
+  {"id":"receipt-budgeting-update-card","doc":"receipt-based-budgeting.md","match":"The Budget from receipts card in its update state","alt":"The Budget from receipts card reading Budget updates available, with a summary of suggested changes and the Review Updates button.","status":"capturable","reason":"Needs a built receipts-first budget with newer receipts that shift the proposal."},
+  {"id":"receipt-budgeting-setup-card","doc":"receipt-based-budgeting.md","match":"The top of the Setup tab showing the Update from your receipts card","alt":"The Setup tab with the Update from your receipts card, its New receipts badge, and the Review Updates button.","status":"capturable","reason":"Needs a built receipts-first budget with receipts newer than the last review."},
 ];
 
 export const docShots: readonly DocShot[] = docShotRows.map((shot) => {
@@ -260,6 +267,38 @@ const marketingFeatureShots: readonly DocShot[] = marketingFeatureNames.flatMap(
     ),
 );
 
+/**
+ * Feature-page marketing captures (eb-app /features/*). Separate from
+ * `marketingFeatureNames`, which is the home-page carousel's slide set:
+ * these views appear only on their feature page, so adding one here must
+ * not grow the carousel. Same asset convention, so the same apply step
+ * copies them into eb-app's LightMode/DarkMode folders.
+ */
+export const marketingFeaturePageNames = [
+  'ReceiptBudgetReady',
+  'ReceiptBudgetReview',
+] as const;
+
+export type MarketingFeaturePageName =
+  (typeof marketingFeaturePageNames)[number];
+
+const marketingFeaturePageShots: readonly DocShot[] =
+  marketingFeaturePageNames.flatMap((name) =>
+    (['desktop', 'mobile'] as const).flatMap((size) =>
+      (['LightMode', 'DarkMode'] as const).map((variant) => ({
+        id: marketingCaptureId(name, size, variant),
+        doc: '',
+        match: '',
+        alt: `${name} feature page screenshot`,
+        status: 'capturable' as const,
+        target: {
+          kind: 'marketing' as const,
+          assetPath: `${variant}/${name}${marketingSizeSuffix[size]}.jpg`,
+        },
+      })),
+    ),
+  );
+
 const marketingPreviewShots: readonly DocShot[] = [
   ...(['LightMode', 'DarkMode'] as const).map((variant) => ({
     id: marketingCaptureId('WebPreview', 'desktop', variant),
@@ -289,5 +328,6 @@ const marketingPreviewShots: readonly DocShot[] = [
 
 export const marketingShots: readonly DocShot[] = [
   ...marketingFeatureShots,
+  ...marketingFeaturePageShots,
   ...marketingPreviewShots,
 ];

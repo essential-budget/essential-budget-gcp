@@ -28,6 +28,7 @@ export * from './receipt-recap.schema';
 export * from './receipt-share.schema';
 export * from './receipt-community.schema';
 export * from './receipt-association.schema';
+export * from './receipt-budget-proposal.schema';
 export * from './item-set.schema';
 export * from './shopping-list.schema';
 export * from './recipe.schema';

@@ -110,6 +110,22 @@ export const baseBudgetSchema = z
   .strip();
 
 /**
+ * Budget schema for BACKUP files only (mirrors the baseFlowSchema /
+ * baseBackupFlowSchema split). Extends the AI budget schema with
+ * `receiptsFirst` (receipt plan 2026-08-06 D2): a backup of a receipts-first
+ * budget must carry the mode, because restore is the flag's only
+ * creation-time entry point for a restored budget and no update path can
+ * ever set it afterwards. The AI creation protocol deliberately stays on
+ * baseBudgetSchema: its `.strip()` drops a stray `receiptsFirst`, so AI
+ * budget creation structurally cannot set the mode.
+ */
+export const baseBackupBudgetSchema = baseBudgetSchema
+  .extend({
+    receiptsFirst: z.boolean().optional(),
+  })
+  .strip();
+
+/**
  * Raw account schema - bank accounts
  * Standalone without imports from account.schema.ts to avoid transforms.
  * Note: clr (color) removed - colors are now computed dynamically from theme palette.
@@ -349,7 +365,7 @@ export const baseBackupDataSchema = z.preprocess(
     .object({
       backupDate: rawDateStringSchema,
       backupType: z.enum(['partial', 'complete']),
-      budget: baseBudgetSchema,
+      budget: baseBackupBudgetSchema,
       accounts: z.array(baseAccountSchema).min(1),
       categories: z.array(baseCategorySchema).min(1),
       flows: z.array(baseBackupFlowSchema),
@@ -376,6 +392,7 @@ export type BaseFlow = z.infer<typeof baseFlowSchema>;
 
 // Backup schema types (supports one-time schedules too)
 export type BaseBackupData = z.infer<typeof baseBackupDataSchema>;
+export type BaseBackupBudget = z.infer<typeof baseBackupBudgetSchema>;
 export type BaseFullSchedule = z.infer<typeof baseFullScheduleSchema>;
 export type BaseOneTimeSchedule = z.infer<typeof baseOneTimeScheduleSchema>;
 export type BaseBackupFlow = z.infer<typeof baseBackupFlowSchema>;

@@ -25,3 +25,28 @@ export function isReceiptAdjustLinkError(
 ): error is ReceiptAdjustLinkError {
   return error instanceof ReceiptAdjustLinkError;
 }
+
+/**
+ * A budget-proposal apply request that cannot be honored (receipt-first
+ * workflow, D10): a missing paying account, an account outside this budget,
+ * a budget the caller cannot edit, or a revision target that no longer
+ * matches the chain the proposal was computed from. The whole apply
+ * transaction rolls back; `statusCode` maps straight to the HTTP response
+ * (400 bad request, 404 no access, 409 proposal stale: refresh and review).
+ */
+export class ReceiptProposalApplyError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: 400 | 404 | 409,
+  ) {
+    super(message);
+    this.name = 'ReceiptProposalApplyError';
+  }
+}
+
+/** Check if an error is a receipt proposal apply error. */
+export function isReceiptProposalApplyError(
+  error: unknown,
+): error is ReceiptProposalApplyError {
+  return error instanceof ReceiptProposalApplyError;
+}

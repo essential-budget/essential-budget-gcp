@@ -3,6 +3,7 @@ import {
   IonButton,
   IonContent,
   IonIcon,
+  IonList,
   IonSegment,
   IonSegmentButton,
   IonLabel,
@@ -34,7 +35,15 @@ import { subscriptionService } from '@/core/features/subscription/services/Subsc
 import { useFormValidationHighlight } from '@/core/hooks/useFormValidationHighlight';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
-import { DateUtils, PromptGenerationService } from '@my-eb-app/shared';
+import {
+  DateUtils,
+  DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
+  PromptGenerationService,
+  RECEIPT_QUOTA_FREE_MONTHLY,
+  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+} from '@my-eb-app/shared';
+import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { receiptApiService } from '@/features/receipts/services/ReceiptApiService';
 
 // AI workflow components and hooks
 import { FileUploadArea } from '@/features/ai/transaction-analysis/components/FileUploadArea';
@@ -59,7 +68,7 @@ import type { PlaidAccount } from '@my-eb-app/shared/schemas/plaid';
 
 import './BudgetCreateDialog.scss';
 
-type CreationMode = 'manual' | 'ai';
+type CreationMode = 'manual' | 'ai' | 'receipts';
 
 interface FileSection {
   accountName: string;
@@ -86,6 +95,12 @@ interface BudgetCreateDialogProps {
   aiLoading?: boolean;
   /** Message to display during AI loading */
   aiLoadingMessage?: string;
+  /**
+   * Land on a budget's Receipts tab (receipt-first workflow, D5). Called
+   * after the "From Receipts" source creates its container, and from the
+   * already-collecting notice's link. The dialog closes itself first.
+   */
+  onOpenReceiptsBudget?: (budgetId: string) => void | Promise<void>;
 }
 
 export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
@@ -95,10 +110,12 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   onCreateBudget,
   aiLoading = false,
   aiLoadingMessage = '',
+  onOpenReceiptsBudget,
 }) => {
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
   const [presentAlert] = useIonAlert();
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
+  const { requestOrThrow } = useApiRequest();
 
   // Core state
   const [creationMode, setCreationMode] = useState<CreationMode>('manual');
@@ -114,6 +131,21 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   const [scheduleStartDate, setScheduleStartDate] = useState(
     DateUtils.toDateAtNoon(new Date()).toISOString(),
   );
+
+  // "From Receipts" source (receipt-first workflow, D5): an INTENT choice
+  // that creates a receipts-first container; the build happens later from
+  // the Receipts journey card or Setup once the unlock is met.
+  const [receiptsName, setReceiptsName] = useState<string>(
+    DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
+  );
+  const [receiptsNameTouched, setReceiptsNameTouched] = useState(false);
+  // An existing receipts-first budget still in its collecting phase
+  // (proposal state 'collecting' or 'ready'): the panel shows a notice with
+  // a link to it while still allowing another container (D5).
+  const [collectingBudget, setCollectingBudget] = useState<{
+    id: string;
+    nm: string;
+  } | null>(null);
 
   // Theme preview state
   const originalThemeRef = useRef<{
@@ -257,6 +289,44 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     }
   }, [formData.name, budgets, touched.name]);
 
+  // Already-collecting notice (D5): fetched lazily, only when the user opens
+  // the From Receipts panel, one concurrent read per receipts-first budget
+  // (no serial chain). 'built' budgets are past collecting and never noticed;
+  // a failed read quietly shows no notice (the notice is a courtesy, not a
+  // gate: another container is always allowed).
+  useEffect(() => {
+    if (!isOpen || creationMode !== 'receipts') return;
+    const receiptsFirstBudgets = budgets.filter(
+      (b) => b.receiptsFirst === true,
+    );
+    if (receiptsFirstBudgets.length === 0) {
+      setCollectingBudget(null);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      receiptsFirstBudgets.map(async (budget) => {
+        try {
+          const proposal = await receiptApiService.getBudgetProposal(budget.id);
+          return proposal.state !== 'built' ? budget : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((results) => {
+      if (cancelled) return;
+      const stillCollecting = results.find((budget) => budget !== null);
+      setCollectingBudget(
+        stillCollecting
+          ? { id: stillCollecting.id, nm: stillCollecting.nm }
+          : null,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, creationMode, budgets]);
+
   // Store original theme when modal opens
   useEffect(() => {
     if (isOpen) {
@@ -287,6 +357,9 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       setFormData({ name: '', cur: 'USD' });
       setTouched({ name: false, cur: false });
       setIsDuplicateName(false);
+      setReceiptsName(DEFAULT_RECEIPTS_FIRST_BUDGET_NAME);
+      setReceiptsNameTouched(false);
+      setCollectingBudget(null);
       setThemeId(null);
       setIconSetId(null);
       setScheduleStartDate(DateUtils.toDateAtNoon(new Date()).toISOString());
@@ -345,6 +418,19 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
   const isManualFormValid = !!formData.name.trim() && !isDuplicateName;
 
+  // From Receipts validity. The duplicate check is inline (the manual one is
+  // effect-based only because of its touched choreography); the isSavingRef
+  // guard keeps the optimistic create from flashing a false duplicate while
+  // the dialog is closing.
+  const trimmedReceiptsName = receiptsName.trim();
+  const isReceiptsDuplicateName =
+    !isSavingRef.current &&
+    !!trimmedReceiptsName &&
+    budgets.some(
+      (b) => b.nm.toLowerCase() === trimmedReceiptsName.toLowerCase(),
+    );
+  const isReceiptsFormValid = !!trimmedReceiptsName && !isReceiptsDuplicateName;
+
   const isPlaidInputValid =
     transactionSource === 'plaid' && selectedPlaidAccountIds.length > 0;
   const isFileInputValid =
@@ -360,7 +446,11 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     (step === 'paste' && !!aiResponse.trim() && validationErrors.length === 0);
 
   const isFormValid =
-    creationMode === 'manual' ? isManualFormValid : isAIFormValid;
+    creationMode === 'manual'
+      ? isManualFormValid
+      : creationMode === 'receipts'
+        ? isReceiptsFormValid
+        : isAIFormValid;
 
   // Form validation highlight
   const shouldHighlight = useFormValidationHighlight(isFormValid, isOpen);
@@ -398,6 +488,50 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     } catch (saveError) {
       console.error('Error preparing save budget:', saveError);
       setIsSaving(false);
+    }
+  };
+
+  // "From Receipts" save (D5): create the receipts-first container through
+  // the canonical mutation pipeline (optimistic create, SSE-confirmed,
+  // select=true so the tab bar knows the mode), then land on its Receipts
+  // tab. Errors propagate to StandardModalLayout's spinner + toast.
+  const handleReceiptsSave = async () => {
+    setReceiptsNameTouched(true);
+    if (!isReceiptsFormValid) {
+      return;
+    }
+
+    const container: Budget = {
+      id: '',
+      nm: trimmedReceiptsName,
+      cur: 'USD',
+      sort: Math.max(...budgets.map((b) => b.sort ?? 0), 99) + 1,
+      upd: new Date().toISOString(),
+      receiptsFirst: true,
+    };
+
+    // Mark as intentionally saving: skips discard confirmation, the
+    // duplicate-name flash, and the cancel-path theme restoration.
+    isSavingRef.current = true;
+    try {
+      const created = await requestOrThrow(
+        (opts) => budgetTrackerService.saveBudget(container, true, opts),
+        {
+          context: 'create receipts-first budget',
+          awaitSSEConfirmation: true,
+          optimistic: true,
+          showErrorToast: false,
+        },
+      );
+      onClose();
+      if (created?.id) {
+        await onOpenReceiptsBudget?.(created.id);
+      }
+    } catch (error) {
+      // Stay open with the layout's error toast; a later cancel must still
+      // restore the previewed theme.
+      isSavingRef.current = false;
+      throw error;
     }
   };
 
@@ -592,10 +726,13 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     }
   };
 
-  // Handle save button click
-  const handleSave = () => {
+  // Handle save button click. The receipts branch returns its promise so
+  // StandardModalLayout drives the async spinner + error toast.
+  const handleSave = (): void | Promise<void> => {
     if (creationMode === 'manual') {
       handleManualSave();
+    } else if (creationMode === 'receipts') {
+      return handleReceiptsSave();
     } else if (effectiveUseIntegratedAI) {
       handleIntegratedAI();
     } else if (step === 'paste') {
@@ -650,6 +787,15 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     onClose();
   };
 
+  // The already-collecting notice's link (D5): abandon this creation (a
+  // cancel: the previewed theme restores) and land on the existing
+  // container's Receipts tab.
+  const handleOpenCollectingBudget = () => {
+    if (!collectingBudget) return;
+    handleClose();
+    void onOpenReceiptsBudget?.(collectingBudget.id);
+  };
+
   // Confirm discard changes
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     // If we're intentionally saving, skip the confirmation
@@ -692,7 +838,11 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
   // Calculate save disabled state
   const isSaveDisabled =
-    creationMode === 'manual' ? isSaving || !isManualFormValid : !isAIFormValid;
+    creationMode === 'manual'
+      ? isSaving || !isManualFormValid
+      : creationMode === 'receipts'
+        ? !isReceiptsFormValid
+        : !isAIFormValid;
 
   return (
     <StandardModalLayout
@@ -737,7 +887,26 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
           <IonSegmentButton value="ai">
             <IonLabel>AI Generated</IonLabel>
           </IonSegmentButton>
+          {/* Always shown (D5): an intent choice, not a data source; this is
+              how the capture-first workflow begins even with zero receipts. */}
+          <IonSegmentButton value="receipts" data-testid="mode-receipts">
+            <IonLabel>From Receipts</IonLabel>
+          </IonSegmentButton>
         </IonSegment>
+
+        {/* Plan honesty for free users (D12): name the plan boundary at the
+            option, never mid-flow. Premium users see no free-plan noise. A
+            bare "Premium" badge on AI Generated would be FALSE (Bring Your
+            Own AI is free), so these are truthful captions instead. */}
+        {!userIsPremium && (
+          <p className="mode-plan-caption" data-testid="plan-caption">
+            {creationMode === 'manual' && 'Free on every plan.'}
+            {creationMode === 'ai' &&
+              'Free with your own AI assistant. Premium connects your bank.'}
+            {creationMode === 'receipts' &&
+              `Free on every plan. The free plan includes ${RECEIPT_QUOTA_FREE_FIRST_MONTH} receipt scans in your first month, then ${RECEIPT_QUOTA_FREE_MONTHLY} a month.`}
+          </p>
+        )}
 
         {/* Manual Mode Content */}
         {creationMode === 'manual' && (
@@ -841,6 +1010,69 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                 </IonNote>
               </div>
             </IonItem>
+          </div>
+        )}
+
+        {/* From Receipts Mode Content (receipt-first workflow, D5) */}
+        {creationMode === 'receipts' && (
+          <div
+            className="receipts-mode-content"
+            data-testid="from-receipts-panel"
+          >
+            <p className="receipts-mode-content__intro">
+              Start by capturing receipts into this budget. When you have
+              enough, the app builds your budget from them.
+            </p>
+
+            {collectingBudget && (
+              <button
+                type="button"
+                className="receipts-mode-content__notice"
+                onClick={handleOpenCollectingBudget}
+                data-testid="collecting-notice"
+              >
+                You&apos;re already collecting receipts in {collectingBudget.nm}
+                . Open it instead?
+              </button>
+            )}
+
+            <IonList inset={true} lines="none">
+              <IonItem lines="none">
+                <div className="receipts-mode-content__field">
+                  <FieldLabel
+                    label="Name"
+                    required
+                    info="The name of the budget your receipts are collected in. You can rename it anytime from the Budgets page."
+                  />
+                  <IonInput
+                    className="no-underline"
+                    value={receiptsName}
+                    onIonInput={(e) => {
+                      setReceiptsName(e.detail.value?.slice(0, 50) ?? '');
+                      setReceiptsNameTouched(true);
+                    }}
+                    maxlength={50}
+                    placeholder={DEFAULT_RECEIPTS_FIRST_BUDGET_NAME}
+                    required
+                    autocorrect="off"
+                    autocapitalize="words"
+                    aria-label="Budget name"
+                    data-testid="receipts-budget-name"
+                  />
+                  <FormError
+                    message={
+                      !trimmedReceiptsName
+                        ? 'Required'
+                        : `A budget named "${trimmedReceiptsName}" already exists`
+                    }
+                    show={
+                      receiptsNameTouched &&
+                      (!trimmedReceiptsName || isReceiptsDuplicateName)
+                    }
+                  />
+                </div>
+              </IonItem>
+            </IonList>
           </div>
         )}
 

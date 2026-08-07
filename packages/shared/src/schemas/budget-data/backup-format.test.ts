@@ -109,6 +109,44 @@ describe('AI budget data parse canonicalizes onto flows (creation protocol stays
   });
 });
 
+describe('receiptsFirst in backup files (receipt plan 2026-08-06 D2)', () => {
+  it('round-trips receiptsFirst on the backup budget (the mode survives backup/restore)', () => {
+    const parsed = strictBudgetDataSchema.parse({
+      ...backupBase,
+      budget: { ...backupBase.budget, receiptsFirst: true },
+      flows: [flow()],
+    });
+    expect(parsed.budget.receiptsFirst).toBe(true);
+  });
+
+  it('leaves receiptsFirst absent when the backup omits it (classic files unchanged)', () => {
+    const parsed = strictBudgetDataSchema.parse({
+      ...backupBase,
+      flows: [flow()],
+    });
+    expect(parsed.budget.receiptsFirst).toBeUndefined();
+  });
+
+  it('rejects a non-boolean receiptsFirst', () => {
+    expect(
+      strictBudgetDataSchema.safeParse({
+        ...backupBase,
+        budget: { ...backupBase.budget, receiptsFirst: 'yes' },
+        flows: [flow()],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('STRIPS receiptsFirst from AI budget data (AI creation cannot set the mode)', () => {
+    const parsed = budgetDataSchema.parse({
+      ...backupBase,
+      budget: { ...backupBase.budget, receiptsFirst: true },
+      items: [flow()],
+    }) as { budget: Record<string, unknown> };
+    expect(parsed.budget).not.toHaveProperty('receiptsFirst');
+  });
+});
+
 describe('legacyItemsKeyToFlows', () => {
   it('maps items -> flows only when flows is absent', () => {
     expect(legacyItemsKeyToFlows({ items: [1] })).toEqual({ flows: [1] });

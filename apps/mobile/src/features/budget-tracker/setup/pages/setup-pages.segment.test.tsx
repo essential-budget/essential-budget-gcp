@@ -46,6 +46,17 @@ vi.mock('@/features/budget-tracker/setup/components/AccountsView', () => ({
 vi.mock('@/features/budget-tracker/setup/components/CategoriesView', () => ({
   default: () => <div data-testid="categories-view" />,
 }));
+// Setup's receipt-first build card has its own suite (SetupBuildCard.test.tsx);
+// here we pin only that every Setup page MOUNTS it with the route budget.
+const { buildCardProps } = vi.hoisted(() => ({
+  buildCardProps: [] as Array<{ budgetId: string }>,
+}));
+vi.mock('@/features/receipts/components/SetupBuildCard', () => ({
+  default: (props: { budgetId: string }) => {
+    buildCardProps.push(props);
+    return <div data-testid="setup-build-card-stub" />;
+  },
+}));
 
 vi.mock('@ionic/react', () => ({
   IonContent: ({ children }: any) => <div>{children}</div>,
@@ -79,6 +90,23 @@ import CategoriesPage from './CategoriesPage';
 beforeEach(() => {
   vi.clearAllMocks();
   viewBehavior.reportReady = true;
+  buildCardProps.length = 0;
+});
+
+describe('Setup build card mount (receipt-first, D6)', () => {
+  it.each([
+    ['AccountsPage', AccountsPage],
+    ['CategoriesPage', CategoriesPage],
+    ['FlowsPage', FlowsPage],
+  ])('%s mounts the build card with the route budget', (_name, Page) => {
+    render(<Page />);
+    expect(screen.getAllByTestId('setup-build-card-stub')).toHaveLength(1);
+    // The stub records per render pass; every pass must carry the route budget.
+    expect(buildCardProps.length).toBeGreaterThan(0);
+    for (const props of buildCardProps) {
+      expect(props).toEqual({ budgetId: 'budget-1' });
+    }
+  });
 });
 
 describe('Setup pages segment control', () => {

@@ -141,6 +141,17 @@ vi.mock('../components/FirstScanSharePrompt', () => ({ default: () => null }));
 vi.mock('../components/ReceiptScanBenefits', () => ({
   default: () => <div data-testid="scan-benefits" />,
 }));
+// Stubbed with prop capture: the journey card's own states are covered by
+// ReceiptJourneyCard.test.tsx; here we pin the page-level wiring.
+vi.mock('../components/ReceiptJourneyCard', () => ({
+  default: (props: { budgetId: string; pendingParseCount: number }) => (
+    <div
+      data-testid="journey-card-stub"
+      data-budget-id={props.budgetId}
+      data-pending={String(props.pendingParseCount)}
+    />
+  ),
+}));
 vi.mock(
   '@/core/features/subscription/components/SubscribeToPremiumModal',
   () => ({ SubscribeToPremiumModal: () => null }),
@@ -231,6 +242,19 @@ it('shows the empty message only when loaded and error-free', () => {
   render(<ReceiptsPage />);
   expect(screen.getByTestId('empty')).toBeTruthy();
   expect(screen.queryByTestId('receipts-loading')).toBeNull();
+});
+
+it('renders the journey card above the list with the route budget and live pending count', () => {
+  receiptsState.current = {
+    receipts: [
+      { id: 'r1', pst: 'P', review: false, ver: 1 },
+      { id: 'r2', pst: 'C', review: false, ver: 1 },
+    ],
+  };
+  render(<ReceiptsPage />);
+  const card = screen.getByTestId('journey-card-stub');
+  expect(card.getAttribute('data-budget-id')).toBe('b1');
+  expect(card.getAttribute('data-pending')).toBe('1');
 });
 
 it('navigates to the receipt detail page when a list row is tapped', () => {

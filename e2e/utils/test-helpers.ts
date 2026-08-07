@@ -9,6 +9,36 @@
 import { expect, Locator, Page } from '@playwright/test';
 
 /**
+ * Open the receipt scan file chooser, viewport-agnostically.
+ *
+ * The scan menu renders per platform (ScanReceiptMenu): desktop gets a
+ * dialog with a click-to-browse drop zone (`scan-upload-dropzone`), phones
+ * get an IonActionSheet drawer whose "Upload File or PDF" entry opens the
+ * picker directly. This clicks the scan control, then whichever affordance
+ * the viewport rendered, and resolves with the FileChooser ready for
+ * `setFiles(...)`.
+ */
+export async function openScanFileChooser(
+  page: Page,
+): Promise<import('@playwright/test').FileChooser> {
+  await page.locator('[data-testid="scan-fab"]:visible').click();
+  const dropzone = page.locator('[data-testid="scan-upload-dropzone"]:visible');
+  const drawerEntry = page
+    .getByRole('button', { name: 'Upload File or PDF' })
+    .first();
+  await expect(dropzone.or(drawerEntry).first()).toBeVisible({
+    timeout: 10000,
+  });
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  if (await dropzone.isVisible()) {
+    await dropzone.click();
+  } else {
+    await drawerEntry.click();
+  }
+  return fileChooserPromise;
+}
+
+/**
  * Wait for the app to be fully loaded and ready for interaction.
  * This is critical for mobile-safari which has slower IndexedDB initialization.
  *

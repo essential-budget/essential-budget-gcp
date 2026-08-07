@@ -116,11 +116,16 @@ export interface IBudgetTrackerService {
    * Unlike selectBudget(), this always fetches fresh data even if already selected.
    */
   refreshCurrentBudget(): Promise<void>;
+  /**
+   * Saves a budget (create when `budget.id` is empty, update otherwise).
+   * @returns The created budget (with its server-assigned id) for creates;
+   *          undefined for updates.
+   */
   saveBudget(
     budget: Budget,
     select?: boolean,
     opts?: ApiCallOptions,
-  ): Promise<void>;
+  ): Promise<Budget | undefined>;
   loadBudgets(): Promise<void>;
   loadBudgetsOrThrow(): Promise<Budget[]>;
   deleteBudget(budgetId: string, opts?: ApiCallOptions): Promise<void>;

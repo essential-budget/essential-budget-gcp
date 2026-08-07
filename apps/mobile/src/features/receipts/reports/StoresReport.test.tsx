@@ -73,7 +73,9 @@ const REPORT: ReceiptStoresReport = {
     monthsObserved: 5,
     mostShopped: 'Kroger',
   },
-  stores: ['Kroger', 'Walmart'],
+  // Four stores so the full shape cycle (circle, square, triangle, ring)
+  // renders on the dense row.
+  stores: ['Kroger', 'Walmart', 'Aldi', 'Costco'],
   rows: [
     {
       prod: 'milk',
@@ -88,6 +90,8 @@ const REPORT: ReceiptStoresReport = {
       byStore: [
         { store: 'Kroger', median: 340, purchases: 3 },
         { store: 'Walmart', median: 300, purchases: 2 },
+        { store: 'Aldi', median: 310, purchases: 2 },
+        { store: 'Costco', median: 330, purchases: 2 },
       ],
       areaMedian: 290,
       best: { source: 'area', rate: 290 },
@@ -136,9 +140,23 @@ describe('StoresReport', () => {
     render(<StoresReport budgetId="b1" currency="USD" />);
     const key = await screen.findByTestId('stores-marker-key');
     expect(key).toHaveTextContent("a store's typical price");
+    expect(key).toHaveTextContent('each store keeps its shape and color');
     expect(key).toHaveTextContent('cheapest reliable source');
     expect(key).toHaveTextContent('what you typically pay');
     expect(key).toHaveTextContent("your area's median");
+  });
+
+  it('gives different stores different marker shapes, matched in the labels', async () => {
+    render(<StoresReport budgetId="b1" currency="USD" />);
+    await screen.findByTestId('stores-marker-key');
+    // Two non-best stores on a row must not share a glyph: shape carries
+    // identity alongside color (the stock theme's primary and secondary are
+    // both mid blues and indistinguishable at marker size).
+    const markers = screen.getAllByTestId('stores-store-marker');
+    expect(markers.length).toBeGreaterThan(1);
+    const shapes = new Set(markers.map((m) => m.getAttribute('data-shape')));
+    // The four-store fixture exercises the whole cycle.
+    expect(shapes).toEqual(new Set(['circle', 'square', 'triangle', 'ring']));
   });
 
   it('draws a visible track and labels every marker with its price', async () => {

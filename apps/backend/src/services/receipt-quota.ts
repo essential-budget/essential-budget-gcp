@@ -18,9 +18,32 @@
  * per SCANNER (7.8) via the receipt_scan_usage ledger ('P' reserves, 'C'
  * consumes, 'F' releases), enforced atomically inside the upload INSERT. The
  * scan-cap 429 is the primary conversion surface (upgrade to scan more + live
- * bank sync).
+ * bank sync). The VALUE lives in packages/shared (one definition serves this
+ * enforcement and the mobile plan captions, D12); re-exported here so every
+ * existing backend import keeps working.
  */
-export const RECEIPT_QUOTA_FREE_MONTHLY = 5;
+export {
+  RECEIPT_QUOTA_FREE_MONTHLY,
+  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+} from '@my-eb-app/shared';
+
+import {
+  RECEIPT_QUOTA_FREE_MONTHLY as FREE_MONTHLY,
+  RECEIPT_QUOTA_FREE_FIRST_MONTH as FREE_FIRST_MONTH,
+} from '@my-eb-app/shared';
+
+/**
+ * The free tier's scan cap for the current allowance window (owner
+ * 2026-08-07): the FIRST anniversary window after sign-up gets the
+ * first-month boost, every later window the standard monthly cap. The first
+ * window is the one that still contains the allowance anchor (sign-up day,
+ * or premium activation day for once-premium users); every later window
+ * starts after it. A missing anchor never gets the boost.
+ */
+export function freeScanLimit(anchor: Date | null, windowStart: Date): number {
+  const isFirstWindow = anchor !== null && anchor >= windowStart;
+  return isFirstWindow ? FREE_FIRST_MONTH : FREE_MONTHLY;
+}
 
 /**
  * Window math lives in utils/anniversary-window.ts since the AI budget moved

@@ -37,6 +37,7 @@ import type { IconSetListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { WelcomeModal } from '@/core/features/onboarding';
 import { ErrorBoundary } from '@/core/components/ErrorBoundary';
 import { useAppToast } from '@/core/hooks/useAppToast';
+import { useNavigation } from '@/core/hooks/useNavigation';
 
 const BudgetsPage: React.FC = () => {
   const {
@@ -52,6 +53,7 @@ const BudgetsPage: React.FC = () => {
     canAccessPremiumFeatures,
   } = useApp();
   const history = useHistory();
+  const { navigate } = useNavigation();
   const { present: presentToast } = useAppToast();
   const isOnline = useOnlineStatus();
   const setConfig = useSetAppHeaderConfig();
@@ -66,35 +68,24 @@ const BudgetsPage: React.FC = () => {
     null,
   );
 
-  // Welcome modal for first-time users
+  // Welcome modal for users with no budgets (receipt plan 2026-08-06, D4):
+  // first-time users (!welcomeComplete) get the full welcome from the intro;
+  // returning users with zero budgets land directly on the intent fork
+  // (previously they got the Create Budget dialog auto-opened).
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const [welcomeInitialStep, setWelcomeInitialStep] = useState<
+    'intro' | 'choice'
+  >('intro');
   const welcomeCheckedRef = useRef(false);
-  const autoOpenCreateRef = useRef(false);
 
-  // Show welcome modal if user hasn't completed it and has no budgets
-  // Only check once on initial load to prevent infinite loop when closing
+  // Only check once on initial load to prevent re-triggering after close
   useEffect(() => {
     if (welcomeCheckedRef.current) return;
     if (isUserSynced && settings && budgets) {
       welcomeCheckedRef.current = true;
-      const isNewUser = !settings.welcomeComplete && budgets.length === 0;
-      if (isNewUser) {
+      if (budgets.length === 0) {
+        setWelcomeInitialStep(settings.welcomeComplete ? 'choice' : 'intro');
         setShowWelcomeModal(true);
-      }
-    }
-  }, [isUserSynced, settings, budgets]);
-
-  // Auto-open create dialog for returning users with no budgets
-  // Only check once to prevent re-triggering after user closes dialog
-  useEffect(() => {
-    if (autoOpenCreateRef.current) return;
-    if (isUserSynced && settings && budgets) {
-      autoOpenCreateRef.current = true;
-      // Only auto-open for returning users (welcomeComplete) with no budgets
-      const isReturningUserWithNoBudgets =
-        settings.welcomeComplete && budgets.length === 0;
-      if (isReturningUserWithNoBudgets) {
-        setIsCreateDialogOpen(true);
       }
     }
   }, [isUserSynced, settings, budgets]);
@@ -257,6 +248,18 @@ const BudgetsPage: React.FC = () => {
     }
   };
 
+  // Land on a budget's Receipts tab (receipt-first workflow, D5): used by the
+  // create dialog's "From Receipts" source after it creates its container,
+  // and by the already-collecting notice's link. The dialog closes itself;
+  // clearing the open state here just keeps the page's flag in sync.
+  const handleOpenReceiptsBudget = useCallback(
+    (budgetId: string) => {
+      setIsCreateDialogOpen(false);
+      navigate(ROUTES.BUDGET_TRACKER_RECEIPTS.replace(':budgetId', budgetId));
+    },
+    [navigate],
+  );
+
   // Handle welcome modal close and sample budget creation
   const handleWelcomeClose = useCallback(async () => {
     setShowWelcomeModal(false);
@@ -267,6 +270,26 @@ const BudgetsPage: React.FC = () => {
       console.error('Error refreshing settings after welcome close:', error);
     }
   }, [refreshSettings]);
+
+  // Receipts-first container created from the Welcome fork (D4): land on the
+  // new budget's Receipts tab. The creation path already selected the budget,
+  // so the tab bar renders the receipts-first order on arrival.
+  const handleReceiptsBudgetCreated = useCallback(
+    async (budgetId: string) => {
+      setShowWelcomeModal(false);
+      try {
+        await refreshSettings();
+      } catch (error) {
+        // Non-critical: settings will sync on next load
+        console.error(
+          'Error refreshing settings after receipts budget creation:',
+          error,
+        );
+      }
+      navigate(ROUTES.BUDGET_TRACKER_RECEIPTS.replace(':budgetId', budgetId));
+    },
+    [refreshSettings, navigate],
+  );
 
   const handleSampleBudgetCreated = useCallback(
     async (budgetId: string) => {
@@ -353,6 +376,7 @@ const BudgetsPage: React.FC = () => {
         onCreateBudget={createBudget}
         aiLoading={aiLoading}
         aiLoadingMessage={aiLoadingMessage}
+        onOpenReceiptsBudget={handleOpenReceiptsBudget}
       />
 
       {/* AI Error Modal - managed by parent to persist after dialog closes */}
@@ -468,8 +492,10 @@ const BudgetsPage: React.FC = () => {
       >
         <WelcomeModal
           isOpen={showWelcomeModal}
+          initialStep={welcomeInitialStep}
           onClose={handleWelcomeClose}
           onBudgetCreated={handleSampleBudgetCreated}
+          onReceiptsBudgetCreated={handleReceiptsBudgetCreated}
           onStartFromScratch={handleOpenCreateDialog}
         />
       </ErrorBoundary>

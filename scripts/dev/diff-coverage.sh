@@ -42,26 +42,50 @@ CHANGED="$( { git diff --name-only "$BASE"; git diff --name-only --cached; git l
 changed_src() { echo "$CHANGED" | grep -E "^$1/src/.*\.(ts|tsx)\$" | grep -Ev '(\.test\.(ts|tsx)|\.spec\.ts|__tests__/|\.d\.ts$|types\.generated\.ts)'; }
 
 ENTRIES=()
+RUN_START="$(date +%s)"
 run_cov() { # <workspace-dir> <coverage flags...>
   local ws="$1"; shift
   echo "── coverage: $ws"
   ( cd "$ws" && bun run test -- "$@" ) || { echo "❌ tests failed under coverage in $ws"; exit 1; }
 }
 
+# A coverage file older than this run means the workspace's test script
+# silently dropped the coverage flags (it happened: run-unit-tests.sh ignored
+# its args, so the checker judged diffs against a days-old lcov - wrong line
+# numbers in both directions). Stale data must be a hard failure, never an
+# input.
+assert_fresh() { # <lcov path>
+  local lcov="$1"
+  if [ ! -f "$lcov" ]; then
+    echo "❌ coverage file missing after test run: $lcov"; exit 1
+  fi
+  local mtime
+  mtime="$(stat -f %m "$lcov" 2>/dev/null || stat -c %Y "$lcov" 2>/dev/null)"
+  if [ -z "$mtime" ] || [ "$mtime" -lt "$RUN_START" ]; then
+    echo "❌ coverage file is STALE (older than this run): $lcov"
+    echo "   The workspace test script did not regenerate it - coverage flags were dropped."
+    exit 1
+  fi
+}
+
 if [ -n "$(changed_src apps/backend)" ]; then
   run_cov apps/backend --coverage --coverage-reporter=lcov --coverage-dir=coverage
+  assert_fresh apps/backend/coverage/lcov.info
   ENTRIES+=("apps/backend=apps/backend/coverage/lcov.info")
 fi
 if [ -n "$(changed_src apps/mobile)" ]; then
   run_cov apps/mobile "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
+  assert_fresh apps/mobile/coverage/lcov.info
   ENTRIES+=("apps/mobile=apps/mobile/coverage/lcov.info")
 fi
 if [ -n "$(changed_src packages/shared)" ]; then
   run_cov packages/shared "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
+  assert_fresh packages/shared/coverage/lcov.info
   ENTRIES+=("packages/shared=packages/shared/coverage/lcov.info")
 fi
 if [ -n "$(changed_src packages/doc-screenshots)" ]; then
   run_cov packages/doc-screenshots "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
+  assert_fresh packages/doc-screenshots/coverage/lcov.info
   ENTRIES+=("packages/doc-screenshots=packages/doc-screenshots/coverage/lcov.info")
 fi
 

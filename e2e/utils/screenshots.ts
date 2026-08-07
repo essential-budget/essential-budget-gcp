@@ -25,13 +25,17 @@ const ROOT = process.env.SCREENSHOT_DIR
   ? resolve(process.env.SCREENSHOT_DIR)
   : resolve(__dirname, '..', 'screenshots');
 
-function slug(value: string): string {
+/** Exported for global-setup.ts, which wipes per-project capture folders and
+ * must derive the same folder name from a project name. */
+export function screenshotSlug(value: string): string {
   return value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
 }
+
+const slug = screenshotSlug;
 
 /** Spec file basename without `.spec.ts`, e.g. `receipt-community-charts`. */
 function suiteOf(testInfo: TestInfo): string {

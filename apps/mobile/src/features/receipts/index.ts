@@ -12,4 +12,5 @@ export {
   ReceiptApiService,
   receiptApiService,
 } from './services/ReceiptApiService';
+export { default as BuildReviewModal } from './components/BuildReviewModal';
 export { computeTaxAllocation, formatRate } from './utils/taxAllocation';

@@ -170,6 +170,9 @@ budgetRoutes.post('/', jsonValidator(CreateBudgetSchema), async (c) => {
       {
         nm: validated.nm,
         cur: validated.cur,
+        // Receipts-first container (D2/D5): create is the only path that can
+        // set the flag; UpdateBudgetSchema excludes it so it never flips.
+        receiptsFirst: validated.receiptsFirst,
       },
       isPremium,
     );

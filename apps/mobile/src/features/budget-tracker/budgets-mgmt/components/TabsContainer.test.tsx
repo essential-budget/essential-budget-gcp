@@ -1,8 +1,11 @@
 /**
  * TabsContainer wiring: the Flows setup page is routed at the legacy
- * /setup/items path (URL stays - deep-link contract), and the data tabs
+ * /setup/items path (URL stays - deep-link contract), the data tabs
  * (Planner/Reports) enable only when accounts + categories + FLOWS have all
- * loaded non-empty (the flows$ leg of the combineLatest).
+ * loaded non-empty (the flows$ leg of the combineLatest), and the tab bar
+ * renders per workflow mode (receipt plan D3): classic budgets keep
+ * Setup/Planner/Reports/History/More exactly, receipts-first budgets get
+ * Receipts/Setup/Planner/Reports/More with History moved into the More menu.
  */
 
 import React from 'react';
@@ -16,22 +19,26 @@ import {
 } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
 
-const { mockService, routeState, mockHistoryPush } = vi.hoisted(() => ({
-  routeState: { pathname: '/tracker/budget/budget-1/planner' },
-  mockHistoryPush: vi.fn(),
-  mockService: {
-    selectBudget: vi.fn(async () => undefined),
-    selectBudgetContext: vi.fn(async () => undefined),
-    getCurrentBudgetId: vi.fn(() => null as string | null),
-    hasBudgetContext: vi.fn(() => false),
-    hasCoreBudgetData: vi.fn(() => false),
-    hasBudgetProfileData: vi.fn(() => false),
-    accounts$: null as any,
-    categories$: null as any,
-    flows$: null as any,
-    budgetAccessRevoked$: null as any,
-  },
-}));
+const { mockService, routeState, mockHistoryPush, platformState } = vi.hoisted(
+  () => ({
+    routeState: { pathname: '/tracker/budget/budget-1/planner' },
+    mockHistoryPush: vi.fn(),
+    platformState: { isNative: true },
+    mockService: {
+      selectBudget: vi.fn(async () => undefined),
+      selectBudgetContext: vi.fn(async () => undefined),
+      getCurrentBudgetId: vi.fn(() => null as string | null),
+      hasBudgetContext: vi.fn(() => false),
+      hasCoreBudgetData: vi.fn(() => false),
+      hasBudgetProfileData: vi.fn(() => false),
+      accounts$: null as any,
+      categories$: null as any,
+      flows$: null as any,
+      budgetAccessRevoked$: null as any,
+      selectedBudget$: null as any,
+    },
+  }),
+);
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ budgetId: 'budget-1' }),
@@ -46,7 +53,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 vi.mock('@capacitor/core', () => ({
-  Capacitor: { isNativePlatform: () => true },
+  Capacitor: { isNativePlatform: () => platformState.isNative },
 }));
 vi.mock('@eb-app/sse-client', () => ({
   ApiErrorHandler: class {
@@ -63,7 +70,8 @@ vi.mock('@/core/hooks/useOnlineStatus', () => ({
   useOnlineStatus: () => true,
 }));
 vi.mock('@/core/components/Popover/Popover', () => ({
-  default: () => null,
+  default: ({ isOpen, children }: any) =>
+    isOpen ? <div data-testid="more-popover">{children}</div> : null,
 }));
 vi.mock('@/core/components/Icon', () => ({ Icon: () => <span /> }));
 vi.mock('@/core/components/DelayedSpinner', () => ({
@@ -134,16 +142,31 @@ vi.mock('@ionic/react', () => {
     IonLabel: Pass,
     IonButton: ({ children }: any) => <button>{children}</button>,
     IonList: Pass,
-    IonItem: Pass,
+    IonItem: ({ children, onClick }: any) => (
+      <div role="button" onClick={onClick}>
+        {children}
+      </div>
+    ),
   };
 });
 
 import TabsContainer from './TabsContainer';
 import { ROUTES } from '@/core/features/app/Routes';
 
+/** Minimal budget objects for the selectedBudget$ stream. */
+const classicBudget = { id: 'budget-1', nm: 'Classic', cur: 'USD', upd: 'now' };
+const receiptsFirstBudget = { ...classicBudget, receiptsFirst: true };
+
+/** The rendered tab bar, in DOM order, as tab ids. */
+const renderedTabs = () =>
+  screen
+    .getAllByTestId(/^tab-/)
+    .map((el) => el.getAttribute('data-testid')!.replace(/^tab-/, ''));
+
 beforeEach(() => {
   vi.clearAllMocks();
   routeState.pathname = '/tracker/budget/budget-1/planner';
+  platformState.isNative = true;
   mockService.getCurrentBudgetId.mockReturnValue(null);
   mockService.hasBudgetContext.mockReturnValue(false);
   mockService.hasCoreBudgetData.mockReturnValue(false);
@@ -161,6 +184,7 @@ beforeEach(() => {
   mockService.categories$ = new BehaviorSubject<unknown>(null);
   mockService.flows$ = new BehaviorSubject<unknown>(null);
   mockService.budgetAccessRevoked$ = new BehaviorSubject<unknown>(null);
+  mockService.selectedBudget$ = new BehaviorSubject<unknown>(classicBudget);
 });
 
 describe('TabsContainer', () => {
@@ -272,5 +296,106 @@ describe('TabsContainer', () => {
     expect(
       (await screen.findAllByTestId('planner-page')).length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe('TabsContainer tab bar per workflow mode (receipt plan D3)', () => {
+  it('classic budgets keep the exact pre-existing tab set and order', async () => {
+    render(<TabsContainer />);
+
+    await screen.findByTestId('tab-setup');
+    expect(renderedTabs()).toEqual([
+      'setup',
+      'planner',
+      'reports',
+      'history',
+      'more',
+    ]);
+
+    fireEvent.click(screen.getByTestId('tab-history'));
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      '/tracker/budget/budget-1/history',
+    );
+  });
+
+  it('receipts-first budgets render Receipts first and drop the History tab', async () => {
+    mockService.selectedBudget$ = new BehaviorSubject<unknown>(
+      receiptsFirstBudget,
+    );
+    render(<TabsContainer />);
+
+    await screen.findByTestId('tab-receipts');
+    expect(renderedTabs()).toEqual([
+      'receipts',
+      'setup',
+      'planner',
+      'reports',
+      'more',
+    ]);
+    expect(screen.queryByTestId('tab-history')).not.toBeInTheDocument();
+  });
+
+  it('the Receipts tab navigates to the receipts page and is highlighted there', async () => {
+    routeState.pathname = '/tracker/budget/budget-1/receipts';
+    mockService.hasBudgetContext.mockReturnValue(true);
+    mockService.hasBudgetProfileData.mockReturnValue(true);
+    mockService.selectedBudget$ = new BehaviorSubject<unknown>(
+      receiptsFirstBudget,
+    );
+    render(<TabsContainer />);
+
+    const receiptsTab = await screen.findByTestId('tab-receipts');
+    expect(receiptsTab).not.toBeDisabled();
+    fireEvent.click(receiptsTab);
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      '/tracker/budget/budget-1/receipts',
+    );
+  });
+
+  it('ignores the receipts-first flag of a stale, different budget', async () => {
+    // Budget switch in flight: selectedBudget$ still holds the PREVIOUS
+    // (receipts-first) budget while this route's budget is classic. The mode
+    // must not leak across; the classic tab set renders.
+    mockService.selectedBudget$ = new BehaviorSubject<unknown>({
+      ...receiptsFirstBudget,
+      id: 'other-budget',
+    });
+    render(<TabsContainer />);
+
+    await screen.findByTestId('tab-setup');
+    expect(screen.queryByTestId('tab-receipts')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tab-history')).toBeInTheDocument();
+  });
+
+  it('web More popover lists History for receipts-first budgets (Receipts has its own tab)', async () => {
+    platformState.isNative = false;
+    mockService.selectedBudget$ = new BehaviorSubject<unknown>(
+      receiptsFirstBudget,
+    );
+    render(<TabsContainer />);
+
+    fireEvent.click(await screen.findByTestId('tab-more'));
+    const popover = await screen.findByTestId('more-popover');
+    expect(popover).toHaveTextContent('History');
+    expect(popover).toHaveTextContent('Shopping Lists');
+    expect(popover).toHaveTextContent('Recipes');
+    expect(popover).not.toHaveTextContent('Receipts');
+
+    fireEvent.click(screen.getByText('History'));
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      '/tracker/budget/budget-1/history',
+    );
+  });
+
+  it('web More popover lists Receipts for classic budgets (unchanged)', async () => {
+    platformState.isNative = false;
+    render(<TabsContainer />);
+
+    fireEvent.click(await screen.findByTestId('tab-more'));
+    const popover = await screen.findByTestId('more-popover');
+    expect(popover).toHaveTextContent('Receipts');
+    expect(popover).toHaveTextContent('Shopping Lists');
+    expect(popover).toHaveTextContent('Recipes');
+    expect(popover).not.toHaveTextContent('History');
   });
 });

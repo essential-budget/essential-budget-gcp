@@ -19,8 +19,9 @@ export {
   // Main schemas
   strictBudgetDataSchema as backupDataSchema,
   budgetDataSchema as flexibleBackupDataSchema,
-  // Entity schemas
-  baseBudgetSchema as backupBudgetSchema,
+  // Entity schemas (the backup budget schema carries receiptsFirst; the AI
+  // budget schema deliberately does not - see baseBackupBudgetSchema)
+  baseBackupBudgetSchema as backupBudgetSchema,
   baseAccountSchema as backupAccountSchema,
   baseCategorySchema as backupCategorySchema,
   baseBackupFlowSchema as backupFlowSchema,

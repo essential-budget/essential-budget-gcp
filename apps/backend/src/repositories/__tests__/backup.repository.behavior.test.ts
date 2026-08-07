@@ -72,12 +72,17 @@ const { createBackupRepository } = await import('../backup.repository');
 
 // ---- dispatching sql stub for exportBudget's reads ----
 const FLOW2 = '55555555-5555-4555-8555-555555555555';
-function stubSql(opts: { secondFlow?: boolean } = {}) {
+function stubSql(opts: { secondFlow?: boolean; receiptsFirst?: boolean } = {}) {
   const fn = (strings: TemplateStringsArray, ..._values: unknown[]) => {
     const q = strings.join(' ');
     if (/FROM budgets b/.test(q))
       return Promise.resolve([
-        { id: BUDGET, name: 'My Budget', currency: 'USD' },
+        {
+          id: BUDGET,
+          name: 'My Budget',
+          currency: 'USD',
+          receipts_first: opts.receiptsFirst ?? false,
+        },
       ]);
     if (/SELECT \* FROM accounts/.test(q))
       return Promise.resolve([
@@ -147,7 +152,9 @@ function stubSql(opts: { secondFlow?: boolean } = {}) {
   return fn as unknown as postgres.TransactionSql;
 }
 
-function makeRepo(opts: { secondFlow?: boolean } = {}) {
+function makeRepo(
+  opts: { secondFlow?: boolean; receiptsFirst?: boolean } = {},
+) {
   return createBackupRepository({ transactionClient: stubSql(opts) });
 }
 
@@ -223,6 +230,19 @@ describe('BackupRepository.exportBudget (slice 5.1 wire format)', () => {
     );
     expect(backup!.flows).toHaveLength(2);
     expect(backup!.backupType).toBe('complete');
+  });
+
+  it('exports receiptsFirst on a receipts-first budget (D2: the mode must survive backup)', async () => {
+    const backup = await makeRepo({ receiptsFirst: true }).exportBudget(
+      USER,
+      BUDGET,
+    );
+    expect(backup!.budget.receiptsFirst).toBe(true);
+  });
+
+  it('omits receiptsFirst for a classic budget (backup file shape unchanged)', async () => {
+    const backup = await makeRepo().exportBudget(USER, BUDGET);
+    expect(backup!.budget).not.toHaveProperty('receiptsFirst');
   });
 });
 
@@ -373,5 +393,26 @@ describe('BackupRepository.importBudget (both formats, L7)', () => {
       makeRepo().importBudget(USER, bad, 'Restored'),
     ).rejects.toMatchObject({ message: 'Backup validation failed' });
     expect(budgetRepo.create).not.toHaveBeenCalled();
+  });
+
+  it('restores a receipts-first backup as a receipts-first budget (D2: restore is a creation entry point)', async () => {
+    const base = legacyBackup();
+    const backup = {
+      ...base,
+      budget: { ...base.budget, receiptsFirst: true },
+    };
+    await makeRepo().importBudget(USER, backup, 'Restored');
+    expect(budgetRepo.create).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ nm: 'Restored', receiptsFirst: true }),
+    );
+  });
+
+  it('restores a classic backup without a receiptsFirst key (create payload unchanged)', async () => {
+    await makeRepo().importBudget(USER, legacyBackup(), 'Restored');
+    expect(budgetRepo.create).toHaveBeenCalledTimes(1);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const createArgs = budgetRepo.create.mock.calls[0] as any[];
+    expect(createArgs[1]).not.toHaveProperty('receiptsFirst');
   });
 });

@@ -1,3 +1,5 @@
+// coverage-ignore-file: type-only module (a single interface, no runtime
+// code); every import of it is `import type`, so no test can "load" it.
 /**
  * BudgetService interface defines operations for managing budgets in the system.
  * Budgets are top-level organizational units that contain:
@@ -71,13 +73,15 @@ export interface BudgetService extends Repository<Budget> {
    * @param batch Deprecated - unused, pass undefined
    * @param select Whether to select the budget after saving
    * @param opts API call options (correlation ID for SSE tracking)
+   * @returns The created budget (with its server-assigned id) when
+   *          `budget.id` is empty (create); undefined for updates.
    */
   saveBudget(
     budget: Budget,
     batch?: unknown,
     select?: boolean,
     opts?: ApiCallOptions,
-  ): Promise<void>;
+  ): Promise<Budget | undefined>;
 
   /**
    * Changes the sort order of an budget

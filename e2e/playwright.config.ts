@@ -126,6 +126,10 @@ export default defineConfig({
   ],
 
   // Shared settings for all projects
+  // On capture runs, wipe the selected projects' auto-capture folders so
+  // they mirror exactly the specs that just ran (see e2e/global-setup.ts).
+  globalSetup: resolve(__dirname, 'global-setup.ts'),
+
   use: {
     // Base URL for tests (HTTPS locally, HTTP in CI where certs don't exist)
     baseURL: `${FRONTEND_PROTOCOL}://localhost:${E2E_FRONTEND_PORT}`,

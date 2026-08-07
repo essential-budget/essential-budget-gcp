@@ -6,7 +6,7 @@
 
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
-import { RECEIPT_QUOTA_FREE_MONTHLY } from './receipt-quota';
+import { freeScanLimit } from './receipt-quota';
 
 /**
  * The caller's scan allowance right now.
@@ -43,7 +43,7 @@ export async function getQuotaContext(
   ]);
 
   return {
-    limit: status.isPremium ? null : RECEIPT_QUOTA_FREE_MONTHLY,
+    limit: status.isPremium ? null : freeScanLimit(window.anchor, window.start),
     windowStart: window.start,
     isPremium: status.isPremium,
   };

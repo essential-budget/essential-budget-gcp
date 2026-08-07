@@ -9,7 +9,7 @@
  * are stubbed with bun:test's mock.module so the handlers run in isolation.
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test';
 import type { Context, Next } from 'hono';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
@@ -78,6 +78,15 @@ mock.module('../../services/receipt-refund-detect.service', () => ({
 }));
 
 const { default: receiptsApp } = await import('../receipts');
+// Slice 5: the apply route runs the REAL service; its transaction boundary is
+// stubbed per test through the deps holder (never mock.module, which is
+// process-global and would leak into the service's own unit suite).
+const { receiptBudgetApplyDeps } = await import(
+  '../../services/receipt-budget-apply.service'
+);
+const { ReceiptProposalApplyError } = await import(
+  '../../errors/receipt.errors'
+);
 
 describe('receipts route gates (in-process)', () => {
   beforeEach(() => {
@@ -137,6 +146,108 @@ describe('receipts route gates (in-process)', () => {
       );
       // A data-driven 404 (no eligible purchases), NOT a premium 403.
       expect(res.status).toBe(404);
+    });
+
+    it('serves the receipt budget proposal to a free viewer (200, collecting when empty)', async () => {
+      const res = await receiptsApp.request(
+        '/budgets/b1/receipts/budget-proposal',
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        state: string;
+        proposals: unknown[];
+        update: unknown;
+      };
+      // The stubbed DB returns no receipts and no structure.
+      expect(body.state).toBe('collecting');
+      expect(body.proposals).toEqual([]);
+      expect(body.update).toBeNull();
+    });
+  });
+
+  // The apply route (slice 5): Zod gate, the missing-account guard, and the
+  // error-to-status mapping over HTTP. The service's own orchestration and
+  // the real DB semantics are covered in its unit and integration suites.
+  describe('budget-proposal apply route', () => {
+    const originalWithTransaction = receiptBudgetApplyDeps.withTransaction;
+    const stubOutcome = (outcome: unknown) => {
+      receiptBudgetApplyDeps.withTransaction = (async () => {
+        if (outcome instanceof Error) throw outcome;
+        return outcome;
+      }) as typeof receiptBudgetApplyDeps.withTransaction;
+    };
+    afterEach(() => {
+      receiptBudgetApplyDeps.withTransaction = originalWithTransaction;
+    });
+
+    const revisionBody = {
+      selections: [
+        {
+          kind: 'revision',
+          flowId: '11111111-1111-4111-8111-111111111111',
+          scheduleId: '22222222-2222-4222-8222-222222222222',
+          amountCents: 7200,
+        },
+      ],
+    };
+    const post = (body: unknown) =>
+      receiptsApp.request('/budgets/b1/receipts/budget-proposal/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    it('rejects an invalid body with 400 (Zod gate)', async () => {
+      const res = await post({ selections: [] });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe('Invalid input');
+    });
+
+    it('rejects category selections without a paying account (400, D10)', async () => {
+      const res = await post({
+        selections: [{ kind: 'category', dept: 'produce', amountCents: 21800 }],
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe(
+        'Choose a paying account before building your budget.',
+      );
+    });
+
+    it('returns the apply result on success (200)', async () => {
+      const result = {
+        accountCreated: false,
+        createdCategories: 0,
+        reusedCategories: 0,
+        createdFlows: 0,
+        revisedFlows: 1,
+        skipped: [],
+      };
+      stubOutcome(result);
+      const res = await post(revisionBody);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(result);
+    });
+
+    it('maps a stale-proposal apply error to its status (409)', async () => {
+      stubOutcome(new ReceiptProposalApplyError('Proposal is stale.', 409));
+      const res = await post(revisionBody);
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toBe('Proposal is stale.');
+    });
+
+    it('maps a repository resource-limit error to 429', async () => {
+      stubOutcome(new Error('Category limit reached (250 per budget).'));
+      const res = await post(revisionBody);
+      expect(res.status).toBe(429);
+    });
+
+    it('maps an unexpected failure to 500', async () => {
+      stubOutcome(new Error('connection reset'));
+      const res = await post(revisionBody);
+      expect(res.status).toBe(500);
     });
   });
 

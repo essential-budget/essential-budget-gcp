@@ -4,8 +4,13 @@
  * by the shared monthly AI dollar budget - so there is no premium policy here.)
  */
 
-import { describe, test, expect } from 'bun:test';
-import { anniversaryWindowStart } from '../receipt-quota';
+import { describe, test, it, expect } from 'bun:test';
+import {
+  anniversaryWindowStart,
+  freeScanLimit,
+  RECEIPT_QUOTA_FREE_MONTHLY,
+  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+} from '../receipt-quota';
 
 // Owner decision 2026-06-13: the FREE monthly allowance resets on the user's
 // sign-up day each month, not the calendar 1st.
@@ -66,5 +71,37 @@ describe('anniversaryWindowStart', () => {
         new Date('2026-01-10T12:00:00Z'),
       ).toISOString(),
     ).toBe('2025-12-20T00:00:00.000Z');
+  });
+});
+
+describe('freeScanLimit (first-month boost, owner 2026-08-07)', () => {
+  it('gives the first anniversary window the first-month allowance', () => {
+    const anchor = new Date('2026-08-07T14:30:00Z');
+    expect(freeScanLimit(anchor, new Date('2026-08-07T00:00:00Z'))).toBe(
+      RECEIPT_QUOTA_FREE_FIRST_MONTH,
+    );
+  });
+
+  it('drops to the standard monthly allowance from the second window on', () => {
+    const anchor = new Date('2026-08-07T14:30:00Z');
+    expect(freeScanLimit(anchor, new Date('2026-09-07T00:00:00Z'))).toBe(
+      RECEIPT_QUOTA_FREE_MONTHLY,
+    );
+  });
+
+  it('handles the short-month clamp (a 31st anchor resets on Feb 28)', () => {
+    const anchor = new Date('2026-01-31T09:00:00Z');
+    expect(freeScanLimit(anchor, new Date('2026-01-31T00:00:00Z'))).toBe(
+      RECEIPT_QUOTA_FREE_FIRST_MONTH,
+    );
+    expect(freeScanLimit(anchor, new Date('2026-02-28T00:00:00Z'))).toBe(
+      RECEIPT_QUOTA_FREE_MONTHLY,
+    );
+  });
+
+  it('never boosts without an anchor', () => {
+    expect(freeScanLimit(null, new Date('2026-08-07T00:00:00Z'))).toBe(
+      RECEIPT_QUOTA_FREE_MONTHLY,
+    );
   });
 });

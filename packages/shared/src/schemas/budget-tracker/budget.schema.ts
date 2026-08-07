@@ -48,6 +48,11 @@ export const BudgetBaseSchema = z.object({
   icnSetNm: z.string().optional(),
   // Name of the user who shared this budget (for visual disambiguation)
   sharedBy: z.string().optional(),
+  // Receipts-first workflow mode (plan 2026-08-06 D2): set at creation by the
+  // receipt-first entry points, never flipped afterwards. Drives the
+  // receipts-first tab order and journey surfaces. Omitted (false) for
+  // classic budgets.
+  receiptsFirst: z.boolean().optional(),
 });
 
 // Runtime budget schema (includes ID and timestamp)
@@ -67,6 +72,10 @@ export const CreateBudgetSchema = z.object({
   cur: z.literal('USD').optional().default('USD'),
   thmId: BudgetBaseSchema.shape.thmId,
   icnSetId: BudgetBaseSchema.shape.icnSetId,
+  // Receipts-first container (D2/D5): only the receipt-first entry points set
+  // this, at creation. UpdateBudgetSchema deliberately excludes it, so the
+  // flag can never be flipped through the update path.
+  receiptsFirst: z.boolean().optional(),
 });
 
 // Budget update schema (for API)

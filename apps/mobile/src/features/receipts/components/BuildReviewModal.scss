@@ -1,0 +1,123 @@
+// Build review flow (receipt-first workflow, D10).
+//
+// Spacing and type come from the shared receipts token scale; every color is
+// a theme variable (no hex, no hex fallbacks: custom themes leave the step
+// ramp unset, so a hex fallback would silently win and break them). The list
+// surfaces are inset IonLists, so card radius and background come from the
+// theme like every sibling dialog.
+
+@import '@/features/receipts/receipts-tokens.scss';
+
+.build-review {
+  padding: $r-space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-2;
+  max-width: $r-column;
+  margin: 0 auto;
+
+  &__intro {
+    margin: 0 0 $r-space-2;
+    font-size: $r-text-body;
+    color: var(--ion-text-color);
+  }
+
+  // Standard top-aligned padded note treatment (the ReportNote precedent)
+  // for the empty and error states.
+  &__note {
+    margin: 0;
+    padding: $r-space-4 $r-space-2;
+    font-size: $r-text-body;
+    color: var(--ion-color-medium);
+
+    p {
+      margin: 0 0 $r-space-3;
+    }
+  }
+
+  // The extra ancestor class outranks Ionic's `.list-md.list-inset` (which
+  // sets margins on every side) and the `.list-md` paddings; a bare
+  // `&__list` loses that specificity fight and the defaults silently win
+  // (the source of the dead band under every section header).
+  & &__list {
+    margin: $r-space-1 0 $r-space-3;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  &__row {
+    // The row's height comes from its content (the control-height amount
+    // input); without this the item's own min-height re-pads the padded
+    // row body.
+    --min-height: 0;
+
+    ion-checkbox {
+      --size: #{$r-check-size};
+
+      // Pin the checkbox to the label line instead of Ionic's default
+      // (centered against the whole item, so rows with one or two basis
+      // lines pull it below the label). The label line centers inside the
+      // amount input's control height; offset the checkbox to match.
+      align-self: flex-start;
+      margin-top: calc(
+        #{$r-space-2} + (#{$r-control-height} - #{$r-check-size}) / 2
+      );
+    }
+  }
+
+  &__row-body {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: $r-space-1;
+    padding: $r-space-2 0;
+  }
+
+  &__row-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $r-space-3;
+  }
+
+  &__row-name {
+    font-weight: $r-weight-medium;
+    color: var(--ion-text-color);
+  }
+
+  &__row-amount {
+    max-width: 9rem;
+
+    ion-input {
+      text-align: right;
+    }
+  }
+
+  &__row-current,
+  &__row-basis {
+    font-size: $r-text-sub;
+    color: var(--ion-color-medium);
+  }
+
+  &__account-row {
+    ion-radio {
+      width: 100%;
+    }
+  }
+
+  &__account-name {
+    font-weight: $r-weight-medium;
+    color: var(--ion-text-color);
+  }
+
+  &__account-balance {
+    margin-left: $r-space-2;
+    font-size: $r-text-sub;
+    color: var(--ion-color-medium);
+  }
+
+  &__field {
+    width: 100%;
+    padding: $r-space-2 0;
+  }
+}

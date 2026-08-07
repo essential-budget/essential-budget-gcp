@@ -880,6 +880,27 @@ export const db = {
   },
 
   /**
+   * Re-apply a committed migration file against the test database.
+   * Used to prove a migration is idempotent (migrate-local already applied
+   * it once; running it again must succeed and leave the schema intact).
+   * The filename is validated against the migration naming convention so
+   * this can never execute arbitrary files.
+   */
+  async applyMigrationFile(filename: string): Promise<void> {
+    if (!/^\d{3}_[a-z0-9_]+\.sql$/.test(filename)) {
+      throw new Error(`Not a migration filename: ${filename}`);
+    }
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const migrationPath = join(import.meta.dir, '../../migrations', filename);
+    const migrationSql = readFileSync(migrationPath, 'utf8');
+    const sql = getTestDatabaseConnection();
+    // No parameters, so postgres.js runs the whole multi-statement file via
+    // the simple query protocol (same way migrate-local's psql applies it).
+    await sql.unsafe(migrationSql);
+  },
+
+  /**
    * Revoke premium subscription from a user by Firebase UID
    */
   async revokePremiumByFirebaseUid(firebaseUid: string): Promise<void> {

@@ -33,13 +33,86 @@ interface StoresReportProps {
 /** Y of the strip's track line inside the SVG. */
 const TRACK_Y = 14;
 
+type StoreShape = 'circle' | 'square' | 'triangle' | 'ring';
+const STORE_SHAPES: StoreShape[] = ['circle', 'square', 'triangle', 'ring'];
+
+export interface StoreMarkerStyle {
+  color: string;
+  shape: StoreShape;
+}
+
 interface StripMarker {
   key: string;
   x: number;
   label: string;
   kind: 'store' | 'best' | 'area';
   color: string;
+  shape: StoreShape;
 }
+
+/**
+ * One store's marker glyph, drawn identically on the strip and in its label
+ * row so the two always read as the same store. Shape carries identity
+ * alongside color because series colors alone cannot: the stock theme's
+ * primary and secondary are both mid blues, and a custom theme's palette may
+ * run just as close (or a reader may not separate hues at 10px at all).
+ */
+const StoreShapeGlyph: React.FC<{
+  shape: StoreShape;
+  color: string;
+  cx: number;
+  cy: number;
+  r: number;
+}> = ({ shape, color, cx, cy, r }) => {
+  const surface = 'var(--eb-theme-surface, var(--ion-background-color))';
+  switch (shape) {
+    case 'square':
+      return (
+        <rect
+          x={cx - r + 0.5}
+          y={cy - r + 0.5}
+          width={2 * r - 1}
+          height={2 * r - 1}
+          fill={color}
+          stroke={surface}
+          strokeWidth={1.5}
+        />
+      );
+    case 'triangle':
+      return (
+        <path
+          d={`M ${cx} ${cy - r - 0.5} L ${cx + r + 0.5} ${cy + r * 0.85} L ${
+            cx - r - 0.5
+          } ${cy + r * 0.85} Z`}
+          fill={color}
+          stroke={surface}
+          strokeWidth={1.5}
+        />
+      );
+    case 'ring':
+      return (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={r - 1}
+          fill="none"
+          stroke={color}
+          strokeWidth={2.5}
+        />
+      );
+    default:
+      return (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={r}
+          fill={color}
+          stroke={surface}
+          strokeWidth={2}
+        />
+      );
+  }
+};
 
 /**
  * One product's price strip: a visible price line from the row's cheapest
@@ -54,9 +127,9 @@ interface StripMarker {
 const PriceStrip: React.FC<{
   row: StoresRow;
   currency: string;
-  colorOf: (store: string) => string;
+  styleOf: (store: string) => StoreMarkerStyle;
   width: number;
-}> = ({ row, currency, colorOf, width }) => {
+}> = ({ row, currency, styleOf, width }) => {
   const values = [
     ...row.byStore.map((s) => s.median),
     ...(row.areaMedian !== null ? [row.areaMedian] : []),
@@ -79,7 +152,7 @@ const PriceStrip: React.FC<{
       kind: (row.best?.source === s.store ? 'best' : 'store') as
         | 'best'
         | 'store',
-      color: colorOf(s.store),
+      ...styleOf(s.store),
     })),
     ...(row.areaMedian !== null
       ? [
@@ -89,6 +162,7 @@ const PriceStrip: React.FC<{
             label: `Your area ${rate(row.areaMedian)}`,
             kind: 'area' as const,
             color: 'var(--ion-color-medium)',
+            shape: 'circle' as StoreShape,
           },
         ]
       : []),
@@ -154,14 +228,15 @@ const PriceStrip: React.FC<{
                 data-testid="stores-best-marker"
               />
             ) : (
-              <circle
-                cx={m.x}
-                cy={TRACK_Y}
-                r={5}
-                fill={m.color}
-                stroke="var(--eb-theme-surface, var(--ion-background-color))"
-                strokeWidth={2}
-              />
+              <g data-testid="stores-store-marker" data-shape={m.shape}>
+                <StoreShapeGlyph
+                  shape={m.shape}
+                  color={m.color}
+                  cx={m.x}
+                  cy={TRACK_Y}
+                  r={5}
+                />
+              </g>
             )}
           </g>
         ))}
@@ -188,7 +263,13 @@ const PriceStrip: React.FC<{
                   fill={m.color}
                 />
               ) : (
-                <circle cx={7} cy={7} r={4.5} fill={m.color} />
+                <StoreShapeGlyph
+                  shape={m.shape}
+                  color={m.color}
+                  cx={7}
+                  cy={7}
+                  r={4.5}
+                />
               )}
             </svg>
             {m.label}
@@ -203,10 +284,18 @@ const PriceStrip: React.FC<{
 const MarkerKey: React.FC<{ showArea: boolean }> = ({ showArea }) => (
   <div className="rr-marker-key" data-testid="stores-marker-key">
     <span className="rr-marker-key__item">
-      <svg width={16} height={16} aria-hidden="true">
-        <circle cx={8} cy={8} r={5} fill="var(--ion-color-medium)" />
+      <svg width={34} height={16} aria-hidden="true">
+        <circle cx={6} cy={8} r={4} fill="var(--ion-color-medium)" />
+        <rect
+          x={13.5}
+          y={4.5}
+          width={7}
+          height={7}
+          fill="var(--ion-color-medium)"
+        />
+        <path d="M 28 3.5 L 32 12 L 24 12 Z" fill="var(--ion-color-medium)" />
       </svg>
-      a store&apos;s typical price
+      a store&apos;s typical price (each store keeps its shape and color)
     </span>
     <span className="rr-marker-key__item">
       <svg width={16} height={16} aria-hidden="true">
@@ -263,13 +352,20 @@ const StoresReport: React.FC<StoresReportProps> = ({
     fetchStoresReport,
   );
 
-  // Fixed store hue order: most-shopped first, color follows the store.
-  const colorOf = useMemo(() => {
-    const m = new Map<string, string>();
+  // Fixed store order: most-shopped first; color AND shape follow the
+  // store, because two theme series colors can sit too close to tell apart
+  // at marker size (the stock palette's primary and secondary are both mid
+  // blues; a custom theme's palette can collide the same way).
+  const styleOf = useMemo(() => {
+    const m = new Map<string, StoreMarkerStyle>();
     (data?.stores ?? []).forEach((store, i) => {
-      m.set(store, seriesColors[i % seriesColors.length]);
+      m.set(store, {
+        color: seriesColors[i % seriesColors.length],
+        shape: STORE_SHAPES[i % STORE_SHAPES.length],
+      });
     });
-    return (store: string) => m.get(store) ?? disabledColor;
+    return (store: string): StoreMarkerStyle =>
+      m.get(store) ?? { color: disabledColor, shape: 'circle' };
   }, [data, seriesColors, disabledColor]);
 
   const renderRows = (dimensions: { width: number; height: number }) => {
@@ -332,7 +428,7 @@ const StoresReport: React.FC<StoresReportProps> = ({
               <PriceStrip
                 row={row}
                 currency={currency}
-                colorOf={colorOf}
+                styleOf={styleOf}
                 width={stripWidth}
               />
             </div>

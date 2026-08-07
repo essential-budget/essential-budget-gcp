@@ -19,6 +19,14 @@ export const SUBSCRIPTION_TIERS = {
   PREMIUM: 'premium',
 } as const;
 
+/**
+ * Default name for a receipts-first budget container (receipt plan 2026-08-06,
+ * D1). Every receipt-first entry point (the Welcome modal's capture-receipts
+ * fork, the Create Budget dialog's "From Receipts" source) prefills this name
+ * when the user does not type one.
+ */
+export const DEFAULT_RECEIPTS_FIRST_BUDGET_NAME = 'My Budget';
+
 export const AI_PROVIDERS = {
   OPENAI: 'openai',
   GEMINI: 'gemini',
@@ -90,3 +98,6 @@ export * from './frequency';
 
 // Notification alert channel matrix (toast/push defaults per type)
 export * from './notification-channels';
+
+// Free-tier receipt scan allowance (one dial for enforcement + plan captions)
+export * from './receipt-quota';

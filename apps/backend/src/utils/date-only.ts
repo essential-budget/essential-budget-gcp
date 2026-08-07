@@ -20,3 +20,10 @@ export function minusDays(date: string, days: number): string {
   const t = Date.parse(`${date}T00:00:00Z`) - days * 86_400_000;
   return new Date(t).toISOString().slice(0, 10);
 }
+
+/** Whole days between two 'YYYY-MM-DD' strings (b - a). */
+export function daysBetween(a: string, b: string): number {
+  return Math.round(
+    (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000,
+  );
+}

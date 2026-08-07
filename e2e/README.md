@@ -80,6 +80,20 @@ exporting the real env vars before running.
 - **Network capture** (`utils/network-capture.ts`): `RequestMonitor`,
   `captureRequestBodies`, `actAndWaitForResponse` for chunk-laziness and
   payload assertions.
+- **Fresh users** (`utils/fresh-user.ts`): sign up a brand-new emulator user
+  (unique email per invocation) for onboarding journeys that require zero
+  budgets and an incomplete welcome; pair with the exported
+  `setupAuthentication` from `fixtures/auth.fixture.ts` on a fresh browser
+  context. `utils/test-db.ts` can mark such a user premium via the same
+  manual-override seam the seed script uses for the fixture user.
+- **Receipt seeding** (`utils/receipt-seeding.ts`): upload a fixture image
+  through the real parse pipeline (stubbed vision) and backdate it via the
+  review PATCH, so one image can seed many distinct eligible receipts. Used
+  by `user-flows/receipt-first-journey.spec.ts`, the receipt-first unicorn
+  journey (welcome fork -> collecting -> threshold -> exact deterministic
+  build -> update revision); its classic counterpart is
+  `user-flows/classic-budget-regression.spec.ts` (classic tabs, More menu,
+  and onboarding unchanged).
 
 ## Working agreements
 

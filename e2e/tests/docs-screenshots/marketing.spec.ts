@@ -2,9 +2,15 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import {
   marketingCaptureId,
   type MarketingCaptureSize,
+  type MarketingFeaturePageName,
   type MarketingFeatureName,
   type MarketingVariant,
 } from '../../../packages/doc-screenshots/src/manifest';
+import {
+  openBuildReview,
+  showReadyJourneyCard,
+  stageReadyReceiptsFirstBudget,
+} from '../../utils/receipt-first-staging';
 import { DOCS_ICON_SET_ID } from '../../../scripts/database/e2e/seed-doc-screenshot-data';
 import { test } from '../../fixtures/auth.fixture';
 import { captureDocShot } from '../../utils/screenshots';
@@ -54,7 +60,7 @@ async function setBuiltInVariant(page: Page, dark: boolean): Promise<void> {
 async function captureMarketingPair(
   page: Page,
   testInfo: TestInfo,
-  feature: MarketingFeatureName,
+  feature: MarketingFeatureName | MarketingFeaturePageName,
   ready: () => Promise<void>,
   previewName?: 'WebPreview' | 'MobilePreview' | 'AndroidPreview',
 ): Promise<void> {
@@ -266,5 +272,46 @@ test.describe('Marketing screenshots', () => {
       await expect(page.getByRole('grid')).toBeVisible();
       await expect(page.getByText('Armchair', { exact: true })).toBeVisible();
     });
+  });
+
+  /**
+   * Feature-page captures for eb-app /features/receipt-based-budgeting.
+   * Unlike every other marketing view, these cannot use the Sample Budget:
+   * the proposal cards only render in a receipts-first budget holding
+   * enough parsed receipts, so the shared staging helper builds one through
+   * the real fork + upload + parse pipeline (the same fixture the docs
+   * captures use). Tablet is skipped: the feature page pairs one phone and
+   * one desktop image, matching the Learn screenshot pairs.
+   */
+  test('captures the Receipt-Based Budgeting feature views', async ({
+    browser,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'marketing-tablet',
+      'The feature page uses phone + desktop pairs only.',
+    );
+    test.setTimeout(360_000);
+    const context = await browser.newContext({
+      viewport: testInfo.project.use.viewport,
+    });
+    const fixture = await stageReadyReceiptsFirstBudget(context);
+    try {
+      const { page, budgetId } = fixture;
+      await captureMarketingPair(page, testInfo, 'ReceiptBudgetReady', () =>
+        showReadyJourneyCard(page, budgetId),
+      );
+      await captureMarketingPair(
+        page,
+        testInfo,
+        'ReceiptBudgetReview',
+        async () => {
+          await showReadyJourneyCard(page, budgetId);
+          await openBuildReview(page);
+        },
+      );
+    } finally {
+      await fixture.dispose();
+      await context.close();
+    }
   });
 });

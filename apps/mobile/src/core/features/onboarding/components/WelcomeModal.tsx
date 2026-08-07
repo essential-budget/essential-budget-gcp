@@ -1,20 +1,35 @@
 /**
  * Welcome Modal Component
  *
- * Shown to first-time users after signup to introduce the app and offer
- * to create a sample budget. This dramatically improves onboarding by
- * giving users immediate value without requiring them to start from scratch.
+ * Shown to first-time users after signup to introduce the app, and to
+ * returning users with zero budgets (who land directly on the choice step).
+ * The choice step asks the intent question first (receipt plan 2026-08-06,
+ * D4): start with a budget (sample budget or the Create Budget dialog) or
+ * start by capturing receipts (creates a receipts-first budget and lands on
+ * the Receipts tab).
  */
 
-import React, { useState, useCallback } from 'react';
-import { IonButton, IonIcon, IonText, IonSpinner } from '@ionic/react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
+  IonButton,
+  IonIcon,
+  IonInput,
+  IonItem,
+  IonList,
+  IonSpinner,
+  IonText,
+} from '@ionic/react';
+import {
+  receiptOutline,
   rocketOutline,
   sparklesOutline,
+  walletOutline,
   checkmarkCircle,
 } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FeaturesList from '@/core/components/FeaturesList';
+import FieldLabel from '@/core/components/FieldLabel';
+import FormError from '@/core/components/FormError';
 import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal';
 import { IconSetPickerModal } from '@/features/theming/components/IconSetPickerModal';
 import {
@@ -26,6 +41,14 @@ import {
   OnboardingIconSet,
 } from '@/api/onboarding.api';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import {
+  DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
+  RECEIPT_QUOTA_FREE_MONTHLY,
+  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+} from '@my-eb-app/shared';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import './WelcomeModal.scss';
 
 interface WelcomeModalProps {
@@ -33,12 +56,27 @@ interface WelcomeModalProps {
   onClose: () => void;
   onBudgetCreated?: (budgetId: string) => void;
   onStartFromScratch?: () => void;
+  /**
+   * A receipts-first budget was created from the capture-receipts fork (D4).
+   * The parent lands the user on the new budget's Receipts tab. Awaited
+   * before the modal closes so the budget is fully selected first (same SSE
+   * race guard as onBudgetCreated).
+   */
+  onReceiptsBudgetCreated?: (budgetId: string) => void | Promise<void>;
+  /**
+   * Step shown when the modal opens: 'intro' for first-time users (default),
+   * 'choice' for returning users with zero budgets, who go straight to the
+   * intent fork (D4).
+   */
+  initialStep?: 'intro' | 'choice';
 }
 
 type WelcomeStep =
   | 'intro'
   | 'features'
   | 'choice'
+  | 'budgetChoice'
+  | 'receiptsName'
   | 'themeSelection'
   | 'creating';
 
@@ -50,10 +88,34 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
   onClose,
   onBudgetCreated,
   onStartFromScratch,
+  onReceiptsBudgetCreated,
+  initialStep = 'intro',
 }) => {
-  const [currentStep, setCurrentStep] = useState<WelcomeStep>('intro');
+  const [currentStep, setCurrentStep] = useState<WelcomeStep>(initialStep);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Which flow is in the 'creating' step (drives its copy)
+  const [creatingFlow, setCreatingFlow] = useState<'sample' | 'receipts'>(
+    'sample',
+  );
+
+  // Receipts-first container name (D1: defaults to "My Budget")
+  const [receiptsBudgetName, setReceiptsBudgetName] = useState<string>(
+    DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
+  );
+  const trimmedReceiptsBudgetName = receiptsBudgetName.trim();
+
+  const { budgetTrackerService } = useApp();
+
+  // Reset to the entry step whenever the modal (re)opens
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentStep(initialStep);
+      setReceiptsBudgetName(DEFAULT_RECEIPTS_FIRST_BUDGET_NAME);
+      setError(null);
+    }
+  }, [isOpen, initialStep]);
 
   // Theme selection state
   const [themes, setThemes] = useState<OnboardingTheme[]>([]);
@@ -90,6 +152,7 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     ) => {
       setIsCreating(true);
       setError(null);
+      setCreatingFlow('sample');
       setCurrentStep('creating');
 
       // Use overrides if provided (for fallback cases), otherwise use selected values
@@ -129,11 +192,12 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
             setError(
               err instanceof Error ? err.message : 'Something went wrong',
             );
-            // Go back to theme selection if available, otherwise choice
+            // Go back to theme selection if available, otherwise the budget
+            // options step
             setCurrentStep(
               themes.length > 0 || iconSets.length > 0
                 ? 'themeSelection'
-                : 'choice',
+                : 'budgetChoice',
             );
           },
           onSettled: () => setIsCreating(false),
@@ -206,6 +270,64 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     onStartFromScratch?.();
   }, [onClose, onStartFromScratch]);
 
+  // Create the receipts-first budget container (D1/D4): a real budget with
+  // zero accounts/categories/flows, marked receiptsFirst at creation. The
+  // parent then lands the user on its Receipts tab.
+  const handleCreateReceiptsBudget = useCallback(async () => {
+    if (!trimmedReceiptsBudgetName) {
+      return;
+    }
+    setIsCreating(true);
+    setError(null);
+    setCreatingFlow('receipts');
+    setCurrentStep('creating');
+
+    await request(
+      (opts) => {
+        const container: Budget = {
+          id: '',
+          nm: trimmedReceiptsBudgetName,
+          cur: 'USD',
+          upd: new Date().toISOString(),
+          receiptsFirst: true,
+        };
+        // select=true so the tab bar knows the mode before landing on Receipts
+        return budgetTrackerService.saveBudget(container, true, opts);
+      },
+      {
+        context: 'create receipts-first budget',
+        awaitSSEConfirmation: true,
+        optimistic: true,
+        // No success toast: we navigate to the Receipts tab instead
+        successMessage: undefined,
+        onSuccess: async (created) => {
+          if (created?.id) {
+            // Same ordering as the sample path: complete welcome and let the
+            // parent select/navigate BEFORE closing, so SSE events for the
+            // new budget are not filtered out by a stale budget id.
+            await completeWelcome();
+            await onReceiptsBudgetCreated?.(created.id);
+            onClose();
+          } else {
+            setError('Something went wrong. Please try again.');
+            setCurrentStep('receiptsName');
+          }
+        },
+        onError: (err) => {
+          setError(err.message || 'Something went wrong. Please try again.');
+          setCurrentStep('receiptsName');
+        },
+        onSettled: () => setIsCreating(false),
+      },
+    );
+  }, [
+    request,
+    budgetTrackerService,
+    trimmedReceiptsBudgetName,
+    onReceiptsBudgetCreated,
+    onClose,
+  ]);
+
   // Handle back navigation based on current step
   const handleBack = useCallback(() => {
     switch (currentStep) {
@@ -215,16 +337,22 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
       case 'choice':
         setCurrentStep('features');
         break;
-      case 'themeSelection':
+      case 'budgetChoice':
+      case 'receiptsName':
         setCurrentStep('choice');
+        break;
+      case 'themeSelection':
+        setCurrentStep('budgetChoice');
         break;
       default:
         break;
     }
   }, [currentStep]);
 
-  // Show back button for all steps except intro and creating
-  const showBackButton = currentStep !== 'intro' && currentStep !== 'creating';
+  // Show back button on every step after the entry step ('intro' for new
+  // users, 'choice' for returning users) except while creating
+  const showBackButton =
+    currentStep !== initialStep && currentStep !== 'creating';
 
   // Handle theme selection from quick picks
   const handleSelectTheme = useCallback((theme: OnboardingTheme) => {
@@ -305,7 +433,60 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
     </div>
   );
 
+  // The D4 intent fork: budget-first or receipts-first
   const renderChoiceStep = () => (
+    <div className="welcome-modal__content">
+      <h2 className="welcome-modal__section-title">
+        How would you like to start?
+      </h2>
+
+      <div className="welcome-modal__choice-cards">
+        <button
+          className="welcome-modal__choice-card"
+          onClick={() => setCurrentStep('budgetChoice')}
+        >
+          <IonIcon
+            icon={walletOutline}
+            className="welcome-modal__choice-icon"
+          />
+          <h3>Start with a budget</h3>
+          <p>
+            Set up your budget now: use a sample, build it yourself, or let AI
+            help.
+          </p>
+        </button>
+
+        <button
+          className="welcome-modal__choice-card"
+          onClick={() => setCurrentStep('receiptsName')}
+        >
+          <IonIcon
+            icon={receiptOutline}
+            className="welcome-modal__choice-icon"
+          />
+          <h3>Start by capturing receipts</h3>
+          <p>
+            Scan receipts as you go. When you have enough, the app builds your
+            budget from them.
+          </p>
+          {!subscriptionService.isPremium() && (
+            // Plan honesty up front (D12): the free scan allowance paces this
+            // path, and discovering that mid-workflow reads as a roadblock.
+            <span
+              className="welcome-modal__choice-plan"
+              data-testid="receipts-plan-caption"
+            >
+              Free plan: {RECEIPT_QUOTA_FREE_FIRST_MONTH} receipt scans in your
+              first month, then {RECEIPT_QUOTA_FREE_MONTHLY} a month
+            </span>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  // The budget-first options (unchanged from before the intent fork)
+  const renderBudgetChoiceStep = () => (
     <div className="welcome-modal__content">
       <h2 className="welcome-modal__section-title">
         How would you like to start?
@@ -346,6 +527,62 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
           <h3>Start from Scratch</h3>
           <p>Create your budget manually or with AI!</p>
         </button>
+      </div>
+    </div>
+  );
+
+  // The receipts-first fork: name the container, then land on Receipts (D4)
+  const renderReceiptsNameStep = () => (
+    <div className="welcome-modal__content">
+      <h2 className="welcome-modal__section-title">Name your budget</h2>
+      <p className="welcome-modal__description">
+        Your receipts are collected in a budget. Give it a name, then start
+        scanning. When you have enough receipts, the app builds your budget from
+        them.
+      </p>
+
+      {error && (
+        <div className="welcome-modal__error">
+          <IonText color="danger">{error}</IonText>
+        </div>
+      )}
+
+      <IonList inset={true} className="welcome-modal__name-list">
+        <IonItem lines="none">
+          <div className="welcome-modal__name-field">
+            <FieldLabel
+              label="Name"
+              required
+              stacked
+              info="The name of the budget your receipts are collected in. You can rename it anytime from the Budgets page."
+            />
+            <IonInput
+              className="no-underline"
+              value={receiptsBudgetName}
+              onIonInput={(e) =>
+                setReceiptsBudgetName(e.detail.value?.slice(0, 50) ?? '')
+              }
+              maxlength={50}
+              placeholder={DEFAULT_RECEIPTS_FIRST_BUDGET_NAME}
+              required
+              disabled={isCreating}
+              autocorrect="off"
+              aria-label="Budget name"
+            />
+            <FormError message="Required" show={!trimmedReceiptsBudgetName} />
+          </div>
+        </IonItem>
+      </IonList>
+
+      <div className="welcome-modal__actions">
+        <IonButton
+          expand="block"
+          onClick={handleCreateReceiptsBudget}
+          disabled={!trimmedReceiptsBudgetName || isCreating}
+          className="welcome-modal__primary-btn"
+        >
+          Start Capturing Receipts
+        </IonButton>
       </div>
     </div>
   );
@@ -467,7 +704,9 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
       <IonSpinner name="crescent" className="welcome-modal__spinner" />
       <h2 className="welcome-modal__section-title">Creating your budget...</h2>
       <p className="welcome-modal__description">
-        Setting up accounts, categories, and sample transactions
+        {creatingFlow === 'receipts'
+          ? 'Getting the Receipts tab ready for your first scan'
+          : 'Setting up accounts, categories, and sample transactions'}
       </p>
     </div>
   );
@@ -480,6 +719,10 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
         return renderFeaturesStep();
       case 'choice':
         return renderChoiceStep();
+      case 'budgetChoice':
+        return renderBudgetChoiceStep();
+      case 'receiptsName':
+        return renderReceiptsNameStep();
       case 'themeSelection':
         return renderThemeSelectionStep();
       case 'creating':

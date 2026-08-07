@@ -24,6 +24,7 @@ export {
   baseOneTimeScheduleSchema,
   // Entity schemas
   baseBudgetSchema,
+  baseBackupBudgetSchema,
   baseAccountSchema,
   baseCategorySchema,
   baseFlowSchema,
@@ -45,6 +46,7 @@ export {
   type BaseFlow,
   // Types - Backup (supports one-time)
   type BaseBackupData,
+  type BaseBackupBudget,
   type BaseBackupFlow,
   type BaseFullSchedule,
   type BaseOneTimeSchedule,

@@ -36,6 +36,9 @@ vi.mock('@/core/features/app/contexts/AppContext', () => ({
 vi.mock('react-router', () => ({
   useHistory: () => ({ push }),
 }));
+vi.mock('@/core/hooks/useNavigation', () => ({
+  useNavigation: () => ({ navigate: vi.fn() }),
+}));
 vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => ({ present: vi.fn() }),
 }));

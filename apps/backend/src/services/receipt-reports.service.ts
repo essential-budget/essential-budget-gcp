@@ -177,8 +177,9 @@ export async function fetchReportFacts(
 }
 
 /** Filter facts to the dominant currency: sums and medians across currencies
- * are not numbers. Returns the currency alongside. */
-function scopeToDominantCurrency(facts: ReportFacts): {
+ * are not numbers. Returns the currency alongside. Exported for the receipt
+ * budget-proposal service, which must scope exactly like the reports. */
+export function scopeToDominantCurrency(facts: ReportFacts): {
   facts: ReportFacts;
   cur: string;
 } {

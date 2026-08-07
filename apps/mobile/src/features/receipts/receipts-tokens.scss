@@ -46,6 +46,12 @@ $r-border-color: var(--ion-color-step-100, rgba(0, 0, 0, 0.08));
 // Receipts panel and the mode segment now match it instead of stretching).
 $r-column: 720px;
 
+// Control metrics -------------------------------------------------------------
+// Ionic's input/tap-target control height and the rendered checkbox box, for
+// aligning slotted controls against a control-height first line.
+$r-control-height: 44px;
+$r-check-size: 20px;
+
 // The line-items card's shared Product | Price | Ded grid. The Price/Ded tracks
 // are REM, not em, on purpose: the column header (eyebrow-sized), the member
 // rows (sub-sized), and the group heads (default-sized) all render this grid, so

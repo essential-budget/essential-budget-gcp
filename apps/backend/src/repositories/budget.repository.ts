@@ -71,6 +71,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.currency,
           b.is_ai_generated,
           b.is_integrated_ai,
+          b.receipts_first,
           b.share_details_visible_to_all,
           b.access_type,
           b.plaid_data_present,
@@ -94,6 +95,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.currency,
           b.is_ai_generated,
           b.is_integrated_ai,
+          b.receipts_first,
           b.share_details_visible_to_all,
           b.access_type,
           b.plaid_data_present,
@@ -151,6 +153,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       sort: b.sort_order,
       ...(b.is_ai_generated && { ai: true }),
       ...(b.is_integrated_ai && { int: true }),
+      ...(b.receipts_first && { receiptsFirst: true }),
       ...(b.share_count > 0 && { shrCnt: b.share_count }),
       perm: b.user_permission as 'owner' | 'edit' | 'view',
       shrVis: b.share_details_visible_to_all || false,
@@ -227,6 +230,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         currency: string;
         is_ai_generated: boolean | null;
         is_integrated_ai: boolean | null;
+        receipts_first: boolean;
         share_details_visible_to_all: boolean | null;
         access_type: number;
         plaid_data_present: boolean | null;
@@ -248,6 +252,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.currency,
         b.is_ai_generated,
         b.is_integrated_ai,
+        b.receipts_first,
         b.share_details_visible_to_all,
         b.access_type,
         b.plaid_data_present,
@@ -333,6 +338,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
+      ...(budget.receipts_first && { receiptsFirst: true }),
       ...(forUserId &&
         budget.share_count !== undefined &&
         budget.share_count > 0 && { shrCnt: budget.share_count }),
@@ -414,7 +420,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async create(
     userId: string,
-    data: { nm: string; cur?: string; thmId?: string; icnSetId?: string },
+    data: {
+      nm: string;
+      cur?: string;
+      thmId?: string;
+      icnSetId?: string;
+      // Receipts-first container (D2): set only at creation by the
+      // receipt-first entry points; update() has no path to flip it.
+      receiptsFirst?: boolean;
+    },
     isPremium?: boolean,
   ): Promise<Budget> {
     return this.executeInTransaction(async () => {
@@ -466,6 +480,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           currency: string;
           is_ai_generated: boolean;
           is_integrated_ai: boolean;
+          receipts_first: boolean;
           theme_id: string | null;
           icon_set_id: string | null;
           version: number;
@@ -478,6 +493,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           currency,
           is_ai_generated,
           is_integrated_ai,
+          receipts_first,
           theme_id,
           icon_set_id
         ) VALUES (
@@ -486,6 +502,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ${data.cur || 'USD'},
           false,
           false,
+          ${data.receiptsFirst ?? false},
           ${data.thmId || null}::uuid,
           ${data.icnSetId || null}::uuid
         )
@@ -536,6 +553,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         cur: created.currency,
         ...(created.is_ai_generated && { ai: true }),
         ...(created.is_integrated_ai && { int: true }),
+        ...(created.receipts_first && { receiptsFirst: true }),
         ...(created.theme_id && { thmId: created.theme_id }),
         ...(created.icon_set_id && { icnSetId: created.icon_set_id }),
         upd: created.updated_at.toISOString(),

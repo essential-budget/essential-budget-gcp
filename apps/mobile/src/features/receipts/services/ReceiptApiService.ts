@@ -35,6 +35,9 @@ import type {
   AssociationEventChoice,
   ConfirmAssociationResponse,
   SetProductMapping,
+  ReceiptBudgetProposal,
+  ApplyReceiptBudgetProposalRequest,
+  ApplyReceiptBudgetProposalResult,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
@@ -633,6 +636,41 @@ export class ReceiptApiService {
     return this.apiClient.request(
       'GET',
       `/api/budgets/${budgetId}/receipts/quota`,
+    );
+  }
+
+  // ==========================================================================
+  // Receipt-first budget proposal (receipt-first workflow, D8-D10)
+  // ==========================================================================
+
+  /**
+   * The deterministic `collecting | ready | built` proposal payload that
+   * drives the Receipts journey card, Setup's build card, and the Build
+   * review. Read-only; free for every budget member (view permission).
+   */
+  async getBudgetProposal(budgetId: string): Promise<ReceiptBudgetProposal> {
+    return this.apiClient.request<ReceiptBudgetProposal>(
+      'GET',
+      `/api/budgets/${budgetId}/receipts/budget-proposal`,
+    );
+  }
+
+  /**
+   * Apply the Build review's confirmed rows (D10): categories + monthly
+   * flows from one explicit paying account, and update-mode amount
+   * revisions, in ONE server transaction. A mutation: pass `(opts)` so the
+   * correlationId flows through for SSE confirmation.
+   */
+  async applyBudgetProposal(
+    budgetId: string,
+    request: ApplyReceiptBudgetProposalRequest,
+    opts?: ApiCallOptions,
+  ): Promise<ApplyReceiptBudgetProposalResult> {
+    return this.apiClient.request<ApplyReceiptBudgetProposalResult>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/budget-proposal/apply`,
+      request,
+      { correlationId: opts?.correlationId },
     );
   }
 

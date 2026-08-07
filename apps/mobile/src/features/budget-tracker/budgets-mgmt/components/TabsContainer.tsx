@@ -31,6 +31,7 @@ import {
   timeOutline,
   barChartOutline,
   ellipsisHorizontal,
+  receiptOutline,
 } from 'ionicons/icons';
 import { Capacitor } from '@capacitor/core';
 import { Icon } from '@/core/components/Icon';
@@ -40,7 +41,8 @@ import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
 import CategoriesPage from '@/features/budget-tracker/setup/pages/CategoriesPage';
 import FlowsPage from '@/features/budget-tracker/setup/pages/FlowsPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
-import { MORE_MENU_ITEMS } from '@/features/budget-tracker/more/moreMenuItems';
+import { moreMenuItemsForMode } from '@/features/budget-tracker/more/moreMenuItems';
+import { useSelectedBudget } from '@/features/budget-tracker/hooks';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import OfflineMessage from '@/core/components/OfflineMessage';
@@ -93,8 +95,18 @@ const TabsContainer: React.FC = () => {
   const location = useLocation();
   const isOnline = useOnlineStatus();
 
+  // Workflow mode (receipt plan D3): receipts-first budgets get the Receipts
+  // tab first and History under More; classic budgets are unchanged. The
+  // selected budget is hydrated by both entry paths (full selectBudget and the
+  // lightweight selectBudgetContext) before the tab bar renders; the id check
+  // keeps a stale previously-selected budget from leaking its mode across a
+  // budget switch.
+  const selectedBudget = useSelectedBudget();
+  const receiptsFirst =
+    selectedBudget?.id === budgetId && selectedBudget.receiptsFirst === true;
+
   // Determine which tab is selected based on current path (pure, tested helper).
-  const selectedTab = selectedTabForPath(location.pathname);
+  const selectedTab = selectedTabForPath(location.pathname, receiptsFirst);
 
   // Budget loading state
   const [loadingState, setLoadingState] = useState<LoadingState>('loading');
@@ -438,6 +450,16 @@ const TabsContainer: React.FC = () => {
           </Switch>
         </IonRouterOutlet>
         <IonTabBar slot="bottom" className="tabs-bar">
+          {receiptsFirst && (
+            <IonTabButton
+              tab="receipts"
+              selected={selectedTab === 'receipts'}
+              onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_RECEIPTS)}
+            >
+              <Icon ionIcon={receiptOutline} />
+              <IonLabel>Receipts</IonLabel>
+            </IonTabButton>
+          )}
           <IonTabButton
             tab="setup"
             selected={selectedTab === 'setup'}
@@ -470,16 +492,18 @@ const TabsContainer: React.FC = () => {
             <Icon ionIcon={barChartOutline} />
             <IonLabel>Reports</IonLabel>
           </IonTabButton>
-          <IonTabButton
-            tab="history"
-            selected={selectedTab === 'history'}
-            onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_HISTORY)}
-            disabled={!isHistoryTabEnabled}
-            className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
-          >
-            <Icon ionIcon={timeOutline} />
-            <IonLabel>History</IonLabel>
-          </IonTabButton>
+          {!receiptsFirst && (
+            <IonTabButton
+              tab="history"
+              selected={selectedTab === 'history'}
+              onClick={() => handleTabClick(ROUTES.BUDGET_TRACKER_HISTORY)}
+              disabled={!isHistoryTabEnabled}
+              className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
+            >
+              <Icon ionIcon={timeOutline} />
+              <IonLabel>History</IonLabel>
+            </IonTabButton>
+          )}
           <IonTabButton
             tab="more"
             selected={selectedTab === 'more'}
@@ -513,7 +537,7 @@ const TabsContainer: React.FC = () => {
           className="more-tab-popover"
         >
           <IonList lines="none">
-            {MORE_MENU_ITEMS.map((item) => (
+            {moreMenuItemsForMode(receiptsFirst).map((item) => (
               <IonItem
                 key={item.id}
                 button

@@ -933,7 +933,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     budget: Budget,
     select: boolean = false,
     opts?: ApiCallOptions,
-  ): Promise<void> {
+  ): Promise<Budget | undefined> {
     try {
       // Check for duplicate name (create and update)
       const existingBudgets = await this.getBudgets();
@@ -947,7 +947,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         );
       }
 
-      await this.budgetRepository.saveBudget(budget, undefined, select, opts);
+      // Created budget (with its server-assigned id) for creates; undefined
+      // for updates.
+      return await this.budgetRepository.saveBudget(
+        budget,
+        undefined,
+        select,
+        opts,
+      );
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveBudget',
@@ -2772,11 +2779,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Utility Operations
    */
+  // Promise<never>: this always rethrows, so callers' control flow ends here
+  // (a method can `await this.handleError(...)` as its catch block's last
+  // statement and still satisfy its declared return type).
   private async handleError(
     error: Error,
 
     context: { operation: string; entity: string; data?: any },
-  ): Promise<void> {
+  ): Promise<never> {
     console.error(`Error in ${context.operation}:`, error);
 
     if (this.userId) {

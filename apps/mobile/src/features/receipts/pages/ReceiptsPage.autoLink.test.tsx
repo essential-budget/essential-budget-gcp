@@ -123,6 +123,10 @@ vi.mock('@/core/components/EmptyListMessage/EmptyListMessage', () => ({
 vi.mock('../components/ReceiptScanBenefits', () => ({
   default: () => <div data-testid="scan-benefits" />,
 }));
+// Stubbed: the journey card's states are covered by ReceiptJourneyCard.test.tsx.
+vi.mock('../components/ReceiptJourneyCard', () => ({
+  default: () => <div data-testid="journey-card-stub" />,
+}));
 vi.mock('../components/ReceiptListItem', () => ({
   default: ({ receipt }: { receipt: { id: string } }) => (
     <div data-testid={`row-${receipt.id}`} />

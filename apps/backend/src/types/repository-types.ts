@@ -1,3 +1,6 @@
+// coverage-ignore-file: type-only module (interfaces and type aliases only,
+// imported exclusively via `import type`, so it never loads at runtime and
+// can have no executable coverage).
 /**
  * Type definitions for repository operations.
  * These types provide strong typing for all database operations.
@@ -36,10 +39,14 @@ export interface UserViewResult {
   } | null;
 }
 
+// Partial shape of v_settings (loadSettings does SELECT *, so the view can
+// carry more columns than are listed here; migration 123 appended
+// welcomeComplete for the Welcome modal gating read path).
 export interface SettingsViewResult {
   id: string;
   bgt: string | null;
   plnHd: number;
+  welcomeComplete: boolean;
 }
 
 export interface BudgetViewResult {
@@ -248,35 +255,4 @@ export interface BudgetShareEvent {
   shareWithEmail: string;
   permission: BudgetPermission;
   shareId: string;
-}
-
-// Type guards
-export function isUserViewResult(value: unknown): value is UserViewResult {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'id' in value &&
-    'eml' in value
-  );
-}
-
-export function isBudgetViewResult(value: unknown): value is BudgetViewResult {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'id' in value &&
-    'usr' in value &&
-    'nm' in value
-  );
-}
-
-export function isSettingsViewResult(
-  value: unknown,
-): value is SettingsViewResult {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'id' in value &&
-    'plnHd' in value
-  );
 }

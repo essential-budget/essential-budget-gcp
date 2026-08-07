@@ -18,8 +18,6 @@ DOCS_DIR="docs/user-documentation"
 #   - glossary.md, concepts.md, accessibility.md, subscription.md: short conceptual or reference
 #     pages where prose alone is the unit of completion. Add to this list deliberately, not by
 #     reflex; if a page would benefit from screenshots, add comments instead of allowlisting.
-#   - receipt-based-budgeting.md: owner-approved "Coming soon" stub; no shipped UI to capture.
-#     Remove from this list when the feature launches and the page gets full documentation.
 ALLOWLIST=(
   "CLAUDE.md"
   "index.md"
@@ -29,7 +27,6 @@ ALLOWLIST=(
   "concepts.md"
   "accessibility.md"
   "subscription.md"
-  "receipt-based-budgeting.md"
 )
 
 is_allowlisted() {
