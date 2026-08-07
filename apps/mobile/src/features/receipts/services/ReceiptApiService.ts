@@ -543,10 +543,14 @@ export class ReceiptApiService {
     );
   }
 
-  async getPricesReport(budgetId: string): Promise<ReceiptPricesReport> {
+  async getPricesReport(
+    budgetId: string,
+    q?: string,
+  ): Promise<ReceiptPricesReport> {
+    const query = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
     return this.apiClient.request<ReceiptPricesReport>(
       'GET',
-      `/api/budgets/${budgetId}/receipts/reports/prices`,
+      `/api/budgets/${budgetId}/receipts/reports/prices${query}`,
     );
   }
 

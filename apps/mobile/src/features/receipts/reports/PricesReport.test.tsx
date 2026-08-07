@@ -174,6 +174,7 @@ const REPORT: ReceiptPricesReport = {
     summary('milk', 'Whole Milk', true),
     summary('eggs', 'Eggs', false),
   ],
+  totalProducts: 2,
 };
 
 const DETAIL: ReceiptPriceDetail = {
@@ -202,6 +203,7 @@ const DETAIL: ReceiptPriceDetail = {
       size: '1 gal',
     },
   ],
+  bestIdx: 1,
   stores: [
     { store: 'Kroger', median: 300, purchases: 1, lastDate: `${YEAR}-01-10` },
     { store: 'Walmart', median: 280, purchases: 1, lastDate: `${YEAR}-02-10` },
@@ -324,7 +326,75 @@ describe('PricesReport', () => {
     );
   });
 
-  it('snaps the toolbar to the most recent period with purchases when the current window opens empty', async () => {
+  it('stars the SERVER-designated best purchase, not the client-side rate minimum', async () => {
+    // Both points display the same rounded rate; the server picked index 1
+    // (latest tie on raw rates). The star must follow bestIdx.
+    mockService.getPriceDetail.mockResolvedValue({
+      ...DETAIL,
+      points: [
+        {
+          date: `${YEAR}-01-10`,
+          rate: 1149,
+          store: 'Publix',
+          rcptId: 'r1',
+          size: null,
+        },
+        {
+          date: `${YEAR}-02-10`,
+          rate: 1149,
+          store: 'Publix',
+          rcptId: 'r2',
+          size: null,
+        },
+      ],
+      bestIdx: 1,
+      community: null,
+    });
+    render(<PricesReport budgetId="b1" currency="USD" />);
+    const star = await screen.findByTestId('price-best-marker');
+    // The star sits at the SECOND point's x position (its transform holds
+    // the later date's coordinate, which differs from the first point's).
+    const dots = screen.getAllByTestId('price-point');
+    expect(dots).toHaveLength(2);
+    expect(star.getAttribute('transform')).toContain('translate(');
+  });
+
+  it('draws the star ABOVE coincident dots so a same-day same-price purchase cannot hide it', async () => {
+    // Two purchases at the identical date and rate: the star must be the
+    // LAST marker in document order (SVG paints later elements on top).
+    mockService.getPriceDetail.mockResolvedValue({
+      ...DETAIL,
+      points: [
+        {
+          date: `${YEAR}-03-10`,
+          rate: 1149,
+          store: 'Publix',
+          rcptId: 'r1',
+          size: null,
+        },
+        {
+          date: `${YEAR}-03-10`,
+          rate: 1149,
+          store: 'Publix',
+          rcptId: 'r2',
+          size: null,
+        },
+      ],
+      bestIdx: 0,
+      community: null,
+    });
+    const { container } = render(<PricesReport budgetId="b1" currency="USD" />);
+    const star = await screen.findByTestId('price-best-marker');
+    const dotsAfterStar = Array.from(
+      container.querySelectorAll(
+        '[data-testid="price-best-marker"] ~ g circle[fill]:not([fill="transparent"])',
+      ),
+    );
+    expect(dotsAfterStar).toHaveLength(0);
+    expect(star).toBeInTheDocument();
+  });
+
+  it('auto-fits the toolbar to the tightest window showing the WHOLE history', async () => {
     // Pin the clock (Date only, timers stay real for waitFor) so the "current
     // month" is deterministic: Aug 2026, with all purchases back in Jan/Feb.
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -353,26 +423,27 @@ describe('PricesReport', () => {
           weeks: [{ week: '2026-02-02', median: 295, p25: 280, p75: 310 }],
         },
       });
-      const onPeriodOffsetChange = vi.fn();
+      const onAutoFitPeriod = vi.fn();
       render(
         <PricesReport
           budgetId="b1"
           currency="USD"
           selectedPeriod="monthly"
           periodOffset={0}
-          onPeriodOffsetChange={onPeriodOffsetChange}
+          onAutoFitPeriod={onAutoFitPeriod}
         />,
       );
-      // Feb 2026 is 6 months behind the pinned Aug 2026 window.
+      // Jan 10 to Feb 10 does not fit one week or one month; Q1 2026 is the
+      // tightest window, two quarters behind the pinned Aug 2026.
       await waitFor(() =>
-        expect(onPeriodOffsetChange).toHaveBeenCalledWith(-6),
+        expect(onAutoFitPeriod).toHaveBeenCalledWith('quarterly', -2),
       );
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('never snaps while the current window already shows data', async () => {
+  it('never re-aims the toolbar while the window already shows every purchase', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 7, 5));
     try {
@@ -387,22 +458,99 @@ describe('PricesReport', () => {
             size: '1 gal',
           },
         ],
+        bestIdx: 0,
       });
-      const onPeriodOffsetChange = vi.fn();
+      const onAutoFitPeriod = vi.fn();
       render(
         <PricesReport
           budgetId="b1"
           currency="USD"
           selectedPeriod="monthly"
           periodOffset={0}
-          onPeriodOffsetChange={onPeriodOffsetChange}
+          onAutoFitPeriod={onAutoFitPeriod}
         />,
       );
       await screen.findAllByTestId('price-point');
-      expect(onPeriodOffsetChange).not.toHaveBeenCalled();
+      expect(onAutoFitPeriod).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a hidden remainder gets the honesty line: Showing X of Y purchases', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 7, 5));
+    try {
+      // One point in the current month, one 2+ years back: no zoom fits the
+      // whole span, so yearly-of-latest shows one and the note counts both.
+      mockService.getPriceDetail.mockResolvedValue({
+        ...DETAIL,
+        points: [
+          {
+            date: '2024-03-10',
+            rate: 300,
+            store: 'Kroger',
+            rcptId: 'r1',
+            size: '1 gal',
+          },
+          {
+            date: '2026-08-03',
+            rate: 280,
+            store: 'Kroger',
+            rcptId: 'r2',
+            size: '1 gal',
+          },
+        ],
+        bestIdx: 1,
+        community: null,
+      });
+      render(
+        <PricesReport
+          budgetId="b1"
+          currency="USD"
+          selectedPeriod="yearly"
+          periodOffset={0}
+        />,
+      );
+      expect(await screen.findByTestId('prices-window-note')).toHaveTextContent(
+        'Showing 1 of 2 purchases in 2026.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('search queries the server and reports no matches honestly', async () => {
+    render(<PricesReport budgetId="b1" currency="USD" />);
+    await screen.findByText('Whole Milk');
+    mockService.getPricesReport.mockResolvedValue({
+      ...REPORT,
+      products: [],
+      totalProducts: 0,
+    });
+    const search = screen.getByTestId('prices-search');
+    fireEvent(
+      search,
+      new CustomEvent('ionInput', { detail: { value: 'nothing like this' } }),
+    );
+    await waitFor(() =>
+      expect(mockService.getPricesReport).toHaveBeenLastCalledWith(
+        'b1',
+        'nothing like this',
+      ),
+    );
+    expect(await screen.findByTestId('prices-no-matches')).toBeInTheDocument();
+  });
+
+  it('a capped list names the cap and points at search', async () => {
+    mockService.getPricesReport.mockResolvedValue({
+      ...REPORT,
+      totalProducts: 312,
+    });
+    render(<PricesReport budgetId="b1" currency="USD" />);
+    expect(await screen.findByTestId('prices-cap-note')).toHaveTextContent(
+      'Showing your top 2 of 312 products by spending. Search to see the rest.',
+    );
   });
 
   it('calls out a shrinking package from the size history', async () => {

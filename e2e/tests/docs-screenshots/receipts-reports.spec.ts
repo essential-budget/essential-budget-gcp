@@ -124,6 +124,14 @@ test.describe('Receipt reports documentation screenshots', () => {
     // selection, so the chart still covers the whole product).
     await milkRow.locator('div').first().click();
     await expect(page.getByText('Milk Whole Gallon').first()).toBeVisible();
+    // Selecting a row auto-scrolls the panel to it; bring the stats (and the
+    // product search field above the list) back into the frame so the shot
+    // matches its alt text, which names Latest and Best.
+    await page
+      .locator('.rr-stat-grid:visible')
+      .first()
+      .scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
     // Park the mouse: content can shift after selection, and a hover-styled
     // row under the stranded pointer reads as a second selection in the shot.
     await page.mouse.move(4, 4);

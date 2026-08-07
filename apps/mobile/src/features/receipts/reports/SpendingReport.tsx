@@ -16,7 +16,7 @@
  * D3Tooltip capped at 3 lines.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   IonItem,
   IonLabel,
@@ -75,6 +75,9 @@ interface TooltipData {
   totalCents: number;
   receipts: number;
   top: Array<{ label: string; cents: number }>;
+  /** Set when the tooltip is scoped to ONE tapped segment; the bar total
+   * stays in the same tooltip so whole-bar context is never lost. */
+  series: { label: string; cents: number } | null;
 }
 
 const SpendingReport: React.FC<SpendingReportProps> = ({
@@ -107,6 +110,13 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
     position: TooltipPosition;
     data: TooltipData | null;
   }>({ visible: false, position: { x: 0, y: 0 }, data: null });
+  // A tap's synthetic mouseenter must not open the hover tooltip: touch has
+  // no pointer to leave with, so it would stick over the chart (the same
+  // D-045 mechanism TreeLegend guards against).
+  const lastTouchAt = useRef(0);
+
+  const hideTooltip = () =>
+    setTooltip({ visible: false, position: { x: 0, y: 0 }, data: null });
 
   // Toolbar gear -> the chart settings modal (standard pattern; double-wrap
   // so React's functional updates do not invoke the handler immediately).
@@ -187,7 +197,11 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
     if (otherTotal > 0) {
       entries.push({
         key: '__other__',
-        label: 'Other',
+        // Named for what it actually holds: series beyond the top 8. A bare
+        // "Other" collided with the real fallback department, which displays
+        // as "Everything else", and one tooltip could show both (D-049).
+        label:
+          mode === 'departments' ? 'Smaller departments' : 'Smaller stores',
         totalCents: otherTotal,
         color: disabledColor,
       });
@@ -203,8 +217,12 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
     }
   }, [series, selectedKey]);
 
-  const toggleSelectedKey = (key: string) =>
+  // Legend-side toggle; any chart tooltip belongs to the previous state, so
+  // it hides rather than describing a selection that just changed.
+  const toggleSelectedKey = (key: string) => {
     setSelectedKey((current) => (current === key ? null : key));
+    hideTooltip();
+  };
 
   const foldedKeys = useMemo(() => {
     if (!data) return new Set<string>();
@@ -287,6 +305,12 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
           height={dimensions.height}
           role="img"
           aria-label="Receipt spending"
+          // Empty-space tap: clear the selection and dismiss the tooltip
+          // (bar and segment taps stopPropagation before reaching here).
+          onClick={() => {
+            setSelectedKey(null);
+            hideTooltip();
+          }}
         >
           <g transform={`translate(${margin.left},${margin.top})`}>
             {ticks.map((t) => (
@@ -313,72 +337,121 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
               const segments = series
                 .map((s) => ({ s, cents: bucketValue(bucket, s.key) }))
                 .filter((seg) => seg.cents > 0);
+              const localPoint = (event: React.MouseEvent<SVGElement>) => {
+                const svg = (event.currentTarget as SVGGraphicsElement)
+                  .ownerSVGElement;
+                // jsdom (and some odd embeds) lack the SVG geometry APIs; a
+                // corner-anchored tooltip beats a crashed click handler.
+                const ctm =
+                  svg && typeof svg.getScreenCTM === 'function'
+                    ? svg.getScreenCTM()
+                    : null;
+                if (!svg || !ctm || typeof svg.createSVGPoint !== 'function') {
+                  return { x: 0, y: 0 };
+                }
+                const pt = svg.createSVGPoint();
+                pt.x = event.clientX;
+                pt.y = event.clientY;
+                const local = pt.matrixTransform(ctm.inverse());
+                return { x: local.x, y: local.y };
+              };
+              const wholeBarData = (): TooltipData => ({
+                label: bucket.label,
+                totalCents: bucket.totalCents,
+                receipts: bucket.receipts,
+                top: segments
+                  .slice()
+                  .sort((a, b) => b.cents - a.cents)
+                  .slice(0, 3)
+                  .map((seg) => ({ label: seg.s.label, cents: seg.cents })),
+                series: null,
+              });
               return (
                 <g
                   key={bucket.key}
                   transform={`translate(${(x(bucket.key) ?? 0) + barPad},0)`}
+                  onTouchStart={() => {
+                    lastTouchAt.current = Date.now();
+                  }}
                   onMouseEnter={(event) => {
-                    const svg = (event.currentTarget as SVGGElement)
-                      .ownerSVGElement;
-                    if (!svg) return;
-                    const pt = svg.createSVGPoint();
-                    pt.x = event.clientX;
-                    pt.y = event.clientY;
-                    const local = pt.matrixTransform(
-                      svg.getScreenCTM()?.inverse(),
-                    );
-                    const top = segments
-                      .slice()
-                      .sort((a, b) => b.cents - a.cents)
-                      .slice(0, 3)
-                      .map((seg) => ({ label: seg.s.label, cents: seg.cents }));
+                    if (Date.now() - lastTouchAt.current < 1000) return;
                     setTooltip({
                       visible: true,
-                      position: { x: local.x, y: local.y },
-                      data: {
-                        label: bucket.label,
-                        totalCents: bucket.totalCents,
-                        receipts: bucket.receipts,
-                        top,
-                      },
+                      position: localPoint(event),
+                      data: wholeBarData(),
                     });
                   }}
-                  onMouseLeave={() =>
-                    setTooltip({
-                      visible: false,
-                      position: { x: 0, y: 0 },
-                      data: null,
-                    })
-                  }
+                  onMouseLeave={hideTooltip}
                 >
-                  {/* Invisible full-height hit target (bigger than the mark). */}
+                  {/* Invisible full-height hit target (bigger than the mark).
+                      A tap here (bar area OFF any segment) shows the whole-bar
+                      tooltip without touching the selection. */}
                   <rect
                     x={-barPad}
                     y={0}
                     width={x.bandwidth()}
                     height={innerH}
                     fill="transparent"
+                    data-testid={`spending-bar-${bucket.key}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setTooltip({
+                        visible: true,
+                        position: localPoint(event),
+                        data: wholeBarData(),
+                      });
+                    }}
                   />
                   {segments.map((seg, i) => {
+                    // Segments stack at their TRUE positions; the visible 2px
+                    // gap is carved off each non-top segment's top edge, so a
+                    // busy bar's top always sits at the real total instead of
+                    // drifting up 2px per segment (D-050).
                     const h = innerH - y(seg.cents);
                     const yTop = cursor - h;
-                    cursor = yTop - 2; // 2px surface gap between segments
+                    cursor = yTop;
                     const activeKey = selectedKey ?? hoveredKey;
                     const dim = activeKey !== null && activeKey !== seg.s.key;
                     const isTop = i === segments.length - 1;
+                    const gap = isTop ? 0 : 2;
                     return (
                       <rect
                         key={seg.s.key}
                         x={0}
-                        y={yTop}
+                        y={yTop + gap}
                         width={barW}
-                        height={Math.max(h - (isTop ? 0 : 0), 1)}
+                        height={Math.max(h - gap, 1)}
                         rx={isTop ? 4 : 0}
                         fill={seg.s.color}
                         opacity={dim ? 0.25 : 1}
                         style={{ cursor: 'pointer' }}
                         data-testid={`spending-segment-${bucket.key}-${seg.s.key}`}
-                        onClick={() => toggleSelectedKey(seg.s.key)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const next =
+                            selectedKey === seg.s.key ? null : seg.s.key;
+                          setSelectedKey(next);
+                          if (next === null) {
+                            hideTooltip();
+                            return;
+                          }
+                          // Scoped to the tapped series, with the bar total
+                          // kept in the same tooltip.
+                          setTooltip({
+                            visible: true,
+                            position: localPoint(event),
+                            data: {
+                              label: bucket.label,
+                              totalCents: bucket.totalCents,
+                              receipts: bucket.receipts,
+                              top: [],
+                              series: {
+                                label: seg.s.label,
+                                cents: seg.cents,
+                              },
+                            },
+                          });
+                        }}
                       />
                     );
                   })}
@@ -409,19 +482,35 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
         >
           {tooltip.data && (
             <div style={{ fontSize: `${scaledFonts.tooltip}px` }}>
-              <div style={{ fontWeight: 600 }}>
-                {tooltip.data.label}:{' '}
-                {formatMoney(tooltip.data.totalCents, currency)}
-              </div>
-              <div>
-                {tooltip.data.receipts} receipt
-                {tooltip.data.receipts === 1 ? '' : 's'}
-              </div>
-              {tooltip.data.top.map((t) => (
-                <div key={t.label}>
-                  {t.label}: {formatMoney(t.cents, currency)}
-                </div>
-              ))}
+              {tooltip.data.series ? (
+                <>
+                  <div style={{ fontWeight: 600 }} data-testid="tooltip-series">
+                    {tooltip.data.label}: {tooltip.data.series.label}{' '}
+                    {formatMoney(tooltip.data.series.cents, currency)}
+                  </div>
+                  <div>
+                    of {formatMoney(tooltip.data.totalCents, currency)} total (
+                    {tooltip.data.receipts} receipt
+                    {tooltip.data.receipts === 1 ? '' : 's'})
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontWeight: 600 }}>
+                    {tooltip.data.label}:{' '}
+                    {formatMoney(tooltip.data.totalCents, currency)}
+                  </div>
+                  <div>
+                    {tooltip.data.receipts} receipt
+                    {tooltip.data.receipts === 1 ? '' : 's'}
+                  </div>
+                  {tooltip.data.top.map((t) => (
+                    <div key={t.label}>
+                      {t.label}: {formatMoney(t.cents, currency)}
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           )}
         </D3Tooltip>

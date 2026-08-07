@@ -39,7 +39,7 @@ export interface ProductPrice {
   /** All eligible purchases of this product (any unit). */
   totalCount: number;
   currency: string;
-  /** Most recent eligible purchase date, 'YYYY-MM-DD' (any unit) - for replenishment. */
+  /** Most recent eligible purchase date, 'YYYY-MM-DD' (any unit). */
   lastDate: string;
   /** Earliest eligible purchase date, 'YYYY-MM-DD' (any unit). */
   firstDate: string;

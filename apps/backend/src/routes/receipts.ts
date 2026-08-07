@@ -2026,7 +2026,12 @@ receiptsApp.get(
   async (c) => {
     const budgetId = c.req.param('budgetId');
     const pgUserId = c.get('pgUserId');
-    return c.json(await buildPricesReport(pgUserId, budgetId));
+    // Search over the full product set (the list itself is capped server
+    // side); bounded so a hostile query cannot balloon the filter work.
+    const q = (c.req.query('q') ?? '').slice(0, 100) || null;
+    return c.json(
+      await buildPricesReport(pgUserId, budgetId, undefined, undefined, q),
+    );
   },
 );
 

@@ -3,7 +3,6 @@
  * 3). DB-direct against my_eb_app_dev. Covers the read-only intelligence:
  *   - above-your-norm flags (enrichShoppingListItems / resolvePrices)
  *   - cheapest single store + per-item multi-store breakdown (store-comparison)
- *   - auto-replenish from purchase cadence (replenish)
  *   - per-Item budget forecast from the product->Item mapping (M7, Step 4)
  *
  *   DATABASE_URL=postgresql://j@localhost:5432/my_eb_app_dev \
@@ -17,7 +16,6 @@ import { createReceiptRepository } from '../src/repositories/receipt.repository'
 import { createShoppingListRepository } from '../src/repositories/shopping-list.repository';
 import { enrichShoppingListItems } from '../src/services/shopping/list-pricing.service';
 import { getListStoreComparison } from '../src/services/shopping/store-comparison.service';
-import { getReplenishSuggestions } from '../src/services/shopping/replenish.service';
 import { computeListBudgetForecast } from '../src/services/shopping/list-forecast.service';
 import type { ShoppingListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { redisService } from '../src/services/redis';
@@ -245,43 +243,6 @@ describe('store comparison (cheapest single store + per-item split)', () => {
     expect(r.state).toBe('sparse');
     expect(r.perItem[0].store).toBe('Kroger');
     expect(r.savedBySplitting).toBe(0);
-  });
-});
-
-describe('auto-replenish from purchase cadence', () => {
-  test('flags an overdue product and excludes what is already on the list', async () => {
-    // bread bought every ~7 days, last 14 days ago -> overdue.
-    for (const d of [28, 21, 14])
-      await seedReceipt('Kroger', daysAgo(d), [{ prod: 'bread', price: 350 }]);
-
-    const before = await getReplenishSuggestions(userId, budgetId);
-    const bread = before.items.find((i) => i.prod === 'bread');
-    expect(before.state).toBe('ready');
-    expect(bread).toBeDefined();
-    expect(bread!.cadenceDays).toBe(7);
-    expect(bread!.daysSince).toBeGreaterThanOrEqual(14);
-    expect(bread!.overdueDays).toBeGreaterThan(0);
-
-    // Put bread on a list -> replenish excludes it (never duplicates the list).
-    const listRepo = createShoppingListRepository({
-      firebaseUid: FIREBASE_UID(userId),
-    });
-    const list = await listRepo.createList(userId, budgetId, {
-      nm: 'Groceries',
-    });
-    await listRepo.addItem(userId, budgetId, list!.id, {
-      nm: 'Bread',
-      prod: 'bread',
-    });
-
-    const after = await getReplenishSuggestions(userId, budgetId, list!.id);
-    expect(after.items.find((i) => i.prod === 'bread')).toBeUndefined();
-  });
-
-  test('a one-off purchase has no cadence and is never flagged', async () => {
-    await seedReceipt('Kroger', daysAgo(10), [{ prod: 'cake', price: 999 }]);
-    const r = await getReplenishSuggestions(userId, budgetId);
-    expect(r.items.find((i) => i.prod === 'cake')).toBeUndefined();
   });
 });
 

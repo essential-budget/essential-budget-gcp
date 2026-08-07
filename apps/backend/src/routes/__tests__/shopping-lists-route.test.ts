@@ -12,7 +12,6 @@ import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
 import type {
   ListStoreComparison,
-  ReplenishResult,
   ListBudgetForecast,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
@@ -59,9 +58,6 @@ const storeComparison = mock(
     perItem: [],
     stores: [],
   }),
-);
-const replenish = mock(
-  async (): Promise<ReplenishResult> => ({ state: 'empty', items: [] }),
 );
 const forecast = mock(
   async (): Promise<ListBudgetForecast> => ({
@@ -140,9 +136,6 @@ mock.module('../../services/shopping/autocomplete.service', () => ({
 mock.module('../../services/shopping/store-comparison.service', () => ({
   getListStoreComparison: storeComparison,
 }));
-mock.module('../../services/shopping/replenish.service', () => ({
-  getReplenishSuggestions: replenish,
-}));
 // Capture-then-delegate (see changes-route.test.ts): bun's mock.module is
 // process-global, so a bare permanent mock would shadow the real module for
 // the whole aggregate run and starve later test files (the slice 2.1
@@ -204,7 +197,6 @@ beforeEach(() => {
   enrich.mockClear();
   suggest.mockClear();
   storeComparison.mockClear();
-  replenish.mockClear();
   forecast.mockClear();
   recipeRepo.getIngredients.mockClear();
   receiptRepo.getLineItems.mockClear();
@@ -279,29 +271,6 @@ describe('shopping-lists route wiring', () => {
     const res = await app.request(`${B}/l1/store-comparison`);
     expect(res.status).toBe(404);
     expect(storeComparison).not.toHaveBeenCalled();
-  });
-
-  it('GET replenish routes to the replenish service (not :listId)', async () => {
-    replenish.mockResolvedValueOnce({
-      state: 'ready',
-      items: [
-        {
-          prod: 'bread',
-          nm: 'Bread',
-          unit: null,
-          lastDate: '2026-06-07',
-          cadenceDays: 7,
-          daysSince: 14,
-          overdueDays: 7,
-        },
-      ],
-    });
-    const res = await app.request(`${B}/l1/replenish`);
-    expect(res.status).toBe(200);
-    expect(
-      ((await res.json()) as { items: Array<{ prod: string }> }).items[0].prod,
-    ).toBe('bread');
-    expect(replenish).toHaveBeenCalledTimes(1);
   });
 
   it('GET budget-forecast returns the per-Flow forecast for the list', async () => {

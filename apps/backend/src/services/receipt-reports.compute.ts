@@ -493,11 +493,44 @@ export function computeSpending(
 /** Products need this many conforming purchases to appear in the list. */
 export const PRICES_MIN_PURCHASES = 2;
 
+/**
+ * The list is capped to this many products (by trailing spend). A heavy
+ * scanner accumulates hundreds of products over years; an uncapped list is
+ * a multi-hundred-kilobyte payload and an unvirtualized phone panel of a
+ * thousand rows. The search filter runs BEFORE the cap, so every product
+ * stays reachable.
+ */
+export const PRICES_MAX_PRODUCTS = 50;
+
+/**
+ * Index of the best (cheapest) purchase in a date-ascending series: lowest
+ * raw rate, ties going to the LATEST date (the price the shopper can most
+ * plausibly still get), then to the later entry. ONE rule shared by the
+ * product summary and the detail payload, so the panel's Best stat and the
+ * chart's star always name the same purchase; picking independently on each
+ * surface is how display rounding made them disagree (2026-08-06 screenshot:
+ * star missing in the month that the panel's Best pointed into).
+ */
+export function bestPurchaseIndex(purchases: PricedPurchase[]): number {
+  let best = 0;
+  for (let i = 1; i < purchases.length; i++) {
+    const cur = purchases[i];
+    const b = purchases[best];
+    if (cur.rate < b.rate || (cur.rate === b.rate && cur.date >= b.date)) {
+      best = i;
+    }
+  }
+  return best;
+}
+
 export function computePrices(
   facts: ReportFacts,
   products: Map<string, PricedProduct>,
   cur: string,
   now: string,
+  /** Case-insensitive search over product key, display name, and variant
+   * receipt names; applied BEFORE the top-50 cap. */
+  q: string | null = null,
 ): ReceiptPricesReport {
   const yearStart = minusDays(now, 365);
   const summaries = [];
@@ -506,8 +539,7 @@ export function computePrices(
     const last = p.purchases[p.purchases.length - 1];
     const trailing = p.purchases.filter((x) => x.date >= yearStart);
     const typicalPool = trailing.length >= 2 ? trailing : p.purchases;
-    let best = p.purchases[0];
-    for (const x of p.purchases) if (x.rate < best.rate) best = x;
+    const best = p.purchases[bestPurchaseIndex(p.purchases)];
     const spendCents = trailing.reduce((s, x) => s + x.totalCents, 0);
     // The receipt-name variants behind this product (nested in the UI).
     const nameCounts = new Map<string, number>();
@@ -537,7 +569,21 @@ export function computePrices(
     });
   }
   summaries.sort((a, b) => b.spendCents - a.spendCents);
-  return { cur, window: buildWindow(facts.receipts), products: summaries };
+  const needle = q?.trim().toLowerCase() ?? '';
+  const matching = needle
+    ? summaries.filter(
+        (s) =>
+          s.prod.toLowerCase().includes(needle) ||
+          s.name.toLowerCase().includes(needle) ||
+          s.names.some((v) => v.name.toLowerCase().includes(needle)),
+      )
+    : summaries;
+  return {
+    cur,
+    window: buildWindow(facts.receipts),
+    products: matching.slice(0, PRICES_MAX_PRODUCTS),
+    totalProducts: matching.length,
+  };
 }
 
 /** Community cells for one product, already unit-matched (canonical rates). */
@@ -572,6 +618,9 @@ export function computePriceDetail(
         ? `${x.printedQty} ${x.printedUnit}`
         : null,
   }));
+  // Points map 1:1 onto purchases, so the raw-rate best carries over as an
+  // index; the client must not re-derive it from the ROUNDED display rates.
+  const bestIdx = bestPurchaseIndex(purchases);
   const byStore = new Map<string, PricedPurchase[]>();
   for (const x of purchases) {
     const arr = byStore.get(x.store);
@@ -619,6 +668,7 @@ export function computePriceDetail(
     cur,
     basis: toReportBasis(p),
     points,
+    bestIdx,
     stores,
     sizes,
     community: band,

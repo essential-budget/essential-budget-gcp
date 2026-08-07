@@ -57,18 +57,15 @@ test.describe('Shopping list documentation screenshots', () => {
     );
   });
 
-  test('captures the list intelligence cards', async ({ authedPage }) => {
+  test('captures the list intelligence card', async ({ authedPage }) => {
     const page = authedPage as Page;
     await openList(page);
-    // Both cards self-gate, so their presence is the assertion: Due to rebuy
-    // needs a lapsed cadence and Budget forecast needs a mapped product, and
-    // `seedDocScreenshotListInsights` is what supplies each.
-    await expect(page.getByText('Due to rebuy')).toBeVisible();
+    // The card self-gates, so its presence is the assertion: Budget forecast
+    // needs a mapped product, and `seedDocScreenshotListInsights` supplies it.
     await expect(page.getByText('Budget forecast')).toBeVisible();
-    await expect(page.getByText('Olive oil')).toBeVisible();
-    // Scroll the trip plan off the top so the two cards own the frame.
+    // Scroll the trip plan off the top so the card owns the frame.
     await page
-      .getByText('Due to rebuy')
+      .getByText('Budget forecast')
       .evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(150);
     await captureDocShot(

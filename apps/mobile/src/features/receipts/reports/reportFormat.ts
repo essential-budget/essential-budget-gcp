@@ -40,6 +40,13 @@ export function formatDayKey(date: string): string {
   return idx >= 0 && idx < 12 ? `${MONTHS_SHORT[idx]} ${Number(d)}` : date;
 }
 
+/** 'YYYY-MM-DD' -> 'Apr 12, 2026', for ranges that cross a year boundary:
+ * "Aug 12 to Aug 4" reads backwards without the years (D-048). */
+export function formatDayKeyYear(date: string): string {
+  const day = formatDayKey(date);
+  return day === date ? date : `${day}, ${date.slice(0, 4)}`;
+}
+
 export const MONTHS_SHORT = [
   'Jan',
   'Feb',

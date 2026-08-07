@@ -578,6 +578,11 @@ describe('report endpoints (URL construction)', () => {
       'GET',
       '/api/budgets/b1/receipts/reports/prices',
     );
+    await service.getPricesReport('b1', 'olive oil');
+    expect(mockApiClient.request).toHaveBeenLastCalledWith(
+      'GET',
+      '/api/budgets/b1/receipts/reports/prices?q=olive%20oil',
+    );
     await service.getStoresReport('b1');
     expect(mockApiClient.request).toHaveBeenLastCalledWith(
       'GET',

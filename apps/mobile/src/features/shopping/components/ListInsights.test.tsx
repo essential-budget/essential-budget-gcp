@@ -1,37 +1,27 @@
 /**
- * ListInsights (plan 7.2): the budget-forecast card and the replenish card,
- * fed by the on-demand intelligence reads.
+ * ListInsights (plan 7.2): the budget-forecast card, fed by the on-demand
+ * intelligence read. The Due to rebuy card was removed 2026-08-06; a test
+ * pins that no rebuy surface renders.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import type {
-  ListBudgetForecast,
-  ReplenishResult,
-} from '@my-eb-app/shared/schemas/budget-tracker';
+import type { ListBudgetForecast } from '@my-eb-app/shared/schemas/budget-tracker';
 
 vi.mock('@ionic/react', () => ({
   IonIcon: () => <span />,
   IonNote: ({ children }: any) => <span>{children}</span>,
 }));
 
-const getReplenish = vi.fn();
 const getListBudgetForecast = vi.fn();
 vi.mock('../services/ShoppingListApiService', () => ({
   shoppingListApiService: {
-    getReplenish: (...a: unknown[]) => getReplenish(...a),
     getListBudgetForecast: (...a: unknown[]) => getListBudgetForecast(...a),
   },
-}));
-vi.mock('./ReplenishCard', () => ({
-  default: ({ result }: any) => (
-    <div>replenish:{`${result.state}:${result.items.length}`}</div>
-  ),
 }));
 
 import ListInsights from './ListInsights';
 
-const emptyReplenish: ReplenishResult = { state: 'empty', items: [] };
 const emptyForecast: ListBudgetForecast = {
   state: 'empty',
   cur: 'USD',
@@ -44,18 +34,12 @@ const emptyForecast: ListBudgetForecast = {
 
 function setup() {
   return render(
-    <ListInsights
-      budgetId="b1"
-      listId="l1"
-      itemSignature="i1|i2"
-      onAddReplenish={vi.fn()}
-    />,
+    <ListInsights budgetId="b1" listId="l1" itemSignature="i1|i2" />,
   );
 }
 
 beforeEach(() => {
-  getReplenish.mockResolvedValue(emptyReplenish);
-  getListBudgetForecast.mockResolvedValue(emptyForecast);
+  getListBudgetForecast.mockReset().mockResolvedValue(emptyForecast);
 });
 
 describe('ListInsights', () => {
@@ -95,28 +79,20 @@ describe('ListInsights', () => {
     expect(screen.queryByText('Budget forecast')).not.toBeInTheDocument();
   });
 
-  it('passes the replenish result through to the ReplenishCard', async () => {
-    getReplenish.mockResolvedValue({
+  it('never renders a Due to rebuy surface (feature removed 2026-08-06)', async () => {
+    getListBudgetForecast.mockResolvedValue({
+      ...emptyForecast,
       state: 'ready',
-      items: [
-        {
-          prod: 'milk',
-          nm: 'Milk',
-          unit: null,
-          lastDate: '2026-06-01',
-          cadenceDays: 7,
-          daysSince: 14,
-          overdueDays: 7,
-        },
-      ],
-    } as ReplenishResult);
+    } as ListBudgetForecast);
     setup();
-    expect(await screen.findByText('replenish:ready:1')).toBeInTheDocument();
+    expect(await screen.findByText('Budget forecast')).toBeInTheDocument();
+    expect(screen.queryByText(/due to rebuy/i)).not.toBeInTheDocument();
   });
 
-  it('fetches the intelligence reads for the list', async () => {
+  it('fetches the forecast for the list', async () => {
     setup();
-    await waitFor(() => expect(getReplenish).toHaveBeenCalledWith('b1', 'l1'));
-    expect(getListBudgetForecast).toHaveBeenCalledWith('b1', 'l1');
+    await waitFor(() =>
+      expect(getListBudgetForecast).toHaveBeenCalledWith('b1', 'l1'),
+    );
   });
 });

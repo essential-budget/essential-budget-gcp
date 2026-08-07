@@ -223,28 +223,6 @@ export const ListStoreComparisonSchema = z.object({
 export type ListStoreComparison = z.infer<typeof ListStoreComparisonSchema>;
 
 /**
- * Auto-replenish (plan section 7.2): a product the holder is due to rebuy, with
- * the cadence derived from their own purchase history. Surfaced as a card the
- * user taps to add; never auto-added (respects "don't assume list contents").
- */
-export const ReplenishItemSchema = z.object({
-  prod: z.string(),
-  nm: z.string(),
-  unit: z.string().nullable(),
-  lastDate: z.string(), // 'YYYY-MM-DD' of the most recent purchase
-  cadenceDays: z.number().int(), // average days between purchases
-  daysSince: z.number().int(), // days since the last purchase
-  overdueDays: z.number().int(), // daysSince - cadenceDays (>0 = overdue)
-});
-export type ReplenishItem = z.infer<typeof ReplenishItemSchema>;
-
-export const ReplenishResultSchema = z.object({
-  state: z.enum(['ready', 'empty']),
-  items: z.array(ReplenishItemSchema),
-});
-export type ReplenishResult = z.infer<typeof ReplenishResultSchema>;
-
-/**
  * Per-Flow budget forecast for a list (product-flow-mapping +
  * tracked-posting plan, M7, Step 4). Each list product is resolved to its mapped
  * budget Flow via the remembered rule, priced in the holder's context, and the

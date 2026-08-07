@@ -35,7 +35,6 @@ import type {
   UpdateShoppingListItem,
   ShoppingSuggestion,
   ListStoreComparison,
-  ReplenishResult,
   ListBudgetForecast,
   AssignableMember,
 } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -187,16 +186,6 @@ export class ShoppingListApiService {
     return this.apiClient.request<ListStoreComparison>(
       'GET',
       `/api/budgets/${budgetId}/shopping-lists/${listId}/store-comparison`,
-    );
-  }
-
-  async getReplenish(
-    budgetId: string,
-    listId: string,
-  ): Promise<ReplenishResult> {
-    return this.apiClient.request<ReplenishResult>(
-      'GET',
-      `/api/budgets/${budgetId}/shopping-lists/${listId}/replenish`,
     );
   }
 

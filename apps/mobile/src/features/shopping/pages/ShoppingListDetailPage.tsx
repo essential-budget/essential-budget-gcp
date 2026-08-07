@@ -30,10 +30,7 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
-import type {
-  EnrichedShoppingListItem,
-  ReplenishItem,
-} from '@my-eb-app/shared/schemas/budget-tracker';
+import type { EnrichedShoppingListItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import { useShoppingListDetail } from '../hooks/useShoppingListDetail';
 import { useProductMappings } from '../hooks/useProductMappings';
 import { useAssignableMembers } from '../hooks/useAssignableMembers';
@@ -203,13 +200,6 @@ const ShoppingListDetailPage: React.FC = () => {
           }
         : undefined;
 
-  const addReplenish = (r: ReplenishItem) =>
-    void addItem({
-      nm: r.nm,
-      ...(r.prod && { prod: r.prod }),
-      ...(r.unit && { unit: r.unit }),
-    });
-
   // Secondary toolbar actions, right-aligned with the add "+" first, rendered by
   // the shared EBToolbar/IconButton like every other feature. Only shown once the
   // list has loaded (matches the page's own gating).
@@ -274,7 +264,6 @@ const ShoppingListDetailPage: React.FC = () => {
             budgetId={budgetId}
             listId={listId}
             itemSignature={itemSignature}
-            onAddReplenish={addReplenish}
           />
         )}
 

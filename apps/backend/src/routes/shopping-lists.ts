@@ -33,7 +33,6 @@ import {
   AUTOCOMPLETE_DEFAULT_LIMIT,
 } from '../services/shopping/autocomplete.service';
 import { getListStoreComparison } from '../services/shopping/store-comparison.service';
-import { getReplenishSuggestions } from '../services/shopping/replenish.service';
 import { computeListBudgetForecast } from '../services/shopping/list-forecast.service';
 import {
   recipeIngredientsToGroup,
@@ -197,25 +196,6 @@ shoppingListsApp.get(
     } catch (error) {
       console.error('Error computing trip plan:', error);
       return c.json({ error: 'Failed to compute trip plan' }, 500);
-    }
-  },
-);
-
-// GET replenish suggestions for a list: products the holder is due to rebuy by
-// purchase cadence, excluding what is already on this list (plan 7.2).
-shoppingListsApp.get(
-  '/budgets/:budgetId/shopping-lists/:listId/replenish',
-  requireBudgetAccess(),
-  async (c) => {
-    const budgetId = c.get('budgetId')!;
-    const pgUserId = c.get('pgUserId')!;
-    const listId = c.req.param('listId');
-    try {
-      const result = await getReplenishSuggestions(pgUserId, budgetId, listId);
-      return c.json(result);
-    } catch (error) {
-      console.error('Error computing replenish suggestions:', error);
-      return c.json({ error: 'Failed to compute replenish suggestions' }, 500);
     }
   },
 );

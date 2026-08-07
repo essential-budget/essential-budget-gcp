@@ -330,11 +330,12 @@ export async function buildPricesReport(
   budgetId: string,
   sql: Sql = defaultSql,
   now: string = today(),
+  q: string | null = null,
 ): Promise<ReceiptPricesReport> {
   const raw = await fetchReportFacts(pgUserId, budgetId, sql);
   const { facts, cur } = scopeToDominantCurrency(raw);
   const products = buildPricedProducts(facts);
-  return computePrices(facts, products, cur, now);
+  return computePrices(facts, products, cur, now, q);
 }
 
 const SERIES_WINDOW_DAYS = 182;

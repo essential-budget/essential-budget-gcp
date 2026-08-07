@@ -9,7 +9,13 @@
  * past the server's floors, and every rate carries its unit.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   IonItem,
   IonLabel,
@@ -17,6 +23,7 @@ import {
   IonListHeader,
   IonRadio,
   IonRadioGroup,
+  IonSearchbar,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -43,11 +50,11 @@ import type { PeriodType } from '@/features/budget-tracker/reports/components/ch
 import { receiptApiService } from '../services/ReceiptApiService';
 import {
   compactRangeLabel,
-  offsetForDayKey,
+  fitZoomForSpan,
   priceWindow,
   type PriceZoom,
 } from './reportPeriodWindow';
-import { useReceiptReport, fetchPricesReport } from './useReceiptReport';
+import { useReceiptReport } from './useReceiptReport';
 import { useThemeSeriesColors } from './useThemeSeriesColors';
 import { BasisNote, ReportNote, starPath } from './ReportPrimitives';
 import { formatRate, formatPct, formatDayKey } from './reportFormat';
@@ -64,12 +71,14 @@ interface PricesReportProps {
   /** Toolbar arrow offset: 0 = the window containing today. */
   periodOffset?: number;
   /**
-   * Lets the report move the toolbar window itself: on first load of a
-   * product whose current window is empty, it snaps to the most recent
-   * window with purchases so the chart never opens blank while the product
-   * list clearly has data.
+   * Lets the report re-aim the toolbar itself when a product is selected:
+   * it picks the tightest zoom + offset showing that product's WHOLE
+   * purchase history, so selecting a product never lands on a blank or
+   * one-dot window. Fires once per selection; the user's manual navigation
+   * afterwards is never overridden. Must NOT persist the period as the
+   * user's saved preference.
    */
-  onPeriodOffsetChange?: (offset: number) => void;
+  onAutoFitPeriod?: (period: PeriodType, offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
@@ -126,7 +135,7 @@ const PricesReport: React.FC<PricesReportProps> = ({
   onToolbarSettingsClick,
   selectedPeriod = 'yearly',
   periodOffset = 0,
-  onPeriodOffsetChange,
+  onAutoFitPeriod,
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
@@ -134,9 +143,19 @@ const PricesReport: React.FC<PricesReportProps> = ({
   const { colors: seriesColors } = useThemeSeriesColors();
   const { fontSize } = useFontSize();
   const scaledFonts = useMemo(() => getScaledChartFonts(), [fontSize]);
+  // Server-side product search: the list is capped to the top 50 by spend,
+  // so search is how every other product stays reachable. The searchbar
+  // debounces; each committed query is a new fetcher identity, which the
+  // report hook treats as a refetch.
+  const [productQuery, setProductQuery] = useState('');
+  const fetchPrices = useCallback(
+    (id: string) =>
+      receiptApiService.getPricesReport(id, productQuery || undefined),
+    [productQuery],
+  );
   const { data, isLoading, error, reload } = useReceiptReport(
     budgetId,
-    fetchPricesReport,
+    fetchPrices,
   );
 
   // Atomic selection: the product AND (optionally) one receipt-name variant,
@@ -287,30 +306,32 @@ const PricesReport: React.FC<PricesReportProps> = ({
     );
   }, [window, isMobile, onDateRangeChange]);
 
-  // Open on data, once per product+zoom: when the detail arrives and the
-  // CURRENT window (offset 0, the default) holds no purchases and no
-  // community weeks, snap the toolbar to the most recent window that has a
-  // purchase. Marked before the emptiness check so Go to Today afterwards
-  // stays where the user put it.
-  const snappedFor = useRef<string | null>(null);
+  // Auto-fit ONCE per selection: when a product (or variant) is chosen and
+  // the current window does not already show every purchase, re-aim the
+  // toolbar at the tightest zoom + offset that shows the whole history.
+  // Selecting a product means "show me its price history"; a one-dot month
+  // beside a six-purchase panel stat reads as a bug (2026-08-06 review).
+  // Marked before the visibility check so the user's own zooming and paging
+  // afterwards is never fought.
+  const fittedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!detail || !onPeriodOffsetChange || periodOffset !== 0) return;
-    const snapKey = `${effectiveProd}|${nameFilter ?? ''}|${zoom}`;
-    if (snappedFor.current === snapKey) return;
-    snappedFor.current = snapKey;
+    if (!detail || !onAutoFitPeriod) return;
+    const fitKey = `${effectiveProd}|${nameFilter ?? ''}`;
+    if (fittedFor.current === fitKey) return;
+    fittedFor.current = fitKey;
+    if (detail.points.length === 0) return;
     const inWindow = (d: string) =>
       d >= window.startKey && d < window.endKeyExclusive;
-    const hasVisibleData =
-      detail.points.some((p) => inWindow(p.date)) ||
-      (detail.community?.weeks ?? []).some((w) => inWindow(w.week));
-    if (hasVisibleData) return;
-    const latest = detail.points.reduce(
-      (max, p) => (p.date > max ? p.date : max),
-      '',
+    if (detail.points.every((p) => inWindow(p.date))) return;
+    // Points are chronological (oldest first, pinned by a backend test).
+    const fit = fitZoomForSpan(
+      detail.points[0].date,
+      detail.points[detail.points.length - 1].date,
+      new Date(),
     );
-    if (!latest) return;
-    const target = offsetForDayKey(zoom, latest, new Date());
-    if (target !== 0) onPeriodOffsetChange(target);
+    if (fit.zoom !== zoom || fit.offset !== periodOffset) {
+      onAutoFitPeriod(fit.zoom, fit.offset);
+    }
   }, [
     detail,
     zoom,
@@ -318,7 +339,7 @@ const PricesReport: React.FC<PricesReportProps> = ({
     window,
     effectiveProd,
     nameFilter,
-    onPeriodOffsetChange,
+    onAutoFitPeriod,
   ]);
   useEffect(() => {
     // Back is allowed while any receipt in the report predates the window.
@@ -428,10 +449,12 @@ const PricesReport: React.FC<PricesReportProps> = ({
       .y((w) => y(w.median))
       .curve(curveStepAfter);
 
-    // Best is ALL-TIME (it matches the panel's Best stat); the star only
+    // Best is ALL-TIME and SERVER-DECIDED (detail.bestIdx, raw-rate ties
+    // broken toward the latest date), so the star and the panel's Best stat
+    // always name the same purchase; re-deriving it here from the rounded
+    // display rates picked a different purchase on near-ties. The star only
     // draws when that purchase falls inside the visible window.
-    let best: PricePoint = detail.points[0];
-    for (const p of detail.points) if (p.rate < best.rate) best = p;
+    const best: PricePoint | undefined = detail.points[detail.bestIdx];
 
     return (
       <>
@@ -558,20 +581,7 @@ const PricesReport: React.FC<PricesReportProps> = ({
                     }
                     onClick={() => setActivePoint(isActive ? null : p)}
                   />
-                  {isBest ? (
-                    // Best price: a star in the store's own color (shape
-                    // carries "best"), slightly larger than the dots so its
-                    // optical area matches theirs.
-                    <path
-                      d={starPath(isActive ? 9.5 : 8, isActive ? 4 : 3.4)}
-                      transform={`translate(${x(dateMs(p.date))} ${y(p.rate)})`}
-                      fill={storeColor.get(p.store) ?? seriesColors[0]}
-                      stroke="var(--eb-theme-surface, var(--ion-background-color))"
-                      strokeWidth={1.5}
-                      pointerEvents="none"
-                      data-testid="price-best-marker"
-                    />
-                  ) : (
+                  {!isBest && (
                     <circle
                       cx={x(dateMs(p.date))}
                       cy={y(p.rate)}
@@ -585,6 +595,24 @@ const PricesReport: React.FC<PricesReportProps> = ({
                 </g>
               );
             })}
+            {best !== undefined && points.includes(best) && (
+              // Best price: a star in the store's own color (shape carries
+              // "best"), slightly larger than the dots so its optical area
+              // matches theirs. Rendered AFTER every dot so a coincident
+              // purchase at the same date and price can never paint over it.
+              <path
+                d={starPath(
+                  activePoint === best ? 9.5 : 8,
+                  activePoint === best ? 4 : 3.4,
+                )}
+                transform={`translate(${x(dateMs(best.date))} ${y(best.rate)})`}
+                fill={storeColor.get(best.store) ?? seriesColors[0]}
+                stroke="var(--eb-theme-surface, var(--ion-background-color))"
+                strokeWidth={1.5}
+                pointerEvents="none"
+                data-testid="price-best-marker"
+              />
+            )}
           </g>
         </svg>
         <D3Tooltip
@@ -617,8 +645,8 @@ const PricesReport: React.FC<PricesReportProps> = ({
     <>
       <ChartLayout
         legendHeader={legendHeader}
-        isLoading={isLoading || (detailLoading && !detail)}
-        isEmpty={!isLoading && !error && products.length === 0}
+        isLoading={(isLoading && !data) || (detailLoading && !detail)}
+        isEmpty={!isLoading && !error && products.length === 0 && !productQuery}
         emptyMessage="Buy a product twice on scanned receipts and its price history shows up here."
         chart={renderChart}
         legend={
@@ -669,6 +697,24 @@ const PricesReport: React.FC<PricesReportProps> = ({
                 best price.
               </p>
             )}
+            {detail &&
+              (() => {
+                // Honesty line: the panel stats are all-time while the chart
+                // obeys the toolbar window, so say when the window hides
+                // purchases instead of letting the two disagree silently.
+                const shown = detail.points.filter(
+                  (p) =>
+                    p.date >= window.startKey &&
+                    p.date < window.endKeyExclusive,
+                ).length;
+                if (shown >= detail.points.length) return null;
+                return (
+                  <p className="rr-basis" data-testid="prices-window-note">
+                    Showing {shown} of {detail.points.length} purchases in{' '}
+                    {window.label}.
+                  </p>
+                );
+              })()}
             {activePoint && (
               <button
                 type="button"
@@ -727,6 +773,18 @@ const PricesReport: React.FC<PricesReportProps> = ({
               </p>
             )}
 
+            <IonSearchbar
+              value={productQuery}
+              onIonInput={(e) => setProductQuery(e.detail.value ?? '')}
+              placeholder="Search your products"
+              debounce={300}
+              data-testid="prices-search"
+            />
+            {productQuery && data && data.products.length === 0 && (
+              <p className="rr-basis" data-testid="prices-no-matches">
+                No products match your search.
+              </p>
+            )}
             <div data-testid="prices-product-list">
               <TreeLegend
                 items={treeItems}
@@ -755,6 +813,13 @@ const PricesReport: React.FC<PricesReportProps> = ({
                 defaultExpandLevel={0}
               />
             </div>
+            {data && data.totalProducts > data.products.length && (
+              <p className="rr-basis" data-testid="prices-cap-note">
+                {productQuery
+                  ? `Showing the first ${data.products.length} of ${data.totalProducts} matches.`
+                  : `Showing your top ${data.products.length} of ${data.totalProducts} products by spending. Search to see the rest.`}
+              </p>
+            )}
             {data && <BasisNote window={data.window} />}
           </div>
         }

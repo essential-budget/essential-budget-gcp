@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import type { SpendingMonth } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   compactRangeLabel,
+  fitZoomForSpan,
   offsetForDayKey,
   priceWindow,
   spendingWindow,
@@ -174,6 +175,39 @@ describe('offsetForDayKey', () => {
   it('future or malformed keys fall back to today (offset 0)', () => {
     expect(offsetForDayKey('monthly', '2027-01-01', NOW)).toBe(0);
     expect(offsetForDayKey('monthly', 'not-a-date', NOW)).toBe(0);
+  });
+});
+
+describe('fitZoomForSpan', () => {
+  // NOW is July 24, 2026.
+  it('picks the tightest zoom whose window covers the whole span', () => {
+    // Same week (Mon Jul 20 to Fri Jul 24): weekly fits.
+    expect(fitZoomForSpan('2026-07-20', '2026-07-24', NOW)).toEqual({
+      zoom: 'weekly',
+      offset: 0,
+    });
+    // Same month, different weeks: monthly.
+    expect(fitZoomForSpan('2026-07-02', '2026-07-24', NOW)).toEqual({
+      zoom: 'monthly',
+      offset: 0,
+    });
+    // Jan to Feb: one quarter (Q1, two behind the current Q3).
+    expect(fitZoomForSpan('2026-01-10', '2026-02-10', NOW)).toEqual({
+      zoom: 'quarterly',
+      offset: -2,
+    });
+    // Feb to Jul crosses quarters: the year window.
+    expect(fitZoomForSpan('2026-02-10', '2026-07-10', NOW)).toEqual({
+      zoom: 'yearly',
+      offset: 0,
+    });
+  });
+
+  it('a multi-year span falls back to the yearly window of the LATEST purchase', () => {
+    expect(fitZoomForSpan('2024-03-01', '2025-11-20', NOW)).toEqual({
+      zoom: 'yearly',
+      offset: -1,
+    });
   });
 });
 

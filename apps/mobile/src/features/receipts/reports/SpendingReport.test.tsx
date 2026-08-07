@@ -98,7 +98,10 @@ vi.mock(
 );
 vi.mock(
   '@/features/budget-tracker/reports/components/charts/d3/D3Tooltip',
-  () => ({ default: () => null }),
+  () => ({
+    default: ({ visible, children }: any) =>
+      visible ? <div data-testid="tooltip">{children}</div> : null,
+  }),
 );
 vi.mock(
   '@/features/budget-tracker/reports/components/charts/d3/TreeLegend',
@@ -327,6 +330,49 @@ describe('SpendingReport', () => {
         .getByTestId(`spending-segment-${MONTH_A}-Kroger`)
         .getAttribute('opacity'),
     ).toBe('1');
+  });
+
+  it('a segment tap scopes the tooltip to that series and keeps the bar total', async () => {
+    render(<SpendingReport budgetId="b1" currency="USD" />);
+    const dairySegment = await screen.findByTestId(
+      `spending-segment-${MONTH_A}-dairy-eggs`,
+    );
+    fireEvent.click(dairySegment);
+    const tip = await screen.findByTestId('tooltip');
+    expect(tip).toHaveTextContent('Dairy & eggs $50.00');
+    expect(tip).toHaveTextContent('of $68.00 total (2 receipts)');
+
+    // Empty-space tap clears BOTH the selection and the tooltip (the old
+    // hover tooltip had no dismiss path on touch).
+    fireEvent.click(screen.getByLabelText('Receipt spending'));
+    expect(screen.queryByTestId('tooltip')).toBeNull();
+    expect(screen.getByTestId('legend-item-dairy-eggs')).toHaveAttribute(
+      'data-selected',
+      'false',
+    );
+  });
+
+  it('a tap on the bar background shows the whole-bar tooltip without selecting', async () => {
+    render(<SpendingReport budgetId="b1" currency="USD" />);
+    fireEvent.click(await screen.findByTestId(`spending-bar-${MONTH_A}`));
+    const tip = await screen.findByTestId('tooltip');
+    expect(tip).toHaveTextContent('$68.00');
+    expect(tip).toHaveTextContent('2 receipts');
+    expect(screen.getByTestId('legend-item-dairy-eggs')).toHaveAttribute(
+      'data-selected',
+      'false',
+    );
+  });
+
+  it('stacks segments at true positions: the bar top equals the real total', async () => {
+    render(<SpendingReport budgetId="b1" currency="USD" />);
+    const topSegment = await screen.findByTestId(
+      `spending-segment-${MONTH_A}-produce`,
+    );
+    // Mock chart area is 600x400; margins 12/28 leave innerH 360. MONTH_A
+    // totals 6800 of the niced 8000 domain: y(6800) = 360 * 0.15 = 54. The
+    // old 2px-per-segment stacking drifted this upward (D-050).
+    expect(topSegment.getAttribute('y')).toBe('54');
   });
 
   it('shows an inline error with a working retry', async () => {

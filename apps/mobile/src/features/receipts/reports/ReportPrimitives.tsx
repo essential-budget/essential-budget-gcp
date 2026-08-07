@@ -11,7 +11,7 @@ import type {
   CommunityStatus,
   ReportWindow,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import { formatDayKey } from './reportFormat';
+import { formatDayKey, formatDayKeyYear } from './reportFormat';
 
 /**
  * SVG path for a five-point star centered on the origin. The best-price
@@ -62,15 +62,20 @@ export const ReportStat: React.FC<{
   </div>
 );
 
-/** "Based on 42 receipts, Jan 12 to Jul 3." */
+/** "Based on 42 receipts, Jan 12 to Jul 3." A range crossing a year
+ * boundary carries the years ("Aug 12, 2025 to Aug 4, 2026"): without them
+ * the range reads backwards (D-048). */
 export const BasisNote: React.FC<{ window: ReportWindow }> = ({ window }) => {
   if (window.receipts === 0 || !window.firstDate || !window.lastDate) {
     return null;
   }
+  const crossesYear =
+    window.firstDate.slice(0, 4) !== window.lastDate.slice(0, 4);
+  const day = crossesYear ? formatDayKeyYear : formatDayKey;
   return (
     <p className="rr-basis" data-testid="report-basis">
       Based on {window.receipts} receipt{window.receipts === 1 ? '' : 's'},{' '}
-      {formatDayKey(window.firstDate)} to {formatDayKey(window.lastDate)}.
+      {day(window.firstDate)} to {day(window.lastDate)}.
     </p>
   );
 };

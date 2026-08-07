@@ -223,3 +223,28 @@ export function offsetForDayKey(
   }
   return 0;
 }
+
+/** Zooms from tightest to widest, the order fitZoomForSpan tries them. */
+const ZOOMS_BY_SIZE: PriceZoom[] = ['weekly', 'monthly', 'quarterly', 'yearly'];
+
+/**
+ * The tightest zoom + offset whose single window shows the WHOLE span
+ * `firstKey..lastKey`, anchored on the window containing `lastKey`. When
+ * even a calendar year cannot hold the span (a multi-year history), falls
+ * back to the yearly window of the latest purchase; the caller shows a
+ * "Showing X of Y purchases" note for the remainder. Drives select-a-product
+ * -> see-its-whole-history in Price History.
+ */
+export function fitZoomForSpan(
+  firstKey: string,
+  lastKey: string,
+  now: Date,
+): { zoom: PriceZoom; offset: number } {
+  for (const zoom of ZOOMS_BY_SIZE) {
+    const offset = offsetForDayKey(zoom, lastKey, now);
+    if (priceWindow(zoom, offset, now).startKey <= firstKey) {
+      return { zoom, offset };
+    }
+  }
+  return { zoom: 'yearly', offset: offsetForDayKey('yearly', lastKey, now) };
+}

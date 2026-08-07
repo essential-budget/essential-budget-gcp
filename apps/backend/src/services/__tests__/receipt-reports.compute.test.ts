@@ -15,6 +15,7 @@ import {
   computeSpending,
   computePrices,
   computePriceDetail,
+  PRICES_MAX_PRODUCTS,
   computeStores,
   productTrend,
   allocateExactly,
@@ -242,6 +243,89 @@ describe('computePrices', () => {
     expect(milk.bestStore).toBe('Walmart');
     expect(milk.basis.displayUnit).toBe('gal');
     expect(milk.trend.state).toBe('building');
+  });
+});
+
+describe('computePrices search + cap', () => {
+  test('search filters product, display, and variant names before the cap', () => {
+    const r1 = receipt({ date: '2026-05-01' });
+    const r2 = receipt({ date: '2026-06-01' });
+    const facts = factsOf(
+      [r1, r2],
+      [
+        line(r1.id),
+        line(r2.id),
+        line(r1.id, { prod: 'eggs', name: 'GV Large Eggs', totalCents: 300 }),
+        line(r2.id, { prod: 'eggs', name: 'Eggs Dozen', totalCents: 300 }),
+      ],
+    );
+    const products = buildPricedProducts(facts);
+    const byProduct = computePrices(facts, products, 'USD', NOW, 'egg');
+    expect(byProduct.products.map((p) => p.prod)).toEqual(['eggs']);
+    expect(byProduct.totalProducts).toBe(1);
+    // Variant receipt names match too ("GV" only appears in a variant).
+    const byVariant = computePrices(facts, products, 'USD', NOW, 'gv large');
+    expect(byVariant.products.map((p) => p.prod)).toEqual(['eggs']);
+    // No match: empty list, honest zero.
+    const none = computePrices(facts, products, 'USD', NOW, 'zzz');
+    expect(none.products).toHaveLength(0);
+    expect(none.totalProducts).toBe(0);
+  });
+
+  test('the list caps at PRICES_MAX_PRODUCTS; totalProducts reports the overflow', () => {
+    const r1 = receipt({ date: '2026-05-01' });
+    const r2 = receipt({ date: '2026-06-01' });
+    const lines: ReportLine[] = [];
+    for (let i = 0; i < 55; i++) {
+      lines.push(
+        line(r1.id, { prod: `prod-${i}`, name: `Prod ${i}`, totalCents: 100 }),
+        line(r2.id, { prod: `prod-${i}`, name: `Prod ${i}`, totalCents: 100 }),
+      );
+    }
+    const facts = factsOf([r1, r2], lines);
+    const report = computePrices(facts, buildPricedProducts(facts), 'USD', NOW);
+    expect(report.products).toHaveLength(PRICES_MAX_PRODUCTS);
+    expect(report.totalProducts).toBe(55);
+  });
+});
+
+describe('best purchase (one rule for the panel stat and the chart star)', () => {
+  test('price ties break toward the LATEST purchase, on both surfaces', () => {
+    // Three identical prices across three months: the shopper should be told
+    // the price they can most plausibly still get, so the newest tie wins.
+    const r1 = receipt({ date: '2026-04-01' });
+    const r2 = receipt({ date: '2026-05-01' });
+    const r3 = receipt({ date: '2026-06-01' });
+    const facts = factsOf(
+      [r1, r2, r3],
+      [line(r1.id), line(r2.id), line(r3.id)],
+    );
+    const products = buildPricedProducts(facts);
+    const report = computePrices(facts, products, 'USD', NOW);
+    const milkSummary = report.products.find((p) => p.prod === 'milk')!;
+    expect(milkSummary.bestDate).toBe('2026-06-01');
+
+    const detail = computePriceDetail(products.get('milk')!, 'USD', null);
+    expect(detail!.bestIdx).toBe(2);
+    expect(detail!.points[detail!.bestIdx].date).toBe(milkSummary.bestDate);
+  });
+
+  test('the detail bestIdx tracks the variant filter, not the whole product', () => {
+    const r1 = receipt({ date: '2026-06-01' });
+    const r2 = receipt({ date: '2026-07-01' });
+    const facts = factsOf(
+      [r1, r2],
+      [
+        // Cheaper purchase under one receipt name, pricier under another.
+        line(r1.id, { name: 'WHL MLK', totalCents: 280 }),
+        line(r2.id, { name: 'Whole Milk', totalCents: 349 }),
+      ],
+    );
+    const milk = buildPricedProducts(facts).get('milk')!;
+    const filtered = computePriceDetail(milk, 'USD', null, 'Whole Milk');
+    // Only the Whole Milk purchase remains; its single point is the best.
+    expect(filtered!.points).toHaveLength(1);
+    expect(filtered!.bestIdx).toBe(0);
   });
 });
 

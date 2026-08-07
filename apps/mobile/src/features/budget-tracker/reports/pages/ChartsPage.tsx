@@ -607,6 +607,18 @@ const ChartsPage: React.FC = () => {
     }
   }, [selectedChart]);
 
+  // Price History re-aims the toolbar when a product is selected (tightest
+  // zoom showing its whole history). Unlike handlePeriodChange this does NOT
+  // persist the period as the user's saved preference: it is view state the
+  // report chose, not a choice the user made.
+  const handleAutoFitPeriod = useCallback(
+    (period: PeriodType, offset: number) => {
+      setSelectedPeriod(period);
+      setPeriodOffset(offset);
+    },
+    [],
+  );
+
   // Handle period navigation
   const handlePreviousPeriod = () => {
     setPeriodOffset(periodOffset - 1);
@@ -1193,7 +1205,7 @@ const ChartsPage: React.FC = () => {
             onToolbarSettingsClick={setToolbarSettingsClick}
             selectedPeriod={selectedPeriod}
             periodOffset={periodOffset}
-            onPeriodOffsetChange={setPeriodOffset}
+            onAutoFitPeriod={handleAutoFitPeriod}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
           />

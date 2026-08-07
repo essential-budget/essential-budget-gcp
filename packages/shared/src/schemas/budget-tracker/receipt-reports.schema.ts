@@ -170,8 +170,12 @@ export type PriceProductSummary = z.infer<typeof PriceProductSummarySchema>;
 export const ReceiptPricesReportSchema = z.object({
   cur: z.string().length(3),
   window: ReportWindowSchema,
-  /** Sorted by trailing-12-month spend, largest first. */
+  /** Sorted by trailing-12-month spend, largest first; capped server-side
+   * (top 50), with `totalProducts` carrying the uncapped match count so the
+   * client can say "top 50 of 312" and offer search for the rest. */
   products: z.array(PriceProductSummarySchema),
+  /** Products matching the request (after any search filter) BEFORE the cap. */
+  totalProducts: z.number().int(),
 });
 export type ReceiptPricesReport = z.infer<typeof ReceiptPricesReportSchema>;
 
@@ -209,6 +213,11 @@ export const ReceiptPriceDetailSchema = z.object({
   cur: z.string().length(3),
   basis: ReportPriceBasisSchema,
   points: z.array(PricePointSchema), // oldest first, conforming basis only
+  /** Index into `points` of the best (cheapest) purchase of THIS series.
+   * Computed server-side on raw rates (tie: latest date wins) so the chart's
+   * star and the panel's Best stat always name the same purchase; display
+   * rounding on the client could pick a different one. */
+  bestIdx: z.number().int(),
   stores: z.array(PriceStoreStatSchema), // most purchases first
   /** Size history for the shrinkflation story (measure basis only). */
   sizes: z.array(
