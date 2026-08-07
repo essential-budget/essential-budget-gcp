@@ -1,11 +1,5 @@
-import React, {
-  useEffect,
-  useMemo,
-  useState,
-  lazy,
-  Suspense,
-  useRef,
-} from 'react';
+import React, { useEffect, useMemo, useState, Suspense, useRef } from 'react';
+import { lazyWithRetry } from '@/core/utils/lazyWithRetry';
 import {
   Switch,
   Redirect,
@@ -51,27 +45,29 @@ import { ApiErrorHandler } from '@eb-app/sse-client';
 import './TabsContainer.scss';
 
 // Lazy load ChartsPage to defer loading chart libraries (d3)
-const ChartsPage = lazy(
+const ChartsPage = lazyWithRetry(
   () => import('@/features/budget-tracker/reports/pages/ChartsPage'),
 );
 // Lazy load PlannerPage to defer loading ExportService (saves ~940 kB initial bundle)
-const ReceiptsPage = lazy(
+const ReceiptsPage = lazyWithRetry(
   () => import('@/features/receipts/pages/ReceiptsPage'),
 );
-const ReceiptDetailPage = lazy(
+const ReceiptDetailPage = lazyWithRetry(
   () => import('@/features/receipts/pages/ReceiptDetailPage'),
 );
-const PlannerPage = lazy(
+const PlannerPage = lazyWithRetry(
   () => import('@/features/budget-tracker/planner/pages/PlannerPage'),
 );
-const ShoppingListsPage = lazy(
+const ShoppingListsPage = lazyWithRetry(
   () => import('@/features/shopping/pages/ShoppingListsPage'),
 );
-const ShoppingListDetailPage = lazy(
+const ShoppingListDetailPage = lazyWithRetry(
   () => import('@/features/shopping/pages/ShoppingListDetailPage'),
 );
-const RecipesPage = lazy(() => import('@/features/shopping/pages/RecipesPage'));
-const RecipeDetailPage = lazy(
+const RecipesPage = lazyWithRetry(
+  () => import('@/features/shopping/pages/RecipesPage'),
+);
+const RecipeDetailPage = lazyWithRetry(
   () => import('@/features/shopping/pages/RecipeDetailPage'),
 );
 import { useApp } from '@/core/features/app/contexts/AppContext';

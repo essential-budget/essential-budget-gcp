@@ -15,6 +15,7 @@ import {
   arrowBackOutline,
 } from 'ionicons/icons';
 import { ApiErrorHandler } from '@eb-app/sse-client';
+import { isChunkLoadError } from '@/core/utils/chunkLoadError';
 
 /**
  * Detects if an error is caused by a stale chunk reference after deployment.
@@ -30,35 +31,6 @@ import { ApiErrorHandler } from '@eb-app/sse-client';
  * Fallback: This ErrorBoundary catches errors that slip through and auto-refreshes
  * The global handler is more reliable because it runs BEFORE React's render cycle.
  */
-function isChunkLoadError(error: Error | any): boolean {
-  // Defensive coding to handle non-Error objects
-  const message = (error?.message || '').toLowerCase();
-  const name = (error?.name || '').toLowerCase();
-  const stack = (error?.stack || '').toLowerCase();
-  const stringified = (error?.toString() || '').toLowerCase();
-
-  // Common patterns for chunk loading failures
-  const patterns = [
-    'failed to fetch dynamically imported module',
-    'importing a module script failed',
-    'missing: failed to fetch',
-    'error loading dynamically imported module',
-    'chunkloaderror',
-    'loading chunk',
-    'loading css chunk',
-    'mime type',
-    'text/html',
-  ];
-
-  return patterns.some(
-    (pattern) =>
-      message.includes(pattern) ||
-      name.includes(pattern) ||
-      stack.includes(pattern) ||
-      stringified.includes(pattern),
-  );
-}
-
 /**
  * Checks if we should auto-refresh for a chunk load error.
  * Returns false if we already refreshed (indicated by URL param) to prevent infinite loops.

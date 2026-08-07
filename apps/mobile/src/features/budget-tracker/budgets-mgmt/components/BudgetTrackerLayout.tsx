@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { lazyWithRetry } from '@/core/utils/lazyWithRetry';
 import { IonPage, IonContent } from '@ionic/react';
 import { Switch, Route, Redirect } from 'react-router-dom';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
@@ -14,7 +15,7 @@ import { useBudgetTheme } from '@/features/budget-tracker/hooks/useBudgetTheme';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import './BudgetTrackerLayout.scss';
 
-const BudgetsPage = lazy(
+const BudgetsPage = lazyWithRetry(
   () => import('@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage'),
 );
 

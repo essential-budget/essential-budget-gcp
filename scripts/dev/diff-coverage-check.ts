@@ -324,7 +324,8 @@ export function parseAddedLinesByFile(diff: string): Map<string, Set<number>> {
  * unit test can import it without pulling the entire app.
  *
  * A line qualifies ONLY if it is provably non-logic:
- *  - a `lazy(() => import('...'))` route-component declaration (one line or split),
+ *  - a `lazy(...)` / `lazyWithRetry(...)` route-component declaration around a
+ *    dynamic `import('...')` (one line or split),
  *  - a JSX route-registration element and its attributes / children / closers
  *    (`<Route>`, `<Redirect>`, `<Suspense>`, `path=`, `exact`, `from=`/`to=`,
  *    `component=`, `render={() => (`, a self-closing `<Page />`, `</Suspense>`, etc.),
@@ -365,9 +366,15 @@ export function isDeclarativeRouteShellLine(line: string): boolean {
   if (/^(import|export)\b.*\bfrom\b\s*['"][^'"]+['"];?$/.test(t)) return true;
   if (/^import\s+['"][^'"]+['"];?$/.test(t)) return true; // side-effect import
 
-  // lazy(() => import('...')) route-component declaration, single line or split open.
-  if (/^const\s+\w+\s*=\s*lazy\(\s*$/.test(t)) return true;
-  if (/^const\s+\w+\s*=\s*lazy\(\(\)\s*=>\s*import\([^)]*\)\s*\)?;?$/.test(t))
+  // lazy(() => import('...')) route-component declaration, single line or split
+  // open. `lazyWithRetry` is the retrying wrapper (core/utils/lazyWithRetry.ts)
+  // and is the same declaration shape, so it delegates identically.
+  if (/^const\s+\w+\s*=\s*lazy(WithRetry)?\(\s*$/.test(t)) return true;
+  if (
+    /^const\s+\w+\s*=\s*lazy(WithRetry)?\(\(\)\s*=>\s*import\([^)]*\)\s*\)?;?$/.test(
+      t,
+    )
+  )
     return true;
   if (/^\(\)\s*=>\s*import\([^)]*\)\s*,?$/.test(t)) return true; // the split body line
 

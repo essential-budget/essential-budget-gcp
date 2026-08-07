@@ -15,6 +15,14 @@ export interface RetryWithBackoffOptions<T> {
   maxDelayMs?: number;
   /** Return true to retry based on result (for non-throwing failures like returning false) */
   shouldRetry?: (result: T) => boolean;
+  /**
+   * Return false to give up immediately on a thrown error instead of retrying
+   * it. Defaults to retrying every error, which is what every caller before
+   * this option expected. Use it when only some failures are transient: a
+   * dynamic import, for example, should retry a failed chunk fetch but
+   * surface a module's own evaluation error at once.
+   */
+  shouldRetryError?: (error: unknown) => boolean;
 }
 
 /**
@@ -47,6 +55,7 @@ export async function retryWithBackoff<T>(
     baseDelayMs = 1000,
     maxDelayMs = 30000,
     shouldRetry = () => false,
+    shouldRetryError = () => true,
   } = options;
 
   let lastError: Error | null = null;
@@ -60,6 +69,7 @@ export async function retryWithBackoff<T>(
       }
     } catch (error) {
       lastError = error as Error;
+      if (!shouldRetryError(error)) throw lastError;
     }
 
     if (attempt < maxRetries) {

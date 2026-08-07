@@ -1,11 +1,5 @@
-import {
-  useEffect,
-  useState,
-  useCallback,
-  useMemo,
-  lazy,
-  Suspense,
-} from 'react';
+import { useEffect, useState, useCallback, useMemo, Suspense } from 'react';
+import { lazyWithRetry } from '@/core/utils/lazyWithRetry';
 import { Redirect, Route, useHistory, Switch } from 'react-router-dom';
 import { IonApp, IonPage, IonContent, isPlatform } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -38,36 +32,44 @@ import { IconService } from '@/core/services/IconService';
 import { CreditBalanceProvider } from '@/features/credits';
 
 // Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
-const BudgetTrackerLayout = lazy(
+const BudgetTrackerLayout = lazyWithRetry(
   () =>
     import(
       '@/features/budget-tracker/budgets-mgmt/components/BudgetTrackerLayout'
     ),
 );
-const UserSettingsPage = lazy(
+const UserSettingsPage = lazyWithRetry(
   () => import('../user-settings/pages/UserSettingsPage'),
 );
-const NotificationsPage = lazy(
+const NotificationsPage = lazyWithRetry(
   () => import('../notifications/pages/NotificationsPage'),
 );
-const AboutPage = lazy(() => import('../about/pages/AboutPage'));
-const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
-const UserProfilePage = lazy(
+const AboutPage = lazyWithRetry(() => import('../about/pages/AboutPage'));
+const AccountPage = lazyWithRetry(
+  () => import('../user-account/pages/AccountPage'),
+);
+const UserProfilePage = lazyWithRetry(
   () => import('../user-account/pages/UserProfilePage'),
 );
-const ThemesPage = lazy(() => import('@/features/theming/pages/ThemesPage'));
-const IconSetsPage = lazy(
+const ThemesPage = lazyWithRetry(
+  () => import('@/features/theming/pages/ThemesPage'),
+);
+const IconSetsPage = lazyWithRetry(
   () => import('@/features/theming/pages/IconSetsPage'),
 );
-const IconsPage = lazy(() => import('@/features/theming/pages/IconsPage'));
-const DiscoverPage = lazy(
+const IconsPage = lazyWithRetry(
+  () => import('@/features/theming/pages/IconsPage'),
+);
+const DiscoverPage = lazyWithRetry(
   () => import('@/features/theming/pages/DiscoverPage'),
 );
-const ProfilePage = lazy(() => import('@/features/theming/pages/ProfilePage'));
+const ProfilePage = lazyWithRetry(
+  () => import('@/features/theming/pages/ProfilePage'),
+);
 // Public, unauthenticated view of a published list/recipe by slug (the consumer
 // side of the publish viral loop, D8). Lazy because it pulls the publishing
 // feature; reads its snapshot itself (no auth needed to view).
-const PublishedView = lazy(
+const PublishedView = lazyWithRetry(
   () => import('@/features/publishing/pages/PublishedView'),
 );
 import {
