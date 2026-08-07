@@ -13,6 +13,25 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { encrypt, decrypt, validateEncryptionKey } from '../encryption';
 
+/**
+ * Flip every bit of the first byte of a hex string, so the result is
+ * guaranteed to differ from the input.
+ *
+ * The tamper tests below used to overwrite the first byte with the constant
+ * 'ff'. When the value being tampered with already started with 'ff', the
+ * "tampered" string was identical to the original, decryption legitimately
+ * succeeded, and the test failed. The IV is random per encryption and the auth
+ * tag derives from it, so that hit roughly one run in 256 per test: green
+ * locally, red in CI at random (observed on PR #573). XOR with 0xff cannot
+ * produce the original byte for any input.
+ */
+function tamperFirstByte(hex: string): string {
+  const flipped = (parseInt(hex.slice(0, 2), 16) ^ 0xff)
+    .toString(16)
+    .padStart(2, '0');
+  return flipped + hex.slice(2);
+}
+
 describe('Encryption Utils', () => {
   const originalKey = process.env.PLAID_ENCRYPTION_KEY;
 
@@ -161,9 +180,9 @@ describe('Encryption Utils', () => {
       const parts = encrypted.split(':');
 
       // Tamper with encrypted data
-      const tamperedData = 'ff' + parts[2].slice(2);
-      const tampered = `${parts[0]}:${parts[1]}:${tamperedData}`;
+      const tampered = `${parts[0]}:${parts[1]}:${tamperFirstByte(parts[2])}`;
 
+      expect(tampered).not.toBe(encrypted);
       expect(() => decrypt(tampered)).toThrow();
     });
 
@@ -172,9 +191,9 @@ describe('Encryption Utils', () => {
       const parts = encrypted.split(':');
 
       // Tamper with auth tag
-      const tamperedAuthTag = 'ff' + parts[1].slice(2);
-      const tampered = `${parts[0]}:${tamperedAuthTag}:${parts[2]}`;
+      const tampered = `${parts[0]}:${tamperFirstByte(parts[1])}:${parts[2]}`;
 
+      expect(tampered).not.toBe(encrypted);
       expect(() => decrypt(tampered)).toThrow();
     });
 
@@ -183,9 +202,9 @@ describe('Encryption Utils', () => {
       const parts = encrypted.split(':');
 
       // Tamper with IV
-      const tamperedIV = 'ff' + parts[0].slice(2);
-      const tampered = `${tamperedIV}:${parts[1]}:${parts[2]}`;
+      const tampered = `${tamperFirstByte(parts[0])}:${parts[1]}:${parts[2]}`;
 
+      expect(tampered).not.toBe(encrypted);
       expect(() => decrypt(tampered)).toThrow();
     });
   });

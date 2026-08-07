@@ -2,6 +2,11 @@
 
 Database operations for Essential Budget application.
 
+> Every production admin script below is a wrapper over a database function. To
+> run those functions directly in Cloud SQL Studio instead, see
+> [`docs/admin/`](../../docs/admin/README.md), which documents each function's
+> parameters, return columns, errors, and safety notes.
+
 ## Directory Structure
 
 ```

@@ -5,15 +5,13 @@
  * Handles purchase processing, consumption, and revocation.
  */
 
-import { transaction } from '../db/config';
+import { sql, transaction } from '../db/config';
 import { createCreditPackRepository } from '../repositories/credit-pack.repository';
 import { createFinancialAuditRepository } from '../repositories/financial-audit.repository';
 import { createPurchaseBlocklistRepository } from '../repositories/purchase-blocklist.repository';
 import { CREDIT_CONSTANTS } from '@my-eb-app/shared';
 import { redisService } from './redis';
 import { createCreditBalanceChangeEvent } from '../types/events';
-import { buildPromotionalGrantPlan } from './promotional-grant';
-import type { GrantPromotionalCreditsParams } from './promotional-grant';
 
 // ============================================================================
 // TYPES
@@ -53,8 +51,26 @@ export interface CanPurchaseResult {
   reason?: string;
 }
 
-// Re-export so callers can keep importing the params type from the service.
-export type { GrantPromotionalCreditsParams } from './promotional-grant';
+export interface GrantPromotionalCreditsParams {
+  /**
+   * Target user, matched case-insensitively. This is the identity the grant
+   * resolves: fn_grant_promotional_credits looks the user up itself, so there
+   * is no pgUserId to pass and no way for a caller to write a pack against a
+   * user id that disagrees with the email it audited.
+   */
+  userEmail: string;
+  firebaseUid: string; // Required for SSE routing
+  credits: number;
+  reason: string; // Audit trail: why these credits were granted
+  grantedBy?: string; // Who ran the grant (admin/operator identifier) for the audit trail
+}
+
+/** Row returned by fn_grant_promotional_credits (migration 124). */
+interface PromotionalGrantRow {
+  user_id: string;
+  credit_pack_id: string;
+  new_balance: number;
+}
 
 // ============================================================================
 // SERVICE INTERFACE
@@ -393,32 +409,41 @@ export function createCreditsService(): CreditsService {
      * Mirrors processPurchase but with no payment: source = 'promotion',
      * amountPaid = 0, and a dedicated `credits_granted_promotion` audit event.
      *
-     * SECURITY: Pack creation and audit log are committed in a single
-     * transaction (all-or-nothing). The SSE notification is best-effort.
+     * The grant itself lives in fn_grant_promotional_credits (migration 124),
+     * which owns validation, the balance ceiling, and the atomic pack + audit
+     * write. Keeping it there rather than here is what lets an operator run the
+     * same grant from Cloud SQL Studio without a second implementation drifting
+     * from this one. The function raises on invalid input (unknown email,
+     * non-positive amount, blank reason, ceiling exceeded); postgres.js turns
+     * that into a thrown error, which callers surface.
+     *
+     * Only the SSE notification stays here, because Postgres cannot reach Redis.
+     * It is best-effort: the grant is already committed by the time it runs.
      */
     async grantPromotionalCredits(
       params: GrantPromotionalCreditsParams,
     ): Promise<void> {
-      // Validate + build the exact records to persist (pure decision logic).
-      const balance = await creditPackRepo.getBalance(params.pgUserId);
-      const plan = buildPromotionalGrantPlan(params, balance.total, Date.now());
+      const [row] = await sql<PromotionalGrantRow[]>`
+        SELECT user_id, credit_pack_id, new_balance
+        FROM fn_grant_promotional_credits(
+          ${params.userEmail},
+          ${params.credits},
+          ${params.reason},
+          ${params.grantedBy ?? 'unknown'}
+        )
+      `;
 
-      // ATOMIC: Create credit pack and audit log in a single transaction
-      await transaction(async (tx) => {
-        const txCreditPackRepo = createCreditPackRepository({
-          transactionClient: tx,
-        });
-        const txAuditRepo = createFinancialAuditRepository({
-          transactionClient: tx,
-        });
-
-        const pack = await txCreditPackRepo.create(plan.pack);
-        await txAuditRepo.log({ ...plan.audit, creditPackId: pack.id });
-      });
+      if (!row) {
+        // The function either returns exactly one row or raises. An empty
+        // result means the deployed function does not match this code.
+        throw new Error(
+          'fn_grant_promotional_credits returned no row; the grant did not complete',
+        );
+      }
 
       // Emit SSE event to sync balance across user's devices/tabs (best-effort)
       try {
-        const newBalance = await creditPackRepo.getBalance(params.pgUserId);
+        const newBalance = await creditPackRepo.getBalance(row.user_id);
         const event = createCreditBalanceChangeEvent(
           params.firebaseUid,
           newBalance,

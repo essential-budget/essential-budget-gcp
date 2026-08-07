@@ -9,7 +9,9 @@
  *
  * It reuses creditsService.grantPromotionalCredits so pack creation, audit
  * logging, the MAX_BALANCE ceiling, and SSE notification stay identical to the
- * rest of the credits system (no duplicated financial logic).
+ * rest of the credits system (no duplicated financial logic). The grant itself
+ * is the database function fn_grant_promotional_credits (migration 124), which
+ * an operator can also call directly from Cloud SQL Studio: see docs/admin/.
  *
  * Usage:
  *   # Preview only (default - writes NOTHING):
@@ -125,6 +127,9 @@ async function main(): Promise<void> {
   console.log(`Result:  ${before.total + amount} credit(s)`);
   console.log('────────────────────────────────────────');
 
+  // Preview-only guard so the dry run fails before anyone confirms. The
+  // authoritative ceiling check is inside fn_grant_promotional_credits, which
+  // re-checks it under an advisory lock at commit time.
   if (before.total + amount > CREDIT_CONSTANTS.MAX_BALANCE) {
     console.error(
       `❌ Grant would exceed the maximum balance of ${CREDIT_CONSTANTS.MAX_BALANCE.toLocaleString()}. Aborting.`,
@@ -143,7 +148,6 @@ async function main(): Promise<void> {
 
   const creditsService = createCreditsService();
   await creditsService.grantPromotionalCredits({
-    pgUserId: user.id,
     firebaseUid: user.firebase_uid,
     userEmail: user.email,
     credits: amount,
