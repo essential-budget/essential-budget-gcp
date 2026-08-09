@@ -10924,6 +10924,10 @@ export interface Subscriptions {
   premium_lapsed_at: Date | null;
   /** When the user was told their bank connections are scheduled for removal. NULL while active, so a recovered subscription is warned again if it lapses a second time. */
   plaid_removal_warned_at: Date | null;
+  /** When the evidence that established subscription_id was created: the moment of the Paddle webhook, or the transaction's billed_at for a payment-driven write. A replayed payment may only move subscription_id to a different subscription when its money is newer than this. NULL only while subscription_id is NULL. */
+  subscription_evidence_at: Date | null;
+  /** True while Paddle reports a scheduled_change with action=cancel: the subscription stays premium until current_period_end and then ends. Set and cleared by the subscription.updated webhook; also cleared when the row moves to a different Paddle subscription or reaches the terminal canceled status. Drives the "Will cancel on ..." row on the subscription page (defect D-061). */
+  cancel_at_period_end: boolean;
 }
 export interface SubscriptionsInput {
   id?: string;
@@ -10947,10 +10951,14 @@ export interface SubscriptionsInput {
   premium_lapsed_at?: Date | null;
   /** When the user was told their bank connections are scheduled for removal. NULL while active, so a recovered subscription is warned again if it lapses a second time. */
   plaid_removal_warned_at?: Date | null;
+  /** When the evidence that established subscription_id was created: the moment of the Paddle webhook, or the transaction's billed_at for a payment-driven write. A replayed payment may only move subscription_id to a different subscription when its money is newer than this. NULL only while subscription_id is NULL. */
+  subscription_evidence_at?: Date | null;
+  /** True while Paddle reports a scheduled_change with action=cancel: the subscription stays premium until current_period_end and then ends. Set and cleared by the subscription.updated webhook; also cleared when the row moves to a different Paddle subscription or reaches the terminal canceled status. Drives the "Will cancel on ..." row on the subscription page (defect D-061). */
+  cancel_at_period_end?: boolean;
 }
 const subscriptions = {
   tableName: 'subscriptions',
-  columns: ['id', 'user_id', 'customer_id', 'subscription_id', 'status', 'tier', 'source', 'current_period_start', 'current_period_end', 'expires_at', 'cancel_at', 'canceled_at', 'trial_start', 'trial_end', 'created_at', 'updated_at', 'transaction_id', 'premium_lapsed_at', 'plaid_removal_warned_at'],
+  columns: ['id', 'user_id', 'customer_id', 'subscription_id', 'status', 'tier', 'source', 'current_period_start', 'current_period_end', 'expires_at', 'cancel_at', 'canceled_at', 'trial_start', 'trial_end', 'created_at', 'updated_at', 'transaction_id', 'premium_lapsed_at', 'plaid_removal_warned_at', 'subscription_evidence_at', 'cancel_at_period_end'],
   requiredForInsert: ['user_id'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },

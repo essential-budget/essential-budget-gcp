@@ -62,3 +62,25 @@ describe('BuildReviewModal.scss (theme conformance)', () => {
     expect(scss).toMatch(/align-self: flex-start/);
   });
 });
+
+describe('BuildReviewModal row layout (amount + cadence share one line)', () => {
+  it('lays the amount container out as a row so the cadence sits beside the amount', () => {
+    // The cadence ("each month") used to render as a block AFTER __row-main,
+    // which forced a second full-width line in the row and pushed the
+    // evidence lines down, leaving a gap under the merchant name. It now
+    // lives INSIDE __row-amount, which must therefore be a flex row.
+    const block = scss.match(/&__row-amount\s*\{([\s\S]*?)\n {2}\}/);
+    expect(block, '__row-amount rule not found').not.toBeNull();
+    expect(block![1]).toMatch(/display:\s*flex/);
+    expect(block![1]).toMatch(/align-items:\s*baseline/);
+  });
+
+  it('never lets the cadence wrap onto its own line', () => {
+    const block = scss.match(/&__row-cadence\s*\{([\s\S]*?)\n {2}\}/);
+    expect(block, '__row-cadence rule not found').not.toBeNull();
+    expect(block![1]).toMatch(/white-space:\s*nowrap/);
+    // A right-aligned block is the shape this bug had; inside a flex row the
+    // parent's justify-content owns placement, so this must not come back.
+    expect(block![1]).not.toMatch(/text-align:\s*right/);
+  });
+});

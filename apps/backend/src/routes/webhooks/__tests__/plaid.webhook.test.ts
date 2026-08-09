@@ -14,7 +14,15 @@
  * mock.module so the handler runs without DB or network access.
  */
 
-import { describe, it, expect, beforeEach, mock, spyOn } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  mock,
+  spyOn,
+} from 'bun:test';
 
 // Env vars the transitive imports (db/config, env config, redis) read at
 // module load. We don't actually use the values; setting them avoids the
@@ -122,6 +130,29 @@ mock.module('../../../services/PlaidEventPublisher', () => ({
     firebaseUid,
     itemId,
   }),
+}));
+
+// The route resolves the Firebase UID for SSE routing through the user
+// repository. Unlike the mocks above, this module is used for real by other
+// files in the shared unit process, so the mock spreads the real module and
+// delegates back to it unless a test in THIS file opts in (the D-034/D-035
+// cross-file mock-pollution pattern).
+const realUserRepository = await import(
+  '../../../repositories/user.repository'
+);
+let stubGetFirebaseUid: ((pgUserId: string) => Promise<string | null>) | null =
+  null;
+
+mock.module('../../../repositories/user.repository', () => ({
+  ...realUserRepository,
+  createUserRepository: (
+    ...args: Parameters<typeof realUserRepository.createUserRepository>
+  ) =>
+    stubGetFirebaseUid
+      ? ({ getFirebaseUid: stubGetFirebaseUid } as unknown as ReturnType<
+          typeof realUserRepository.createUserRepository
+        >)
+      : realUserRepository.createUserRepository(...args),
 }));
 
 mock.module('../../../db/config', () => ({
@@ -480,7 +511,11 @@ describe('handleItemWebhook', () => {
       );
     });
 
-    it('logs a structured warn and does NOT mutate the item for an unknown error_code', async () => {
+    it('falls back to requires_update for an unknown ITEM_ERROR code, still logging the drift (D-064)', async () => {
+      // The map covers Plaid's whole documented ITEM_ERROR vocabulary, so an
+      // unmapped code means Plaid added one. Dropping it silently leaves the
+      // user with no prompt and a link that only fails at sync time, which is
+      // the same silent-loss shape D-064 exists to remove.
       const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
       try {
         await handleItemWebhook(
@@ -497,8 +532,14 @@ describe('handleItemWebhook', () => {
           FIREBASE_UID,
         );
 
-        expect(updateItemStatus).not.toHaveBeenCalled();
-        expect(createPlaidReauthNotification).not.toHaveBeenCalled();
+        expect(updateItemStatus.mock.calls[0]).toEqual([
+          PG_USER,
+          ITEM.id,
+          'requires_update',
+        ]);
+        expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
+          'login_required',
+        );
 
         const unmappedCall = warnSpy.mock.calls.find(
           (call) =>
@@ -510,10 +551,68 @@ describe('handleItemWebhook', () => {
         expect(meta?.errorCode).toBe('BRAND_NEW_PLAID_CODE');
         expect(meta?.errorType).toBe('ITEM_ERROR');
         expect(meta?.itemId).toBe(ITEM.id);
+        expect(meta?.fallbackStatus).toBe('requires_update');
       } finally {
         warnSpy.mockRestore();
       }
     });
+
+    it('does NOT touch the item for an unknown code of a non-item error_type', async () => {
+      // INSTITUTION_ERROR / API_ERROR / RATE_LIMIT_EXCEEDED are Plaid-side or
+      // transient: blocking the user's syncs on one would be a worse bug than
+      // the silence it replaces.
+      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        await handleItemWebhook(
+          'ERROR',
+          ITEM,
+          baseBody({
+            webhook_code: 'ERROR',
+            error: {
+              error_code: 'INSTITUTION_DOWN',
+              error_type: 'INSTITUTION_ERROR',
+            },
+          }),
+          PG_USER,
+          FIREBASE_UID,
+        );
+
+        expect(updateItemStatus).not.toHaveBeenCalled();
+        expect(createPlaidReauthNotification).not.toHaveBeenCalled();
+        const meta = warnSpy.mock.calls.find(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('unmapped error_code'),
+        )?.[1] as Record<string, unknown> | undefined;
+        expect(meta?.fallbackStatus).toBeNull();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it.each(['PRODUCT_NOT_READY', 'INSTANT_MATCH_FAILED'])(
+      'leaves the item alone for the documented in-progress code %s',
+      async (errorCode) => {
+        const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+          await handleItemWebhook(
+            'ERROR',
+            ITEM,
+            baseBody({
+              webhook_code: 'ERROR',
+              error: { error_code: errorCode, error_type: 'ITEM_ERROR' },
+            }),
+            PG_USER,
+            FIREBASE_UID,
+          );
+
+          expect(updateItemStatus).not.toHaveBeenCalled();
+          expect(createPlaidReauthNotification).not.toHaveBeenCalled();
+        } finally {
+          warnSpy.mockRestore();
+        }
+      },
+    );
 
     it('handles ERROR with no error object (no mutation, structured warn)', async () => {
       const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
@@ -535,6 +634,38 @@ describe('handleItemWebhook', () => {
       } finally {
         warnSpy.mockRestore();
       }
+    });
+
+    it('is safe to replay: a redelivered ERROR converges on the same state', async () => {
+      // The 500 below asks Plaid to redeliver, which is only correct because
+      // every write here is idempotent (status set to a value, notification
+      // behind a partial unique index).
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await handleItemWebhook(
+          'ERROR',
+          ITEM,
+          baseBody({
+            webhook_code: 'ERROR',
+            error: {
+              error_code: 'ITEM_LOGIN_REQUIRED',
+              error_type: 'ITEM_ERROR',
+            },
+          }),
+          PG_USER,
+          FIREBASE_UID,
+        );
+      }
+
+      expect(updateItemStatus.mock.calls).toEqual([
+        [PG_USER, ITEM.id, 'requires_update'],
+        [PG_USER, ITEM.id, 'requires_update'],
+      ]);
+      expect(createPlaidReauthNotification.mock.calls[0][3]).toBe(
+        'login_required',
+      );
+      expect(createPlaidReauthNotification.mock.calls[1][3]).toBe(
+        'login_required',
+      );
     });
   });
 
@@ -613,6 +744,136 @@ describe('POST /api/webhooks/plaid (route handler, KEEP 7)', () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  describe('handler failures ask Plaid to redeliver (D-064)', () => {
+    // Plaid retries on any non-200 for up to 24 hours with exponential
+    // backoff (https://plaid.com/docs/api/webhooks/, read 2026-08-09). Before
+    // this fix the route answered 200 no matter what, so a transient database
+    // failure during ITEM:ERROR permanently lost the requires_update
+    // transition and the user was never prompted to reconnect.
+    const errorBody = JSON.stringify({
+      webhook_type: 'ITEM',
+      webhook_code: 'ERROR',
+      item_id: 'plaid-item-id',
+      error: { error_code: 'ITEM_LOGIN_REQUIRED', error_type: 'ITEM_ERROR' },
+    });
+
+    beforeEach(() => {
+      stubGetFirebaseUid = async () => FIREBASE_UID;
+      getItemByPlaidItemIdForWebhook.mockImplementation(async () => ITEM);
+      updateItemStatus.mockClear();
+      updateItemStatus.mockImplementation(async () => undefined);
+      createPlaidReauthNotification.mockClear();
+      createPlaidReauthNotification.mockImplementation(async () => undefined);
+    });
+
+    afterEach(() => {
+      stubGetFirebaseUid = null;
+      getItemByPlaidItemIdForWebhook.mockImplementation(async () => null);
+      updateItemStatus.mockImplementation(async () => undefined);
+      createPlaidReauthNotification.mockImplementation(async () => undefined);
+    });
+
+    it('returns 500 when the ITEM:ERROR status write fails transiently', async () => {
+      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      updateItemStatus.mockImplementation(async () => {
+        throw new Error('could not serialize access due to concurrent update');
+      });
+      try {
+        const response = await plaidWebhookApp.request('/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: errorBody,
+        });
+
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({
+          error: 'Webhook processing failed',
+        });
+
+        const logged = errorSpy.mock.calls.find(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('asking Plaid to retry'),
+        );
+        expect(logged).toBeDefined();
+        const meta = logged?.[1] as Record<string, unknown> | undefined;
+        expect(meta?.webhookType).toBe('ITEM');
+        expect(meta?.webhookCode).toBe('ERROR');
+        expect(meta?.itemId).toBe('plaid-item-id');
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('returns 500 when the reauth notification write fails transiently', async () => {
+      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      createPlaidReauthNotification.mockImplementation(async () => {
+        throw new Error('connection terminated unexpectedly');
+      });
+      try {
+        const response = await plaidWebhookApp.request('/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: errorBody,
+        });
+        expect(response.status).toBe(500);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('returns 500 when the item lookup itself fails, rather than losing the webhook', async () => {
+      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      getItemByPlaidItemIdForWebhook.mockImplementation(async () => {
+        throw new Error('too many connections');
+      });
+      try {
+        const response = await plaidWebhookApp.request('/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: errorBody,
+        });
+        expect(response.status).toBe(500);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('acknowledges with 200 once the handler succeeds, so the retry stops', async () => {
+      const response = await plaidWebhookApp.request('/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: errorBody,
+      });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ received: true });
+      expect(updateItemStatus.mock.calls[0]).toEqual([
+        ITEM.user_id,
+        ITEM.id,
+        'requires_update',
+      ]);
+    });
+
+    it('acknowledges an unhandled webhook type instead of retrying it forever', async () => {
+      // Nothing about a type we do not implement improves on redelivery, and
+      // rejecting it would push us towards Plaid's 90%-rejection circuit
+      // breaker for the webhooks that DO matter.
+      const response = await plaidWebhookApp.request('/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          webhook_type: 'HOLDINGS',
+          webhook_code: 'DEFAULT_UPDATE',
+          item_id: 'plaid-item-id',
+        }),
+      });
+
+      expect(response.status).toBe(200);
+      expect(updateItemStatus).not.toHaveBeenCalled();
+    });
   });
 
   it('returns 200 for a well-formed payload that fails to find a matching item locally', async () => {

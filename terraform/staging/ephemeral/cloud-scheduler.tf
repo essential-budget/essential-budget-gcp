@@ -34,10 +34,13 @@ locals {
   # Created paused because they are currently broken in prod (verified by manual
   # trigger 2026-06-29); they would fail identically here. Unpause per-env only
   # after the fixes land:
-  #   - paddle-reconciliation: "Invalid timestamp as a query parameter" (code bug)
   #   - plaid-partition-management: runs as db_app but partition DDL needs db_owner
+  #
+  # paddle-reconciliation was removed from this list on 2026-08-09: its
+  # "Invalid timestamp as a query parameter" bug (D-060) is fixed, the query is
+  # pinned against the real SDK's wire output, and the job now also carries the
+  # subscription recovery sweep (D-059), which is worth exercising in staging.
   cron_jobs_paused = [
-    "paddle-reconciliation",
     "plaid-partition-management",
   ]
 
@@ -53,7 +56,7 @@ locals {
     "receipt-price-contribution"          = { method = "POST", path = "receipt-price-contribution", schedule = "30 6 * * *", description = "Stage opted-in receipt line items into the community price pool (Plan 2.5)." }
     "receipt-price-rollup"                = { method = "POST", path = "receipt-price-rollup", schedule = "0 7 * * *", description = "Aggregate staged price facts into k-anonymized rollups (Plan 2.5); runs after contribution." }
     "receipt-price-contribution-backstop" = { method = "POST", path = "receipt-price-contribution-backstop", schedule = "0 8 * * 0", description = "Weekly: drop community-price facts whose contributor account no longer exists (Plan 2.5)." }
-    "paddle-reconciliation"               = { method = "POST", path = "paddle-reconciliation", schedule = "30 * * * *", description = "BROKEN (invalid Paddle timestamp): hourly Paddle webhook reconciliation." }
+    "paddle-reconciliation"               = { method = "POST", path = "paddle-reconciliation", schedule = "30 * * * *", description = "Hourly Paddle recovery: replay missed transactions + re-verify a rotating page of subscriptions." }
     "plaid-partition-management"          = { method = "POST", path = "plaid-partition-management", schedule = "0 3 1 * *", description = "BROKEN (db_app not owner): monthly plaid_synced_transactions partition lifecycle." }
     "stats-hourly"                        = { method = "POST", path = "stats-hourly", schedule = "5 * * * *", description = "Aggregate audit_logs into stats_aggregates and manage partitions." }
     "stats-daily"                         = { method = "POST", path = "stats-daily", schedule = "15 0 * * *", description = "Roll hourly stats to daily; clean old hourly records." }

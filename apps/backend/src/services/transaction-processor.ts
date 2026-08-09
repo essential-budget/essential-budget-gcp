@@ -7,7 +7,11 @@
  * - Client-initiated reconciliation endpoint (backup)
  * - Hourly background job (safety net)
  *
- * IDEMPOTENT: Safe to call multiple times for the same transaction.
+ * IDEMPOTENT: Safe to call multiple times for the same transaction. Credit
+ * purchases dedupe on the transaction id in their own ledger; a subscription
+ * payment carries `billed_at` into the write, so a REPLAY can never restore an
+ * entitlement that was deliberately revoked after the money was taken (D-068)
+ * nor re-point the row at a subscription the customer has since replaced.
  */
 
 import { createCreditsService } from './credits.service';
@@ -29,6 +33,14 @@ export interface PaddleTransaction {
   customer_id?: string;
   subscription_id?: string;
   currency_code?: string;
+  /**
+   * When Paddle billed this transaction (`billed_at`, with `created_at` as the
+   * fallback). This is the age of the money, and the subscription branch below
+   * needs it: the hourly job REPLAYS transactions, so "a completed payment
+   * exists" is not the same fact as "this payment is current evidence".
+   */
+  billed_at?: string | null;
+  created_at?: string | null;
   custom_data?: {
     firebase_uid?: string;
   };
@@ -94,6 +106,21 @@ function isAiCreditsPriceId(priceId: string): boolean {
   return Boolean(aiPackPriceId) && priceId === aiPackPriceId;
 }
 
+/**
+ * When Paddle billed this transaction, or null when the payload says nothing.
+ * `billed_at` is what a completed transaction carries; `created_at` covers a
+ * payload that omits it. An unparseable value is treated as unknown rather
+ * than as an Invalid Date, which no comparison would ever be true for.
+ */
+export function getTransactionPaidAt(
+  transaction: PaddleTransaction,
+): Date | null {
+  const raw = transaction.billed_at || transaction.created_at;
+  if (!raw) return null;
+  const paidAt = new Date(raw);
+  return Number.isNaN(paidAt.getTime()) ? null : paidAt;
+}
+
 // ============================================================================
 // TRANSACTION PROCESSOR
 // ============================================================================
@@ -128,14 +155,58 @@ export async function processTransactionCompleted(
     // ==========================================
     const subscriptionRepo = createSubscriptionRepository();
 
-    await subscriptionRepo.upsert({
-      user_id: pgUserId,
-      customerId: transaction.customer_id,
-      transactionId: transaction.id,
-      status: 'active',
-      tier: 'premium',
-      source: 'paddle',
-    });
+    const recorded = await subscriptionRepo.upsert(
+      {
+        user_id: pgUserId,
+        customerId: transaction.customer_id,
+        // The paid-for subscription's id must be stored here, not only by the
+        // `subscription.created`/`subscription.updated` webhooks. Those are
+        // exactly the webhooks that get lost, and
+        // `subscriptions.subscription_id` is the identity the hourly sweep
+        // re-reads from Paddle: a stale id there means the sweep would ask
+        // Paddle about a subscription the user has already replaced. Paddle
+        // Billing mints a NEW id on resubscribe (a canceled subscription
+        // cannot be reactivated), so without this line a resubscriber whose
+        // `subscription.created` was lost would be canceled by the sweep while
+        // paying.
+        subscriptionId: transaction.subscription_id,
+        transactionId: transaction.id,
+        status: 'active',
+        tier: 'premium',
+        source: 'paddle',
+      },
+      // This function is called for LIVE webhooks and for REPLAYS (the hourly
+      // job re-lists every transaction Paddle has touched since the watermark,
+      // and creating a chargeback adjustment touches the transaction it
+      // adjusts; the authenticated reconcile endpoint replays on demand). So
+      // the write states the AGE of its money and the repository refuses it
+      // where it would overwrite something newer: it cannot un-cancel a
+      // subscription with money that predates the ending (D-068), and it
+      // cannot re-point the row at a subscription the customer has replaced,
+      // which would hand the hourly sweep a dead id to cancel a paying
+      // customer over. Money billed AFTER the ending still grants: Paddle
+      // keeps billing a subscription it charged back, and that customer has
+      // paid again.
+      {
+        payment: {
+          subscriptionId: transaction.subscription_id,
+          paidAt: getTransactionPaidAt(transaction),
+        },
+      },
+    );
+
+    if (!recorded) {
+      console.log(
+        `[${requestId}] Subscription payment not applied: this money is older than the subscription state it would overwrite (already ended, or the subscription has since been replaced)`,
+        {
+          userId: pgUserId,
+          transactionId: transaction.id,
+          subscriptionId: transaction.subscription_id,
+          paidAt: getTransactionPaidAt(transaction),
+        },
+      );
+      return { type: 'skipped', reason: 'stale_subscription_payment' };
+    }
 
     console.log(`[${requestId}] Processed subscription payment:`, {
       userId: pgUserId,

@@ -167,7 +167,23 @@ describe('GET /api/ai-usage/stats', () => {
 });
 
 describe('GET /api/ai-usage/limit', () => {
-  it('describes the plan allowance in credits (D7), tokens only as the named backstop', async () => {
+  /** The caller's own anniversary window: the 17th, not the 1st. */
+  const WINDOW = {
+    anchor: new Date('2025-03-17T00:00:00.000Z'),
+    start: new Date('2026-08-17T00:00:00.000Z'),
+    resetsAt: new Date('2026-09-17T00:00:00.000Z'),
+  };
+
+  function stubWindow() {
+    const spy = spyOn(
+      AIUsageRepository.prototype,
+      'getAllowanceWindow',
+    ).mockImplementation(async () => WINDOW);
+    restores.push(() => spy.mockRestore());
+    return spy;
+  }
+
+  function stubPremium() {
     const proto = Object.getPrototypeOf(createSubscriptionService()) as {
       getSubscriptionStatus: (id: string) => Promise<unknown>;
     };
@@ -175,6 +191,12 @@ describe('GET /api/ai-usage/limit', () => {
       async () => ({ isPremium: true, tier: 'premium' }) as never,
     );
     restores.push(() => spy.mockRestore());
+    return spy;
+  }
+
+  it('describes the plan allowance in credits (D7), tokens only as the named backstop', async () => {
+    stubPremium();
+    stubWindow();
 
     const res = await aiUsageApp.request('/limit');
     expect(res.status).toBe(200);
@@ -190,5 +212,21 @@ describe('GET /api/ai-usage/limit', () => {
     );
     expect(body.tokenBackstopLimit).toBeGreaterThan(0);
     expectNoDollarStrings(body);
+  });
+
+  it("resets on the caller's own allowance window, not the 1st of next month (D-058)", async () => {
+    stubPremium();
+    const windowSpy = stubWindow();
+
+    const res = await aiUsageApp.request('/limit');
+    const body = (await res.json()) as { resetDate: string };
+
+    // The date must come from the SAME window every allowance gate spends
+    // against, resolved for THIS user - the route used to compute the 1st of
+    // the next calendar month, which is wrong for anyone whose premium
+    // anniversary (or signup day) is not the 1st.
+    expect(windowSpy).toHaveBeenCalledWith(PG_USER_ID);
+    expect(body.resetDate).toBe(WINDOW.resetsAt.toISOString());
+    expect(new Date(body.resetDate).getUTCDate()).not.toBe(1);
   });
 });

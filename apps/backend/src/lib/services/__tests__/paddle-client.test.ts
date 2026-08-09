@@ -20,7 +20,15 @@
  * (Paddle docs: developer.paddle.com error reference).
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  beforeAll,
+  afterAll,
+  mock,
+} from 'bun:test';
 
 // Env vars the transitive imports read at module load. Values are unused
 // because the real Paddle SDK is mocked away below.
@@ -31,21 +39,42 @@ const cancelMock = mock<
   (id: string, opts: { effectiveFrom: string }) => Promise<unknown>
 >(async () => ({}));
 
+// `mock.module` is process-global with no unmock (D-035), so a naked stub of a
+// third-party SDK silently disarms every LATER file that needs the real one -
+// including paddle-api-query.test.ts, which proves what this SDK puts on the
+// wire. The stub therefore SPREADS the real module and delegates back to the
+// real constructor except while this file's own tests are running (the
+// recipes-route flag-gate pattern).
+const realSdk = { ...(await import('@paddle/paddle-node-sdk')) };
+let sdkStubActive = false;
+
 mock.module('@paddle/paddle-node-sdk', () => ({
-  Paddle: class {
-    subscriptions = {
-      cancel: cancelMock,
-    };
-  },
-  Environment: {
-    sandbox: 'sandbox',
-    production: 'production',
-  },
+  ...realSdk,
+  Paddle: function PaddleStub(
+    this: unknown,
+    apiKey: string,
+    options?: unknown,
+  ) {
+    if (!sdkStubActive) {
+      return new (realSdk.Paddle as new (
+        apiKey: string,
+        options?: unknown,
+      ) => unknown)(apiKey, options);
+    }
+    return { subscriptions: { cancel: cancelMock } };
+  } as unknown as typeof realSdk.Paddle,
 }));
 
 const { cancelPaddleSubscription } = await import('../paddle-client');
 
 describe('cancelPaddleSubscription', () => {
+  beforeAll(() => {
+    sdkStubActive = true;
+  });
+  afterAll(() => {
+    sdkStubActive = false;
+  });
+
   beforeEach(() => {
     cancelMock.mockReset();
   });

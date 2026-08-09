@@ -622,14 +622,14 @@ const BuildReviewModal: React.FC<BuildReviewModalProps> = ({
                 data-testid={`build-row-amount-${row.key}`}
                 onIonChange={(e) => setRowAmount(row.key, e.detail.value)}
               />
+              <span
+                className="build-review__row-cadence"
+                data-testid={`build-row-cadence-${row.key}`}
+              >
+                {cadenceEveryLabel(row.cadence)}
+              </span>
             </div>
           </div>
-          <span
-            className="build-review__row-cadence"
-            data-testid={`build-row-cadence-${row.key}`}
-          >
-            {cadenceEveryLabel(row.cadence)}
-          </span>
           {row.kind === 'flow' && (
             <span className="build-review__row-placement">
               {describePlacement(row, proposal, categoryNames)}

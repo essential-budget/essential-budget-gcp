@@ -610,6 +610,13 @@ export const runPaddleReconciliationJob = async (
     transactionsProcessed: result.processed,
     transactionsSkipped: result.skipped,
     transactionsFailed: result.failed,
+    // The subscription leg (D-059) is reported separately: a run that
+    // repaired a missed cancellation is not the same event as one that
+    // replayed a missed purchase, and job_execution_log is where that is
+    // read back.
+    subscriptionsChecked: result.subscriptionsChecked,
+    subscriptionsConverged: result.subscriptionsConverged,
+    subscriptionsFailed: result.subscriptionsFailed,
     errors: result.errors.length > 0 ? result.errors : undefined,
   };
 };

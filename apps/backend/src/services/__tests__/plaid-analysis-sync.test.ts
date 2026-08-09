@@ -1,0 +1,431 @@
+/**
+ * The budget-analysis refresh's per-Item transaction sync (D-065).
+ *
+ * This is the path that shipped the defect: it advanced the Plaid cursor
+ * immediately after the fetch, stored rows afterwards, shared no transaction
+ * between them, dropped `modified`/`removed` while advancing past them, and
+ * filtered the STORED set to one budget's accounts while advancing the whole
+ * Item's cursor. Each of those is pinned below.
+ *
+ * The Plaid client and the repository arrive as parameters, and the database
+ * writes are observed through the persistence module's own deps holder, so no
+ * process-global `mock.module` is needed.
+ */
+import { describe, it, expect, beforeEach, afterEach, spyOn } from 'bun:test';
+import {
+  plaidAnalysisDeps,
+  syncItemTransactionsForAnalysis,
+  syncPlaidDataForAnalysis,
+} from '../plaid-budget.helpers';
+import {
+  plaidSyncPersistenceDeps,
+  type PlaidSyncResultInput,
+} from '../plaid-sync-persistence';
+
+const PG_USER = '22222222-2222-4222-8222-222222222222';
+const ITEM = { id: 'item-uuid', transactions_cursor: 'cursor-old' };
+
+type Call = { op: string; args: unknown[] };
+
+const realDeps = { ...plaidSyncPersistenceDeps };
+const realAnalysisDeps = { ...plaidAnalysisDeps };
+let calls: Call[];
+let cursorWriteError: Error | null;
+
+const record =
+  (op: string) =>
+  async (...args: unknown[]) => {
+    calls.push({ op, args });
+    if (op === 'updateItemCursor' && cursorWriteError) throw cursorWriteError;
+  };
+
+beforeEach(() => {
+  calls = [];
+  cursorWriteError = null;
+
+  plaidSyncPersistenceDeps.transaction = (async (
+    fn: (client: unknown) => Promise<unknown>,
+  ) => {
+    calls.push({ op: 'transaction:begin', args: [] });
+    try {
+      const result = await fn({});
+      calls.push({ op: 'transaction:commit', args: [] });
+      return result;
+    } catch (err) {
+      calls.push({ op: 'transaction:rollback', args: [] });
+      throw err;
+    }
+  }) as unknown as typeof plaidSyncPersistenceDeps.transaction;
+
+  plaidSyncPersistenceDeps.createPlaidRepository = (() =>
+    ({
+      updateItemCursor: record('updateItemCursor'),
+    }) as unknown as ReturnType<
+      typeof plaidSyncPersistenceDeps.createPlaidRepository
+    >) as typeof plaidSyncPersistenceDeps.createPlaidRepository;
+
+  plaidSyncPersistenceDeps.createPlaidSyncRepository = (() =>
+    ({
+      storeSyncedTransactions: record('storeSyncedTransactions'),
+      updateSyncedTransactions: record('updateSyncedTransactions'),
+      removeSyncedTransactions: record('removeSyncedTransactions'),
+    }) as unknown as ReturnType<
+      typeof plaidSyncPersistenceDeps.createPlaidSyncRepository
+    >) as typeof plaidSyncPersistenceDeps.createPlaidSyncRepository;
+});
+
+afterEach(() => {
+  Object.assign(plaidSyncPersistenceDeps, realDeps);
+  Object.assign(plaidAnalysisDeps, realAnalysisDeps);
+});
+
+/** Two accounts on the Item; only the first is linked to the budget. */
+const ITEM_ACCOUNTS = [
+  { id: 'db-linked', account_id: 'plaid-linked' },
+  { id: 'db-other-budget', account_id: 'plaid-other-budget' },
+];
+
+function plaidTx(
+  overrides: Partial<PlaidSyncResultInput['added'][number]> = {},
+): PlaidSyncResultInput['added'][number] {
+  return {
+    transactionId: 'plaid-tx-1',
+    accountId: 'plaid-linked',
+    date: '2026-08-01',
+    name: 'GROCER',
+    merchantName: null,
+    amount: 25,
+    isoCurrencyCode: 'USD',
+    pending: false,
+    ...overrides,
+  };
+}
+
+function deps(
+  result: Partial<PlaidSyncResultInput & { nextCursor: string }> = {},
+  overrides: { syncTransactions?: () => Promise<never> } = {},
+) {
+  return {
+    getAccountsByItemId: async () => ITEM_ACCOUNTS,
+    syncTransactions:
+      overrides.syncTransactions ??
+      (async () => ({
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: 'cursor-new',
+        ...result,
+      })),
+  };
+}
+
+const ops = () => calls.map((c) => c.op);
+const argsOf = (op: string) => calls.find((c) => c.op === op)?.args ?? [];
+
+describe('syncItemTransactionsForAnalysis (D-065)', () => {
+  it('stores the window before it advances the cursor, in one transaction', async () => {
+    const { transactionSyncOk } = await syncItemTransactionsForAnalysis(
+      PG_USER,
+      ITEM,
+      'access-token',
+      deps({ added: [plaidTx()] }),
+    );
+
+    expect(transactionSyncOk).toBe(true);
+    expect(ops()).toEqual([
+      'transaction:begin',
+      'storeSyncedTransactions',
+      'updateSyncedTransactions',
+      'removeSyncedTransactions',
+      'updateItemCursor',
+      'transaction:commit',
+    ]);
+    expect(argsOf('updateItemCursor')).toEqual([
+      PG_USER,
+      ITEM.id,
+      'cursor-new',
+    ]);
+  });
+
+  it('persists modified and removed updates instead of advancing past them', async () => {
+    await syncItemTransactionsForAnalysis(
+      PG_USER,
+      ITEM,
+      'access-token',
+      deps({
+        modified: [plaidTx({ transactionId: 'plaid-tx-2', amount: 31 })],
+        removed: [{ transactionId: 'plaid-tx-3' }],
+      }),
+    );
+
+    const modified = argsOf('updateSyncedTransactions')[1] as Array<{
+      plaidTransactionId: string;
+      amount: number;
+    }>;
+    expect(modified).toHaveLength(1);
+    expect(modified[0].plaidTransactionId).toBe('plaid-tx-2');
+    expect(modified[0].amount).toBe(-3100);
+
+    expect(argsOf('removeSyncedTransactions')[1]).toEqual(['plaid-tx-3']);
+  });
+
+  it('persists every account of the Item, not only the ones this budget links', async () => {
+    // The cursor advances for the whole Item, so a transaction filtered out
+    // here is filtered out forever, including for the other budget that links
+    // the sibling account.
+    await syncItemTransactionsForAnalysis(
+      PG_USER,
+      ITEM,
+      'access-token',
+      deps({
+        added: [
+          plaidTx(),
+          plaidTx({
+            transactionId: 'plaid-tx-sibling',
+            accountId: 'plaid-other-budget',
+          }),
+        ],
+      }),
+    );
+
+    const stored = argsOf('storeSyncedTransactions')[1] as Array<{
+      plaidAccountId: string;
+    }>;
+    expect(stored.map((r) => r.plaidAccountId).sort()).toEqual([
+      'db-linked',
+      'db-other-budget',
+    ]);
+  });
+
+  it('returns the account map so the streams leg reuses one query', async () => {
+    const accountQueries: Array<[string, string]> = [];
+    const { plaidAccountIdToDbId } = await syncItemTransactionsForAnalysis(
+      PG_USER,
+      ITEM,
+      'access-token',
+      {
+        ...deps(),
+        getAccountsByItemId: async (pgUserId, itemId) => {
+          accountQueries.push([pgUserId, itemId]);
+          return ITEM_ACCOUNTS;
+        },
+      },
+    );
+
+    expect(accountQueries).toEqual([[PG_USER, ITEM.id]]);
+    expect(plaidAccountIdToDbId.get('plaid-linked')).toBe('db-linked');
+    expect(plaidAccountIdToDbId.get('plaid-other-budget')).toBe(
+      'db-other-budget',
+    );
+  });
+
+  it('reports a fetch failure without advancing the cursor or throwing', async () => {
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { transactionSyncOk, plaidAccountIdToDbId } =
+        await syncItemTransactionsForAnalysis(PG_USER, ITEM, 'access-token', {
+          ...deps(),
+          syncTransactions: async () => {
+            throw new Error('Plaid 500');
+          },
+        });
+
+      // Not thrown: recurring streams are an independent signal, and the
+      // analysis still runs on stored data.
+      expect(transactionSyncOk).toBe(false);
+      expect(plaidAccountIdToDbId.size).toBe(2);
+      expect(calls).toEqual([]);
+      expect(
+        warnSpy.mock.calls.some(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('Transaction sync failed'),
+        ),
+      ).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('reports a persistence failure and leaves the cursor for the next sync', async () => {
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+    cursorWriteError = new Error('connection reset');
+    try {
+      const { transactionSyncOk } = await syncItemTransactionsForAnalysis(
+        PG_USER,
+        ITEM,
+        'access-token',
+        deps({ added: [plaidTx()] }),
+      );
+
+      expect(transactionSyncOk).toBe(false);
+      expect(ops()).toContain('transaction:rollback');
+      expect(ops()).not.toContain('transaction:commit');
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('writes nothing when Plaid reports no changes at all', async () => {
+    const { transactionSyncOk } = await syncItemTransactionsForAnalysis(
+      PG_USER,
+      ITEM,
+      'access-token',
+      deps({ nextCursor: 'cursor-old' }),
+    );
+
+    expect(transactionSyncOk).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it('carries a first-ever sync through with a null previous cursor', async () => {
+    await syncItemTransactionsForAnalysis(
+      PG_USER,
+      { id: 'fresh-item', transactions_cursor: null },
+      'access-token',
+      deps({ added: [plaidTx()] }),
+    );
+
+    expect(argsOf('updateItemCursor')).toEqual([
+      PG_USER,
+      'fresh-item',
+      'cursor-new',
+    ]);
+  });
+});
+
+describe('syncPlaidDataForAnalysis wiring', () => {
+  const LINK = {
+    plaid_account_id: 'db-linked',
+    budget_account_id: 'budget-account-1',
+    account_name: 'Everyday Checking',
+  };
+
+  function wireAnalysisDeps(overrides: {
+    syncTransactions?: () => Promise<never>;
+    getRecurringTransactions?: () => Promise<never>;
+  }) {
+    plaidAnalysisDeps.createPlaidRepository = (() => ({
+      getBudgetAccountLinks: async () => [LINK],
+      getItemsByUserId: async () => [
+        {
+          id: 'item-uuid',
+          status: 'active',
+          transactions_cursor: 'cursor-old',
+        },
+      ],
+      getAccessToken: async () => 'access-token',
+      getAccountsByItemId: async () => ITEM_ACCOUNTS,
+    })) as unknown as typeof plaidAnalysisDeps.createPlaidRepository;
+    plaidAnalysisDeps.createPlaidSyncRepository = (() => ({
+      upsertRecurringStreams: async () => undefined,
+      deleteOrphanedStreams: async () => undefined,
+      getSyncedTransactionsByAccountIdsSince: async () => [],
+      getActiveStreamsByAccountIds: async () => [],
+    })) as unknown as typeof plaidAnalysisDeps.createPlaidSyncRepository;
+    plaidAnalysisDeps.createPlaidClient = async () => ({
+      syncTransactions:
+        overrides.syncTransactions ??
+        (async () => ({
+          added: [plaidTx()],
+          modified: [],
+          removed: [],
+          nextCursor: 'cursor-new',
+        })),
+      getRecurringTransactions:
+        overrides.getRecurringTransactions ??
+        (async () => ({ inflowStreams: [], outflowStreams: [] })),
+    });
+  }
+
+  it('returns null without touching Plaid when the budget links no accounts', async () => {
+    plaidAnalysisDeps.createPlaidRepository = (() => ({
+      getBudgetAccountLinks: async () => [],
+    })) as unknown as typeof plaidAnalysisDeps.createPlaidRepository;
+    plaidAnalysisDeps.createPlaidClient = async () => {
+      throw new Error('Plaid must not be reached');
+    };
+
+    expect(
+      await syncPlaidDataForAnalysis('user-1', 'budget-1', 'corr-1'),
+    ).toBeNull();
+  });
+
+  it('defaults to the real repositories and Plaid client', async () => {
+    // The deps holder is a TEST seam, not a second implementation: its
+    // defaults must construct the things production uses, or a green suite
+    // would prove nothing about the shipped path.
+    process.env.PLAID_CLIENT_ID ||= 'test-client-id';
+    process.env.PLAID_SECRET ||= 'test-secret';
+    process.env.PLAID_ENV ||= 'sandbox';
+
+    const repo = realAnalysisDeps.createPlaidRepository();
+    expect(typeof repo.getBudgetAccountLinks).toBe('function');
+    expect(typeof repo.getAccountsByItemId).toBe('function');
+
+    const syncRepo = realAnalysisDeps.createPlaidSyncRepository();
+    expect(typeof syncRepo.getSyncedTransactionsByAccountIdsSince).toBe(
+      'function',
+    );
+
+    const client = await realAnalysisDeps.createPlaidClient();
+    expect(typeof client.syncTransactions).toBe('function');
+    expect(typeof client.getRecurringTransactions).toBe('function');
+  });
+
+  it('drives the item window through the shared storage-before-cursor write', async () => {
+    wireAnalysisDeps({});
+
+    const result = await syncPlaidDataForAnalysis(
+      'user-1',
+      'budget-1',
+      'corr-1',
+    );
+
+    expect(ops()).toEqual([
+      'transaction:begin',
+      'storeSyncedTransactions',
+      'updateSyncedTransactions',
+      'removeSyncedTransactions',
+      'updateItemCursor',
+      'transaction:commit',
+    ]);
+    expect(result?.syncStatus.transactionSyncSucceededForAllItems).toBe(true);
+    expect(result?.syncStatus.recurringSyncSucceededForAllItems).toBe(true);
+  });
+
+  it('reports a failed transaction sync in syncStatus and still runs the streams leg', async () => {
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+    let streamsFetched = false;
+    try {
+      wireAnalysisDeps({
+        syncTransactions: async () => {
+          throw new Error('Plaid 500');
+        },
+      });
+      const client = await plaidAnalysisDeps.createPlaidClient();
+      plaidAnalysisDeps.createPlaidClient = async () => ({
+        ...client,
+        getRecurringTransactions: async () => {
+          streamsFetched = true;
+          return { inflowStreams: [], outflowStreams: [] };
+        },
+      });
+
+      const result = await syncPlaidDataForAnalysis(
+        'user-1',
+        'budget-1',
+        'corr-1',
+      );
+
+      expect(result?.syncStatus.transactionSyncSucceededForAllItems).toBe(
+        false,
+      );
+      expect(result?.syncStatus.recurringSyncSucceededForAllItems).toBe(true);
+      expect(streamsFetched).toBe(true);
+      expect(calls).toEqual([]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+});

@@ -146,6 +146,21 @@ const PUBLISHED_COPY_ARTIFACT_PATTERNS: ReadonlyArray<{
     reason:
       'same false removal promise reworded: the category and the History rows stay, the transactions filed with those past events do not',
   },
+  // Retired CLAIM, not vocabulary: free receipt scanning is NOT unconditional.
+  // The free plan gets ONE lifetime grant of RECEIPT_QUOTA_FREE_LIFETIME (10)
+  // scans at sign-up, behind RECEIPT_SCAN_ATTEMPT_CAP_FREE (20) parse
+  // attempts, with no refresh (v2 pricing D1/D3). The REPORTS built from those
+  // scans are genuinely free for everyone, and that sentence must keep
+  // working, so the pattern anchors on scanning being the free thing rather
+  // than on the word "free" near "receipt". Summary sentences are where this
+  // drifts: the detail pages (subscription.md, getting-started.md,
+  // glossary.md) have always been precise.
+  {
+    pattern:
+      /\bscann?ing\b[^.]{0,60}\b(?:stays?|stay|remains?|keeps?|are|is)\s+free\b|\bfree\s+(?:receipt\s+)?scanning\b|\bscanning\b[^.]{0,40}\bfree\s+on\s+all\s+plans\b/gi,
+    reason:
+      'false free-tier claim: scanning is NOT unconditionally free (10 lifetime scans at sign-up, RECEIPT_QUOTA_FREE_LIFETIME). Say the count, e.g. "every account includes 10 receipt scans, granted once at sign-up". Receipt REPORTS are free for everyone and may be described that way.',
+  },
 ];
 
 /**

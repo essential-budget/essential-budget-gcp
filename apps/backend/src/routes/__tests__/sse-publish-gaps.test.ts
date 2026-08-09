@@ -307,6 +307,12 @@ const getItemById = mock<
 const getAccountsByIds = mock<
   (pgUserId: string, accountIds: string[]) => Promise<unknown[]>
 >(async () => [PLAID_ACCOUNT_ROW]);
+// The route persists the Item's WHOLE window (the cursor advances for the
+// Item, not for the requested accounts), so it reads every account of the
+// item, not only the ones the request named.
+const getAccountsByItemId = mock<
+  (pgUserId: string, itemId: string) => Promise<unknown[]>
+>(async () => [PLAID_ACCOUNT_ROW]);
 const getAccessToken = mock<
   (pgUserId: string, itemId: string) => Promise<string | null>
 >(async () => 'access-token');
@@ -338,6 +344,7 @@ mock.module('../../repositories/plaid.repository', () => ({
           unlinkFromBudgetAccount,
           getItemById,
           getAccountsByIds,
+          getAccountsByItemId,
           getAccessToken,
           updateItemCursor,
           updateItemStatus,

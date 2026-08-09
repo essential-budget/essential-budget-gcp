@@ -681,6 +681,50 @@ describe('AI-credit pack recognition (v2 pricing D8)', () => {
     expect(result.source).toBe('paddle_api');
   });
 
+  it('carries the age of the money through the default Paddle read', async () => {
+    // The subscription branch of `processTransactionCompleted` refuses to
+    // un-cancel a subscription with money older than its ending, so a mapping
+    // that dropped `billed_at` would silently turn every client-initiated
+    // reconcile into the conservative case.
+    const { defaultFetchTransaction } = await import(
+      '../credit-reconciliation.service'
+    );
+    const paddle = {
+      transactions: {
+        get: async (id: string) => ({
+          id,
+          status: 'completed',
+          customerId: 'ctm_1',
+          subscriptionId: 'sub_1',
+          currencyCode: 'USD',
+          billedAt: '2026-08-09T09:00:00.000Z',
+          createdAt: '2026-08-09T08:59:00.000Z',
+          customData: { firebase_uid: 'fb-1' },
+          items: [{ price: { id: 'pri_100' } }],
+          details: { totals: { total: '999' } },
+        }),
+      },
+    };
+
+    const mapped = await defaultFetchTransaction(
+      'txn_map',
+      () => paddle as never,
+    );
+
+    expect(mapped).toEqual({
+      id: 'txn_map',
+      status: 'completed',
+      customer_id: 'ctm_1',
+      subscription_id: 'sub_1',
+      currency_code: 'USD',
+      billed_at: '2026-08-09T09:00:00.000Z',
+      created_at: '2026-08-09T08:59:00.000Z',
+      custom_data: { firebase_uid: 'fb-1' },
+      items: [{ price: { id: 'pri_100' } }],
+      details: { totals: { total: '999' } },
+    });
+  });
+
   it('createDefaultReconcileDependencies wires both credit repositories', async () => {
     const { createDefaultReconcileDependencies } = await import(
       '../credit-reconciliation.service'

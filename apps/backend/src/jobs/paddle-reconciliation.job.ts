@@ -1,14 +1,23 @@
 /**
  * Paddle Reconciliation Job
  *
- * Hourly background job that reconciles transactions from Paddle API.
- * Safety net for missed webhooks or client-initiated reconciliations.
+ * Hourly background job that repairs anything the Paddle webhooks missed.
+ * It has TWO legs, because a webhook can be lost in either direction:
+ *
+ *   1. TRANSACTIONS - replay every transaction Paddle updated since the last
+ *      watermark through the idempotent purchase handler, so a missed
+ *      `transaction.completed` still grants what was paid for.
+ *   2. SUBSCRIPTIONS (D-059) - re-read a rotating page of locally-active
+ *      Paddle subscriptions and converge local state onto what Paddle
+ *      reports, so a missed `subscription.canceled` cannot leave a user on
+ *      free premium with per-item Plaid billing running indefinitely.
  *
  * Flow:
  * 1. Read last_synced_at from app_settings
  * 2. Fetch all transactions from Paddle updated since last sync
  * 3. Process completed transactions through idempotent handler
  * 4. Update last_synced_at
+ * 5. Re-verify one page of subscriptions, advancing a rotating cursor
  *
  * Note: Job execution logging is handled by the runJob wrapper in cron-jobs.ts.
  * This function focuses solely on the reconciliation logic.
@@ -19,7 +28,11 @@
  */
 
 import { sql } from '../db/config';
-import { getPaddleClient } from '../lib/services/paddle-client';
+import {
+  buildTransactionsUpdatedSinceQuery,
+  getPaddleClient,
+  PADDLE_TRANSACTION_PAGE_SIZE,
+} from '../lib/services/paddle-client';
 import {
   processTransactionCompleted,
   type PaddleTransaction,
@@ -29,6 +42,12 @@ import {
   createAppSettingsRepository,
   type AppSettingsRepository,
 } from '../repositories/app-settings.repository';
+import {
+  createSubscriptionRepository,
+  SUBSCRIPTION_CURSOR_START,
+  type PaddleSubscriptionRow,
+} from '../repositories/subscription.repository';
+import { reconcileSubscriptionWithPaddle } from '../services/subscription-lifecycle.service';
 import type { Paddle } from '@paddle/paddle-node-sdk';
 
 // ============================================================================
@@ -42,6 +61,12 @@ export interface ReconciliationResult {
   errors: string[];
   /** True if max transactions limit was reached (may have more to process) */
   hasMore?: boolean;
+  /** Subscriptions re-read from Paddle this run (D-059). */
+  subscriptionsChecked: number;
+  /** Subscriptions whose local state was corrected to match Paddle. */
+  subscriptionsConverged: number;
+  /** Subscriptions whose re-verification threw. */
+  subscriptionsFailed: number;
 }
 
 /**
@@ -50,6 +75,30 @@ export interface ReconciliationResult {
  * If this limit is reached, the job will process remaining transactions on next run.
  */
 const MAX_TRANSACTIONS_PER_RUN = 500;
+
+/**
+ * Subscriptions re-read from Paddle per run. The sweep is a rotation, not a
+ * full scan: each hourly run takes the next page by primary key and wraps at
+ * the end, so the Paddle API call budget is bounded no matter how many
+ * subscribers exist and every row is re-verified within a predictable number
+ * of runs.
+ */
+export const MAX_SUBSCRIPTIONS_PER_RUN = 100;
+
+/** app_settings key holding the sweep's rotation cursor. */
+export const SUBSCRIPTION_CURSOR_SETTING = 'paddle_subscription_recheck_cursor';
+
+/**
+ * Log prefix for a reconciliation run that failed. This job is the recovery
+ * path for missed billing webhooks: when IT is broken, nothing else notices.
+ * D-060 shipped a broken query that failed on every hourly run in production
+ * for months with no alert, so failures now emit one greppable line that a
+ * log-based alert policy can match.
+ */
+export const RECONCILIATION_ALERT_PREFIX = '[ALERT] paddle-reconciliation';
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Dependencies that can be injected for testing
@@ -77,6 +126,15 @@ export interface ReconciliationDependencies {
     params: Parameters<typeof processTransactionCompleted>[0],
   ) => Promise<ProcessTransactionResult>;
 
+  /** One rotating page of Paddle-backed subscriptions to re-verify (D-059) */
+  listSubscriptionsForRecheck: (params: {
+    afterId: string;
+    limit: number;
+  }) => Promise<PaddleSubscriptionRow[]>;
+
+  /** Re-read one subscription from Paddle and converge local state onto it */
+  reconcileSubscription: typeof reconcileSubscriptionWithPaddle;
+
   /** Generate a unique job ID */
   generateJobId: () => string;
 }
@@ -93,18 +151,20 @@ export interface ReconciliationDependencies {
  * @param maxTransactions - Maximum number of transactions to fetch (prevents runaway on first run)
  * @returns Transactions and whether there are more to fetch
  */
-async function defaultFetchTransactionsSince(
+export async function defaultFetchTransactionsSince(
   since: Date,
   maxTransactions: number,
+  getClient: () => Paddle = getPaddleClient,
 ): Promise<{ transactions: PaddleTransaction[]; hasMore: boolean }> {
-  const paddle: Paddle = getPaddleClient();
+  const paddle: Paddle = getClient();
   const transactions: PaddleTransaction[] = [];
 
-  const transactionCollection = paddle.transactions.list({
-    updatedAt: `[GTE]${since.toISOString()}`,
-    status: ['completed'],
-    perPage: 200,
-  });
+  // The comparison operator lives in the query KEY, never the value (D-060).
+  // buildTransactionsUpdatedSinceQuery owns that encoding and is pinned
+  // against the real SDK's wire output.
+  const transactionCollection = paddle.transactions.list(
+    buildTransactionsUpdatedSinceQuery(since, PADDLE_TRANSACTION_PAGE_SIZE),
+  );
 
   for await (const txn of transactionCollection) {
     transactions.push({
@@ -113,6 +173,10 @@ async function defaultFetchTransactionsSince(
       customer_id: txn.customerId ?? undefined,
       subscription_id: txn.subscriptionId ?? undefined,
       currency_code: txn.currencyCode ?? undefined,
+      // The age of the money. This leg is a REPLAY, so the handler needs to
+      // know whether a payment predates a cancellation it must not undo.
+      billed_at: txn.billedAt ?? undefined,
+      created_at: txn.createdAt ?? undefined,
       custom_data: txn.customData as { firebase_uid?: string } | undefined,
       items: txn.items?.map((item) => ({
         price: item.price ? { id: item.price.id } : undefined,
@@ -149,6 +213,19 @@ async function defaultGetUserByFirebaseUid(
 }
 
 /**
+ * One rotating page of Paddle-backed subscriptions to re-verify (D-059).
+ * The repository factory is injectable for the same reason the Paddle client
+ * is above: the seam is what lets the default wiring be tested without a
+ * database or a network.
+ */
+export function defaultListSubscriptionsForRecheck(
+  params: { afterId: string; limit: number },
+  createRepo: typeof createSubscriptionRepository = createSubscriptionRepository,
+): Promise<PaddleSubscriptionRow[]> {
+  return createRepo().listSubscriptionsForRecheck(params);
+}
+
+/**
  * Create default dependencies for production use
  */
 export function createDefaultDependencies(): ReconciliationDependencies {
@@ -158,6 +235,8 @@ export function createDefaultDependencies(): ReconciliationDependencies {
       defaultFetchTransactionsSince(since, maxTransactions),
     getUserByFirebaseUid: defaultGetUserByFirebaseUid,
     processTransaction: processTransactionCompleted,
+    listSubscriptionsForRecheck: defaultListSubscriptionsForRecheck,
+    reconcileSubscription: reconcileSubscriptionWithPaddle,
     generateJobId: () => `recon-${Date.now()}`,
   };
 }
@@ -184,6 +263,9 @@ export async function runPaddleReconciliation(
     skipped: 0,
     failed: 0,
     errors: [],
+    subscriptionsChecked: 0,
+    subscriptionsConverged: 0,
+    subscriptionsFailed: 0,
   };
 
   try {
@@ -276,10 +358,125 @@ export async function runPaddleReconciliation(
       new Date().toISOString(),
     );
 
+    // 5. Re-verify a rotating page of subscriptions (D-059)
+    await reconcileSubscriptionPage(deps, jobId, result);
+
     console.log(`[${jobId}] Reconciliation complete:`, result);
+
+    // A run that finished but could not process everything is still a
+    // recovery-path failure: surface it the same way a fatal run is surfaced.
+    if (result.failed > 0 || result.subscriptionsFailed > 0) {
+      console.error(`${RECONCILIATION_ALERT_PREFIX} completed with failures`, {
+        jobId,
+        transactionsFailed: result.failed,
+        subscriptionsFailed: result.subscriptionsFailed,
+        errors: result.errors,
+      });
+    }
+
     return result;
   } catch (error) {
-    console.error(`[${jobId}] Reconciliation job failed:`, error);
+    console.error(
+      `${RECONCILIATION_ALERT_PREFIX} run failed`,
+      {
+        jobId,
+        message: error instanceof Error ? error.message : String(error),
+      },
+      error,
+    );
     throw error;
   }
+}
+
+/**
+ * Re-verify one page of locally-active Paddle subscriptions against the
+ * Paddle API and converge local state onto it (D-059).
+ *
+ * The page is a ROTATION over `subscriptions.id`: the cursor persists in
+ * app_settings between hourly runs and resets to the start once a short page
+ * proves the end was reached. That bounds the Paddle API calls per run while
+ * still re-verifying every row on a predictable cycle.
+ *
+ * Never fatal. A Paddle outage or a single bad row must not lose the
+ * transaction leg's work, which has already been committed and watermarked;
+ * failures are counted, alerted on by the caller, and retried next hour.
+ */
+async function reconcileSubscriptionPage(
+  deps: ReconciliationDependencies,
+  jobId: string,
+  result: ReconciliationResult,
+): Promise<void> {
+  let rows: PaddleSubscriptionRow[];
+  const storedCursor = await deps.appSettingsRepo.get(
+    SUBSCRIPTION_CURSOR_SETTING,
+  );
+  // A malformed stored cursor would make the `::uuid` bind throw and take the
+  // whole sweep down every hour. Restart the rotation instead.
+  const cursor =
+    storedCursor && UUID_PATTERN.test(storedCursor)
+      ? storedCursor
+      : SUBSCRIPTION_CURSOR_START;
+
+  try {
+    rows = await deps.listSubscriptionsForRecheck({
+      afterId: cursor,
+      limit: MAX_SUBSCRIPTIONS_PER_RUN,
+    });
+  } catch (error) {
+    result.subscriptionsFailed++;
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    result.errors.push(`subscription-page: ${message}`);
+    console.error(
+      `[${jobId}] Failed to list subscriptions to re-verify:`,
+      error,
+    );
+    return;
+  }
+
+  for (const row of rows) {
+    result.subscriptionsChecked++;
+    try {
+      const action = await deps.reconcileSubscription({
+        paddleSubscriptionId: row.paddleSubscriptionId as string,
+        localStatus: row.status,
+        // The stored pending cancellation, so the sweep can see when Paddle's
+        // scheduled_change no longer agrees with it (D-061). Its only live
+        // writer is the `subscription.updated` webhook, so this is the leg
+        // that repairs a lost one - in BOTH directions, because the flag
+        // grants no entitlement either way.
+        localCancelAtPeriodEnd: row.cancelAtPeriodEnd,
+        // A sweep never grants an entitlement: see
+        // decideSubscriptionConvergence for why the upgrade direction belongs
+        // to the money-backed transaction leg.
+        allowActivation: false,
+        pgUserId: row.pgUserId,
+        firebaseUid: row.firebaseUid,
+        userEmail: row.email,
+        requestId: jobId,
+      });
+
+      if (action !== 'none') {
+        result.subscriptionsConverged++;
+        console.warn(
+          `[${jobId}] Repaired subscription state Paddle never told us about:`,
+          { userId: row.pgUserId, localStatus: row.status, action },
+        );
+      }
+    } catch (error) {
+      result.subscriptionsFailed++;
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      result.errors.push(`${row.paddleSubscriptionId}: ${message}`);
+      console.error(
+        `[${jobId}] Failed to re-verify subscription ${row.paddleSubscriptionId}:`,
+        error,
+      );
+    }
+  }
+
+  // A short page means the rotation reached the end: start over next run.
+  const nextCursor =
+    rows.length < MAX_SUBSCRIPTIONS_PER_RUN
+      ? SUBSCRIPTION_CURSOR_START
+      : rows[rows.length - 1].rowId;
+  await deps.appSettingsRepo.set(SUBSCRIPTION_CURSOR_SETTING, nextCursor);
 }

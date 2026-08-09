@@ -17,6 +17,12 @@ import { sql, transaction } from '../db/config';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { createPlaidRepository } from '../repositories/plaid.repository';
 import { createPlaidSyncRepository } from '../repositories/plaid-sync.repository';
+import {
+  normalizePlaidSyncResult,
+  persistPlaidSyncBatches,
+  type PlaidSyncResultInput,
+} from './plaid-sync-persistence';
+import type { PlaidRecurringStreamInfo } from './PlaidService';
 import { getPlaidCategoryMapping } from '../utils/plaid-category-map';
 import { mapFrequencyToSchedule } from '../utils/stream-matching';
 import type { FileSection } from '@my-eb-app/shared';
@@ -423,6 +429,116 @@ export interface PlaidAnalysisData {
 const ANALYSIS_LOOKBACK_DAYS = 90;
 
 /**
+ * Pull ONE Plaid Item's transaction window for the analysis refresh and make
+ * it durable: rows first, cursor last, one transaction (D-065). Before that
+ * defect was fixed this path wrote the cursor immediately after the fetch and
+ * stored rows afterwards, with no transaction between them, so any failure in
+ * the gap skipped that window forever; it also dropped `modified` and
+ * `removed` entirely while advancing past them, and filtered the stored set
+ * to one budget's accounts while advancing the whole Item's cursor.
+ *
+ * The account map covers EVERY account of the Item, because the cursor
+ * advances for the Item: anything left out of the persisted batch is left out
+ * forever. The budget-scoped filtering happens at read time in the caller.
+ * The map is returned because the recurring-streams leg needs the same
+ * mapping and must not pay for a second query.
+ *
+ * A transaction-sync failure is reported, not thrown: streams are an
+ * independent signal and the analysis still runs on stored data. Its
+ * dependencies arrive as parameters so the ordering can be unit-tested
+ * without a Plaid client or a database.
+ */
+export async function syncItemTransactionsForAnalysis(
+  pgUserId: string,
+  item: { id: string; transactions_cursor: string | null },
+  accessToken: string,
+  deps: {
+    getAccountsByItemId: (
+      pgUserId: string,
+      itemId: string,
+    ) => Promise<Array<{ id: string; account_id: string }>>;
+    syncTransactions: (
+      accessToken: string,
+      cursor: string | null,
+    ) => Promise<PlaidSyncResultInput & { nextCursor: string }>;
+  },
+): Promise<{
+  plaidAccountIdToDbId: Map<string, string>;
+  transactionSyncOk: boolean;
+}> {
+  const accounts = await deps.getAccountsByItemId(pgUserId, item.id);
+  const plaidAccountIdToDbId = new Map(
+    accounts.map((a) => [a.account_id, a.id]),
+  );
+
+  const cursor = item.transactions_cursor;
+  try {
+    const syncResult = await deps.syncTransactions(accessToken, cursor);
+    const rows = await normalizePlaidSyncResult(
+      syncResult,
+      plaidAccountIdToDbId,
+    );
+    await persistPlaidSyncBatches(pgUserId, [
+      {
+        itemId: item.id,
+        previousCursor: cursor,
+        nextCursor: syncResult.nextCursor,
+        added: rows.added,
+        modified: rows.modified,
+        removed: rows.removed,
+      },
+    ]);
+    return { plaidAccountIdToDbId, transactionSyncOk: true };
+  } catch (txError) {
+    console.warn(
+      `[Budget Analyze] Transaction sync failed for item ${item.id}:`,
+      txError instanceof Error ? txError.message : txError,
+    );
+    return { plaidAccountIdToDbId, transactionSyncOk: false };
+  }
+}
+
+/** The Plaid client the analysis refresh drives. */
+export interface PlaidAnalysisClient {
+  syncTransactions: (
+    accessToken: string,
+    cursor: string | null,
+  ) => Promise<PlaidSyncResultInput & { nextCursor: string }>;
+  getRecurringTransactions: (accessToken: string) => Promise<{
+    inflowStreams: PlaidRecurringStreamInfo[];
+    outflowStreams: PlaidRecurringStreamInfo[];
+  }>;
+}
+
+async function defaultCreatePlaidClient(): Promise<PlaidAnalysisClient> {
+  const rateLimiter = (
+    await import('../services/PlaidRateLimiter')
+  ).getPlaidRateLimiter();
+  return new (await import('../services/PlaidService')).PlaidService(
+    rateLimiter,
+  );
+}
+
+/**
+ * Test seam for the analysis refresh (the established deps-holder pattern:
+ * call-time wrappers, so a live-binding rewire is still honoured). Without it
+ * `syncPlaidDataForAnalysis` can only be exercised with a database and a
+ * Plaid client, which is how its sync leg went untested long enough to ship
+ * D-065.
+ */
+export const plaidAnalysisDeps = {
+  createPlaidRepository: (() => createPlaidRepository()) as () => ReturnType<
+    typeof createPlaidRepository
+  >,
+  createPlaidSyncRepository: (() =>
+    createPlaidSyncRepository()) as () => ReturnType<
+    typeof createPlaidSyncRepository
+  >,
+  createPlaidClient: (() =>
+    defaultCreatePlaidClient()) as () => Promise<PlaidAnalysisClient>,
+};
+
+/**
  * Sync fresh Plaid data and load stored transactions for budget analysis.
  *
  * 1. Finds linked Plaid accounts for the budget
@@ -439,26 +555,8 @@ export async function syncPlaidDataForAnalysis(
   _correlationId: string,
 ): Promise<PlaidAnalysisData | null> {
   // 1. Find linked Plaid accounts
-  const accountLinks = await sql<
-    Array<{
-      plaid_account_id: string;
-      budget_account_id: string;
-      account_name: string;
-    }>
-  >`
-    SELECT pa.id AS plaid_account_id, a.id AS budget_account_id, a.name AS account_name
-    FROM plaid_accounts pa
-    INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
-    INNER JOIN accounts a ON a.plaid_account_id = pa.id
-    WHERE pi.user_id = ${pgUserId}::uuid
-      AND a.budget_id = ${budgetId}::uuid
-      AND EXISTS (
-        SELECT 1 FROM budget_access ba
-        WHERE ba.budget_id = a.budget_id
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-      )
-  `;
+  const linkRepo = plaidAnalysisDeps.createPlaidRepository();
+  const accountLinks = await linkRepo.getBudgetAccountLinks(pgUserId, budgetId);
 
   if (accountLinks.length === 0) {
     return null;
@@ -471,14 +569,9 @@ export async function syncPlaidDataForAnalysis(
 
   // 2. Sync fresh data from Plaid (per-item failure flags rather than aborting)
   try {
-    const plaidRepo = createPlaidRepository();
-    const plaidSyncRepo = createPlaidSyncRepository();
-    const rateLimiter = (
-      await import('../services/PlaidRateLimiter')
-    ).getPlaidRateLimiter();
-    const plaidService = new (
-      await import('../services/PlaidService')
-    ).PlaidService(rateLimiter);
+    const plaidRepo = plaidAnalysisDeps.createPlaidRepository();
+    const plaidSyncRepo = plaidAnalysisDeps.createPlaidSyncRepository();
+    const plaidService = await plaidAnalysisDeps.createPlaidClient();
     const plaidItems = await plaidRepo.getItemsByUserId(pgUserId);
 
     for (const item of plaidItems) {
@@ -487,88 +580,18 @@ export async function syncPlaidDataForAnalysis(
         const accessToken = await plaidRepo.getAccessToken(pgUserId, item.id);
         if (!accessToken) continue;
 
-        // Sync transactions
-        const cursor = item.transactions_cursor;
-        let txSyncOk = true;
+        const { plaidAccountIdToDbId: plaidIdToDbId, transactionSyncOk } =
+          await syncItemTransactionsForAnalysis(pgUserId, item, accessToken, {
+            getAccountsByItemId: (userId, itemId) =>
+              plaidRepo.getAccountsByItemId(userId, itemId),
+            syncTransactions: (token, cursor) =>
+              plaidService.syncTransactions(token, cursor),
+          });
+        if (!transactionSyncOk) transactionSyncSucceededForAllItems = false;
+
+        // Sync recurring streams (an independent signal: a failed transaction
+        // sync must not skip them)
         try {
-          const syncResult = await plaidService.syncTransactions(
-            accessToken,
-            cursor,
-          );
-          if (syncResult.nextCursor !== cursor) {
-            await plaidRepo.updateItemCursor(
-              pgUserId,
-              item.id,
-              syncResult.nextCursor,
-            );
-          }
-
-          // Store new transactions
-          const accounts = await plaidRepo.getAccountsByItemId(
-            pgUserId,
-            item.id,
-          );
-          const plaidIdToDbId = new Map(
-            accounts.map((a) => [a.account_id, a.id]),
-          );
-          const { TransactionNormalizer } = await import(
-            '../services/TransactionNormalizer'
-          );
-
-          for (const tx of syncResult.added) {
-            if (tx.pending) continue;
-            const dbAccountId = plaidIdToDbId.get(tx.accountId);
-            if (!dbAccountId || !linkedPlaidAccountIds.includes(dbAccountId))
-              continue;
-
-            const normalized =
-              await TransactionNormalizer.normalizePlaidTransaction(
-                {
-                  transaction_id: tx.transactionId,
-                  account_id: tx.accountId,
-                  date: tx.date,
-                  name: tx.name,
-                  merchant_name: tx.merchantName,
-                  amount: tx.amount,
-                  iso_currency_code: tx.isoCurrencyCode,
-                  pending: false,
-                },
-                tx.isoCurrencyCode || 'USD',
-              );
-
-            await plaidSyncRepo.storeSyncedTransactions(pgUserId, [
-              {
-                plaidAccountId: dbAccountId,
-                plaidTransactionId: normalized.plaidTransactionId,
-                date: normalized.date,
-                description: normalized.description,
-                amount: normalized.amount,
-                hash: normalized.hash,
-              },
-            ]);
-          }
-        } catch (txError) {
-          txSyncOk = false;
-          transactionSyncSucceededForAllItems = false;
-          console.warn(
-            `[Budget Analyze] Transaction sync failed for item ${item.id}:`,
-            txError instanceof Error ? txError.message : txError,
-          );
-        }
-
-        if (!txSyncOk) {
-          // Continue to streams — independent signal.
-        }
-
-        // Sync recurring streams
-        try {
-          const accounts = await plaidRepo.getAccountsByItemId(
-            pgUserId,
-            item.id,
-          );
-          const plaidIdToDbId = new Map(
-            accounts.map((a) => [a.account_id, a.id]),
-          );
           const { inflowStreams, outflowStreams } =
             await plaidService.getRecurringTransactions(accessToken);
           const allStreams = [
@@ -644,7 +667,7 @@ export async function syncPlaidDataForAnalysis(
 
   // 3. Load stored transactions (within the 90-day coverage window) and
   //    streams in parallel via repository
-  const readSyncRepo = createPlaidSyncRepository();
+  const readSyncRepo = plaidAnalysisDeps.createPlaidSyncRepository();
   const sinceDate = new Date(
     Date.now() - ANALYSIS_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
   );

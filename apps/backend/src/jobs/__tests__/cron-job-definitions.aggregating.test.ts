@@ -221,6 +221,9 @@ describe('paddle-reconciliation', () => {
       skipped: number;
       failed: number;
       errors: string[];
+      subscriptionsChecked: number;
+      subscriptionsConverged: number;
+      subscriptionsFailed: number;
     }> = {},
   ) => ({
     runPaddleReconciliation: async () => ({
@@ -228,6 +231,9 @@ describe('paddle-reconciliation', () => {
       skipped: 2,
       failed: 1,
       errors: [] as string[],
+      subscriptionsChecked: 10,
+      subscriptionsConverged: 1,
+      subscriptionsFailed: 0,
       ...overrides,
     }),
   });
@@ -242,7 +248,28 @@ describe('paddle-reconciliation', () => {
       transactionsProcessed: 4,
       transactionsSkipped: 2,
       transactionsFailed: 1,
+      subscriptionsChecked: 10,
+      subscriptionsConverged: 1,
+      subscriptionsFailed: 0,
       errors: undefined,
+    });
+  });
+
+  it('reports the subscription recovery leg separately (D-059)', async () => {
+    // A repaired cancellation is a different event from a replayed purchase,
+    // and job_execution_log is where that difference is read back.
+    const result = await runPaddleReconciliationJob(
+      reconciliation({
+        subscriptionsChecked: 100,
+        subscriptionsConverged: 3,
+        subscriptionsFailed: 2,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      subscriptionsChecked: 100,
+      subscriptionsConverged: 3,
+      subscriptionsFailed: 2,
     });
   });
 

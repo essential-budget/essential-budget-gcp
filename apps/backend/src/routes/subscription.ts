@@ -8,13 +8,15 @@ import { requireAuth } from '../middleware/auth';
 import { createSubscriptionRepository } from '../repositories/subscription.repository';
 import { createUserRepository } from '../repositories/user.repository';
 import { createSubscriptionService } from '../lib/services/subscription.service';
-import { handlePremiumExpiration } from '../lib/services/premium-expiration.service';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditsService } from '../services/credits.service';
 import { createAiCreditsService } from '../services/ai-credits.service';
 import { processTransactionCompleted } from '../services/transaction-processor';
+import {
+  applySubscriptionAdjustment,
+  applySubscriptionCanceled,
+} from '../services/subscription-lifecycle.service';
 import { sql } from '../db/config';
-import { removePlaidConnectionsForUser } from '../services/plaid-teardown.service';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { CustomerPortalSession } from '@paddle/paddle-node-sdk';
@@ -403,90 +405,21 @@ app.post('/webhook', async (c) => {
           email: user.eml,
         });
 
-        // Update subscription to canceled
-        const subscriptionRepo = createSubscriptionRepository({
-          correlationId: requestId,
-        });
-        await subscriptionRepo.upsert({
-          user_id: user.id,
-          status: 'canceled',
-          tier: 'free',
+        // The cancellation consequence chain (record + premium expiration +
+        // credit revocation + Plaid teardown) lives in one shared service so
+        // the reconciliation sweep (D-059) and the chargeback path (D-068)
+        // apply exactly the same consequences as this webhook.
+        const cancellation = await applySubscriptionCanceled({
+          pgUserId: user.id,
+          firebaseUid,
+          userEmail: user.eml ?? '',
+          requestId,
         });
         console.log(`[${requestId}] ✅ Subscription canceled in database:`, {
           firebaseUid,
           userId: user.id,
-          tier: 'free',
+          ...cancellation,
         });
-
-        // Handle premium expiration consequences (demote owners, revoke shares)
-        const expirationResult = await handlePremiumExpiration(user.id, {});
-        console.log(`[${requestId}] 🔄 Premium expiration handled:`, {
-          userId: user.id,
-          budgetsProcessed: expirationResult.budgetsProcessed,
-          ownerDemotions: expirationResult.ownerDemotions,
-          sharesRevoked: expirationResult.sharesRevoked,
-          errors:
-            expirationResult.errors.length > 0
-              ? expirationResult.errors
-              : undefined,
-        });
-
-        // Revoke all credits when subscription is canceled
-        const creditsServiceForCancel = createCreditsService();
-
-        try {
-          const creditsRevoked =
-            await creditsServiceForCancel.revokeCreditsOnSubscriptionCancel(
-              user.id,
-              firebaseUid,
-              user.eml ?? '',
-            );
-
-          if (creditsRevoked > 0) {
-            console.log(
-              `[${requestId}] ✅ Revoked ${creditsRevoked} credits for user ${user.id} (subscription canceled)`,
-            );
-          } else {
-            console.log(
-              `[${requestId}] ℹ️ No credits to revoke for user ${user.id}`,
-            );
-          }
-        } catch (error) {
-          console.error(`[${requestId}] ❌ Failed to revoke credits:`, error);
-          // Don't throw - subscription was canceled, revocation is secondary
-        }
-
-        // Disconnect all Plaid connections (unlink accounts + remove items).
-        // An item Plaid did not confirm as removed keeps its local row
-        // (D-013): the encrypted access token is the only way to stop
-        // Plaid's per-item billing, so deleting it during a Plaid outage
-        // would strand a billable Item forever. The nightly reaper retries
-        // canceled subscriptions' leftover rows immediately, without the
-        // lapse grace period.
-        try {
-          const teardown = await removePlaidConnectionsForUser(user.id, {
-            keepOnRemoteFailure: true,
-          });
-          if (teardown.removed > 0) {
-            console.log(
-              `[${requestId}] ✅ Disconnected ${teardown.removed} Plaid item(s) for user ${user.id}`,
-            );
-          }
-          if (teardown.retained > 0) {
-            console.warn(
-              `[${requestId}] ⚠️ ${teardown.retained} Plaid item(s) kept for the reaper to retry`,
-            );
-          }
-          for (const failure of teardown.failures) {
-            console.warn(
-              `[${requestId}] ⚠️ Plaid did not confirm removal: ${failure}`,
-            );
-          }
-        } catch (error) {
-          console.error(`[${requestId}] ❌ Failed to disconnect Plaid:`, error);
-          // Don't throw - subscription cancellation is the primary action;
-          // the nightly reaper retries the rows this attempt left behind
-        }
 
         break;
       }
@@ -533,9 +466,16 @@ app.post('/webhook', async (c) => {
         const subscriptionRepo = createSubscriptionRepository({
           correlationId: requestId,
         });
+        // The tier is stated rather than left to the repository's insert
+        // default: on an existing row an omitted field is a no-op, and a
+        // `past_due` user must land on the same {past_due, free} state the
+        // `subscription.updated` webhook and the reconciliation sweep write.
+        // `subscription.updated` sets it back to 'premium' if dunning
+        // recovers the payment.
         await subscriptionRepo.upsert({
           user_id: user.id,
           status: 'past_due',
+          tier: 'free',
         });
         console.log(`[${requestId}] ⚠️ Set subscription to past_due:`, {
           firebaseUid,
@@ -566,6 +506,22 @@ app.post('/webhook', async (c) => {
           break;
         }
 
+        // An adjustment tied to a SUBSCRIPTION is an entitlement question,
+        // not a credit-pack question (D-068). It used to log "no credit
+        // action needed" and change nothing, so an approved chargeback left
+        // the user premium after clawing the payment back.
+        if (adjustment.subscription_id) {
+          const outcome = await applySubscriptionAdjustment({
+            adjustment,
+            requestId,
+          });
+          console.log(
+            `[${requestId}] 💳 Subscription ${adjustment.action} handled:`,
+            outcome,
+          );
+          break;
+        }
+
         if (
           adjustment.action !== 'refund' &&
           adjustment.action !== 'chargeback'
@@ -576,8 +532,7 @@ app.post('/webhook', async (c) => {
           break;
         }
 
-        // Check if this is a one-time purchase refund (no subscription_id)
-        if (!adjustment.subscription_id) {
+        {
           // For one-time purchase refunds, we look up the user from the
           // original transaction id. Both processors are no-ops when the
           // transaction is not theirs, so trying each covers icon-credit
@@ -605,10 +560,6 @@ app.post('/webhook', async (c) => {
             );
             // Don't throw - acknowledge webhook
           }
-        } else {
-          console.log(
-            `[${requestId}] ⚠️ Subscription ${adjustment.action} - no credit action needed`,
-          );
         }
 
         break;

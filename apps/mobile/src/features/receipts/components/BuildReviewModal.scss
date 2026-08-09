@@ -85,11 +85,19 @@
     color: var(--ion-text-color);
   }
 
+  // Amount + cadence share ONE line on the right of the row. The cadence used
+  // to be a block after &__row-main, which forced a second full-width line and
+  // pushed the evidence lines down, leaving a gap under the name.
   &__row-amount {
-    max-width: 9rem;
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: $r-space-2;
+    min-width: 0;
 
     ion-input {
       text-align: right;
+      max-width: 6.5rem;
     }
   }
 
@@ -106,7 +114,7 @@
   &__row-cadence {
     font-size: $r-text-sub;
     color: var(--ion-color-medium);
-    text-align: right;
+    white-space: nowrap;
   }
 
   // The backdate/History preview (E5/E7): the one forward-looking promise in

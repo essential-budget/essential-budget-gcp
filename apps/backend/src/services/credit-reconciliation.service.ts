@@ -62,10 +62,17 @@ export interface ReconcileDependencies {
 // DEFAULT DEPENDENCIES
 // ============================================================================
 
-async function defaultFetchTransaction(
+/**
+ * Read one transaction from Paddle and map it onto the processor's shape.
+ * The Paddle client is injectable for the same reason the reconciliation job
+ * injects its own: the seam is what lets this mapping be pinned without a
+ * network, and a dropped field here is silent everywhere it matters.
+ */
+export async function defaultFetchTransaction(
   transactionId: string,
+  getClient: () => Paddle = getPaddleClient,
 ): Promise<PaddleTransaction | null> {
-  const paddle: Paddle = getPaddleClient();
+  const paddle: Paddle = getClient();
   const transaction = await paddle.transactions.get(transactionId);
 
   return {
@@ -74,6 +81,9 @@ async function defaultFetchTransaction(
     customer_id: transaction.customerId ?? undefined,
     subscription_id: transaction.subscriptionId ?? undefined,
     currency_code: transaction.currencyCode ?? undefined,
+    // The age of the money, for the subscription branch of the handler.
+    billed_at: transaction.billedAt ?? undefined,
+    created_at: transaction.createdAt ?? undefined,
     custom_data: transaction.customData as
       | { firebase_uid?: string }
       | undefined,

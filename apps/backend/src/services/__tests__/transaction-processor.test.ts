@@ -8,6 +8,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test';
+// Type-only: erased at runtime, so it does not disturb the mock ordering below.
+import type { SubscriptionWriteGuard } from '../../repositories/subscription.repository';
 
 // Mock the dependencies
 const mockCreditsService = {
@@ -19,8 +21,17 @@ const mockAiCreditsService = {
   processRefund: mock(() => Promise.resolve()),
 };
 
+// The real repository returns the written row, and null ONLY when a guarded
+// write applied to no row. The default here must therefore be a row: a mock
+// that resolves undefined would make every subscription payment look refused.
 const mockSubscriptionRepo = {
-  upsert: mock(() => Promise.resolve()),
+  upsert: mock(
+    (
+      _data: Record<string, unknown>,
+      _guard?: SubscriptionWriteGuard,
+    ): Promise<unknown> =>
+      Promise.resolve({ id: 'sub-row-1', status: 'active', tier: 'premium' }),
+  ),
 };
 
 // bun's mock.module is process-global with no unmock, and file PRELOADING can
@@ -87,7 +98,10 @@ describe('Transaction Processor Service', () => {
     mockCreditsService.processPurchase.mockClear();
     mockAiCreditsService.processPurchase.mockClear();
     mockAiCreditsService.processRefund.mockClear();
-    mockSubscriptionRepo.upsert.mockClear();
+    mockSubscriptionRepo.upsert.mockReset();
+    mockSubscriptionRepo.upsert.mockImplementation(() =>
+      Promise.resolve({ id: 'sub-row-1', status: 'active', tier: 'premium' }),
+    );
   });
 
   afterEach(() => {
@@ -262,6 +276,7 @@ describe('Transaction Processor Service', () => {
           status: 'completed',
           subscription_id: 'sub_123',
           customer_id: 'cust_123',
+          billed_at: '2026-08-09T12:00:00.000Z',
         };
 
         const result = await processTransactionCompleted({
@@ -275,11 +290,112 @@ describe('Transaction Processor Service', () => {
           expect.objectContaining({
             user_id: 'user-123',
             customerId: 'cust_123',
+            subscriptionId: 'sub_123',
             transactionId: 'txn_sub123',
             status: 'active',
             tier: 'premium',
             source: 'paddle',
           }),
+          // The write carries the age of the money, so the repository can
+          // refuse a replay that would un-cancel a written-off subscription.
+          {
+            payment: {
+              subscriptionId: 'sub_123',
+              paidAt: new Date('2026-08-09T12:00:00.000Z'),
+            },
+          },
+        );
+      });
+
+      it('falls back to created_at, and reports no timestamp at all rather than an invalid date', async () => {
+        await processTransactionCompleted({
+          ...baseParams,
+          transaction: {
+            id: 'txn_created_only',
+            status: 'completed',
+            subscription_id: 'sub_123',
+            created_at: '2026-08-09T11:00:00.000Z',
+          },
+        });
+
+        expect(mockSubscriptionRepo.upsert.mock.calls[0][1]).toEqual({
+          payment: {
+            subscriptionId: 'sub_123',
+            paidAt: new Date('2026-08-09T11:00:00.000Z'),
+          },
+        });
+
+        mockSubscriptionRepo.upsert.mockClear();
+        await processTransactionCompleted({
+          ...baseParams,
+          transaction: {
+            id: 'txn_bad_date',
+            status: 'completed',
+            subscription_id: 'sub_123',
+            billed_at: 'not-a-date',
+          },
+        });
+
+        // An Invalid Date would bind as a value no comparison is ever true
+        // for; null says "unknown", which the statement treats as the
+        // conservative case rather than as a passing comparison.
+        expect(mockSubscriptionRepo.upsert.mock.calls[0][1]).toEqual({
+          payment: { subscriptionId: 'sub_123', paidAt: null },
+        });
+      });
+
+      it('reports a refused replay as skipped instead of as a granted subscription', async () => {
+        // The repository refuses the write when this money is older than the
+        // state it would overwrite: the row already wrote this subscription
+        // off (an approved chargeback, D-068, replayed by the hourly job an
+        // hour later), or the row has since moved to a subscription this
+        // payment never bought. The processor must not then tell its caller a
+        // subscription payment was processed.
+        mockSubscriptionRepo.upsert.mockImplementation(() =>
+          Promise.resolve(null),
+        );
+
+        const result = await processTransactionCompleted({
+          ...baseParams,
+          transaction: {
+            id: 'txn_charged_back',
+            status: 'completed',
+            subscription_id: 'sub_123',
+            billed_at: '2026-07-09T12:00:00.000Z',
+          },
+        });
+
+        expect(result).toEqual({
+          type: 'skipped',
+          reason: 'stale_subscription_payment',
+        });
+      });
+
+      it('stores the paid-for subscription id, so the sweep never re-reads a dead one', async () => {
+        // The money path has to keep `subscriptions.subscription_id` current.
+        // Only `subscription.created`/`updated` used to write it, and those
+        // are exactly the webhooks the recovery job exists because they get
+        // lost: a resubscriber (Paddle Billing mints a NEW id, a canceled
+        // subscription cannot be reactivated) would otherwise be left with
+        // the dead id on an active, paid row, and the hourly sweep would ask
+        // Paddle about the dead one and cancel a paying customer.
+        await processTransactionCompleted({
+          ...baseParams,
+          transaction: {
+            id: 'txn_resub',
+            status: 'completed',
+            subscription_id: 'sub_new_after_resubscribe',
+            customer_id: 'cust_123',
+          },
+        });
+
+        expect(mockSubscriptionRepo.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            subscriptionId: 'sub_new_after_resubscribe',
+            status: 'active',
+            tier: 'premium',
+          }),
+          expect.anything(),
         );
       });
 

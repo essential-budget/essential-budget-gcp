@@ -4,6 +4,7 @@
  */
 
 import { Paddle, Environment } from '@paddle/paddle-node-sdk';
+import type { ListTransactionQueryParameters } from '@paddle/paddle-node-sdk';
 import { createHmac, timingSafeEqual } from 'crypto';
 
 let _paddle: Paddle | null = null;
@@ -40,6 +41,43 @@ export const getPaddleClient = (): Paddle => {
 
   return _paddle;
 };
+
+/**
+ * Page size for the reconciliation sweep's List Transactions call.
+ * Paddle's documented maximum per page is 200.
+ */
+export const PADDLE_TRANSACTION_PAGE_SIZE = 200;
+
+/**
+ * Build the List Transactions query the hourly reconciliation sweep uses to
+ * find every transaction Paddle updated since the last watermark.
+ *
+ * THE ONE RULE THIS FUNCTION EXISTS TO ENFORCE (defect D-060): a Paddle
+ * comparison operator belongs in the query-parameter KEY, never in the value.
+ * Paddle's List Transactions reference documents the filter as
+ * `updated_at[GTE]=2023-04-18T17:03:26`; the SDK mirrors that by declaring
+ * `'updatedAt[GTE]'` as its own key on `ListTransactionQueryParameters` and
+ * snake-casing the key at serialization time.
+ * (https://developer.paddle.com/api-reference/transactions/list-transactions)
+ *
+ * The job originally sent the operator inside the value
+ * (``updatedAt: `[GTE]${iso}` ``), which serializes to
+ * `updated_at=%5BGTE%5D<iso>`; Paddle answers "Invalid timestamp as a query
+ * parameter", so the safety net for missed purchase webhooks failed on every
+ * hourly run from the day it shipped until this fix. The return type is bound
+ * to the SDK's own parameter type, so a future typo in the operator key is a
+ * compile error rather than a silent hourly outage.
+ */
+export function buildTransactionsUpdatedSinceQuery(
+  since: Date,
+  perPage: number = PADDLE_TRANSACTION_PAGE_SIZE,
+): ListTransactionQueryParameters {
+  return {
+    'updatedAt[GTE]': since.toISOString(),
+    status: ['completed'],
+    perPage,
+  };
+}
 
 /**
  * Verify Paddle webhook signature using HMAC SHA256

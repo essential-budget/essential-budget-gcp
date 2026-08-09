@@ -126,14 +126,24 @@ app.get('/stats', requirePremium, async (c) => {
  * Get the caller's monthly allowance. The user-facing description speaks
  * credits (D7); the token limit rides along as the internal backstop figure
  * for diagnostics.
+ *
+ * `resetDate` is the END of the caller's own allowance window, resolved
+ * through the same `getAllowanceWindow` that every gate spends against
+ * (defect D-058). Allowances reset on the day of month Premium was first
+ * activated, falling back to the signup day - never the 1st of the calendar
+ * month, which this route used to report and which is wrong for roughly
+ * twenty-nine users in thirty.
  */
 app.get('/limit', requireAuth, async (c) => {
   const pgUserId = c.get('pgUserId');
   const { createSubscriptionService } = await import(
     '../lib/services/subscription.service'
   );
-  const status =
-    await createSubscriptionService().getSubscriptionStatus(pgUserId);
+  const aiUsageRepo = createAIUsageRepository(getRepositoryOptions(c));
+  const [status, window] = await Promise.all([
+    createSubscriptionService().getSubscriptionStatus(pgUserId),
+    aiUsageRepo.getAllowanceWindow(pgUserId),
+  ]);
   const tokenBackstopLimit = getMonthlyTokenLimit(status.isPremium);
 
   return c.json({
@@ -141,11 +151,7 @@ app.get('/limit', requireAuth, async (c) => {
     creditsMonthly: AI_CREDITS_MONTHLY,
     description: `Your plan includes ${AI_CREDITS_MONTHLY} AI credits per month`,
     tokenBackstopLimit,
-    resetDate: new Date(
-      new Date().getFullYear(),
-      new Date().getMonth() + 1,
-      1,
-    ).toISOString(),
+    resetDate: window.resetsAt.toISOString(),
   });
 });
 

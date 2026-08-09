@@ -290,6 +290,37 @@ test.describe('Marketing screenshots', () => {
    * captures use). Tablet is skipped: the feature page pairs one phone and
    * one desktop image, matching the Learn screenshot pairs.
    */
+  // Home-page carousel slide (marketingFeatureNames), so unlike the feature
+  // page pair below this one MUST also capture at tablet: the carousel's
+  // <picture> has a tablet <source>, and a missing -Tablet.jpg 404s between
+  // 769px and 1024px. The Build review is the slide because it is the view
+  // that only this feature has; the Receipts list alone reads as any receipt
+  // app.
+  test('captures ReceiptBudgeting', async ({ browser }, testInfo) => {
+    test.setTimeout(360_000);
+    const context = await browser.newContext({
+      viewport: testInfo.project.use.viewport,
+    });
+    const fixture = await stageReadyReceiptsFirstBudget(context);
+    try {
+      const { page, budgetId } = fixture;
+      await captureMarketingPair(
+        page,
+        testInfo,
+        'ReceiptBudgeting',
+        async () => {
+          await showReceiptsSync(page, budgetId);
+          await openBuildReview(page);
+        },
+        undefined,
+        (target) => target.locator('ion-modal.show-modal').last(),
+      );
+    } finally {
+      await fixture.dispose();
+      await context.close();
+    }
+  });
+
   test('captures the Receipt-Based Budgeting feature views', async ({
     browser,
   }, testInfo) => {

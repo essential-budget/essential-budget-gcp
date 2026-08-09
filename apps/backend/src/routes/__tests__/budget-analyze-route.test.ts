@@ -89,22 +89,32 @@ mock.module('../../services/plaid-budget.helpers', () => ({
             ...a: never[]
           ) => unknown
         )(...args)) as typeof realPlaidHelpersBarrel.getBudgetPlaidLinkState,
-  syncPlaidDataForAnalysis: async () =>
-    plaidDataNull
-      ? null
-      : {
-          analysisStreams: [],
-          recentTransactions: [],
-          accountSections: [],
-          promptStreams: [],
-          accountIdToName: new Map([[ACC, 'Checking']]),
-          syncStatus: {
-            oldestTransactionDate: new Date('2026-01-01T12:00:00.000Z'),
-            newestTransactionDate: new Date('2026-07-01T12:00:00.000Z'),
-            recurringSyncSucceededForAllItems: true,
-            transactionSyncSucceededForAllItems: true,
-          },
-        },
+  // Gated on routeMockActive like every other stub in this barrel: an
+  // ungated stub here is process-global, so the service's own suite
+  // (plaid-analysis-sync.test.ts) would call this canned shape instead of the
+  // real function and pass on nothing (D-034/D-035 class).
+  syncPlaidDataForAnalysis: (async (...args: never[]) =>
+    routeMockActive
+      ? plaidDataNull
+        ? null
+        : {
+            analysisStreams: [],
+            recentTransactions: [],
+            accountSections: [],
+            promptStreams: [],
+            accountIdToName: new Map([[ACC, 'Checking']]),
+            syncStatus: {
+              oldestTransactionDate: new Date('2026-01-01T12:00:00.000Z'),
+              newestTransactionDate: new Date('2026-07-01T12:00:00.000Z'),
+              recurringSyncSucceededForAllItems: true,
+              transactionSyncSucceededForAllItems: true,
+            },
+          }
+      : (
+          realPlaidHelpersBarrel.syncPlaidDataForAnalysis as (
+            ...a: never[]
+          ) => unknown
+        )(...args)) as typeof realPlaidHelpersBarrel.syncPlaidDataForAnalysis,
 }));
 
 const realTelemetry = {

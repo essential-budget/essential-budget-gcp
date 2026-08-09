@@ -29,10 +29,17 @@ import { sendEmail, brandedEmailHtml } from '../services/email.service';
  * rows immediately, with no grace and no warning.
  *
  * So this job is a safety net, not a second deletion policy. It finishes the
- * cancellations a Plaid outage interrupted, and it catches the case the
- * webhook path cannot: a `subscription.canceled` that never arrived. Those
- * Items bill forever, and the reconciliation job that might otherwise have
- * noticed is paused in production.
+ * cancellations a Plaid outage interrupted.
+ *
+ * It does NOT catch a `subscription.canceled` that never arrived, and never
+ * could: its selection is `COALESCE(s.status,'free') <> 'active'`, and a lost
+ * cancellation leaves the row `active`. That gap is D-059, and it is closed
+ * elsewhere - the hourly `paddle-reconciliation` job re-verifies a rotating
+ * page of live subscriptions against the Paddle API and converges the row to
+ * `canceled`, at which point this reaper sees it. (This paragraph previously
+ * claimed the opposite AND that the reconciliation job was paused in
+ * production; both were wrong. See
+ * docs/core-platform/features/subscriptions/billing-recovery.md.)
  */
 
 /**

@@ -26,11 +26,12 @@ import {
   type PlaidAccountRow,
 } from '../repositories/plaid.repository';
 import { createPlaidSyncRepository } from '../repositories/plaid-sync.repository';
-import { transaction } from '../db/config';
 import {
-  TransactionNormalizer,
-  type NormalizedTransactionWithAccount,
-} from '../services/TransactionNormalizer';
+  normalizePlaidSyncResult,
+  persistPlaidSyncBatches,
+  type PlaidSyncBatch,
+} from '../services/plaid-sync-persistence';
+import type { NormalizedTransactionWithAccount } from '../services/TransactionNormalizer';
 import {
   getPlaidRateLimiter,
   PlaidRateLimitExceededError,
@@ -173,7 +174,7 @@ app.post(
       const accountsByItem = groupAccountsByItem(accounts);
 
       // 3. Fetch and normalize transactions for each item
-      const cursorUpdates: Array<{ itemId: string; cursor: string }> = [];
+      const syncBatches: PlaidSyncBatch[] = [];
       const allTransactions: NormalizedTransactionWithAccount[] = [];
       const accountSummaries: Array<{
         accountId: string;
@@ -218,113 +219,40 @@ app.post(
             90, // days_requested for initial sync
           );
 
-          // Track cursor update - will be applied LAST after all DB operations succeed
-          cursorUpdates.push({
+          // The cursor advances for the whole Item, so the batch we persist
+          // must cover EVERY account of the Item, not just the accounts this
+          // request asked about: anything left out of the batch is skipped
+          // forever (see services/plaid-sync-persistence.ts). Request-scoped
+          // filtering below applies only to the RESPONSE view.
+          const allItemAccounts = await plaidRepo.getAccountsByItemId(
+            pgUserId,
+            item.id,
+          );
+          const plaidAccountIdToDbId = new Map<string, string>(
+            allItemAccounts.map((a) => [a.account_id, a.id]),
+          );
+
+          const rows = await normalizePlaidSyncResult(
+            syncResult,
+            plaidAccountIdToDbId,
+          );
+
+          // Persisted LAST, after every Item is fetched, storage before cursor.
+          syncBatches.push({
             itemId: item.id,
-            cursor: syncResult.nextCursor,
+            previousCursor: item.transactions_cursor,
+            nextCursor: syncResult.nextCursor,
+            added: rows.added,
+            modified: rows.modified,
+            removed: rows.removed,
           });
 
-          // Create a map from Plaid account_id to our database account
-          const plaidAccountIdToDbAccount = new Map<string, PlaidAccountRow>();
-          for (const account of itemAccounts) {
-            plaidAccountIdToDbAccount.set(account.account_id, account);
-          }
-
-          // Filter to only requested accounts
-          const requestedPlaidAccountIds = new Set(
-            itemAccounts.map((a) => a.account_id),
-          );
-
-          // Process added transactions
-          const relevantAdded = syncResult.added.filter((tx) =>
-            requestedPlaidAccountIds.has(tx.accountId),
-          );
-
-          // Normalize and track account for each transaction
-          for (const tx of relevantAdded) {
-            if (tx.pending) continue; // Skip pending transactions
-
-            const dbAccount = plaidAccountIdToDbAccount.get(tx.accountId);
-            if (!dbAccount) continue;
-
-            const normalized =
-              await TransactionNormalizer.normalizePlaidTransaction(
-                {
-                  transaction_id: tx.transactionId,
-                  account_id: tx.accountId,
-                  date: tx.date,
-                  name: tx.name,
-                  merchant_name: tx.merchantName,
-                  amount: tx.amount,
-                  iso_currency_code: tx.isoCurrencyCode,
-                  pending: tx.pending,
-                },
-                tx.isoCurrencyCode || 'USD',
-              );
-
-            allTransactions.push({
-              ...normalized,
-              plaidAccountId: dbAccount.id,
-            });
-          }
-
-          // Handle modified transactions
-          if (syncResult.modified.length > 0) {
-            const modifiedToUpdate: Array<{
-              plaidAccountId: string;
-              plaidTransactionId: string;
-              date: string;
-              description: string;
-              amount: number;
-              hash: string;
-            }> = [];
-
-            for (const tx of syncResult.modified) {
-              if (tx.pending) continue;
-              if (!requestedPlaidAccountIds.has(tx.accountId)) continue;
-
-              const dbAccount = plaidAccountIdToDbAccount.get(tx.accountId);
-              if (!dbAccount) continue;
-
-              const normalized =
-                await TransactionNormalizer.normalizePlaidTransaction(
-                  {
-                    transaction_id: tx.transactionId,
-                    account_id: tx.accountId,
-                    date: tx.date,
-                    name: tx.name,
-                    merchant_name: tx.merchantName,
-                    amount: tx.amount,
-                    iso_currency_code: tx.isoCurrencyCode,
-                    pending: tx.pending,
-                  },
-                  tx.isoCurrencyCode || 'USD',
-                );
-
-              modifiedToUpdate.push({
-                plaidAccountId: dbAccount.id,
-                plaidTransactionId: normalized.plaidTransactionId,
-                date: normalized.date,
-                description: normalized.description,
-                amount: normalized.amount,
-                hash: normalized.hash,
-              });
-            }
-
-            if (modifiedToUpdate.length > 0) {
-              await plaidSyncRepo.updateSyncedTransactions(
-                pgUserId,
-                modifiedToUpdate,
-              );
-            }
-          }
-
-          // Handle removed transactions
-          if (syncResult.removed.length > 0) {
-            await plaidSyncRepo.removeSyncedTransactions(
-              pgUserId,
-              syncResult.removed.map((r) => r.transactionId),
-            );
+          // The response (and its per-account summaries) covers only the
+          // accounts this request selected.
+          const requestedDbAccountIds = new Set(itemAccounts.map((a) => a.id));
+          for (const row of rows.added) {
+            if (!requestedDbAccountIds.has(row.plaidAccountId)) continue;
+            allTransactions.push(row);
           }
 
           // Track per-account transaction counts for summaries
@@ -375,36 +303,14 @@ app.post(
 
       const duplicateCount = allTransactions.length - newTransactions.length;
 
-      // 5-6. Store transactions and update cursors atomically
-      // Cursor updates are LAST inside the transaction so a crash before commit
-      // leaves cursors unchanged and re-sync retries from the same position.
-      await transaction(async (txClient) => {
-        const txPlaidRepo = createPlaidRepository(txClient);
-        const txPlaidSyncRepo = createPlaidSyncRepository(txClient);
-
-        if (newTransactions.length > 0) {
-          await txPlaidSyncRepo.storeSyncedTransactions(
-            pgUserId,
-            newTransactions.map((tx) => ({
-              plaidAccountId: tx.plaidAccountId,
-              plaidTransactionId: tx.plaidTransactionId,
-              date: tx.date,
-              description: tx.description,
-              amount: tx.amount,
-              hash: tx.hash,
-            })),
-          );
-        }
-
-        for (const { itemId, cursor } of cursorUpdates) {
-          await txPlaidRepo.updateItemCursor(pgUserId, itemId, cursor);
-        }
-      });
+      // 5-6. Store every Item's window, then advance its cursor, in one
+      // transaction (services/plaid-sync-persistence.ts owns the ordering).
+      await persistPlaidSyncBatches(pgUserId, syncBatches);
 
       // Publish one SSE event per synced item so other devices learn about
       // the newly stored transactions (non-critical)
       try {
-        for (const { itemId } of cursorUpdates) {
+        for (const { itemId } of syncBatches) {
           const itemAccountIds = (accountsByItem.get(itemId) ?? []).map(
             (a) => a.id,
           );

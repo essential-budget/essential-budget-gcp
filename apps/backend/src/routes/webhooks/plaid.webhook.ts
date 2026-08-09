@@ -139,23 +139,24 @@ plaidWebhook.post('/', async (c) => {
     `[Plaid Webhook] ${webhook_type}:${webhook_code} for item ${item_id}`,
   );
 
-  // Find the item (no user context in webhooks)
-  const plaidRepo = createPlaidRepository();
-  const item = await plaidRepo.getItemByPlaidItemIdForWebhook(item_id);
-
-  if (!item) {
-    // Item not found - may have been deleted
-    console.log(`[Plaid Webhook] Item not found: ${item_id}`);
-    return c.json({ received: true });
-  }
-
-  const pgUserId = item.user_id;
-
-  // Get Firebase UID for SSE routing
-  const userRepo = createUserRepository();
-  const firebaseUid = await userRepo.getFirebaseUid(pgUserId);
-
   try {
+    // Find the item (no user context in webhooks)
+    const plaidRepo = createPlaidRepository();
+    const item = await plaidRepo.getItemByPlaidItemIdForWebhook(item_id);
+
+    if (!item) {
+      // Item not found - may have been deleted. Permanent, not transient:
+      // acknowledge so Plaid stops resending something we can never act on.
+      console.log(`[Plaid Webhook] Item not found: ${item_id}`);
+      return c.json({ received: true });
+    }
+
+    const pgUserId = item.user_id;
+
+    // Get Firebase UID for SSE routing
+    const userRepo = createUserRepository();
+    const firebaseUid = await userRepo.getFirebaseUid(pgUserId);
+
     switch (webhook_type) {
       case 'ITEM':
         await handleItemWebhook(
@@ -175,12 +176,38 @@ plaidWebhook.post('/', async (c) => {
         console.log(`[Plaid Webhook] Unhandled webhook type: ${webhook_type}`);
     }
   } catch (err) {
-    console.error('[Plaid Webhook] Error processing webhook:', err);
-    // Still return 200 to prevent Plaid from retrying
-    // Log error for monitoring
+    // D-064: ASK FOR THE REDELIVERY. This used to log and answer 200, which
+    // told Plaid the webhook was handled, so a transient database failure
+    // during ITEM:ERROR silently dropped the requires_update transition and
+    // the user never got a reauth prompt - they discovered the broken link
+    // as failing syncs.
+    //
+    // Plaid's webhook reference (https://plaid.com/docs/api/webhooks/, read
+    // 2026-08-09) retries on "a non-200 response or no response within 10
+    // seconds", "for up to 24 hours", each attempt delayed 4x the previous
+    // starting at 30 seconds. That is exactly the window a transient failure
+    // needs. Redelivery is safe because every handler here is idempotent:
+    // item status is set to a value (not toggled), all three notification
+    // writers go through createPlaidNotificationIdempotent's partial unique
+    // index, and the account-revoked cleanup no-ops once the row is gone.
+    //
+    // Only genuinely unprocessable webhooks answer 2xx (unknown item above,
+    // unhandled type/code inside the handlers), so a healthy deployment
+    // rejects almost nothing and stays clear of Plaid's documented
+    // circuit-breaker (it stops retrying an endpoint that has rejected more
+    // than 90% of webhooks over 24 hours).
+    console.error(
+      '[Plaid Webhook] Error processing webhook, asking Plaid to retry:',
+      {
+        webhookType: webhook_type,
+        webhookCode: webhook_code,
+        itemId: item_id,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    );
+    return c.json({ error: 'Webhook processing failed' }, 500);
   }
 
-  // Always return 200 to acknowledge receipt
   return c.json({ received: true });
 });
 
@@ -231,6 +258,47 @@ const ITEM_ERROR_CODE_MAP: Record<string, 'requires_update' | 'disabled'> = {
   PRODUCTS_NOT_SUPPORTED: 'disabled',
   INVALID_SEND_METHOD: 'disabled',
 };
+
+/**
+ * The documented ITEM_ERROR codes that must NOT change the Item's status:
+ * they describe work still in progress, not a connection the user has to
+ * repair (https://plaid.com/docs/errors/item/, read 2026-08-09).
+ * PRODUCT_NOT_READY says to "provide a webhook or try the request again
+ * later"; INSTANT_MATCH_FAILED says Plaid will itself fall back to
+ * micro-deposit verification. Listing them keeps them a DELIBERATE no-op
+ * rather than an unknown code, which now falls back (see below).
+ */
+const ITEM_ERROR_CODES_WITHOUT_STATUS_CHANGE = new Set([
+  'PRODUCT_NOT_READY',
+  'INSTANT_MATCH_FAILED',
+]);
+
+/**
+ * Fallback for an ITEM:ERROR code that is not in ITEM_ERROR_CODE_MAP (D-064,
+ * adjacent gap). The map covers the whole documented ITEM_ERROR vocabulary as
+ * of 2026-08-09, so an unmapped code means Plaid added one after we last
+ * looked. Dropping it silently has the same user-facing shape as the bug this
+ * defect fixed: no prompt, and the breakage only surfaces as failing syncs.
+ *
+ * The fallback is deliberately narrow. `error_type: 'ITEM_ERROR'` is the
+ * type whose codes describe an Item the user has to act on, so a new one is
+ * treated as `requires_update`: the recoverable bucket, whose remedy is a
+ * Link update-mode pass. Guessing that is safe in the direction that matters
+ * because /refresh-link-token re-inspects the LIVE Plaid error code before
+ * choosing update mode versus a fresh link, and ITEM:LOGIN_REPAIRED flips the
+ * Item back to active if it heals on its own. Every other error_type
+ * (INSTITUTION_ERROR, API_ERROR, RATE_LIMIT_EXCEEDED) is Plaid-side or
+ * transient and must never block the user's syncs, so those stay a logged
+ * no-op.
+ */
+function fallbackStatusForUnmappedErrorCode(
+  errorCode: string | undefined,
+  errorType: string | undefined,
+): 'requires_update' | undefined {
+  if (!errorCode || errorType !== 'ITEM_ERROR') return undefined;
+  if (ITEM_ERROR_CODES_WITHOUT_STATUS_CHANGE.has(errorCode)) return undefined;
+  return 'requires_update';
+}
 
 /**
  * Plaid error codes in the terminal (`disabled`) bucket that really are a
@@ -308,18 +376,27 @@ export async function handleItemWebhook(
         typeof error?.error_code === 'string' ? error.error_code : undefined;
       const errorType =
         typeof error?.error_type === 'string' ? error.error_type : undefined;
-      const targetStatus = errorCode
+      const mappedStatus = errorCode
         ? ITEM_ERROR_CODE_MAP[errorCode]
         : undefined;
+      const targetStatus =
+        mappedStatus ??
+        fallbackStatusForUnmappedErrorCode(errorCode, errorType);
 
-      if (!targetStatus) {
-        // Unknown / unmapped error_code. Don't mutate item status or create
-        // a notification. Surface the metadata so we can extend the map.
+      if (!mappedStatus) {
+        // Surface the metadata either way so we can extend the map: an
+        // unmapped code is drift, whether or not the fallback acted on it.
         console.warn('[Plaid Webhook] ITEM:ERROR with unmapped error_code', {
           errorCode: errorCode ?? null,
           errorType: errorType ?? null,
           itemId: item.id,
+          fallbackStatus: targetStatus ?? null,
         });
+      }
+
+      if (!targetStatus) {
+        // Nothing actionable: a Plaid-side or in-progress condition. Leave
+        // the item alone rather than blocking the user's syncs on a guess.
         break;
       }
 

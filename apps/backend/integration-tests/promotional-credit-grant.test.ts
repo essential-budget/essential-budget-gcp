@@ -260,8 +260,12 @@ describe('fn_grant_promotional_credits', () => {
     });
 
     it('mints a distinct pack per call, including within one transaction', async () => {
-      // transaction_id is UNIQUE and built from clock_timestamp(), not NOW():
-      // NOW() is fixed for the whole transaction and would collide here.
+      // transaction_id is UNIQUE, and every call mints a new pack, so the id
+      // must be unique per CALL. It used to be clock-derived at millisecond
+      // resolution, which collided whenever two grants landed inside the same
+      // millisecond - the normal case for consecutive calls, and a flaky red
+      // gate for every unrelated slice (D-057, fixed in migration 129 by a
+      // gen_random_uuid() suffix).
       const testDb = getTestDb();
       const rows = await testDb<Array<{ credit_pack_id: string }>>`
         WITH a AS (
@@ -275,6 +279,37 @@ describe('fn_grant_promotional_credits', () => {
       expect(rows).toHaveLength(2);
       expect(rows[0].credit_pack_id).not.toBe(rows[1].credit_pack_id);
       expect(await packCount()).toBe(2);
+
+      // The pack ids are UUID primary keys and would differ regardless. The id
+      // that actually collided is transaction_id, so assert THAT - read back in
+      // a separate statement, because rows written by a data-modifying CTE are
+      // invisible to the same statement's snapshot.
+      const ids = await testDb<Array<{ transaction_id: string }>>`
+        SELECT transaction_id FROM credit_packs
+        WHERE id = ANY(${rows.map((r) => r.credit_pack_id)}::uuid[])
+      `;
+      expect(new Set(ids.map((r) => r.transaction_id)).size).toBe(2);
+    });
+
+    it('gives back-to-back grants unique transaction ids, however fast they run', async () => {
+      // The regression itself: 10 grants in one statement, i.e. as close
+      // together as PostgreSQL can run them. Under the clock-derived id this
+      // aborts on credit_packs_transaction_id_key.
+      const testDb = getTestDb();
+      for (let i = 0; i < 10; i++) {
+        await testDb`SELECT fn_grant_promotional_credits(${TEST_EMAIL}, 1, 'burst', 'op')`;
+      }
+
+      const ids = await testDb<Array<{ transaction_id: string }>>`
+        SELECT transaction_id FROM credit_packs
+        WHERE user_id = ${pgUserId}::uuid AND source = 'promotion'
+      `;
+      expect(ids).toHaveLength(10);
+      expect(new Set(ids.map((r) => r.transaction_id)).size).toBe(10);
+      // The prefix is part of the contract (admin docs and the assertion above).
+      for (const row of ids) {
+        expect(row.transaction_id).toStartWith(`promo_${pgUserId}_`);
+      }
     });
   });
 

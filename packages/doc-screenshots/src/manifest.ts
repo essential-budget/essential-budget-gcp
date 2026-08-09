@@ -223,6 +223,7 @@ export const docShots: readonly DocShot[] = docShotRows.map((shot) => {
 export const marketingFeatureNames = [
   'PlannerGrid',
   'CalendarView',
+  'ReceiptBudgeting',
   'PieChart',
   'BarChart',
   'CashFlow',

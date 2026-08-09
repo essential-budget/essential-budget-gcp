@@ -42,6 +42,13 @@ export interface PlaidInstitutionRow {
   updated_at: Date;
 }
 
+/** One budget account backed by a Plaid account, with its display name. */
+export interface PlaidBudgetAccountLink {
+  plaid_account_id: string;
+  budget_account_id: string;
+  account_name: string;
+}
+
 export interface PlaidAccountRow {
   id: string;
   plaid_item_id: string;
@@ -450,6 +457,34 @@ export class PlaidRepository {
     `;
 
     return [...results];
+  }
+
+  /**
+   * The budget accounts of one budget that are backed by a Plaid account.
+   *
+   * RLS: the caller must own the Plaid item AND hold accepted access to the
+   * budget, so a shared member reads only what the budget itself exposes.
+   * Used by the budget-analysis refresh to decide which stored transactions
+   * and streams belong to the budget being analysed.
+   */
+  async getBudgetAccountLinks(
+    pgUserId: string,
+    budgetId: string,
+  ): Promise<PlaidBudgetAccountLink[]> {
+    return this.sqlClient<PlaidBudgetAccountLink[]>`
+      SELECT pa.id AS plaid_account_id, a.id AS budget_account_id, a.name AS account_name
+      FROM plaid_accounts pa
+      INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
+      INNER JOIN accounts a ON a.plaid_account_id = pa.id
+      WHERE pi.user_id = ${pgUserId}::uuid
+        AND a.budget_id = ${budgetId}::uuid
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = a.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+        )
+    `;
   }
 
   /**

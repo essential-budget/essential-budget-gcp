@@ -1,10 +1,17 @@
 /**
- * The subscription page's feature-icon map. `PREMIUM_FEATURES` names icons as
- * strings; `getIconForFeature` resolves them to ionicons. An unmapped name
- * fails SILENTLY - the feature renders a blank 2rem box where its icon
- * belongs - so the only guard is pinning that every listed feature resolves.
- * (receipt-outline and images-outline shipped unmapped exactly this way;
- * found while adding sync-outline for Receipt-Based Budgeting, D5.)
+ * The subscription page's two silent-failure surfaces.
+ *
+ * 1. The feature-icon map. `PREMIUM_FEATURES` names icons as strings;
+ *    `getIconForFeature` resolves them to ionicons. An unmapped name fails
+ *    SILENTLY - the feature renders a blank 2rem box where its icon belongs -
+ *    so the only guard is pinning that every listed feature resolves.
+ *    (receipt-outline and images-outline shipped unmapped exactly this way;
+ *    found while adding sync-outline for Receipt-Based Budgeting, D5.)
+ * 2. The "Will cancel on ..." row (defect D-061). It is gated on
+ *    `status.cancelAtPeriodEnd`, which the backend could not send until
+ *    migration 131 gave the flag a column, so the row had never rendered for
+ *    a real user. Nothing else fails when this row is wrong: the page still
+ *    looks complete while telling a leaving subscriber their plan renews.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -17,6 +24,8 @@ const h = vi.hoisted(() => ({
     onPurchaseCreditsClick: () => void;
   },
   addAiCreditsProps: null as null | { isOpen: boolean; onClose: () => void },
+  /** Overrides folded into the emitted subscription state, per test. */
+  statusOverrides: {} as Record<string, unknown>,
 }));
 
 // The component module drags in payment/plaid/credits singletons and modals;
@@ -35,6 +44,7 @@ vi.mock('../services/SubscriptionService', () => ({
             priceIntelligence: true,
             unlimitedBudgets: true,
           },
+          ...h.statusOverrides,
         });
         return { unsubscribe: vi.fn() };
       },
@@ -106,10 +116,69 @@ describe('getIconForFeature', () => {
   });
 });
 
+describe('Pending cancellation row (D-061)', () => {
+  const NEXT_BILLING = new Date('2026-09-17T12:00:00.000Z');
+
+  beforeEach(() => {
+    h.statusOverrides = {};
+  });
+
+  it('names the stop date when the subscription is scheduled to cancel', () => {
+    h.statusOverrides = {
+      cancelAtPeriodEnd: true,
+      currentPeriodEnd: NEXT_BILLING,
+      billing: { nextBillingDate: NEXT_BILLING },
+    };
+
+    render(<SubscriptionManagement />);
+
+    expect(screen.getByText('Cancellation')).toBeInTheDocument();
+    expect(
+      screen.getByText(`Will cancel on ${NEXT_BILLING.toLocaleDateString()}`),
+    ).toBeInTheDocument();
+  });
+
+  it('stays silent while the subscription is renewing', () => {
+    h.statusOverrides = {
+      cancelAtPeriodEnd: false,
+      billing: { nextBillingDate: NEXT_BILLING },
+    };
+
+    render(<SubscriptionManagement />);
+
+    expect(screen.queryByText('Cancellation')).toBeNull();
+    // The next billing date still renders; only the cancellation row is gated.
+    expect(screen.getByText('Next Billing Date')).toBeInTheDocument();
+  });
+
+  it('falls back to the period-end wording when no billing date is known', () => {
+    h.statusOverrides = { cancelAtPeriodEnd: true };
+
+    render(<SubscriptionManagement />);
+
+    expect(screen.getByText('Will cancel at period end')).toBeInTheDocument();
+  });
+
+  it('never claims a complimentary Premium is ending', () => {
+    // A manual owner grant has no Paddle subscription behind it, so a stale
+    // flag must not produce a cancellation date nobody scheduled.
+    h.statusOverrides = {
+      cancelAtPeriodEnd: true,
+      manualPremiumOverride: true,
+      billing: { nextBillingDate: NEXT_BILLING },
+    };
+
+    render(<SubscriptionManagement />);
+
+    expect(screen.queryByText('Cancellation')).toBeNull();
+  });
+});
+
 describe('AddAiCreditsModal wiring (D8)', () => {
   beforeEach(() => {
     h.creditsDisplayProps = null;
     h.addAiCreditsProps = null;
+    h.statusOverrides = {};
   });
 
   it('the credits panel Add-500 action opens the purchase modal; close hides it', () => {
