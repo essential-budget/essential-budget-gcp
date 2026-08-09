@@ -902,7 +902,7 @@ describe('delete (keepTransactions query)', () => {
   });
 });
 
-describe('budget proposal endpoints (receipt-first workflow)', () => {
+describe('sync endpoints (AI Sync engine)', () => {
   let service: ReceiptApiService;
 
   beforeEach(() => {
@@ -911,51 +911,138 @@ describe('budget proposal endpoints (receipt-first workflow)', () => {
     mockApiClient.request.mockReset();
   });
 
-  it('getBudgetProposal GETs the proposal endpoint and returns the payload', async () => {
+  it('getSyncStatus GETs the sync endpoint and returns the payload', async () => {
     const payload = {
-      state: 'collecting',
-      cur: 'USD',
-      progress: { receipts: 3, spanDays: 4, proposableDepartments: 0 },
-      proposals: [],
-      update: null,
+      state: 'idle',
+      phase: null,
+      evidence: { receipts: 4, residueMerchants: 2, residueProducts: 0 },
+      proposal: null,
+      error: null,
+      retryable: null,
+      blocked: null,
+      built: false,
     };
     mockApiClient.request.mockResolvedValue(payload);
 
-    const result = await service.getBudgetProposal('b-1');
+    const result = await service.getSyncStatus('b-1');
     expect(mockApiClient.request).toHaveBeenCalledWith(
       'GET',
-      '/api/budgets/b-1/receipts/budget-proposal',
+      '/api/budgets/b-1/receipts/sync',
     );
     expect(result).toEqual(payload);
   });
 
-  it('applyBudgetProposal POSTs the request body with the correlationId (SSE confirmation)', async () => {
+  it('triggerSync POSTs the trigger endpoint', async () => {
+    mockApiClient.request.mockResolvedValue({
+      state: 'running',
+      alreadyRunning: false,
+    });
+
+    const result = await service.triggerSync('b-1');
+    expect(mockApiClient.request).toHaveBeenCalledWith(
+      'POST',
+      '/api/budgets/b-1/receipts/sync',
+      {},
+    );
+    expect(result).toEqual({ state: 'running', alreadyRunning: false });
+  });
+
+  it('applySyncProposal POSTs the request body with the correlationId (SSE confirmation)', async () => {
     const applyResult = {
       accountId: 'a-1',
       accountCreated: false,
       createdCategories: 1,
       reusedCategories: 0,
       createdFlows: 1,
+      adoptedFlows: 0,
       revisedFlows: 0,
+      removedFlows: 0,
+      rulesWritten: 2,
       skipped: [],
+      backfill: {
+        postedTransactions: 2,
+        resolvedPeriods: 1,
+        attachedReceipts: 2,
+        droppedReceipts: 0,
+      },
     };
     mockApiClient.request.mockResolvedValue(applyResult);
     const request = {
-      selections: [
-        { kind: 'category' as const, dept: 'produce', amountCents: 45000 },
-      ],
+      residueHash: 'h1',
+      flows: [{ ref: 1, amountCents: 45000 }],
+      rules: [{ kind: 'merchant' as const, key: 'FRESHMART' }],
+      revisions: [],
+      removals: [],
       account: { kind: 'existing' as const, id: 'a-1' },
     };
 
-    const result = await service.applyBudgetProposal('b-1', request, {
+    const result = await service.applySyncProposal('b-1', request, {
       correlationId: 'corr-9',
     });
     expect(mockApiClient.request).toHaveBeenCalledWith(
       'POST',
-      '/api/budgets/b-1/receipts/budget-proposal/apply',
+      '/api/budgets/b-1/receipts/sync/apply',
       request,
       { correlationId: 'corr-9' },
     );
     expect(result).toEqual(applyResult);
+  });
+});
+
+describe('receipt-sync SSE relay (S7)', () => {
+  let service: ReceiptApiService;
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+  });
+
+  it('the receipt-sync SSE subscription routes wire events through the relay', () => {
+    // The constructor registered the wire handler; drive it like the bus.
+    const call = [...mockSseSubscribe.mock.calls]
+      .reverse()
+      .find(([eventType]) => eventType === 'receipt-sync');
+    expect(call).toBeDefined();
+    const seen: unknown[] = [];
+    const subscription = service.syncUpdates$.subscribe((update) =>
+      seen.push(update),
+    );
+    (call![1] as (event: unknown) => void)({
+      operation: 'progress',
+      budgetId: 'b-9',
+      data: { phase: 'evidence' },
+    });
+    subscription.unsubscribe();
+    expect(seen).toEqual([
+      { operation: 'progress', budgetId: 'b-9', phase: 'evidence' },
+    ]);
+  });
+
+  it('fans sync events out to subscribers with a flattened payload', () => {
+    const seen: unknown[] = [];
+    const subscription = service.syncUpdates$.subscribe((update) =>
+      seen.push(update),
+    );
+    service.handleReceiptSyncEvent({
+      operation: 'progress',
+      budgetId: 'b-1',
+      data: { phase: 'model' },
+    });
+    service.handleReceiptSyncEvent({
+      operation: 'complete',
+      budgetId: 'b-1',
+      data: { state: 'failed', error: 'boom', blocked: 'credits' },
+    });
+    subscription.unsubscribe();
+    expect(seen).toEqual([
+      { operation: 'progress', budgetId: 'b-1', phase: 'model' },
+      {
+        operation: 'complete',
+        budgetId: 'b-1',
+        state: 'failed',
+        error: 'boom',
+        blocked: 'credits',
+      },
+    ]);
   });
 });

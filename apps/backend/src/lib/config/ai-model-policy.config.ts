@@ -16,6 +16,7 @@ export const AI_FEATURE_IDS = [
   'icon-metadata-text',
   'icon-metadata-vision',
   'recipe-photo-review',
+  'receipt-budget-build',
 ] as const;
 
 export type AIFeatureId = (typeof AI_FEATURE_IDS)[number];
@@ -75,6 +76,21 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'this feature (the accepted artifact predates the model); supersede this ' +
       'with a full 4-model acceptance run.',
   },
+  // A feature registered AHEAD of its first acceptance run: the selector has
+  // produced no selection for it yet, recorded as the sentinel 'unbenchmarked'.
+  'receipt-budget-build': {
+    model: 'gemini-3.1-pro-preview',
+    selectorChose: 'unbenchmarked',
+    reason:
+      'Owner decision E1 (receipt sync v2 plan, 2026-08-08): the rebuilt Sync ' +
+      'engine ALWAYS uses pro-tier AI to place residue spending into the ' +
+      "user's chart of categories - structure-writing placement across a " +
+      'whole budget, the same workload class as the two file-ingestion ' +
+      'surfaces above. The accepted artifact predates the feature, so the ' +
+      'selector has no selection for it; the workload, fixtures, and ' +
+      'selection-policy thresholds are registered so the next full ' +
+      'acceptance run measures it. Supersede this with that run.',
+  },
 } as const satisfies Record<
   string,
   { model: StableGeminiModelId; selectorChose: string; reason: string }
@@ -125,6 +141,12 @@ export const AI_MODEL_POLICY = {
       model: 'gemini-3.5-flash-lite',
       baselineFallback: false,
     },
+    // Sync engine build/sync placement (E1). Pre-acceptance registration via
+    // AI_MODEL_POLICY_OVERRIDES: the accepted artifact predates the feature.
+    'receipt-budget-build': {
+      model: 'gemini-3.1-pro-preview',
+      baselineFallback: false,
+    },
   } satisfies Record<AIFeatureId, FeatureModelSelection>,
 } as const;
 
@@ -136,6 +158,9 @@ export const TRACKED_AI_ENDPOINT_FEATURES = {
   'product-mapping-suggest': 'product-flow-map',
   'recipe-scan': 'recipe-scan',
   'theme-colors': 'theme-colors',
+  // The Sync engine's build/sync call (S4 job). Tracked, not direct-provider:
+  // the pro call draws the user's AI credits (plan D7/D8).
+  'receipt-budget-build': 'receipt-budget-build',
 } as const satisfies Record<string, AIFeatureId>;
 
 export const DIRECT_PROVIDER_AI_FEATURE_IDS = [

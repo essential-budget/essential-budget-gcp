@@ -24,6 +24,7 @@ export { ShoppingListRepository } from './shopping-list.repository';
 export { RecipeRepository } from './recipe.repository';
 export { PublishedItemSetRepository } from './published-item-set.repository';
 export { ProductMappingRepository } from './product-mapping.repository';
+export { ReceiptSyncRuleRepository } from './receipt-sync-rule.repository';
 export { BaseRepository } from './base.repository';
 
 // Export factory functions (REQUIRED - use these for request isolation)
@@ -47,4 +48,5 @@ export { createShoppingListRepository } from './shopping-list.repository';
 export { createRecipeRepository } from './recipe.repository';
 export { createPublishedItemSetRepository } from './published-item-set.repository';
 export { createProductMappingRepository } from './product-mapping.repository';
+export { createReceiptSyncRuleRepository } from './receipt-sync-rule.repository';
 export { createReceiptShareSettingsRepository } from './receipt-share-settings.repository';

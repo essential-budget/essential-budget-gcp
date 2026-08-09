@@ -143,13 +143,15 @@ describe('row navigation', () => {
 });
 
 describe('badge matrix', () => {
-  it('completed unattached row: merchant, items chip, "Not linked", total', () => {
+  it('an UNLINKED row carries no attachment badge at all', () => {
+    // Owner, 2026-08-07: linking is optional (plenty of people scan only for
+    // the reports, shopping lists, and recipe costs), so "Not linked" on every
+    // row read as a standing warning. No link, no badge.
     render(<ReceiptListItem receipt={makeReceipt()} onClick={vi.fn()} />);
     expect(screen.getByText('Walmart')).toBeInTheDocument();
     expect(screen.getByText(/3 items/)).toBeInTheDocument();
-    expect(screen.getByTestId('badge-attachment')).toHaveTextContent(
-      'Not linked',
-    );
+    expect(screen.queryByTestId('badge-attachment')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not linked/)).not.toBeInTheDocument();
     expect(screen.getByText('USD 14.93')).toBeInTheDocument();
     expect(screen.queryByTestId('badge-new')).not.toBeInTheDocument();
     expect(screen.queryByTestId('badge-failed')).not.toBeInTheDocument();
@@ -193,26 +195,43 @@ describe('badge matrix', () => {
     expect(screen.getByTestId('badge-new')).toHaveTextContent('New');
   });
 
-  it('the default "Not linked" badge is muted; linked/resolved are not', () => {
+  it('a linked badge names what the receipt is linked TO', () => {
     const { unmount } = render(
-      <ReceiptListItem receipt={makeReceipt()} onClick={vi.fn()} />,
+      <ReceiptListItem
+        receipt={makeReceipt({ schId: 's-1', pos: 0 })}
+        onClick={vi.fn()}
+        linkedTo="Groceries"
+      />,
     );
-    expect(screen.getByTestId('badge-attachment').className).toContain(
-      'receipt-badge--muted',
+    expect(screen.getByTestId('badge-attachment')).toHaveTextContent(
+      'Linked to Groceries',
     );
     unmount();
+    render(
+      <ReceiptListItem
+        receipt={makeReceipt({ histId: 'h-1', schId: 's-1', pos: 0 })}
+        onClick={vi.fn()}
+        linkedTo="Groceries"
+      />,
+    );
+    expect(screen.getByTestId('badge-attachment')).toHaveTextContent(
+      'Resolved: Groceries',
+    );
+  });
+
+  it('falls back to the bare wording when the flow name is unknown', () => {
+    // Flows may not have hydrated yet, and a receipt can outlive the flow it
+    // was linked to: a miss must read as "Linked", never as an error.
     render(
       <ReceiptListItem
         receipt={makeReceipt({ schId: 's-1', pos: 0 })}
         onClick={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('badge-attachment').className).not.toContain(
-      'receipt-badge--muted',
-    );
+    expect(screen.getByTestId('badge-attachment')).toHaveTextContent('Linked');
   });
 
-  it('linked receipt shows "Linked"; resolved shows "Resolved"', () => {
+  it('linked shows "Linked"; a resolved receipt shows "Resolved"', () => {
     const { unmount } = render(
       <ReceiptListItem
         receipt={makeReceipt({ schId: 's-1', pos: 0 })}

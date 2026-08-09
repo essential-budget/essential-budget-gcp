@@ -9,6 +9,8 @@ import {
   migrateReportId,
   chartTypes,
   isReceiptReport,
+  gateBudgetReports,
+  BUDGET_REPORT_GATE_NOTE,
   RECEIPT_REPORT_IDS,
 } from './chartTypes';
 
@@ -55,5 +57,51 @@ describe('Receipts report group', () => {
     }
     expect(isReceiptReport('cashflow-bars')).toBe(false);
     expect(isReceiptReport('subscriptions')).toBe(false);
+  });
+});
+
+describe('gateBudgetReports (owner, 2026-08-07)', () => {
+  it('leaves everything alone when the budget has structure', () => {
+    expect(gateBudgetReports(chartTypes, true)).toBe(chartTypes);
+  });
+
+  it('disables the budget reports and keeps every receipt report selectable', () => {
+    const gated = gateBudgetReports(chartTypes, false);
+
+    // A top-level budget report: listed, but unselectable, and its description
+    // is replaced by what unlocks it.
+    const balances = gated.find((c) => c.id === 'account-balance')!;
+    expect(balances.disabled).toBe(true);
+    expect(balances.disabledNote).toBe(BUDGET_REPORT_GATE_NOTE);
+
+    // Children are gated too (Cashflow's bars/sankey read budget events), and
+    // the group heading dims with them so a bright heading never sits above
+    // greyed-out rows.
+    const cashflow = gated.find((c) => c.id === 'cashflow')!;
+    for (const child of cashflow.children ?? []) {
+      expect(child.disabled).toBe(true);
+    }
+    expect(cashflow.disabled).toBe(true);
+
+    // Every receipt report stays open: they read scanned receipts only.
+    const receipts = gated.find((c) => c.id === 'receipts')!;
+    expect(receipts.disabled).toBeUndefined();
+    for (const child of receipts.children ?? []) {
+      expect(isReceiptReport(child.id)).toBe(true);
+      expect(child.disabled).toBeUndefined();
+      expect(child.disabledNote).toBeUndefined();
+    }
+  });
+
+  it('never mutates the shared catalog', () => {
+    gateBudgetReports(chartTypes, false);
+    expect(chartTypes.find((c) => c.id === 'account-balance')?.disabled).toBe(
+      undefined,
+    );
+    expect(
+      chartTypes
+        .find((c) => c.id === 'cashflow')
+        ?.children?.every((child) => child.disabled === undefined),
+    ).toBe(true);
   });
 });

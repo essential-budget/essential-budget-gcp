@@ -5,6 +5,7 @@ import {
   RESOURCE_LIMITS,
   getPremiumFeatureById,
 } from './premium-features';
+import { RECEIPT_QUOTA_FREE_LIFETIME } from './receipt-quota';
 
 /**
  * `PREMIUM_FEATURES` is the single source of truth for the upgrade page and for
@@ -82,5 +83,39 @@ describe('recipe photos is a listed premium feature', () => {
 describe('RESOURCE_LIMITS.IMAGES_PER_RECIPE', () => {
   it('is the ten the plan specifies', () => {
     expect(RESOURCE_LIMITS.IMAGES_PER_RECIPE).toBe(10);
+  });
+});
+
+/**
+ * Receipt-based budgeting, v2 pricing D5 (owner decision 2026-08-08): building
+ * or syncing a budget from receipts is a LISTED premium feature, the gating
+ * helper behind the sync button's upsell and the backend's requirePremium gate
+ * on the sync routes. Scanning (within the free allowance) and every
+ * receipt report stay free; the entry has to say so, or a free user reads the
+ * card as "receipts are premium now".
+ */
+describe('receipt-based budgeting is a listed premium feature (D5)', () => {
+  it('has an entry', () => {
+    const feature = getPremiumFeatureById(FEATURE_IDS.RECEIPT_BUDGET_SYNC);
+    expect(feature).toBeDefined();
+    expect(feature!.name).toBe('Receipt-Based Budgeting');
+    expect(feature!.isPremium).toBe(true);
+  });
+
+  it('tells free users that scanning and reports are not gated', () => {
+    const feature = getPremiumFeatureById(FEATURE_IDS.RECEIPT_BUDGET_SYNC);
+    expect(feature!.description.toLowerCase()).toContain('free');
+    expect(feature!.description.toLowerCase()).toContain('report');
+  });
+});
+
+describe('receipt scanning names the enforced free allowance', () => {
+  it('states the free scan count from the quota constant, never hardcoded', () => {
+    // The description interpolates RECEIPT_QUOTA_FREE_LIFETIME. Before v2
+    // pricing it hardcoded "the free 5", which survived two allowance changes
+    // and promised a limit the server did not enforce.
+    const feature = getPremiumFeatureById(FEATURE_IDS.RECEIPT_SCANNING);
+    expect(feature!.description).toContain(String(RECEIPT_QUOTA_FREE_LIFETIME));
+    expect(feature!.description).not.toMatch(/free 5|a month/);
   });
 });

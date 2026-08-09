@@ -27,6 +27,7 @@
 
 import { sql as defaultSql } from '../db/config';
 import type postgres from 'postgres';
+import { merchantRuleKey, merchantDisplayName } from './receipt-merchant-key';
 import {
   buildPricedProducts,
   computeOverview,
@@ -92,6 +93,7 @@ interface ReceiptRow {
 }
 
 interface LineRow {
+  id: string;
   receipt_id: string;
   product_canonical: string | null;
   name_normalized: string | null;
@@ -131,16 +133,18 @@ export async function fetchReportFacts(
   const receipts: ReportReceipt[] = receiptRows.map((row) => ({
     id: row.id,
     date: isoDate(row.receipt_date),
-    merchant: (row.merchant_normalized ?? row.merchant_raw ?? '').trim(),
+    // The grouping key is ALSO the sync rule key (E8 byte-identity): derive
+    // it through the one shared function, never an inline fallback.
+    merchant: merchantRuleKey(row.merchant_normalized, row.merchant_raw),
     merchantDisplay:
-      (row.merchant_raw ?? row.merchant_normalized ?? '').trim() ||
+      merchantDisplayName(row.merchant_raw, row.merchant_normalized) ||
       'Unknown store',
     totalCents: Number(row.total_amount),
     cur: row.currency,
   }));
 
   const lineRows = await sql<LineRow[]>`
-    SELECT rli.receipt_id, rli.product_canonical, rli.name_normalized,
+    SELECT rli.id, rli.receipt_id, rli.product_canonical, rli.name_normalized,
            rli.quantity, rli.unit, rli.unit_price, rli.total_price,
            rli.is_discount
     FROM receipt_line_items rli
@@ -163,6 +167,7 @@ export async function fetchReportFacts(
     LIMIT ${MAX_REPORT_LINES}
   `;
   const lines: ReportLine[] = lineRows.map((row) => ({
+    id: row.id,
     rcptId: row.receipt_id,
     prod: row.product_canonical,
     name: row.name_normalized,
@@ -178,7 +183,7 @@ export async function fetchReportFacts(
 
 /** Filter facts to the dominant currency: sums and medians across currencies
  * are not numbers. Returns the currency alongside. Exported for the receipt
- * budget-proposal service, which must scope exactly like the reports. */
+ * sync engine, which must scope exactly like the reports. */
 export function scopeToDominantCurrency(facts: ReportFacts): {
   facts: ReportFacts;
   cur: string;

@@ -2,14 +2,15 @@
  * Receipts tab (receipt plan 1, 7.4 - Phase 2 scope: capture + list +
  * review; filters/sort/suggestions land in Phase 3).
  *
- * Scanning is free up to a monthly cap (Plan 2 decision 10: free 5/month).
- * Premium has no count cap; premium scanning draws the shared monthly AI
- * budget (shown in the main menu meter), so premium sees no allowance line
- * here, only a disabled FAB when that budget is too low to scan. Read-only
- * members (shared budgets) can VIEW receipts but get neither line nor FAB.
- * When a free user reaches the cap, the FAB opens the upgrade paywall
- * (scan more + auto-sync your bank) instead of the capture sheet - the
- * primary conversion surface.
+ * Scanning is free up to a LIFETIME allowance (v2 pricing D1/D3: 10 scans
+ * granted at sign-up plus a 20-attempt backstop for failed parses; nothing
+ * refreshes monthly). Premium has no count cap; premium scanning draws the
+ * shared AI credit allowance (shown in the main menu meter), so premium sees
+ * no allowance line here, only a disabled FAB when that budget is too low
+ * to scan. Read-only members (shared budgets) can VIEW receipts but get
+ * neither line nor FAB. When a free user exhausts either allowance, the FAB
+ * opens the upgrade paywall (scan more + auto-sync your bank) instead of
+ * the capture sheet - the primary conversion surface.
  *
  * Scan/upload FAB opens an action sheet (camera / photo library / file
  * picker - multi-select IS the batch flow); uploads run sequentially in
@@ -17,6 +18,11 @@
  * allowance is always visible in the toolbar row (warning color at <=20%,
  * danger at 0) and repeated in the capture sheet header once low; it
  * refreshes live as uploads land and parses settle.
+ *
+ * Receipts-first budgets also pin a Sync button beside the Scan "+"
+ * (`ReceiptBudgetSyncButton`): the single entry point to building and updating
+ * a budget from these receipts. It owns its own state, fetches on tap, and
+ * gates itself, so this page just mounts it.
  */
 
 import React, {
@@ -80,6 +86,12 @@ import {
   shouldUseBatchUpload,
 } from '../utils/uploadPlanning';
 import {
+  screenPreparedReceipts,
+  screenLongReceiptSegments,
+  receiptQualityRejectionMessage,
+  longReceiptQualityMessage,
+} from '../utils/receiptQualityGate';
+import {
   receiptApiService,
   type ReceiptQuota,
 } from '../services/ReceiptApiService';
@@ -89,6 +101,7 @@ import {
   type BatchUploadResult,
 } from '../services/receiptBatchUpload';
 import ReceiptListItem from '../components/ReceiptListItem';
+import { useLinkedFlowNames } from '../hooks/useLinkedFlowNames';
 import FirstScanSharePrompt from '../components/FirstScanSharePrompt';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import { useReceiptSharing } from '../sharing/useReceiptSharing';
@@ -96,14 +109,24 @@ import {
   scanQuotaColor,
   scanQuotaLabel,
   isAtFreeScanCap,
+  freeScanCapKind,
+  OUT_OF_AI_CREDITS_NOTICE,
 } from '../utils/scanQuota';
+import {
+  RECEIPT_SCAN_CAP_MESSAGE,
+  RECEIPT_SCAN_ATTEMPT_CAP_MESSAGE,
+  ADD_AI_CREDITS_LABEL,
+} from '@my-eb-app/shared';
+import { AddAiCreditsModal } from '@/features/credits';
 import { receiptDetailPath } from '../utils/receiptRoutes';
 import BatchTriageModal from '../components/BatchTriageModal';
 import TaxReportModal from '../components/TaxReportModal';
 import ReceiptsFilterModal from '../components/ReceiptsFilterModal';
 import ScanReceiptMenu from '../components/ScanReceiptMenu';
 import ReceiptScanBenefits from '../components/ReceiptScanBenefits';
-import ReceiptJourneyCard from '../components/ReceiptJourneyCard';
+import ReceiptBudgetSyncButton from '../components/ReceiptBudgetSyncButton';
+import ReceiptSyncPanel from '../components/ReceiptSyncPanel';
+import { useReceiptBudgetSync } from '../hooks/useReceiptBudgetSync';
 import '../receipts.scss';
 
 interface RouteParams {
@@ -112,10 +135,13 @@ interface RouteParams {
 
 const QUOTA_HINT_THRESHOLD = 0.2;
 
-/** The backend's scan-cap 429 message (apps/backend/src/routes/receipts.ts).
- * Matched so a free user who races past the monthly cap mid-upload still gets
- * the upgrade paywall rather than a bare error toast. */
-const SCAN_CAP_MESSAGE = 'Monthly scan limit reached';
+/** The backend's free-cap 429 messages (shared constants, so the match can
+ * never drift). Matched so a free user who races past a lifetime cap
+ * mid-upload still gets the upgrade paywall rather than a bare error toast. */
+const FREE_CAP_MESSAGES: readonly string[] = [
+  RECEIPT_SCAN_CAP_MESSAGE,
+  RECEIPT_SCAN_ATTEMPT_CAP_MESSAGE,
+];
 
 /** One-line summary toast after a bulk backfill upload finishes. */
 function batchSummaryMessage(r: BatchUploadResult): string {
@@ -181,6 +207,9 @@ const ReceiptsPage: React.FC = () => {
     canSweep,
   } = useReceiptCapture();
   const batchUpload = useReceiptBatchUpload(budgetId);
+  // The Sync flow's one state owner (S7): the toolbar button and the page's
+  // sync surfaces (progress/failed/confirm/review) share this controller.
+  const receiptSync = useReceiptBudgetSync(budgetId);
   const [partConfirm, setPartConfirm] = useState<{
     resolve: (more: boolean) => void;
   } | null>(null);
@@ -192,6 +221,8 @@ const ReceiptsPage: React.FC = () => {
   // the cap we show the conversion message (a toast with an Upgrade action),
   // which opens the upgrade modal - less abrupt than auto-opening it.
   const [showPaywall, setShowPaywall] = useState(false);
+  // Premium blocked on AI credits: the purchase surface (v2 pricing D8).
+  const [showAddAiCredits, setShowAddAiCredits] = useState(false);
   // First-scan sharing consent (Plan 2 decision 7): an active choice prompted
   // once, after a scan, while the user has not yet decided.
   const sharing = useReceiptSharing();
@@ -218,6 +249,9 @@ const ReceiptsPage: React.FC = () => {
   // not as the brief window before the receipt.created event lands.
   const seenUploads = useRef(new Set<string>());
   const [newIds, setNewIds] = useState<Set<string>>(new Set());
+  // Resolved ONCE for the whole list (rows are presentational): a linked row's
+  // badge names the flow it is linked to, and an unlinked row shows no badge.
+  const linkedFlowNames = useLinkedFlowNames();
   // Auto-dismiss the auto-link toast after a few seconds. The controlled
   // IonToast deliberately does NOT use the `duration` prop: combined with
   // `isOpen` it fires onDidDismiss the instant it presents, so the toast never
@@ -391,27 +425,36 @@ const ReceiptsPage: React.FC = () => {
     };
   }, []);
 
-  // Scan-cap conversion toast (Plan 2 decision 10): a free user out of scans
-  // sees this instead of the capture menu; Upgrade opens the paywall. The count
-  // tracks the live free cap (quota.limit) so the copy stays correct if the dial
-  // changes; if quota is somehow null we drop the number rather than show stale.
+  // Free-cap conversion toast (v2 pricing D1/D3): a free user out of scans
+  // (or out of parse attempts) sees this instead of the capture menu; Upgrade
+  // opens the paywall. The count tracks the live free cap (quota.limit) so
+  // the copy stays correct if the dial changes; if quota is somehow null we
+  // drop the number rather than show stale.
   const presentScanCapPaywall = useCallback(() => {
+    const message =
+      freeScanCapKind(quota) === 'attempts'
+        ? `You've used all your free scan attempts. Upgrade to scan more and auto-sync your bank.`
+        : quota && quota.limit !== null
+          ? `You've used all ${quota.limit} free scans. Upgrade to scan more and auto-sync your bank.`
+          : `You've used all your free scans. Upgrade to scan more and auto-sync your bank.`;
     present({
-      message:
-        quota && quota.limit !== null
-          ? `You've used all ${quota.limit} free scans this month. Upgrade to scan more and auto-sync your bank.`
-          : `You've used all your free scans this month. Upgrade to scan more and auto-sync your bank.`,
+      message,
       duration: 8000,
       buttons: [{ text: 'Upgrade', handler: () => setShowPaywall(true) }],
     });
   }, [present, quota]);
 
-  // Upload error router: a free user's scan-cap 429 opens the upgrade paywall
-  // (isPremium is session-stable, so a stale `quota` is fine here); any other
-  // failure falls back to a plain toast. Pairs with showErrorToast: false.
+  // Upload error router: a free user's cap 429 (scan or attempt) opens the
+  // upgrade paywall (isPremium is session-stable, so a stale `quota` is fine
+  // here); any other failure falls back to a plain toast. Pairs with
+  // showErrorToast: false.
   const handleScanError = useCallback(
     (error: { message: string }) => {
-      if (error.message === SCAN_CAP_MESSAGE && quota && !quota.isPremium) {
+      if (
+        FREE_CAP_MESSAGES.includes(error.message) &&
+        quota &&
+        !quota.isPremium
+      ) {
         presentScanCapPaywall();
       } else {
         present({ message: error.message, duration: 6000 });
@@ -544,12 +587,23 @@ const ReceiptsPage: React.FC = () => {
   const handlePrepared = useCallback(
     async (prepared: PreparedReceipt[]) => {
       if (prepared.length === 0) return;
+      // Quality pre-check (D4): drop obviously bad photos BEFORE any upload,
+      // so neither a lifetime scan/attempt nor AI budget is spent on a photo
+      // the parse would fail anyway. The toast tells the user how to retake.
+      const { accepted, rejected } = await screenPreparedReceipts(prepared);
+      if (rejected.length > 0) {
+        present({
+          message: receiptQualityRejectionMessage(rejected, prepared.length),
+          duration: 6000,
+        });
+      }
+      if (accepted.length === 0) return;
       // Bulk backfill is only for many independent single photos (a large
       // multi-select). PDFs and multi-segment receipts always upload one by one.
-      if (shouldUseBatchUpload(prepared, RECEIPT_BATCH_MIN_FILES)) {
+      if (shouldUseBatchUpload(accepted, RECEIPT_BATCH_MIN_FILES)) {
         // Batches end in the list/triage, never in an auto-opened detail.
         autoOpenScanId.current = null;
-        const images = prepared.map((receipt) => receipt.images[0]);
+        const images = accepted.map((receipt) => receipt.images[0]);
         const result = await batchUpload.startBatch(images);
         if (result) {
           // The batch's receipts are suppressed from per-entity events; reload
@@ -561,7 +615,7 @@ const ReceiptsPage: React.FC = () => {
         }
         return;
       }
-      await uploadAll(prepared);
+      await uploadAll(accepted);
     },
     [batchUpload, reload, uploadAll, present],
   );
@@ -572,6 +626,17 @@ const ReceiptsPage: React.FC = () => {
   const uploadReceiptSegments = useCallback(
     async (segments: CapturedReceiptImage[]) => {
       if (segments.length === 0) return;
+      // Quality pre-check (D4): a blurred or washed-out part would fail the
+      // whole merged parse, so reject before upload with retake guidance.
+      // Cut-off is not checked - segments clip the receipt by design.
+      const qualityIssue = await screenLongReceiptSegments(segments);
+      if (qualityIssue) {
+        present({
+          message: longReceiptQualityMessage(qualityIssue),
+          duration: 6000,
+        });
+        return;
+      }
       // If a pathological capture still can't fit BOTH the combined and the
       // per-segment caps, tell the user plainly instead of firing a request the
       // server rejects as a generic "Invalid input" (which reads as a silent
@@ -691,26 +756,27 @@ const ReceiptsPage: React.FC = () => {
   // The capture menu header repeats the remaining allowance once it runs low.
   const captureTitle =
     quotaLow && quota
-      ? `Scan Receipt (${quota.remaining} scan${quota.remaining === 1 ? '' : 's'} left this month)`
+      ? `Scan Receipt (${quota.remaining} scan${quota.remaining === 1 ? '' : 's'} left)`
       : 'Scan Receipt';
 
   // Allowance line: free shows "X of N scans left"; premium shows nothing
-  // (its budget lives in the main menu meter), except a brief notice when the
-  // shared AI budget is too low to scan, which explains the disabled button.
+  // (its credit allowance lives in the main menu meter), except a brief notice
+  // when the shared AI credits are too low to scan, explaining the disabled
+  // button.
   const quotaLabel: string | null = !quota
     ? null
     : quota.limit !== null
       ? scanQuotaLabel(quota)
       : quota.canScan
         ? null
-        : 'Monthly AI budget reached';
+        : OUT_OF_AI_CREDITS_NOTICE;
 
-  // Premium with no AI budget left to finish a scan: hard-disable the button.
+  // Premium with no AI credits left to finish a scan: hard-disable the button.
   // Free at cap stays tappable so the tap opens the conversion paywall.
   const scanDisabled = quota?.isPremium === true && !quota.canScan;
 
-  // A free user who has used their monthly scans sees the upgrade paywall
-  // instead of the capture sheet (the conversion moment).
+  // A free user who has exhausted their lifetime allowance sees the upgrade
+  // paywall instead of the capture sheet (the conversion moment).
   const handleScanTap = useCallback(() => {
     if (isAtFreeScanCap(quota)) presentScanCapPaywall();
     else setShowCaptureSheet(true);
@@ -718,14 +784,24 @@ const ReceiptsPage: React.FC = () => {
 
   // Desktop drag-and-drop: a dropped receipt or PDF uploads without opening the
   // menu. Mirrors the scan button's gating (free at cap -> upgrade paywall,
-  // premium out of AI budget -> budget notice), since a drop has no disabled
+  // premium out of AI credits -> credits notice), since a drop has no disabled
   // state to lean on the way the button does. Inert on touch, which never fires
   // drag events, so the overlay only ever appears on desktop.
   const handleFiles = useCallback(
     async (files: File[]) => {
       if (files.length === 0) return;
       if (scanDisabled) {
-        present({ message: 'Monthly AI budget reached', duration: 6000 });
+        // Blocked premium user: pair the refusal with the purchase surface.
+        present({
+          message: OUT_OF_AI_CREDITS_NOTICE,
+          duration: 6000,
+          buttons: [
+            {
+              text: ADD_AI_CREDITS_LABEL,
+              handler: () => setShowAddAiCredits(true),
+            },
+          ],
+        });
         return;
       }
       if (isAtFreeScanCap(quota)) {
@@ -813,8 +889,8 @@ const ReceiptsPage: React.FC = () => {
     <IonPage>
       {/* Allowance line (centered between the left actions and the Scan "+"):
           free sees "X of N scans left"; premium sees nothing (its shared AI
-          budget is in the main menu meter) unless that budget is too low to
-          scan. Hidden for read-only members. The toolbar lives in the header so
+          credit allowance is in the main menu meter) unless the credits are
+          too low to scan. Hidden for read-only members. The toolbar lives in the header so
           it stays pinned and never scrolls with the receipt list. */}
       <IonHeader className="ion-no-border">
         <EBToolbar
@@ -823,27 +899,49 @@ const ReceiptsPage: React.FC = () => {
           leftItems={toolbarItems}
           centerContent={
             quota && !isReadOnly && quotaLabel ? (
-              <IonNote
-                color={scanQuotaColor(quota)}
-                data-testid="scan-quota-line"
-              >
-                {quotaLabel}
-              </IonNote>
+              <span className="receipts-quota-center">
+                <IonNote
+                  color={scanQuotaColor(quota)}
+                  data-testid="scan-quota-line"
+                >
+                  {quotaLabel}
+                </IonNote>
+                {/* Premium blocked on AI credits: the purchase surface (D8)
+                    sits right beside the notice that explains it. */}
+                {scanDisabled && (
+                  <IonButton
+                    size="small"
+                    fill="clear"
+                    onClick={() => setShowAddAiCredits(true)}
+                    data-testid="add-ai-credits-button"
+                  >
+                    {ADD_AI_CREDITS_LABEL}
+                  </IonButton>
+                )}
+              </span>
             ) : undefined
           }
-          // Pin the primary Scan action so it never collapses into the overflow
-          // menu on narrow screens (read-only members cannot scan). Premium with
-          // no AI budget left is disabled; free at cap stays tappable (paywall).
+          // Pin the two primary actions so neither collapses into the overflow
+          // menu on narrow screens (read-only members get neither): Sync, which
+          // builds or updates the budget from these receipts, then the Scan "+".
+          // Premium with no AI credits left is disabled; free at cap stays
+          // tappable (paywall).
           rightContent={
             isReadOnly ? undefined : (
-              <IconButton
-                ionIcon={addOutline}
-                ariaLabel="Scan receipt"
-                title={scanDisabled ? 'Monthly AI budget reached' : undefined}
-                testId="scan-fab"
-                onClick={handleScanTap}
-                disabled={scanDisabled}
-              />
+              <>
+                <ReceiptBudgetSyncButton
+                  budgetId={budgetId}
+                  sync={receiptSync}
+                />
+                <IconButton
+                  ionIcon={addOutline}
+                  ariaLabel="Scan receipt"
+                  title={scanDisabled ? OUT_OF_AI_CREDITS_NOTICE : undefined}
+                  testId="scan-fab"
+                  onClick={handleScanTap}
+                  disabled={scanDisabled}
+                />
+              </>
             )
           }
         />
@@ -865,22 +963,19 @@ const ReceiptsPage: React.FC = () => {
           </div>
         )}
 
-        {/* Receipt-first journey card (D7): the single card at the top for
-            receipts-first budgets, driving collecting -> ready -> built. The
-            component gates itself (classic budgets, other budgets' stale
-            selection, and read-only members render nothing), and reloads its
-            proposal when parses settle, via the same pending-count rule the
-            quota line uses. */}
-        <ReceiptJourneyCard
-          budgetId={budgetId}
-          pendingParseCount={pendingCount}
-        />
-
         {/* Collapsed-by-default explainer of what scanning gets the user
             (budgeting, free insights, honest price comparison, recaps, tax
             report). Shown to everyone, including read-only members, as feature
             context. */}
         <ReceiptScanBenefits />
+
+        {/* Sync-flow surfaces (S7): progress strip, retryable failure with
+            the credits purchase surface, the pre-spend confirm, and the
+            Build review. Rendered for edit members only (read-only members
+            cannot sync; the toolbar button is gated the same way). */}
+        {!isReadOnly && (
+          <ReceiptSyncPanel budgetId={budgetId} sync={receiptSync} />
+        )}
 
         {batchUpload.isRunning && batchUpload.progress && (
           <div className="receipts-batch-progress" data-testid="batch-progress">
@@ -969,6 +1064,9 @@ const ReceiptsPage: React.FC = () => {
                 key={receipt.id}
                 receipt={receipt}
                 isNew={newIds.has(receipt.id)}
+                linkedTo={
+                  receipt.schId ? linkedFlowNames.get(receipt.schId) : undefined
+                }
                 onClick={() => {
                   // Opening = seen: clear the "new" marker AND stop
                   // watching for an auto-link toast (a link made by the
@@ -1071,6 +1169,20 @@ const ReceiptsPage: React.FC = () => {
           isOpen={showPaywall}
           onClose={() => {
             setShowPaywall(false);
+            void receiptApiService
+              .getQuota(budgetId)
+              .then(setQuota)
+              .catch(() => undefined);
+          }}
+        />
+
+        {/* "Add 500 AI Credits" (D8): offered wherever the scan gate blocks a
+            premium member. Refetch the quota on close - a completed purchase
+            unblocks scanning immediately. */}
+        <AddAiCreditsModal
+          isOpen={showAddAiCredits}
+          onClose={() => {
+            setShowAddAiCredits(false);
             void receiptApiService
               .getQuota(budgetId)
               .then(setQuota)

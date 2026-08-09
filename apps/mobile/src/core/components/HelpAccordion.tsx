@@ -7,6 +7,7 @@ import {
   IonCard,
   IonCardContent,
 } from '@ionic/react';
+import './HelpAccordion.scss';
 
 interface HelpAccordionProps {
   title: string;
@@ -14,17 +15,28 @@ interface HelpAccordionProps {
   /** Title font size. Defaults to 0.9rem; pass e.g. '1rem' to match a panel
    * whose body copy runs larger so the header and body read at one size. */
   titleSize?: string;
+  /**
+   * Extra class on the accordion group, for callers that need to adjust its
+   * OUTER spacing. The default 16px bottom margin suits a dialog, where the
+   * explainer floats above form content; a surface whose next element supplies
+   * its own separation (the Receipts list, for example) passes
+   * `help-accordion--flush` to drop it.
+   */
+  className?: string;
 }
 
 /** Collapsible help section: a one-line tappable question that expands to a
  * detailed explanation. Shared across features (reconciliation tabs, the
- * Receipts tab). */
+ * Receipts tab, the receipts sync review). */
 export const HelpAccordion: React.FC<HelpAccordionProps> = ({
   title,
   children,
   titleSize = '0.9rem',
+  className,
 }) => (
-  <IonAccordionGroup style={{ margin: '0 0 16px 0' }}>
+  <IonAccordionGroup
+    className={`help-accordion${className ? ` ${className}` : ''}`}
+  >
     <IonAccordion value="help">
       <IonItem slot="header" color="light">
         <IonLabel style={{ fontSize: titleSize, fontWeight: '500' }}>

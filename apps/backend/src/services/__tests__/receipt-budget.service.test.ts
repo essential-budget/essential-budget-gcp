@@ -1,11 +1,12 @@
 /**
- * Unit tests for the receipt budget proposal service's row mapping: DB rows
- * (categories, flows LEFT JOIN schedules, receipt facts) -> the pure
- * engine's inputs. The service takes `sql` as a parameter, so a canned
- * tagged-template fake exercises the REAL mapping code with realistic rows
- * (string numerics from the driver, null schedule columns from the LEFT
- * JOIN) and no module mocking. RLS itself is proven in
- * `integration-tests/receipt-budget-proposal.test.ts` against real rows.
+ * Unit tests for the budget-structure fetch's row mapping: DB rows
+ * (categories, flows LEFT JOIN schedules) -> the sync engine's
+ * `ExistingStructure` input. The fetch takes `sql` as a parameter, so a
+ * canned tagged-template fake exercises the REAL mapping code with realistic
+ * rows (string numerics from the driver, null schedule columns from the LEFT
+ * JOIN) and no module mocking. RLS itself is proven against real rows in
+ * `integration-tests/receipt-sync-job.test.ts` (a stranger's status read
+ * sees nothing).
  */
 
 import { describe, test, expect } from 'bun:test';
@@ -14,9 +15,7 @@ import type postgres from 'postgres';
 // db/config throws at import time without a DATABASE_URL; the canned `sql`
 // below means no connection is ever opened.
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
-const { fetchBudgetStructure, buildBudgetProposal } = await import(
-  '../receipt-budget.service'
-);
+const { fetchBudgetStructure } = await import('../receipt-budget.service');
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const BUDGET = '22222222-2222-4222-8222-222222222222';
@@ -115,114 +114,5 @@ describe('fetchBudgetStructure', () => {
   test('returns empty structure when the queries match nothing', async () => {
     const structure = await fetchBudgetStructure(USER, BUDGET, fakeSql({}));
     expect(structure).toEqual({ categories: [], flows: [] });
-  });
-});
-
-describe('buildBudgetProposal', () => {
-  /** 4 milk receipts of 2500c over 06-01..06-04 (the reports' row shapes). */
-  const receiptRows = () =>
-    [1, 2, 3, 4].map((n) => ({
-      id: `r${n}`,
-      receipt_date: new Date(`2026-06-0${n}T12:00:00Z`),
-      merchant_raw: 'Kroger',
-      merchant_normalized: 'KROGER',
-      total_amount: '2500',
-      currency: 'USD',
-    }));
-  const lineRows = () =>
-    [1, 2, 3, 4].map((n) => ({
-      receipt_id: `r${n}`,
-      product_canonical: 'milk',
-      name_normalized: 'milk',
-      quantity: 1,
-      unit: null,
-      unit_price: null,
-      total_price: '2500',
-      is_discount: false,
-    }));
-
-  test('wires facts + structure into the engine (built with a revision)', async () => {
-    // A cleanly matched category/flow/monthly-schedule chain:
-    // 10000 * (365/12) / 4 = 76041.67 -> $761.00 proposed vs $50.00 current.
-    const sql = fakeSql({
-      receipts: receiptRows(),
-      receipt_line_items: lineRows(),
-      categories: [{ id: 'c1', name: 'Dairy & eggs', type: 'E' }],
-      flows: [
-        {
-          flow_id: 'f1',
-          flow_name: 'Dairy & eggs',
-          category_id: 'c1',
-          schedule_id: 's1',
-          amount: 5000,
-          is_repeating: true,
-          is_weekly: false,
-          interval_every: null,
-          monthly_dates_count: '0',
-        },
-      ],
-    });
-    const result = await buildBudgetProposal(USER, BUDGET, sql);
-    expect(result.state).toBe('built');
-    expect(result.cur).toBe('USD');
-    expect(result.progress.receipts).toBe(4);
-    expect(result.update!.amountRevisions).toEqual([
-      {
-        dept: 'dairy-eggs',
-        categoryName: 'Dairy & eggs',
-        categoryId: 'c1',
-        flowId: 'f1',
-        flowName: 'Dairy & eggs',
-        scheduleId: 's1',
-        currentAmountCents: 5000,
-        proposedAmountCents: 76100,
-        basis: {
-          receipts: 4,
-          firstDate: '2026-06-01',
-          lastDate: '2026-06-04',
-          spanDays: 4,
-          method: 'early',
-          months: 0,
-        },
-      },
-    ]);
-  });
-
-  test('a quarterly schedule never receives the monthly amount', async () => {
-    // Same receipts, but the matched flow's schedule repeats every 3 months
-    // ($900/quarter). The row's cadence must reach the engine, which must
-    // skip it: an empty diff, never $761 as the quarterly amount.
-    const sql = fakeSql({
-      receipts: receiptRows(),
-      receipt_line_items: lineRows(),
-      categories: [{ id: 'c1', name: 'Dairy & eggs', type: 'E' }],
-      flows: [
-        {
-          flow_id: 'f1',
-          flow_name: 'Dairy & eggs',
-          category_id: 'c1',
-          schedule_id: 's1',
-          amount: 90000,
-          is_repeating: true,
-          is_weekly: false,
-          interval_every: 3,
-          monthly_dates_count: '0',
-        },
-      ],
-    });
-    const result = await buildBudgetProposal(USER, BUDGET, sql);
-    expect(result.state).toBe('built');
-    expect(result.update).toEqual({ newCategories: [], amountRevisions: [] });
-  });
-
-  test('an empty budget is collecting with zero progress', async () => {
-    const result = await buildBudgetProposal(USER, BUDGET, fakeSql({}));
-    expect(result).toEqual({
-      state: 'collecting',
-      cur: 'USD',
-      progress: { receipts: 0, spanDays: 0, proposableDepartments: 0 },
-      proposals: [],
-      update: null,
-    });
   });
 });

@@ -19,6 +19,7 @@ import type {
   Notification,
   ReceiptSummary,
   ReceiptBatchProgress,
+  ReceiptSyncPhase,
   ShoppingListSummary,
   ShoppingListItem,
   RecipeSummary,
@@ -66,6 +67,7 @@ export interface BaseChangeEvent {
     | 'receipt'
     | 'receipt-bulk'
     | 'receipt-batch'
+    | 'receipt-sync'
     | 'shopping-list'
     | 'shopping-list-item'
     | 'recipe'
@@ -381,6 +383,38 @@ export interface ReceiptBatchChangeEvent extends BaseChangeEvent {
 }
 
 /**
+ * Payload of a `receipt-sync` event. `progress` events carry `phase`;
+ * `complete` events carry the terminal `state` ('ready' on success, 'failed'
+ * on a retryable E1 failure) - the client refetches the sync status on
+ * either terminal, so this payload stays counts-free and tiny.
+ */
+export interface ReceiptSyncEventData {
+  /** Where a running job is (progress events). */
+  phase?: ReceiptSyncPhase;
+  /** Terminal outcome (complete events). */
+  state?: 'ready' | 'failed';
+  /** User-facing failure reason (state 'failed'). */
+  error?: string;
+  /** Failure was the out-of-credits block (purchase surface). */
+  blocked?: 'credits';
+  /** The build-input hash the job computed (state 'ready'). */
+  residueHash?: string;
+}
+
+/**
+ * Receipt sync job event (receipt-based budgeting v2, slice S4). The async
+ * build/sync job publishes throttle-free progress (three phases max) and one
+ * terminal `complete` per run. Routed by budgetId to all members, like
+ * receipt-batch. Publish-only: the SSE connection layer is untouched.
+ */
+export interface ReceiptSyncChangeEvent extends BaseChangeEvent {
+  eventType: 'receipt-sync';
+  operation: 'progress' | 'complete';
+  budgetId: string;
+  data: ReceiptSyncEventData;
+}
+
+/**
  * Shopping list change event (shopping-list + recipes plan, section 10).
  * Mirrors the receipt event pattern: carries a COMPLETE, version-stamped list
  * header (`ShoppingListSummary`) so a collaborator can render the row without a
@@ -513,6 +547,7 @@ export type DataChangeEvent =
   | ReceiptChangeEvent
   | ReceiptBulkChangeEvent
   | ReceiptBatchChangeEvent
+  | ReceiptSyncChangeEvent
   | ShoppingListChangeEvent
   | ShoppingListItemChangeEvent
   | RecipeChangeEvent
@@ -1385,6 +1420,34 @@ export function createReceiptBatchEvent(
       correlationId,
     ),
     eventType: 'receipt-batch',
+    operation,
+    budgetId,
+    data,
+  };
+}
+
+/**
+ * Create a receipt sync job event (slice S4). `progress` is transient
+ * (phase only); `complete` is the terminal signal that makes clients refetch
+ * the sync status. Routed by budgetId to all members.
+ */
+export function createReceiptSyncEvent(
+  operation: 'progress' | 'complete',
+  userId: string,
+  budgetId: string,
+  data: ReceiptSyncEventData,
+  correlationId?: string,
+  sharedUserIds?: string[],
+): ReceiptSyncChangeEvent {
+  return {
+    ...createBaseEvent(
+      'receipt-sync',
+      operation,
+      userId,
+      sharedUserIds,
+      correlationId,
+    ),
+    eventType: 'receipt-sync',
     operation,
     budgetId,
     data,

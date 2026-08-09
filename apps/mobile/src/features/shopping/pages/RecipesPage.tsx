@@ -52,6 +52,7 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useSubscriptionInfo } from '@/core/features/subscription/hooks/useSubscriptionInfo';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
+import { isSubscriptionRequiredError } from '@/services/api/apiErrors';
 import {
   useReceiptCapture,
   type PreparedReceipt,
@@ -246,7 +247,7 @@ const RecipesPage: React.FC = () => {
       const created = await scanRecipe(source);
       if (created?.id) openRecipe(created.id);
     } catch (err) {
-      if (err instanceof Error && /premium|subscription/i.test(err.message)) {
+      if (isSubscriptionRequiredError(err)) {
         setShowUpgrade(true);
       } else {
         presentApiError(err, 'scan recipe');

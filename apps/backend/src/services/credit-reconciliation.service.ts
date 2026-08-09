@@ -13,9 +13,14 @@ import {
   type CreditPackRepository,
 } from '../repositories/credit-pack.repository';
 import {
+  createAiCreditRepository,
+  type AiCreditRepository,
+} from '../repositories/ai-credit.repository';
+import {
   processTransactionCompleted,
   type PaddleTransaction,
 } from './transaction-processor';
+import { CENTS_PER_AI_CREDIT } from '@my-eb-app/shared';
 import type { Paddle } from '@paddle/paddle-node-sdk';
 
 // ============================================================================
@@ -37,7 +42,7 @@ export interface ReconcileResult {
   credits?: number;
   transactionId?: string;
   source?: 'cache' | 'paddle_api';
-  type?: 'credits' | 'subscription';
+  type?: 'credits' | 'ai_credits' | 'subscription';
   status?: string;
   reason?: string;
   message?: string;
@@ -46,6 +51,7 @@ export interface ReconcileResult {
 
 export interface ReconcileDependencies {
   creditPackRepo: CreditPackRepository;
+  aiCreditRepo: AiCreditRepository;
   fetchTransaction: (
     transactionId: string,
   ) => Promise<PaddleTransaction | null>;
@@ -87,6 +93,7 @@ async function defaultFetchTransaction(
 export function createDefaultReconcileDependencies(): ReconcileDependencies {
   return {
     creditPackRepo: createCreditPackRepository(),
+    aiCreditRepo: createAiCreditRepository(),
     fetchTransaction: defaultFetchTransaction,
     processTransaction: processTransactionCompleted,
   };
@@ -103,11 +110,12 @@ export function createDefaultReconcileDependencies(): ReconcileDependencies {
 export async function checkPurchaseStatus(
   transactionId: string,
   pgUserId: string,
-  deps: Pick<ReconcileDependencies, 'creditPackRepo'> = {
+  deps: Pick<ReconcileDependencies, 'creditPackRepo' | 'aiCreditRepo'> = {
     creditPackRepo: createCreditPackRepository(),
+    aiCreditRepo: createAiCreditRepository(),
   },
 ): Promise<ReconcileResult> {
-  // Single query: find pack AND verify ownership
+  // Single query per product type: find the purchase AND verify ownership
   const pack = await deps.creditPackRepo.findByTransactionIdForUser(
     transactionId,
     pgUserId,
@@ -118,6 +126,21 @@ export async function checkPurchaseStatus(
       found: true,
       credits: pack.creditsPurchased,
       transactionId: pack.txnId,
+    };
+  }
+
+  // "500 AI Credits" pack (v2 pricing D8) lives in its own ledger
+  const aiGrant = await deps.aiCreditRepo.findPurchaseByTransactionIdForUser(
+    transactionId,
+    pgUserId,
+  );
+
+  if (aiGrant) {
+    return {
+      found: true,
+      type: 'ai_credits',
+      credits: Math.round(aiGrant.cents / CENTS_PER_AI_CREDIT),
+      transactionId,
     };
   }
 
@@ -157,9 +180,27 @@ export async function reconcileTransaction(
     };
   }
 
+  const existingAiGrant =
+    await deps.aiCreditRepo.findPurchaseByTransactionIdForUser(
+      transactionId,
+      pgUserId,
+    );
+
+  if (existingAiGrant) {
+    return {
+      found: true,
+      type: 'ai_credits',
+      credits: Math.round(existingAiGrant.cents / CENTS_PER_AI_CREDIT),
+      transactionId,
+      source: 'cache',
+    };
+  }
+
   // Check if transaction exists but belongs to different user (security check)
   const anyPack = await deps.creditPackRepo.findByTransactionId(transactionId);
-  if (anyPack) {
+  const anyAiGrant =
+    await deps.aiCreditRepo.findPurchaseByTransactionId(transactionId);
+  if (anyPack || anyAiGrant) {
     // Transaction exists but doesn't belong to this user
     return { found: false, error: 'Transaction not found' };
   }
@@ -204,9 +245,10 @@ export async function reconcileTransaction(
     userAgent,
   });
 
-  if (result.type === 'credits') {
+  if (result.type === 'credits' || result.type === 'ai_credits') {
     return {
       found: true,
+      ...(result.type === 'ai_credits' && { type: 'ai_credits' as const }),
       credits: result.credits,
       transactionId,
       source: 'paddle_api',

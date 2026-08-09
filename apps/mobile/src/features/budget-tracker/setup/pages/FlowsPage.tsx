@@ -16,7 +16,6 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { useSetAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import FlowsView from '@/features/budget-tracker/setup/components/FlowsView';
-import SetupBuildCard from '@/features/receipts/components/SetupBuildCard';
 
 interface RouteParams {
   budgetId: string;
@@ -95,9 +94,6 @@ const FlowsPage: React.FC = () => {
 
   return (
     <IonContent>
-      {/* Receipts-first budgets carry Setup's permanent build/update card
-          (D6); classic budgets render nothing here. */}
-      <SetupBuildCard budgetId={budgetId} />
       <FlowsView onReady={handleViewReady} />
     </IonContent>
   );

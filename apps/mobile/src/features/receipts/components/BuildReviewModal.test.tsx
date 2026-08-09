@@ -1,10 +1,12 @@
 /**
- * BuildReviewModal - the D10 Build review flow (receipt-first workflow,
- * slice 6). Covers: rendering from both payload modes, the checkable rows
- * with editable amounts and basis lines, the explicit paying-account step
- * (apply stays disabled until the account is resolved), edited amounts
- * reaching the apply request as integer cents, revisions-only applies that
- * skip the account step, and the accounts fetch error + retry path.
+ * BuildReviewModal - the S7 Sync review flow (v2 AI Sync engine). Covers:
+ * normalizing the proposal into the five row sections, the cadence /
+ * placement / sources / basis / history disclosures per row, checkbox
+ * semantics (nothing applies unconfirmed; removals opt-in), the explicit
+ * paying-account step (needed only when a flow is created), the ONE apply
+ * request (confirmed flows + their implied rules + checked routes/skips +
+ * update-mode selections, all integer cents), and the accounts fetch error +
+ * retry path.
  *
  * CurrencyInput and NumberUtils are REAL here on purpose: the
  * "edited amounts in cents" tests exercise the actual parse path
@@ -15,24 +17,33 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type {
-  ProposalBasis,
-  ReceiptBudgetProposal,
+  ApplyReceiptSyncProposalRequest,
+  ReceiptSyncProposal,
+  SyncFlowBasis,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
-const { mockRequestOrThrow, mockApply, mockGetAccounts, modalProps } =
-  vi.hoisted(() => ({
-    mockRequestOrThrow: vi.fn(),
-    mockApply: vi.fn(),
-    mockGetAccounts: vi.fn(),
-    // The latest props StandardModalLayout received, for asserting handler
-    // behavior (e.g. a failed apply REJECTS so the real layout can toast it).
-    modalProps: {
-      current: null as null | {
-        onSave?: () => Promise<void>;
-        saveDisabled?: boolean;
-      },
+const {
+  mockRequestOrThrow,
+  mockApply,
+  mockGetAccounts,
+  mockGetCategories,
+  mockGetFlows,
+  modalProps,
+} = vi.hoisted(() => ({
+  mockRequestOrThrow: vi.fn(),
+  mockApply: vi.fn(),
+  mockGetAccounts: vi.fn(),
+  mockGetCategories: vi.fn(),
+  mockGetFlows: vi.fn(),
+  // The latest props StandardModalLayout received, for asserting handler
+  // behavior (e.g. a failed apply REJECTS so the real layout can toast it).
+  modalProps: {
+    current: null as null | {
+      onSave?: () => Promise<void>;
+      saveDisabled?: boolean;
     },
-  }));
+  },
+}));
 
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({
@@ -43,12 +54,16 @@ vi.mock('@/core/hooks/useApiRequest', () => ({
 
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
   useApp: () => ({
-    budgetTrackerService: { getAccounts: mockGetAccounts },
+    budgetTrackerService: {
+      getAccounts: mockGetAccounts,
+      getCategories: mockGetCategories,
+      getFlows: mockGetFlows,
+    },
   }),
 }));
 
 vi.mock('../services/ReceiptApiService', () => ({
-  receiptApiService: { applyBudgetProposal: mockApply },
+  receiptApiService: { applySyncProposal: mockApply },
 }));
 
 // StandardModalLayout is mocked to expose the toolbar buttons (Save/Next/
@@ -117,11 +132,16 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
   },
 }));
 
-// FieldLabel renders its label and records whether the info popover is
-// populated (the UI conformance contract requires it on entry fields).
+// FieldLabel renders its label, records whether the info popover is populated
+// (the UI conformance contract requires it on entry fields), and exposes the
+// popover text so a section's promises can be asserted, not just counted.
 vi.mock('@/core/components/FieldLabel', () => ({
   default: ({ label, info }: { label: string; info?: unknown }) => (
-    <div data-testid="field-label" data-has-info={info ? 'yes' : 'no'}>
+    <div
+      data-testid="field-label"
+      data-has-info={info ? 'yes' : 'no'}
+      data-info={typeof info === 'string' ? info : ''}
+    >
       {label}
     </div>
   ),
@@ -129,6 +149,27 @@ vi.mock('@/core/components/FieldLabel', () => ({
 
 vi.mock('@/core/components/DelayedSpinner', () => ({
   default: () => <div data-testid="delayed-spinner" />,
+}));
+
+// The shared HelpAccordion needs Ionic's accordion components, which this
+// file's narrowed @ionic/react mock deliberately does not carry. The stub keeps
+// its title and body assertable.
+vi.mock('@/core/components/HelpAccordion', () => ({
+  HelpAccordion: ({
+    title,
+    children,
+  }: {
+    title: string;
+    children: React.ReactNode;
+  }) => (
+    <div data-testid="help-accordion" data-title={title}>
+      {children}
+    </div>
+  ),
+}));
+
+vi.mock('@/core/components/Icon', () => ({
+  Icon: () => <span data-testid="icon" />,
 }));
 
 vi.mock('@ionic/react', async () => {
@@ -200,101 +241,150 @@ vi.mock('@ionic/react', async () => {
 });
 
 import BuildReviewModal, {
-  rowsFromProposal,
-  describeBasisLine,
-  amountCentsFromText,
+  rowsFromSyncProposal,
+  describePlacement,
+  describeSources,
+  type BuildReviewRow,
 } from './BuildReviewModal';
-import { lastReviewedReceiptCount } from '../utils/buildReviewMarkers';
 
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const basisEarly: ProposalBasis = {
-  receipts: 8,
-  firstDate: '2026-07-15',
-  lastDate: '2026-08-05',
-  spanDays: 22,
-  method: 'early',
-  months: 0,
-};
-
-const basisMedian: ProposalBasis = {
-  receipts: 23,
-  firstDate: '2026-02-01',
-  lastDate: '2026-08-05',
-  spanDays: 186,
-  method: 'median',
-  months: 5,
-};
-
-const readyProposal: ReceiptBudgetProposal = {
-  state: 'ready',
-  cur: 'USD',
-  progress: { receipts: 12, spanDays: 22, proposableDepartments: 2 },
-  proposals: [
-    {
-      dept: 'produce',
-      name: 'Produce',
-      amountCents: 45000,
-      observedTotalCents: 32100,
-      basis: basisEarly,
-    },
-    {
-      dept: 'household',
-      name: 'Household',
-      amountCents: 12000,
-      observedTotalCents: 9000,
-      basis: basisMedian,
-    },
-  ],
-  update: null,
-};
-
 const FLOW_ID = '11111111-1111-4111-8111-111111111111';
 const SCHEDULE_ID = '22222222-2222-4222-8222-222222222222';
+const OBSOLETE_FLOW_ID = '33333333-3333-4333-8333-333333333333';
+const OBSOLETE_SCHEDULE_ID = '44444444-4444-4444-8444-444444444444';
 
-const builtProposal: ReceiptBudgetProposal = {
-  state: 'built',
+const basis = (overrides: Partial<SyncFlowBasis> = {}): SyncFlowBasis => ({
+  receipts: 4,
+  firstDate: '2026-05-05',
+  lastDate: '2026-08-01',
+  coveredPeriods: 2,
+  periodTotalsCents: [5000, 2000],
+  observedTotalCents: 10000,
+  ...overrides,
+});
+
+/** Full build + update proposal: two flows (one in a NEW category with a
+ * History preview, one in an existing category), a route to an existing
+ * flow, a skip verdict, one revision, one removal. */
+const fullProposal: ReceiptSyncProposal = {
+  residueHash: 'hash-1',
+  model: 'fake-pro',
   cur: 'USD',
-  progress: { receipts: 40, spanDays: 190, proposableDepartments: 3 },
-  proposals: [],
+  newCategories: [
+    { ref: 1, name: 'Groceries', parentCategoryId: null, parentRef: null },
+  ],
+  flows: [
+    {
+      ref: 1,
+      name: 'Fresh Mart',
+      categoryId: null,
+      newCategoryRef: 1,
+      cadence: 'monthly',
+      amountBasis: 'variable',
+      amountCents: 3500,
+      basis: basis(),
+      history: { backdatedEvents: 2, resolvedPeriods: 2 },
+    },
+    {
+      ref: 2,
+      name: 'Water Bill',
+      categoryId: 'cat-util',
+      newCategoryRef: null,
+      cadence: 'quarterly',
+      amountBasis: 'fixed',
+      amountCents: 9000,
+      basis: basis({ receipts: 2, coveredPeriods: 1 }),
+      history: { backdatedEvents: 0, resolvedPeriods: 0 },
+    },
+  ],
+  rules: [
+    {
+      kind: 'merchant',
+      key: 'FRESHMART',
+      name: 'Fresh Mart',
+      existingFlowId: null,
+      newFlowRef: 1,
+    },
+    {
+      kind: 'product',
+      key: 'protein-bars',
+      name: 'Protein Bars',
+      existingFlowId: null,
+      newFlowRef: 1,
+    },
+    {
+      kind: 'merchant',
+      key: 'WATERCO',
+      name: 'Water Co',
+      existingFlowId: null,
+      newFlowRef: 2,
+    },
+    {
+      kind: 'merchant',
+      key: 'TARGET',
+      name: 'Target',
+      existingFlowId: 'flow-house',
+      newFlowRef: null,
+    },
+    {
+      kind: 'merchant',
+      key: 'IKEA',
+      name: 'IKEA',
+      existingFlowId: null,
+      newFlowRef: null,
+    },
+  ],
   update: {
-    newCategories: [
-      {
-        dept: 'pet',
-        name: 'Pet',
-        amountCents: 6000,
-        observedTotalCents: 5100,
-        basis: basisEarly,
-      },
-    ],
     amountRevisions: [
       {
-        dept: 'produce',
-        categoryName: 'Produce',
-        categoryId: 'cat-1',
         flowId: FLOW_ID,
         flowName: 'Produce',
+        categoryId: 'cat-prod',
+        categoryName: 'Produce',
         scheduleId: SCHEDULE_ID,
+        cadence: 'monthly',
         currentAmountCents: 40000,
         proposedAmountCents: 45000,
-        basis: basisMedian,
+        basis: basis({ receipts: 9, coveredPeriods: 3 }),
+      },
+    ],
+    obsoleteFlows: [
+      {
+        flowId: OBSOLETE_FLOW_ID,
+        flowName: 'Bakery',
+        categoryId: 'cat-bak',
+        categoryName: 'Bakery',
+        scheduleId: OBSOLETE_SCHEDULE_ID,
+        cadence: 'monthly',
+        currentAmountCents: 8000,
+        lastReceiptDate: '2026-04-02',
+        quietPeriods: 2,
       },
     ],
   },
 };
 
-const collectingProposal: ReceiptBudgetProposal = {
-  state: 'collecting',
-  cur: 'USD',
-  progress: { receipts: 3, spanDays: 4, proposableDepartments: 0 },
-  proposals: [],
-  update: null,
+/** Update-only proposal: nothing new to build (no account step needed). */
+const updateOnlyProposal: ReceiptSyncProposal = {
+  ...fullProposal,
+  newCategories: [],
+  flows: [],
+  rules: [],
+};
+
+const emptyProposal: ReceiptSyncProposal = {
+  ...fullProposal,
+  newCategories: [],
+  flows: [],
+  rules: [],
+  update: { amountRevisions: [], obsoleteFlows: [] },
 };
 
 function renderModal(
-  proposal: ReceiptBudgetProposal,
+  proposal: ReceiptSyncProposal,
   overrides: Partial<React.ComponentProps<typeof BuildReviewModal>> = {},
 ) {
   const onClose = vi.fn();
@@ -312,466 +402,610 @@ function renderModal(
   return { ...utils, onClose, onApplied };
 }
 
+const appliedResult = () => ({
+  accountId: 'a-new',
+  accountCreated: true,
+  createdCategories: 1,
+  reusedCategories: 0,
+  createdFlows: 2,
+  adoptedFlows: 0,
+  revisedFlows: 1,
+  removedFlows: 0,
+  rulesWritten: 5,
+  skipped: [],
+  backfill: {
+    postedTransactions: 4,
+    resolvedPeriods: 2,
+    attachedReceipts: 4,
+    droppedReceipts: 0,
+  },
+});
+
+const lastApplyRequest = (): ApplyReceiptSyncProposalRequest =>
+  mockApply.mock.calls[mockApply.mock.calls.length - 1][1];
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   mockGetAccounts.mockResolvedValue([]);
+  mockGetCategories.mockResolvedValue([
+    { id: 'cat-util', nm: 'Utilities' },
+    { id: 'cat-prod', nm: 'Produce' },
+  ]);
+  mockGetFlows.mockResolvedValue([{ id: 'flow-house', nm: 'Household' }]);
   // The real orchestration seam: execute the API function with opts so the
   // correlationId pass-through is exercised, and return its result.
   mockRequestOrThrow.mockImplementation(
     async (fn: (opts: { correlationId: string }) => Promise<unknown>) =>
       fn({ correlationId: 'corr-1' }),
   );
-  mockApply.mockResolvedValue({
-    accountId: 'a-new',
-    accountCreated: true,
-    createdCategories: 2,
-    reusedCategories: 0,
-    createdFlows: 2,
-    revisedFlows: 0,
-    skipped: [],
-  });
-});
-
-// ---------------------------------------------------------------------------
-// D6 last-reviewed marker
-// ---------------------------------------------------------------------------
-
-describe('last-reviewed marker (D6)', () => {
-  it('opening the review records the payload receipt count for this budget', () => {
-    expect(lastReviewedReceiptCount('b-1')).toBeNull();
-    renderModal(readyProposal);
-    expect(lastReviewedReceiptCount('b-1')).toBe(12);
-  });
-
-  it('every surface flows through here: an update-mode open advances the baseline', () => {
-    renderModal(builtProposal);
-    expect(lastReviewedReceiptCount('b-1')).toBe(40);
-  });
-
-  it('a closed modal records nothing', () => {
-    renderModal(readyProposal, { isOpen: false });
-    expect(lastReviewedReceiptCount('b-1')).toBeNull();
-  });
+  mockApply.mockResolvedValue(appliedResult());
 });
 
 // ---------------------------------------------------------------------------
 // Pure helpers
 // ---------------------------------------------------------------------------
 
-describe('rowsFromProposal', () => {
-  it('ready: one category row per proposal, in payload order', () => {
-    const rows = rowsFromProposal(readyProposal);
-    expect(rows.map((r) => r.key)).toEqual(['cat:produce', 'cat:household']);
-    expect(rows[0]).toMatchObject({
-      kind: 'category',
-      dept: 'produce',
-      name: 'Produce',
-      proposedAmountCents: 45000,
-    });
+describe('rowsFromSyncProposal', () => {
+  it('normalizes flows, routes, skips, revisions, removals - in that order', () => {
+    const rows = rowsFromSyncProposal(fullProposal);
+    expect(rows.map((row) => row.kind)).toEqual([
+      'flow',
+      'flow',
+      'route',
+      'skip',
+      'revision',
+      'removal',
+    ]);
+    expect(rows.map((row) => row.key)).toEqual([
+      'flow:1',
+      'flow:2',
+      'route:merchant:TARGET',
+      'skip:merchant:IKEA',
+      `rev:${FLOW_ID}`,
+      `del:${OBSOLETE_FLOW_ID}`,
+    ]);
   });
 
-  it('built: new categories first, then revisions with their flow chain', () => {
-    const rows = rowsFromProposal(builtProposal);
-    expect(rows.map((r) => r.key)).toEqual(['cat:pet', `rev:${FLOW_ID}`]);
-    expect(rows[1]).toMatchObject({
-      kind: 'revision',
-      flowId: FLOW_ID,
-      scheduleId: SCHEDULE_ID,
-      currentAmountCents: 40000,
-      proposedAmountCents: 45000,
-    });
-  });
-
-  it('collecting and built-without-update have nothing to review', () => {
-    expect(rowsFromProposal(collectingProposal)).toEqual([]);
-    expect(rowsFromProposal({ ...builtProposal, update: null })).toEqual([]);
+  it('aggregates each flow row sources from the rules feeding it', () => {
+    const rows = rowsFromSyncProposal(fullProposal);
+    const flow1 = rows[0] as Extract<BuildReviewRow, { kind: 'flow' }>;
+    const flow2 = rows[1] as Extract<BuildReviewRow, { kind: 'flow' }>;
+    expect(flow1.sources).toEqual(['Fresh Mart', 'Protein Bars']);
+    expect(flow2.sources).toEqual(['Water Co']);
   });
 });
 
-describe('describeBasisLine', () => {
-  it('early estimate under two weeks reads in days', () => {
+describe('describePlacement', () => {
+  const flowRow = (
+    overrides: Partial<Extract<BuildReviewRow, { kind: 'flow' }>>,
+  ) =>
+    ({
+      ...rowsFromSyncProposal(fullProposal)[0],
+      ...overrides,
+    }) as Extract<BuildReviewRow, { kind: 'flow' }>;
+  const names = new Map([
+    ['cat-util', 'Utilities'],
+    ['cat-top', 'Housing'],
+  ]);
+
+  it('resolves an existing category by name, with a graceful fallback', () => {
     expect(
-      describeBasisLine({ ...basisEarly, spanDays: 12, receipts: 1 }),
-    ).toBe('Early estimate from 1 receipt across 12 days.');
+      describePlacement(
+        flowRow({ categoryId: 'cat-util', newCategoryRef: null }),
+        fullProposal,
+        names,
+      ),
+    ).toBe('In your Utilities category.');
+    expect(
+      describePlacement(
+        flowRow({ categoryId: 'cat-unknown', newCategoryRef: null }),
+        fullProposal,
+        names,
+      ),
+    ).toBe('In an existing category.');
   });
 
-  it('early estimate from two weeks reads in weeks', () => {
-    expect(describeBasisLine(basisEarly)).toBe(
-      'Early estimate from 8 receipts across 3 weeks.',
+  it('names an appended category, including its parent when it has one', () => {
+    expect(describePlacement(flowRow({}), fullProposal, names)).toBe(
+      'New category: Groceries.',
     );
-  });
-
-  it('median reads in full months and names the method honestly', () => {
-    expect(describeBasisLine(basisMedian)).toBe(
-      'From 23 receipts across 5 full months. The amount is the middle month.',
+    const withParent: ReceiptSyncProposal = {
+      ...fullProposal,
+      newCategories: [
+        {
+          ref: 1,
+          name: 'Electric',
+          parentCategoryId: 'cat-top',
+          parentRef: null,
+        },
+      ],
+    };
+    expect(describePlacement(flowRow({}), withParent, names)).toBe(
+      'New category: Housing > Electric.',
+    );
+    const withNewParent: ReceiptSyncProposal = {
+      ...fullProposal,
+      newCategories: [
+        { ref: 1, name: 'Electric', parentCategoryId: null, parentRef: 2 },
+        { ref: 2, name: 'Utilities', parentCategoryId: null, parentRef: null },
+      ],
+    };
+    expect(describePlacement(flowRow({}), withNewParent, names)).toBe(
+      'New category: Utilities > Electric.',
     );
   });
 });
 
-describe('amountCentsFromText', () => {
-  it('parses currency text to integer cents through NumberUtils', () => {
-    expect(amountCentsFromText('$123.45', 'USD')).toBe(12345);
-    expect(amountCentsFromText('450', 'USD')).toBe(45000);
-  });
-
-  it('rejects empty and invalid text as null', () => {
-    expect(amountCentsFromText('', 'USD')).toBeNull();
-    expect(amountCentsFromText('   ', 'USD')).toBeNull();
-    expect(amountCentsFromText('abc', 'USD')).toBeNull();
-    expect(amountCentsFromText('$1.234', 'USD')).toBeNull();
-  });
-
-  it('an unknown currency code reads as "not a valid amount", never a crash', () => {
-    expect(amountCentsFromText('5', 'NOPE')).toBeNull();
+describe('describeSources', () => {
+  it('reads naturally at every count', () => {
+    expect(describeSources([])).toBeNull();
+    expect(describeSources(['Walmart'])).toBe('From Walmart.');
+    expect(describeSources(['Walmart', 'Target'])).toBe(
+      'From Walmart and Target.',
+    );
+    expect(describeSources(['Walmart', 'Target', 'Costco', 'Aldi'])).toBe(
+      'From Walmart, Target, and 2 more.',
+    );
   });
 });
 
 // ---------------------------------------------------------------------------
-// Render from payload (ready mode)
+// Rendering
 // ---------------------------------------------------------------------------
 
-describe('initial build (state ready)', () => {
-  it('renders every proposal as a checked row with formatted amount and basis line', () => {
-    renderModal(readyProposal);
-
-    expect(screen.getByText('Build from Receipts')).toBeTruthy();
-    expect(screen.getByText('Produce')).toBeTruthy();
-    expect(screen.getByText('Household')).toBeTruthy();
-
-    const produceCheck = screen.getByTestId(
-      'build-row-check-cat:produce',
-    ) as HTMLInputElement;
-    expect(produceCheck.checked).toBe(true);
-
-    const produceAmount = screen.getByTestId(
-      'build-row-amount-cat:produce',
-    ) as HTMLInputElement;
-    expect(produceAmount.value).toBe('$450.00');
-
+describe('review rendering', () => {
+  it('renders the five sections with checked rows (removals excepted)', async () => {
+    renderModal(fullProposal);
+    const labels = screen
+      .getAllByTestId('field-label')
+      .map((el) => el.textContent);
+    expect(labels).toEqual([
+      'New Budget Lines',
+      'Adding to Existing Lines',
+      'Not Budgeted',
+      'Amount Updates',
+      'No Longer in Your Receipts',
+    ]);
+    // Every section label carries a populated info popover (UI contract).
+    for (const el of screen.getAllByTestId('field-label')) {
+      expect(el.getAttribute('data-has-info')).toBe('yes');
+    }
     expect(
-      screen.getByText('Early estimate from 8 receipts across 3 weeks.'),
+      (screen.getByTestId('build-row-check-flow:1') as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByTestId(
+          'build-row-check-route:merchant:TARGET',
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByTestId(
+          'build-row-check-skip:merchant:IKEA',
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    // Removals are the one destructive suggestion: opt-in, never pre-checked.
+    expect(
+      (
+        screen.getByTestId(
+          `build-row-check-del:${OBSOLETE_FLOW_ID}`,
+        ) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+  });
+
+  // The removal path is the canonical `flowRepo.delete`, which preserves the
+  // category and the history rows but CASCADES the transactions filed with
+  // those past events (fk_tx_active_item) and ends undo on them. The info
+  // popover once promised the transactions stayed, which would have talked a
+  // user into deleting the very detail the History backfill filed for them.
+  it('the removals popover does not promise the filed transactions survive', async () => {
+    renderModal(fullProposal);
+    const removals = screen
+      .getAllByTestId('field-label')
+      .find((el) => el.textContent === 'No Longer in Your Receipts');
+    const info = removals?.getAttribute('data-info') ?? '';
+    expect(info).toContain('deletes the budget line itself');
+    expect(info).toContain('The category stays');
+    expect(info).toContain(
+      'the transactions filed with those past events go with the line',
+    );
+    expect(info).toContain('can no longer be undone');
+    // The retired reassurance, in any spacing.
+    expect(info.replace(/\s+/g, ' ')).not.toContain(
+      'its transactions, and its history stay',
+    );
+  });
+
+  it('a flow row shows cadence, placement, sources, basis, and the History preview', async () => {
+    renderModal(fullProposal);
+    expect(screen.getByTestId('build-row-cadence-flow:1').textContent).toBe(
+      'each month',
+    );
+    expect(
+      screen.getByText('2 past months of receipts will be added to History.'),
     ).toBeTruthy();
+    expect(screen.getByText('From Fresh Mart and Protein Bars.')).toBeTruthy();
+    expect(screen.getByText('New category: Groceries.')).toBeTruthy();
     expect(
       screen.getByText(
-        'From 23 receipts across 5 full months. The amount is the middle month.',
+        'From 4 receipts. The amount is the average of the last 2 full months.',
       ),
     ).toBeTruthy();
-  });
-
-  it('section label carries a populated info popover (UI contract)', () => {
-    renderModal(readyProposal);
-    const labels = screen.getAllByTestId('field-label');
-    const proposed = labels.find(
-      (l) => l.textContent === 'Proposed Categories',
+    // The second flow: existing category resolved by name, fixed basis, a
+    // quarterly rhythm, and NO history line (nothing to backfill).
+    await waitFor(() =>
+      expect(screen.getByText('In your Utilities category.')).toBeTruthy(),
     );
-    expect(proposed?.getAttribute('data-has-info')).toBe('yes');
+    expect(screen.getByTestId('build-row-cadence-flow:2').textContent).toBe(
+      'every 3 months',
+    );
+    expect(screen.queryByTestId('build-row-history-flow:2')).toBeNull();
   });
 
-  it('category selections need the account step: Next shown, Save hidden', () => {
-    renderModal(readyProposal);
+  it('a route row names the existing flow it feeds once names load', async () => {
+    renderModal(fullProposal);
+    await waitFor(() =>
+      expect(
+        screen.getByText('Adds its receipts to your Household line.'),
+      ).toBeTruthy(),
+    );
+  });
+
+  it('a revision row shows the current amount in its own cadence', () => {
+    renderModal(fullProposal);
+    expect(screen.getByText('Currently $400.00 each month.')).toBeTruthy();
+  });
+
+  it('a removal row shows the cadence-aware quiet line and the leaving amount', () => {
+    renderModal(fullProposal);
+    expect(
+      screen.getByText(
+        'No receipts in its last 2 months (last one 2026-04-02).',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId(`build-row-amount-del:${OBSOLETE_FLOW_ID}`)
+        .textContent,
+    ).toContain('$80.00');
+  });
+
+  it('the explainer is honest about the AI, the amounts, and the credits', () => {
+    renderModal(fullProposal);
+    const accordion = screen.getByTestId('help-accordion');
+    expect(accordion.getAttribute('data-title')).toBe(
+      'How does syncing from receipts work?',
+    );
+    expect(accordion.textContent).toContain('artificial intelligence');
+    expect(accordion.textContent).toContain(
+      'The amounts are never from the model',
+    );
+    expect(accordion.textContent).toContain('uses up to 15 AI credits');
+    expect(accordion.textContent).toContain(
+      'syncing again with nothing new is free',
+    );
+  });
+
+  it('an empty proposal renders the up-to-date state, not an empty form', () => {
+    renderModal(emptyProposal);
+    expect(screen.getByTestId('build-review-empty')).toBeTruthy();
+    expect(modalProps.current?.saveDisabled).toBe(true);
+  });
+
+  it('failed name loads fall back to generic copy and never block the review', async () => {
+    mockGetCategories.mockRejectedValue(new Error('offline'));
+    mockGetFlows.mockRejectedValue(new Error('offline'));
+    renderModal(fullProposal);
+    // flow:2 places in an existing category; without names, generic copy.
+    await waitFor(() =>
+      expect(screen.getByText('In an existing category.')).toBeTruthy(),
+    );
+    expect(
+      screen.getByText('Adds its receipts to an existing budget line.'),
+    ).toBeTruthy();
+    // The review still works end to end: the rows are all present.
+    expect(screen.getByTestId('build-row-check-flow:1')).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Flow control: account step
+// ---------------------------------------------------------------------------
+
+describe('paying-account step', () => {
+  it('confirmed flows need the account step: Next shown, Save hidden', () => {
+    renderModal(fullProposal);
     expect(screen.getByTestId('modal-next')).toBeTruthy();
     expect(screen.queryByTestId('modal-save')).toBeNull();
   });
 
-  it('unchecking every row leaves no way forward (no Next, Save disabled)', () => {
-    renderModal(readyProposal);
-    fireEvent.click(screen.getByTestId('build-row-check-cat:produce'));
-    fireEvent.click(screen.getByTestId('build-row-check-cat:household'));
-    // No category selection means no account step, so the flow collapses to
-    // a single Save, which nothing-selected keeps disabled.
+  it('unchecking every flow removes the account step (routes/updates apply directly)', async () => {
+    renderModal(fullProposal);
+    fireEvent.click(screen.getByTestId('build-row-check-flow:1'));
+    fireEvent.click(screen.getByTestId('build-row-check-flow:2'));
+    await waitFor(() => expect(screen.queryByTestId('modal-next')).toBeNull());
+    expect(screen.getByTestId('modal-save')).toBeTruthy();
+  });
+
+  it('update-only proposals skip the account step entirely', () => {
+    renderModal(updateOnlyProposal);
     expect(screen.queryByTestId('modal-next')).toBeNull();
-    expect(
-      (screen.getByTestId('modal-save') as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(screen.getByTestId('modal-save')).toBeTruthy();
   });
 
-  it('an invalid or zero amount on a selected row disables Next', () => {
-    renderModal(readyProposal);
-    const amount = screen.getByTestId('build-row-amount-cat:produce');
-    fireEvent.change(amount, { target: { value: 'abc' } });
-    expect(
-      (screen.getByTestId('modal-next') as HTMLButtonElement).disabled,
-    ).toBe(true);
-    fireEvent.change(amount, { target: { value: '0' } });
-    expect(
-      (screen.getByTestId('modal-next') as HTMLButtonElement).disabled,
-    ).toBe(true);
-    fireEvent.change(amount, { target: { value: '$450.00' } });
-    expect(
-      (screen.getByTestId('modal-next') as HTMLButtonElement).disabled,
-    ).toBe(false);
-  });
-
-  it('an unchecked row with a broken amount does not block the build', () => {
-    renderModal(readyProposal);
-    const amount = screen.getByTestId('build-row-amount-cat:household');
-    fireEvent.change(amount, { target: { value: 'abc' } });
-    fireEvent.click(screen.getByTestId('build-row-check-cat:household'));
-    expect(
-      (screen.getByTestId('modal-next') as HTMLButtonElement).disabled,
-    ).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The paying-account step (D10: never inferred)
-// ---------------------------------------------------------------------------
-
-describe('paying-account step', () => {
   it('with no accounts: the new-account form, and apply stays disabled until named', async () => {
-    renderModal(readyProposal);
-    await waitFor(() => expect(mockGetAccounts).toHaveBeenCalledWith('b-1'));
-
+    renderModal(fullProposal);
     fireEvent.click(screen.getByTestId('modal-next'));
-    const nameInput = await screen.findByTestId('build-account-name');
-
-    const save = screen.getByTestId('modal-save') as HTMLButtonElement;
-    expect(save.disabled).toBe(true); // account not resolved yet
-
-    fireEvent.change(nameInput, { target: { value: 'Everyday Checking' } });
-    expect(save.disabled).toBe(false); // balance prefills to $0.00
-
-    // Clearing the starting balance un-resolves the account again.
-    fireEvent.change(screen.getByTestId('build-account-balance'), {
-      target: { value: '' },
+    await waitFor(() =>
+      expect(screen.getByTestId('build-account-name')).toBeTruthy(),
+    );
+    expect(modalProps.current?.saveDisabled).toBe(true);
+    fireEvent.change(screen.getByTestId('build-account-name'), {
+      target: { value: 'Everyday Checking' },
     });
-    expect(save.disabled).toBe(true);
+    await waitFor(() => expect(modalProps.current?.saveDisabled).toBe(false));
   });
 
   it('with existing accounts: nothing preselected; apply enables on an explicit pick', async () => {
     mockGetAccounts.mockResolvedValue([
-      { id: 'a-1', nm: 'Checking', bal: 125000 },
-      { id: 'a-2', nm: 'Savings', bal: 400000 },
+      { id: 'acc-1', nm: 'Checking', bal: 120000 },
     ]);
-    renderModal(readyProposal);
-
+    renderModal(fullProposal);
     fireEvent.click(screen.getByTestId('modal-next'));
-    await screen.findByTestId('build-account-a-1');
-
-    expect(screen.getByText('$1,250.00')).toBeTruthy();
-    const save = screen.getByTestId('modal-save') as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-
-    fireEvent.click(screen.getByTestId('build-account-a-1'));
-    expect(save.disabled).toBe(false);
-
-    // The new-account form only appears when "New account" is chosen.
-    expect(screen.queryByTestId('build-account-name')).toBeNull();
-    fireEvent.click(screen.getByTestId('build-account-new'));
-    expect(screen.getByTestId('build-account-name')).toBeTruthy();
-    expect(save.disabled).toBe(true); // switched to new, name empty again
-  });
-
-  it('Back returns to the rows step', async () => {
-    renderModal(readyProposal);
-    fireEvent.click(screen.getByTestId('modal-next'));
-    await screen.findByTestId('build-account-name');
-    fireEvent.click(screen.getByTestId('modal-back'));
-    expect(screen.getByTestId('build-row-check-cat:produce')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId('build-account-acc-1')).toBeTruthy(),
+    );
+    expect(modalProps.current?.saveDisabled).toBe(true);
+    fireEvent.click(screen.getByTestId('build-account-acc-1'));
+    await waitFor(() => expect(modalProps.current?.saveDisabled).toBe(false));
   });
 
   it('a failed accounts load shows the recoverable error, and retry heals it', async () => {
-    mockGetAccounts
-      .mockRejectedValueOnce(new Error('network'))
-      .mockResolvedValueOnce([]);
-    renderModal(readyProposal);
-
+    mockGetAccounts.mockRejectedValueOnce(new Error('offline'));
+    mockGetAccounts.mockResolvedValueOnce([
+      { id: 'acc-1', nm: 'Checking', bal: 120000 },
+    ]);
+    renderModal(fullProposal);
     fireEvent.click(screen.getByTestId('modal-next'));
-    await screen.findByTestId('build-accounts-error');
-
+    await waitFor(() =>
+      expect(screen.getByTestId('build-accounts-error')).toBeTruthy(),
+    );
     fireEvent.click(screen.getByTestId('build-accounts-retry'));
-    await screen.findByTestId('build-account-name');
-    expect(mockGetAccounts).toHaveBeenCalledTimes(2);
+    await waitFor(() =>
+      expect(screen.getByTestId('build-account-acc-1')).toBeTruthy(),
+    );
   });
 });
 
 // ---------------------------------------------------------------------------
-// Apply (edited amounts in integer cents, correlation pass-through)
+// Apply
 // ---------------------------------------------------------------------------
 
 describe('apply', () => {
-  it('sends the confirmed rows with EDITED amounts as integer cents plus the new account', async () => {
-    renderModal(readyProposal);
+  async function applyFull() {
+    renderModal(fullProposal);
+    // Opt in to the removal too.
+    fireEvent.click(
+      screen.getByTestId(`build-row-check-del:${OBSOLETE_FLOW_ID}`),
+    );
+    fireEvent.click(screen.getByTestId('modal-next'));
+    await waitFor(() =>
+      expect(screen.getByTestId('build-account-name')).toBeTruthy(),
+    );
+    fireEvent.change(screen.getByTestId('build-account-name'), {
+      target: { value: 'Everyday Checking' },
+    });
+    await waitFor(() => expect(modalProps.current?.saveDisabled).toBe(false));
+    fireEvent.click(screen.getByTestId('modal-save'));
+    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
+  }
 
-    fireEvent.change(screen.getByTestId('build-row-amount-cat:produce'), {
-      target: { value: '$123.45' },
+  it('sends ONE request: flows, implied + checked rules, revisions, removals, account', async () => {
+    await applyFull();
+    const request = lastApplyRequest();
+    expect(request.residueHash).toBe('hash-1');
+    expect(request.flows).toEqual([
+      { ref: 1, amountCents: 3500 },
+      { ref: 2, amountCents: 9000 },
+    ]);
+    // Confirmed flows imply their rules; the route and skip rows were
+    // checked; order follows the proposal's rule order.
+    expect(request.rules).toEqual([
+      { kind: 'merchant', key: 'FRESHMART' },
+      { kind: 'product', key: 'protein-bars' },
+      { kind: 'merchant', key: 'WATERCO' },
+      { kind: 'merchant', key: 'TARGET' },
+      { kind: 'merchant', key: 'IKEA' },
+    ]);
+    expect(request.revisions).toEqual([
+      { flowId: FLOW_ID, scheduleId: SCHEDULE_ID, amountCents: 45000 },
+    ]);
+    expect(request.removals).toEqual([
+      { flowId: OBSOLETE_FLOW_ID, scheduleId: OBSOLETE_SCHEDULE_ID },
+    ]);
+    expect(request.account).toEqual({
+      kind: 'new',
+      nm: 'Everyday Checking',
+      balCents: 0,
+    });
+  });
+
+  it('an edited amount reaches the request as integer cents', async () => {
+    renderModal(fullProposal);
+    fireEvent.change(screen.getByTestId('build-row-amount-flow:1'), {
+      target: { value: '$42.50' },
     });
     fireEvent.click(screen.getByTestId('modal-next'));
-    const nameInput = await screen.findByTestId('build-account-name');
-    fireEvent.change(nameInput, { target: { value: '  Everyday Checking  ' } });
-    fireEvent.change(screen.getByTestId('build-account-balance'), {
-      target: { value: '$25.00' },
+    await waitFor(() =>
+      expect(screen.getByTestId('build-account-name')).toBeTruthy(),
+    );
+    fireEvent.change(screen.getByTestId('build-account-name'), {
+      target: { value: 'Wallet' },
+    });
+    await waitFor(() => expect(modalProps.current?.saveDisabled).toBe(false));
+    fireEvent.click(screen.getByTestId('modal-save'));
+    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
+    expect(lastApplyRequest().flows).toContainEqual({
+      ref: 1,
+      amountCents: 4250,
+    });
+  });
+
+  it('unchecking a flow drops it AND the rules that feed it (they re-enter later)', async () => {
+    renderModal(fullProposal);
+    fireEvent.click(screen.getByTestId('build-row-check-flow:1'));
+    fireEvent.click(screen.getByTestId('modal-next'));
+    await waitFor(() =>
+      expect(screen.getByTestId('build-account-name')).toBeTruthy(),
+    );
+    fireEvent.change(screen.getByTestId('build-account-name'), {
+      target: { value: 'Wallet' },
+    });
+    await waitFor(() => expect(modalProps.current?.saveDisabled).toBe(false));
+    fireEvent.click(screen.getByTestId('modal-save'));
+    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
+    const request = lastApplyRequest();
+    expect(request.flows).toEqual([{ ref: 2, amountCents: 9000 }]);
+    expect(request.rules).toEqual([
+      { kind: 'merchant', key: 'WATERCO' },
+      { kind: 'merchant', key: 'TARGET' },
+      { kind: 'merchant', key: 'IKEA' },
+    ]);
+  });
+
+  it('unchecked route and skip rows are NOT sent (nothing applies unconfirmed)', async () => {
+    renderModal(updateOnlyProposalWithRules());
+    fireEvent.click(
+      screen.getByTestId('build-row-check-route:merchant:TARGET'),
+    );
+    fireEvent.click(screen.getByTestId('build-row-check-skip:merchant:IKEA'));
+    fireEvent.click(screen.getByTestId('modal-save'));
+    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
+    const request = lastApplyRequest();
+    expect(request.rules).toEqual([]);
+    expect(request.revisions).toHaveLength(1);
+    expect(request.account).toBeUndefined();
+  });
+
+  it('an update-only apply sends revisions without an account', async () => {
+    renderModal(updateOnlyProposal);
+    fireEvent.change(screen.getByTestId(`build-row-amount-rev:${FLOW_ID}`), {
+      target: { value: '$444.00' },
     });
     fireEvent.click(screen.getByTestId('modal-save'));
-
     await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
-    expect(mockApply).toHaveBeenCalledWith(
-      'b-1',
-      {
-        selections: [
-          { kind: 'category', dept: 'produce', amountCents: 12345 },
-          { kind: 'category', dept: 'household', amountCents: 12000 },
-        ],
-        account: { kind: 'new', nm: 'Everyday Checking', balCents: 2500 },
-      },
-      { correlationId: 'corr-1' },
+    const request = lastApplyRequest();
+    expect(request.flows).toEqual([]);
+    expect(request.revisions).toEqual([
+      { flowId: FLOW_ID, scheduleId: SCHEDULE_ID, amountCents: 44400 },
+    ]);
+    expect(request.account).toBeUndefined();
+    expect(request.removals).toEqual([]);
+  });
+
+  it('a zero or invalid amount on a selected row blocks the way forward', async () => {
+    renderModal(fullProposal);
+    fireEvent.change(screen.getByTestId('build-row-amount-flow:1'), {
+      target: { value: '0' },
+    });
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId('modal-next') as HTMLButtonElement).disabled,
+      ).toBe(true),
     );
-    expect(mockRequestOrThrow).toHaveBeenCalledWith(expect.any(Function), {
-      context: 'build the budget from receipts',
+    fireEvent.change(screen.getByTestId('build-row-amount-flow:1'), {
+      target: { value: '$12.00' },
+    });
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId('modal-next') as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+  });
+
+  it('applies through requestOrThrow with SSE confirmation and no local toast', async () => {
+    await applyFull();
+    const [, options] = mockRequestOrThrow.mock.calls[0];
+    expect(options).toMatchObject({
       awaitSSEConfirmation: true,
       showErrorToast: false,
     });
+    // The (opts) pass-through: the correlationId reached the service call.
+    expect(mockApply.mock.calls[0][2]).toEqual({ correlationId: 'corr-1' });
   });
 
-  it('an existing-account pick applies with its id and no new-account payload', async () => {
-    mockGetAccounts.mockResolvedValue([
-      { id: 'a-1', nm: 'Checking', bal: 125000 },
-    ]);
-    const { onClose, onApplied } = renderModal(readyProposal);
-
-    fireEvent.click(screen.getByTestId('modal-next'));
-    await screen.findByTestId('build-account-a-1');
-    fireEvent.click(screen.getByTestId('build-account-a-1'));
+  it('reports the result and closes on success', async () => {
+    const onApplied = vi.fn();
+    const onClose = vi.fn();
+    renderModal(updateOnlyProposal, { onApplied, onClose });
     fireEvent.click(screen.getByTestId('modal-save'));
-
-    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
-    const request = mockApply.mock.calls[0][1];
-    expect(request.account).toEqual({ kind: 'existing', id: 'a-1' });
-    expect(onApplied).toHaveBeenCalledWith(
-      expect.objectContaining({ accountCreated: true }),
-    );
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    expect(onApplied.mock.calls[0][0]).toMatchObject({ revisedFlows: 1 });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('a failed apply REJECTS to the layout (which owns the toast) and never closes', async () => {
-    mockApply.mockRejectedValue(new Error('Refresh and review.'));
-    const { onClose, onApplied } = renderModal(readyProposal);
-
-    fireEvent.click(screen.getByTestId('modal-next'));
-    const nameInput = await screen.findByTestId('build-account-name');
-    fireEvent.change(nameInput, { target: { value: 'Checking' } });
-
-    // Drive the handler the layout receives: the rejection must propagate
-    // (no local try/catch, per the modal rules) so the real layout toasts it.
-    await expect(modalProps.current?.onSave?.()).rejects.toThrow(
-      'Refresh and review.',
-    );
-    expect(onApplied).not.toHaveBeenCalled();
+    mockApply.mockRejectedValue(new Error('boom'));
+    const onClose = vi.fn();
+    renderModal(updateOnlyProposal, { onClose });
+    fireEvent.click(screen.getByTestId('modal-save'));
+    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
     expect(onClose).not.toHaveBeenCalled();
   });
 });
 
-// ---------------------------------------------------------------------------
-// Update mode (state built)
-// ---------------------------------------------------------------------------
-
-describe('update mode (state built)', () => {
-  it('renders new-category and amount-update sections with the current amount disclosed', () => {
-    renderModal(builtProposal);
-
-    expect(screen.getByText('Update from Receipts')).toBeTruthy();
-    const labels = screen
-      .getAllByTestId('field-label')
-      .map((l) => l.textContent);
-    expect(labels).toContain('New Categories');
-    expect(labels).toContain('Amount Updates');
-    expect(screen.getByText('Currently $400.00 each month.')).toBeTruthy();
-
-    const revisionAmount = screen.getByTestId(
-      `build-row-amount-rev:${FLOW_ID}`,
-    ) as HTMLInputElement;
-    expect(revisionAmount.value).toBe('$450.00');
-  });
-
-  it('revisions only: no account step, Save applies directly without an account', async () => {
-    renderModal(builtProposal);
-
-    // Uncheck the new category; only the revision remains selected.
-    fireEvent.click(screen.getByTestId('build-row-check-cat:pet'));
-    expect(screen.queryByTestId('modal-next')).toBeNull();
-
-    fireEvent.click(screen.getByTestId('modal-save'));
-    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
-    expect(mockApply).toHaveBeenCalledWith(
-      'b-1',
-      {
-        selections: [
-          {
-            kind: 'revision',
-            flowId: FLOW_ID,
-            scheduleId: SCHEDULE_ID,
-            amountCents: 45000,
-          },
-        ],
-      },
-      { correlationId: 'corr-1' },
-    );
-    expect(mockRequestOrThrow).toHaveBeenCalledWith(expect.any(Function), {
-      context: 'update the budget from receipts',
-      awaitSSEConfirmation: true,
-      showErrorToast: false,
-    });
-  });
-
-  it('a selected new category brings the account step back', () => {
-    renderModal(builtProposal);
-    expect(screen.getByTestId('modal-next')).toBeTruthy();
-    expect(screen.queryByTestId('modal-save')).toBeNull();
-  });
-});
+/** The update-only payload plus route/skip rules (no flows), for the
+ * unconfirmed-rules test. */
+function updateOnlyProposalWithRules(): ReceiptSyncProposal {
+  return {
+    ...updateOnlyProposal,
+    rules: fullProposal.rules.filter((rule) => rule.newFlowRef === null),
+  };
+}
 
 // ---------------------------------------------------------------------------
-// Defensive states
+// Close and reopen
 // ---------------------------------------------------------------------------
-
-describe('nothing to review', () => {
-  it('a collecting payload renders the empty note with apply disabled', () => {
-    renderModal(collectingProposal);
-    expect(screen.getByTestId('build-review-empty')).toBeTruthy();
-    expect(
-      (screen.getByTestId('modal-save') as HTMLButtonElement).disabled,
-    ).toBe(true);
-  });
-});
 
 describe('close and reopen', () => {
   it('reopening re-initializes the review from the proposal (edits do not leak)', async () => {
-    const { rerender } = renderModal(readyProposal);
-
-    fireEvent.change(screen.getByTestId('build-row-amount-cat:produce'), {
+    const { rerender } = render(
+      <BuildReviewModal
+        isOpen
+        onClose={vi.fn()}
+        budgetId="b-1"
+        proposal={fullProposal}
+      />,
+    );
+    fireEvent.change(screen.getByTestId('build-row-amount-flow:1'), {
       target: { value: '$999.00' },
     });
-    fireEvent.click(screen.getByTestId('build-row-check-cat:household'));
-
-    // Close, then reopen: state must reset to the payload's proposals.
     rerender(
       <BuildReviewModal
         isOpen={false}
         onClose={vi.fn()}
         budgetId="b-1"
-        proposal={readyProposal}
+        proposal={fullProposal}
       />,
     );
-    expect(screen.queryByTestId('modal')).toBeNull();
-
     rerender(
       <BuildReviewModal
         isOpen
         onClose={vi.fn()}
         budgetId="b-1"
-        proposal={readyProposal}
+        proposal={fullProposal}
       />,
     );
-    const amount = screen.getByTestId(
-      'build-row-amount-cat:produce',
-    ) as HTMLInputElement;
-    expect(amount.value).toBe('$450.00');
-    const household = screen.getByTestId(
-      'build-row-check-cat:household',
-    ) as HTMLInputElement;
-    expect(household.checked).toBe(true);
-    // Accounts are re-fetched for the fresh session.
-    await waitFor(() => expect(mockGetAccounts).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId('build-row-amount-flow:1') as HTMLInputElement)
+          .value,
+      ).toBe('$35.00'),
+    );
   });
 });

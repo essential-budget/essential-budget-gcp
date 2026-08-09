@@ -11,7 +11,9 @@
  */
 
 import { createCreditsService } from './credits.service';
+import { createAiCreditsService } from './ai-credits.service';
 import { createSubscriptionRepository } from '../repositories/subscription.repository';
+import { AI_CREDITS_PACK_CREDITS } from '@my-eb-app/shared';
 
 // ============================================================================
 // TYPES
@@ -53,7 +55,7 @@ export interface ProcessTransactionParams {
 }
 
 export interface ProcessTransactionResult {
-  type: 'credits' | 'subscription' | 'skipped';
+  type: 'credits' | 'ai_credits' | 'subscription' | 'skipped';
   credits?: number;
   reason?: string;
 }
@@ -81,6 +83,15 @@ function getCreditsForPriceId(priceId: string): number | null {
   if (pri1000) priceIdToCredits[pri1000] = 1000;
 
   return priceIdToCredits[priceId] ?? null;
+}
+
+/**
+ * Is this price the "500 AI Credits" pack (v2 pricing D8)?
+ * Lazy env lookup for the same testability reason as getCreditsForPriceId.
+ */
+function isAiCreditsPriceId(priceId: string): boolean {
+  const aiPackPriceId = process.env.PADDLE_AI_CREDITS_PRICE_ID;
+  return Boolean(aiPackPriceId) && priceId === aiPackPriceId;
 }
 
 // ============================================================================
@@ -145,6 +156,33 @@ export async function processTransactionCompleted(
       `[${requestId}] Transaction ${transaction.id} has no price ID`,
     );
     return { type: 'skipped', reason: 'no_price_id' };
+  }
+
+  // "500 AI Credits" pack (v2 pricing D8): a persistent rollover balance on
+  // the unified AI allowance, distinct from icon-generation credits.
+  if (isAiCreditsPriceId(priceId)) {
+    const aiCreditsService = createAiCreditsService();
+
+    await aiCreditsService.processPurchase({
+      pgUserId,
+      firebaseUid,
+      userEmail,
+      priceId,
+      transactionId: transaction.id,
+      credits: AI_CREDITS_PACK_CREDITS,
+      amount: parseFloat(transaction.details?.totals?.total || '0') / 100, // Paddle sends cents
+      currency: transaction.currency_code || 'USD',
+      ipAddress,
+      userAgent,
+    });
+
+    console.log(`[${requestId}] Processed AI-credit purchase:`, {
+      userId: pgUserId,
+      transactionId: transaction.id,
+      credits: AI_CREDITS_PACK_CREDITS,
+    });
+
+    return { type: 'ai_credits', credits: AI_CREDITS_PACK_CREDITS };
   }
 
   const credits = getCreditsForPriceId(priceId);

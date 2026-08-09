@@ -67,9 +67,11 @@ test.describe('Receipt linking (stubbed parse)', () => {
       .locator('[data-testid="receipt-row"]:visible')
       .first();
     await expect(firstRow).toContainText('Walmart', { timeout: 15000 });
+    // Unlinked carries NO badge (owner, 2026-08-07): linking is optional, so
+    // the list says nothing until there IS a link.
     await expect(
       firstRow.locator('[data-testid="badge-attachment"]'),
-    ).toContainText('Not linked');
+    ).toHaveCount(0);
 
     // Unattached -> Link flow: open the detail page, accept the matcher
     // suggestion. Slice 5a made the detail a full-page route, not a modal.
@@ -93,7 +95,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
         .locator('[data-testid="receipt-row"]:visible')
         .first()
         .locator('[data-testid="badge-attachment"]'),
-    ).toContainText('Linked', { timeout: 10000 });
+    ).toContainText('Linked to Walmart Run', { timeout: 10000 });
 
     // --- 2nd upload: merchant learning auto-links. The single-scan auto-open
     // lands ON the receipt (no toast when you are already looking at it), so
@@ -117,7 +119,7 @@ test.describe('Receipt linking (stubbed parse)', () => {
       .first();
     await expect(
       secondRow.locator('[data-testid="badge-attachment"]'),
-    ).toContainText('Not linked', { timeout: 10000 });
+    ).toHaveCount(0, { timeout: 10000 });
 
     // --- Relink later from the receipt detail page (the toast is not a deadline) ---
     await secondRow.getByRole('button', { name: /^Open / }).click();
@@ -185,10 +187,10 @@ test.describe('Receipt linking (stubbed parse)', () => {
     await expect(rows).toHaveCount(2); // both receipts survive
     await expect(
       rows.first().locator('[data-testid="badge-attachment"]'),
-    ).toContainText('Not linked', { timeout: 15000 });
+    ).toHaveCount(0, { timeout: 15000 });
     await expect(
       rows.nth(1).locator('[data-testid="badge-attachment"]'),
-    ).toContainText('Not linked', { timeout: 15000 });
+    ).toHaveCount(0, { timeout: 15000 });
 
     // --- Resolve -> History strip (plan section 6 / 7.2): re-link one
     // receipt to the replacement schedule, resolve that event; resolve

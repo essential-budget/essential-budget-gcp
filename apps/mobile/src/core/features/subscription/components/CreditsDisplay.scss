@@ -60,6 +60,27 @@
     border-radius: 0.1875em;
   }
 
+  // Combined AI meter (D-P5b): one bar spanning monthly + purchased credits.
+  // The wrapper anchors the divider line at the monthly-allowance boundary.
+  &__progress-wrap {
+    position: relative;
+
+    .credits-display__progress {
+      display: block;
+    }
+  }
+
+  &__progress-divider {
+    position: absolute;
+    top: -0.125em;
+    bottom: -0.125em;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--ion-color-medium);
+    border-radius: 1px;
+    pointer-events: none;
+  }
+
   &__subtext {
     font-size: 0.75rem;
     opacity: 0.6;

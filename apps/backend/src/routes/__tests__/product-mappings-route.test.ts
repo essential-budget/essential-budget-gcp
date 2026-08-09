@@ -9,7 +9,15 @@
  * delete success shape.
  */
 
-import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  afterAll,
+  mock,
+} from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
 
@@ -118,6 +126,14 @@ mock.module('../../repositories', () => ({
 }));
 
 const { default: productMappingsApp } = await import('../product-mappings');
+// The S3 rule-write hook is observed through its deps seam (the established
+// receiptQuotaContextDeps discipline: originals captured at load, stub
+// installed in beforeEach, restored in afterEach) - never mock.module.
+const { receiptSyncRuleHookDeps } = await import(
+  '../../services/receipt-sync-rule-hooks'
+);
+const deleteProductSkips = mock(async () => 0);
+const originalHookDeps = { ...receiptSyncRuleHookDeps };
 
 const app = new Hono();
 app.route('/api', productMappingsApp);
@@ -135,6 +151,11 @@ const postJson = (body: unknown) => ({
 });
 
 beforeEach(() => {
+  deleteProductSkips.mockClear();
+  deleteProductSkips.mockResolvedValue(0);
+  receiptSyncRuleHookDeps.createReceiptSyncRuleRepository = (() => ({
+    deleteProductSkips,
+  })) as unknown as typeof receiptSyncRuleHookDeps.createReceiptSyncRuleRepository;
   Object.values(repo).forEach((m) => m.mockClear());
   repo.getMappings.mockResolvedValue([]);
   repo.upsertMapping.mockResolvedValue(null);
@@ -145,6 +166,10 @@ beforeEach(() => {
   suggestMock.mockResolvedValue([]);
   isPremium.value = true;
   rateLimitAllowed.value = true;
+});
+
+afterEach(() => {
+  Object.assign(receiptSyncRuleHookDeps, originalHookDeps);
 });
 
 describe('product-mappings route wiring', () => {
@@ -232,6 +257,78 @@ describe('product-mappings route wiring', () => {
     });
     expect(repo.upsertMany).toHaveBeenCalledTimes(1);
     expect(repo.upsertMapping).not.toHaveBeenCalled(); // not captured by single PUT
+  });
+
+  it('PUT upsert clears any AI product-skip rule for the saved canonical (S3 hook)', async () => {
+    repo.upsertMapping.mockResolvedValueOnce({
+      id: 'm1',
+      bgt: 'b1',
+      prod: 'milk',
+      taxonomyVer: 1,
+      flowId: 'i1',
+      src: 'M',
+      ver: 1,
+    });
+    const res = await app.request(B, putJson({ prod: 'milk', flowId: 'i1' }));
+    expect(res.status).toBe(200);
+    expect(deleteProductSkips).toHaveBeenCalledTimes(1);
+    expect(deleteProductSkips.mock.calls[0] as unknown[]).toEqual([
+      PG_USER_ID,
+      'b1',
+      ['milk'],
+      1,
+    ]);
+  });
+
+  it('PUT upsert does NOT touch skip rules when the mapping was refused (404)', async () => {
+    repo.upsertMapping.mockResolvedValueOnce(null);
+    const res = await app.request(B, putJson({ prod: 'milk', flowId: 'gone' }));
+    expect(res.status).toBe(404);
+    expect(deleteProductSkips).not.toHaveBeenCalled();
+  });
+
+  it('PUT bulk clears skip rules for the SAVED rows only (S3 hook)', async () => {
+    repo.upsertMany.mockResolvedValueOnce({
+      mappings: [
+        {
+          id: 'm1',
+          bgt: 'b1',
+          prod: 'milk',
+          taxonomyVer: 1,
+          flowId: 'i1',
+          src: 'M',
+          ver: 1,
+        },
+        {
+          id: 'm2',
+          bgt: 'b1',
+          prod: 'eggs',
+          taxonomyVer: 1,
+          flowId: 'i1',
+          src: 'M',
+          ver: 1,
+        },
+      ],
+      skipped: ['caviar'],
+    });
+    const res = await app.request(
+      `${B}/bulk`,
+      putJson({
+        mappings: [
+          { prod: 'milk', flowId: 'i1' },
+          { prod: 'eggs', flowId: 'i1' },
+          { prod: 'caviar', flowId: 'other' },
+        ],
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(deleteProductSkips).toHaveBeenCalledTimes(1);
+    expect(deleteProductSkips.mock.calls[0] as unknown[]).toEqual([
+      PG_USER_ID,
+      'b1',
+      ['milk', 'eggs'],
+      1,
+    ]);
   });
 
   it('PUT bulk rejects an empty mappings list with 400 (Zod)', async () => {

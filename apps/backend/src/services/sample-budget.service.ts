@@ -3,10 +3,15 @@
  * Creates pre-populated demo budgets for new users to help with onboarding.
  * Uses the backup restore function to create budgets from sample data.
  *
- * To update the sample data: modify SAMPLE_BUDGET_DATA below.
- * The format matches the backup JSON schema.
+ * To update the sample data: modify SAMPLE_BUDGET_DATA below. The format
+ * matches the backup JSON schema. CATEGORIES are not defined here: they come
+ * from the shared canonical category tree (`flattenCanonicalCategories`,
+ * packages/shared/src/constants/canonical-categories.ts), the single chart
+ * the Sample Budget, receipt-built budgets, and the Sync engine's AI example
+ * all share (E3). A unit test pins that consumption so the two never drift.
  */
 
+import { flattenCanonicalCategories } from '@my-eb-app/shared';
 import { transaction } from '../db/config';
 import { createBackupRepository } from '../repositories/backup.repository';
 import { createThemeRepository } from '../repositories/theme.repository';
@@ -75,9 +80,10 @@ export interface OnboardingIconSetsResult {
 
 /**
  * Sample budget data in backup JSON format, matching the shape the
- * backup/restore importer consumes.
+ * backup/restore importer consumes. Exported for the unit test that pins
+ * category equivalence with the canonical tree.
  */
-const SAMPLE_BUDGET_DATA = {
+export const SAMPLE_BUDGET_DATA = {
   backupDate: new Date().toISOString(),
   backupType: 'complete' as const,
   budget: {
@@ -93,76 +99,9 @@ const SAMPLE_BUDGET_DATA = {
       typ: 'checking' as const,
     },
   ],
-  categories: [
-    { typ: 'E' as const, nm: 'Christmas', icn: 'Trees', par: 'Holiday' },
-    {
-      typ: 'E' as const,
-      nm: 'Emergency Fund',
-      icn: 'FolderKanban',
-      par: 'Transfers',
-    },
-    { typ: 'I' as const, nm: 'Income', icn: 'TrendingUp' },
-    { typ: 'E' as const, nm: 'Housing', icn: 'House' },
-    { typ: 'E' as const, nm: 'Rent', icn: 'Building', par: 'Housing' },
-    { typ: 'E' as const, nm: 'Utilities', icn: 'Zap', par: 'Housing' },
-    { typ: 'E' as const, nm: 'Maintenance', icn: 'Wrench', par: 'Housing' },
-    { typ: 'E' as const, nm: 'Transportation', icn: 'Car' },
-    { typ: 'E' as const, nm: 'Gas', icn: 'Fuel', par: 'Transportation' },
-    { typ: 'E' as const, nm: 'Car Payment', icn: 'Key', par: 'Transportation' },
-    { typ: 'E' as const, nm: 'Food', icn: 'UtensilsCrossed' },
-    { typ: 'E' as const, nm: 'Groceries', icn: 'ShoppingCart', par: 'Food' },
-    {
-      typ: 'E' as const,
-      nm: 'Dining Out',
-      icn: 'UtensilsCrossed',
-      par: 'Food',
-    },
-    { typ: 'E' as const, nm: 'Insurance', icn: 'Shield' },
-    {
-      typ: 'E' as const,
-      nm: 'Health Insurance',
-      icn: 'Stethoscope',
-      par: 'Insurance',
-    },
-    {
-      typ: 'E' as const,
-      nm: 'Dental Insurance',
-      icn: 'Smile',
-      par: 'Insurance',
-    },
-    { typ: 'E' as const, nm: 'Vision Insurance', icn: 'Eye', par: 'Insurance' },
-    { typ: 'E' as const, nm: 'Life Insurance', icn: 'Heart', par: 'Insurance' },
-    {
-      typ: 'E' as const,
-      nm: 'Home Insurance',
-      icn: 'ShieldCheck',
-      par: 'Insurance',
-    },
-    { typ: 'E' as const, nm: 'Auto Insurance', icn: 'Car', par: 'Insurance' },
-    { typ: 'E' as const, nm: 'Healthcare', icn: 'Pill' },
-    {
-      typ: 'E' as const,
-      nm: 'Medical Care',
-      icn: 'CreditCard',
-      par: 'Healthcare',
-    },
-    { typ: 'E' as const, nm: 'Medications', icn: 'Pill', par: 'Healthcare' },
-    { typ: 'E' as const, nm: 'Services', icn: 'Users' },
-    { typ: 'E' as const, nm: 'Childcare', icn: 'Baby', par: 'Services' },
-    {
-      typ: 'E' as const,
-      nm: 'Personal Services',
-      icn: 'Scissors',
-      par: 'Services',
-    },
-    { typ: 'E' as const, nm: 'Home Services', icn: 'Trash2', par: 'Services' },
-    { typ: 'E' as const, nm: 'Pets', icn: 'Dog' },
-    { typ: 'E' as const, nm: 'Entertainment', icn: 'Gamepad2' },
-    { typ: 'E' as const, nm: 'Holiday', icn: 'Gift' },
-    { typ: 'E' as const, nm: 'Subscriptions', icn: 'Tv', par: 'Entertainment' },
-    { typ: 'E' as const, nm: 'Savings', icn: 'FolderKanban', par: 'Transfers' },
-    { typ: 'E' as const, nm: 'Transfers', icn: 'FolderKanban' },
-  ],
+  // The canonical tree IS the sample chart (E3). Do not inline categories
+  // here: edit the shared tree and bump its version instead.
+  categories: flattenCanonicalCategories(),
   items: [
     {
       nm: 'Primary Paycheck',
@@ -451,7 +390,7 @@ const SAMPLE_BUDGET_DATA = {
       des: 'Monthly cell phone service bill, identified as a recurring transaction on the 8th of each month.',
       bnk: 'CELL PHONE SERVICE',
       act: 'Account 1',
-      cat: 'Subscriptions',
+      cat: 'Phone',
       auto: true,
       prg: false,
       rng: false,
@@ -472,7 +411,7 @@ const SAMPLE_BUDGET_DATA = {
       des: 'Monthly internet service bill, identified as a recurring transaction on the 8th of each month.',
       bnk: 'FIBER INTERNET',
       act: 'Account 1',
-      cat: 'Utilities',
+      cat: 'Internet',
       auto: true,
       prg: false,
       rng: false,
@@ -493,7 +432,7 @@ const SAMPLE_BUDGET_DATA = {
       des: 'Monthly water utility bill, identified as a recurring transaction on the 10th of each month.',
       bnk: 'WATER UTILITY BILL',
       act: 'Account 1',
-      cat: 'Utilities',
+      cat: 'Water',
       auto: true,
       prg: false,
       rng: false,
@@ -514,7 +453,7 @@ const SAMPLE_BUDGET_DATA = {
       des: 'Monthly natural gas bill, identified as a recurring transaction on the 15th of each month.',
       bnk: 'NATURAL GAS BILL',
       act: 'Account 1',
-      cat: 'Utilities',
+      cat: 'Natural Gas',
       auto: true,
       prg: false,
       rng: false,
@@ -535,7 +474,7 @@ const SAMPLE_BUDGET_DATA = {
       des: 'Monthly electric bill, identified as a recurring transaction on the 12th of each month.',
       bnk: 'ELECTRIC COMPANY',
       act: 'Account 1',
-      cat: 'Utilities',
+      cat: 'Electric',
       auto: true,
       prg: false,
       rng: false,

@@ -150,8 +150,10 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         <React.Fragment key={chart.id}>
           {chart.children ? (
             <>
-              {/* Parent with children - show inline */}
-              <IonItem detail={false}>
+              {/* Parent with children - show inline. It dims with its children
+                  when every report under it is gated, so a bright heading
+                  never sits above greyed-out rows. */}
+              <IonItem detail={false} disabled={chart.disabled}>
                 <div
                   style={{
                     marginRight: '12px',
@@ -170,7 +172,12 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                 <IonItem
                   key={child.id}
                   button
-                  onClick={() => handleChartSelect(child.id)}
+                  disabled={child.disabled}
+                  onClick={
+                    child.disabled
+                      ? undefined
+                      : () => handleChartSelect(child.id)
+                  }
                   className={selectedChart === child.id ? 'ion-activated' : ''}
                   style={{ paddingLeft: '1rem' }}
                 >
@@ -185,7 +192,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
                   </div>
                   <IonLabel>
                     <h3>{child.name}</h3>
-                    <p>{child.description}</p>
+                    <p>{child.disabledNote ?? child.description}</p>
                   </IonLabel>
                 </IonItem>
               ))}
@@ -193,7 +200,10 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
           ) : (
             <IonItem
               button
-              onClick={() => handleChartSelect(chart.id)}
+              disabled={chart.disabled}
+              onClick={
+                chart.disabled ? undefined : () => handleChartSelect(chart.id)
+              }
               className={selectedChart === chart.id ? 'ion-activated' : ''}
             >
               <div
@@ -206,7 +216,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
               </div>
               <IonLabel>
                 <h3>{chart.name}</h3>
-                <p>{chart.description}</p>
+                <p>{chart.disabledNote ?? chart.description}</p>
               </IonLabel>
             </IonItem>
           )}

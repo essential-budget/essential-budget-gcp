@@ -8,7 +8,7 @@ import {
 } from '../../../packages/doc-screenshots/src/manifest';
 import {
   openBuildReview,
-  showReadyJourneyCard,
+  showReceiptsSync,
   stageReadyReceiptsFirstBudget,
 } from '../../utils/receipt-first-staging';
 import { DOCS_ICON_SET_ID } from '../../../scripts/database/e2e/seed-doc-screenshot-data';
@@ -63,6 +63,13 @@ async function captureMarketingPair(
   feature: MarketingFeatureName | MarketingFeaturePageName,
   ready: () => Promise<void>,
   previewName?: 'WebPreview' | 'MobilePreview' | 'AndroidPreview',
+  /**
+   * What to photograph. Defaults to the whole page. A view whose subject is
+   * an Ionic overlay MUST name the overlay instead: `captureDocShot` only
+   * freezes overlay animation frames when the target itself is inside one,
+   * and a page-level target photographs the settled overlay as empty.
+   */
+  targetOf?: (page: Page) => ReturnType<Page['locator']>,
 ): Promise<void> {
   const size = testInfo.project.name.replace(
     'marketing-',
@@ -77,7 +84,7 @@ async function captureMarketingPair(
     await ready();
     await captureDocShot(
       page,
-      page.locator('body'),
+      targetOf ? targetOf(page) : page.locator('body'),
       marketingCaptureId(feature, size, variant),
     );
     if (previewName) {
@@ -298,16 +305,18 @@ test.describe('Marketing screenshots', () => {
     try {
       const { page, budgetId } = fixture;
       await captureMarketingPair(page, testInfo, 'ReceiptBudgetReady', () =>
-        showReadyJourneyCard(page, budgetId),
+        showReceiptsSync(page, budgetId),
       );
       await captureMarketingPair(
         page,
         testInfo,
         'ReceiptBudgetReview',
         async () => {
-          await showReadyJourneyCard(page, budgetId);
+          await showReceiptsSync(page, budgetId);
           await openBuildReview(page);
         },
+        undefined,
+        (target) => target.locator('ion-modal.show-modal').last(),
       );
     } finally {
       await fixture.dispose();

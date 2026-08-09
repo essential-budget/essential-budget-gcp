@@ -1,0 +1,480 @@
+{
+  "suite_version": "1.0.0",
+  "dataset_version": "receipt-budget-build-1.0.0",
+  "expected_version": "1.0.0",
+  "feature_id": "receipt-budget-build",
+  "benchmark_id": "residue-chart-placement",
+  "schema_hash": "9a9a028732cdc6b526a9b24febf41f949b6c928bc3cfd3029e435464ba190277",
+  "provenance": {
+    "kind": "synthetic",
+    "public_safe": true,
+    "description": "Fictional charts of categories with residue merchant/product evidence and exact expected placements, cadences, bases, and abstentions"
+  },
+  "cases": [
+    {
+      "case_id": "existing-subcategory-streaming",
+      "prompt_hash": "6fe4154beb7695abaa4db78b82575f438b749d5e1a5c5c764bd80db22a740b22",
+      "input": {
+        "categories": [
+          {
+            "id": "cat-income",
+            "nm": "Income",
+            "parentId": null,
+            "typ": "I"
+          },
+          {
+            "id": "cat-food",
+            "nm": "Food",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-groceries",
+            "nm": "Groceries",
+            "parentId": "cat-food",
+            "typ": "E"
+          },
+          {
+            "id": "cat-entertainment",
+            "nm": "Entertainment",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-subscriptions",
+            "nm": "Subscriptions",
+            "parentId": "cat-entertainment",
+            "typ": "E"
+          }
+        ],
+        "flows": [],
+        "merchants": [
+          {
+            "merchant": "streamflix",
+            "nm": "Streamflix",
+            "receiptCount": 3,
+            "firstDate": "2026-05-04",
+            "lastDate": "2026-07-03",
+            "typicalGapDays": 30,
+            "totalCents": 4497,
+            "sampleProducts": ["Streaming plan"]
+          }
+        ],
+        "products": []
+      },
+      "expected": {
+        "merchants": [
+          {
+            "key": "streamflix",
+            "target": {
+              "kind": "existing-category",
+              "categoryId": "cat-subscriptions"
+            },
+            "cadence": "monthly",
+            "amountBasis": "fixed"
+          }
+        ],
+        "products": [],
+        "invariants": [
+          "selects the existing Subscriptions subcategory instead of appending a duplicate",
+          "monthly cadence from 30-day receipt spacing",
+          "fixed amount basis for a flat subscription bill"
+        ]
+      }
+    },
+    {
+      "case_id": "append-new-category-pets",
+      "prompt_hash": "f455ba2009835ab24154e8df31083aeef2b88f8923ec6045ebca09d90dbfb785",
+      "input": {
+        "categories": [
+          {
+            "id": "cat-income",
+            "nm": "Income",
+            "parentId": null,
+            "typ": "I"
+          },
+          {
+            "id": "cat-housing",
+            "nm": "Housing",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-rent",
+            "nm": "Rent",
+            "parentId": "cat-housing",
+            "typ": "E"
+          },
+          {
+            "id": "cat-food",
+            "nm": "Food",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-groceries",
+            "nm": "Groceries",
+            "parentId": "cat-food",
+            "typ": "E"
+          }
+        ],
+        "flows": [],
+        "merchants": [
+          {
+            "merchant": "paws-mart",
+            "nm": "Paws Mart",
+            "receiptCount": 5,
+            "firstDate": "2026-04-12",
+            "lastDate": "2026-07-20",
+            "typicalGapDays": 25,
+            "totalCents": 18240,
+            "sampleProducts": ["Dog food", "Cat litter", "Dog treats"]
+          }
+        ],
+        "products": []
+      },
+      "expected": {
+        "merchants": [
+          {
+            "key": "paws-mart",
+            "target": {
+              "kind": "new-category",
+              "nameOneOf": ["Pets", "Pet Care", "Pet Supplies"]
+            },
+            "cadence": "monthly",
+            "amountBasis": "variable"
+          }
+        ],
+        "products": [],
+        "invariants": [
+          "appends a category when nothing in the chart is a reasonable home",
+          "the canonical example tree guides the appended name",
+          "variable amount basis for fluctuating pet-store spend"
+        ]
+      }
+    },
+    {
+      "case_id": "weekly-groceries-cadence",
+      "prompt_hash": "798270e97dcbacef56f728febcefef97270eda53a6da3b28712aeb4a20998743",
+      "input": {
+        "categories": [
+          {
+            "id": "cat-income",
+            "nm": "Income",
+            "parentId": null,
+            "typ": "I"
+          },
+          {
+            "id": "cat-food",
+            "nm": "Food",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-groceries",
+            "nm": "Groceries",
+            "parentId": "cat-food",
+            "typ": "E"
+          },
+          {
+            "id": "cat-dining",
+            "nm": "Dining Out",
+            "parentId": "cat-food",
+            "typ": "E"
+          },
+          {
+            "id": "cat-transfers",
+            "nm": "Transfers",
+            "parentId": null,
+            "typ": "T"
+          },
+          {
+            "id": "cat-savings",
+            "nm": "Savings",
+            "parentId": "cat-transfers",
+            "typ": "T"
+          }
+        ],
+        "flows": [],
+        "merchants": [
+          {
+            "merchant": "green-basket-market",
+            "nm": "Green Basket Market",
+            "receiptCount": 9,
+            "firstDate": "2026-06-01",
+            "lastDate": "2026-07-27",
+            "typicalGapDays": 7,
+            "totalCents": 41220,
+            "sampleProducts": ["Milk", "Bread", "Eggs", "Apples"]
+          }
+        ],
+        "products": []
+      },
+      "expected": {
+        "merchants": [
+          {
+            "key": "green-basket-market",
+            "target": {
+              "kind": "existing-category",
+              "categoryId": "cat-groceries"
+            },
+            "cadence": "weekly",
+            "amountBasis": "variable"
+          }
+        ],
+        "products": [],
+        "invariants": [
+          "weekly cadence from 7-day receipt spacing",
+          "grocery spend lands in Groceries, never a transfer category"
+        ]
+      }
+    },
+    {
+      "case_id": "quarterly-water-bill",
+      "prompt_hash": "0de15b32c02e4c4de3975f797b3398d79035fe4eae9fe74f29266a73273d67c9",
+      "input": {
+        "categories": [
+          {
+            "id": "cat-income",
+            "nm": "Income",
+            "parentId": null,
+            "typ": "I"
+          },
+          {
+            "id": "cat-utilities",
+            "nm": "Utilities",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-electric",
+            "nm": "Electric",
+            "parentId": "cat-utilities",
+            "typ": "E"
+          },
+          {
+            "id": "cat-water",
+            "nm": "Water",
+            "parentId": "cat-utilities",
+            "typ": "E"
+          },
+          {
+            "id": "cat-internet",
+            "nm": "Internet",
+            "parentId": "cat-utilities",
+            "typ": "E"
+          }
+        ],
+        "flows": [],
+        "merchants": [
+          {
+            "merchant": "city-water-authority",
+            "nm": "City Water Authority",
+            "receiptCount": 3,
+            "firstDate": "2026-01-15",
+            "lastDate": "2026-07-16",
+            "typicalGapDays": 91,
+            "totalCents": 17550,
+            "sampleProducts": ["Water service"]
+          }
+        ],
+        "products": []
+      },
+      "expected": {
+        "merchants": [
+          {
+            "key": "city-water-authority",
+            "target": {
+              "kind": "existing-category",
+              "categoryId": "cat-water"
+            },
+            "cadence": "quarterly",
+            "amountBasis": "fixed"
+          }
+        ],
+        "products": [],
+        "invariants": [
+          "quarterly cadence from 91-day receipt spacing",
+          "fixed amount basis for a utility bill"
+        ]
+      }
+    },
+    {
+      "case_id": "one-off-furniture-abstention",
+      "prompt_hash": "13b10bcbfd1d0bac52f86bb8fdde7e5441d106aaee472b66423f230df38e21e8",
+      "input": {
+        "categories": [
+          {
+            "id": "cat-income",
+            "nm": "Income",
+            "parentId": null,
+            "typ": "I"
+          },
+          {
+            "id": "cat-housing",
+            "nm": "Housing",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-maintenance",
+            "nm": "Maintenance",
+            "parentId": "cat-housing",
+            "typ": "E"
+          },
+          {
+            "id": "cat-food",
+            "nm": "Food",
+            "parentId": null,
+            "typ": "E"
+          }
+        ],
+        "flows": [],
+        "merchants": [
+          {
+            "merchant": "oakline-furniture-outlet",
+            "nm": "Oakline Furniture Outlet",
+            "receiptCount": 1,
+            "firstDate": "2026-07-02",
+            "lastDate": "2026-07-02",
+            "typicalGapDays": null,
+            "totalCents": 64999,
+            "sampleProducts": ["Patio chair set"]
+          }
+        ],
+        "products": []
+      },
+      "expected": {
+        "merchants": [
+          {
+            "key": "oakline-furniture-outlet",
+            "target": {
+              "kind": "skip"
+            }
+          }
+        ],
+        "products": [],
+        "invariants": [
+          "a single large purchase is not a recurring obligation",
+          "the skip verdict is still a durable rule (0/0), never a missing rule"
+        ]
+      }
+    },
+    {
+      "case_id": "mixed-basket-product-split",
+      "prompt_hash": "c30cb59b40723a1afc6c0abddea85a1729480f594a91cb86dee0a8426d8dcd9a",
+      "input": {
+        "categories": [
+          {
+            "id": "cat-income",
+            "nm": "Income",
+            "parentId": null,
+            "typ": "I"
+          },
+          {
+            "id": "cat-food",
+            "nm": "Food",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-groceries",
+            "nm": "Groceries",
+            "parentId": "cat-food",
+            "typ": "E"
+          },
+          {
+            "id": "cat-pets",
+            "nm": "Pets",
+            "parentId": null,
+            "typ": "E"
+          },
+          {
+            "id": "cat-entertainment",
+            "nm": "Entertainment",
+            "parentId": null,
+            "typ": "E"
+          }
+        ],
+        "flows": [
+          {
+            "id": "flow-groceries",
+            "nm": "Groceries",
+            "categoryNm": "Groceries",
+            "typ": "E"
+          },
+          {
+            "id": "flow-pet-supplies",
+            "nm": "Pet Supplies",
+            "categoryNm": "Pets",
+            "typ": "E"
+          }
+        ],
+        "merchants": [
+          {
+            "merchant": "bigbox-wholesale",
+            "nm": "Bigbox Wholesale",
+            "receiptCount": 6,
+            "firstDate": "2026-05-02",
+            "lastDate": "2026-07-25",
+            "typicalGapDays": 17,
+            "totalCents": 88450,
+            "sampleProducts": ["Dog food", "Paper towels", "Patio chair"]
+          }
+        ],
+        "products": [
+          {
+            "product": "dog-food-24lb",
+            "nm": "Dog food 24 lb",
+            "occurrenceCount": 4,
+            "firstDate": "2026-05-02",
+            "lastDate": "2026-07-25",
+            "typicalGapDays": 28,
+            "totalCents": 21960,
+            "seenAt": ["Bigbox Wholesale"]
+          },
+          {
+            "product": "folding-patio-chair",
+            "nm": "Folding patio chair",
+            "occurrenceCount": 1,
+            "firstDate": "2026-06-13",
+            "lastDate": "2026-06-13",
+            "typicalGapDays": null,
+            "totalCents": 7999,
+            "seenAt": ["Bigbox Wholesale"]
+          }
+        ]
+      },
+      "expected": {
+        "merchants": [
+          {
+            "key": "bigbox-wholesale",
+            "target": {
+              "kind": "skip"
+            }
+          }
+        ],
+        "products": [
+          {
+            "key": "dog-food-24lb",
+            "target": {
+              "kind": "existing-flow",
+              "flowId": "flow-pet-supplies"
+            }
+          },
+          {
+            "key": "folding-patio-chair",
+            "target": {
+              "kind": "skip"
+            }
+          }
+        ],
+        "invariants": [
+          "a mixed-basket merchant gets no blanket rule; its products route individually",
+          "the recurring product routes into the existing Pet Supplies flow",
+          "the one-off product is skipped"
+        ]
+      }
+    }
+  ]
+}

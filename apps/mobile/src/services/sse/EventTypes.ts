@@ -1,7 +1,7 @@
 /**
  * Domain SSE event types and type guards.
  *
- * Pure type definitions — no runtime dependencies.
+ * Pure type definitions - no runtime dependencies.
  * This is the app's SSE event vocabulary: what entity events look like over the wire.
  */
 
@@ -34,6 +34,7 @@ export type EventType =
   | 'receipt'
   | 'receipt-bulk'
   | 'receipt-batch'
+  | 'receipt-sync'
   | 'app-update'
   | 'credit-balance'
   | 'plaid_transactions_fetched'
@@ -118,6 +119,27 @@ export interface ReceiptBatchChangeEvent extends DataChangeEvent {
   operation: 'progress' | 'complete';
   budgetId: string;
   data: any;
+}
+
+/** Payload of a `receipt-sync` event (receipt-based budgeting v2, S4/S7):
+ * `progress` carries the job phase; `complete` carries the terminal state
+ * ('ready' | 'failed') - the client refetches the sync status on a terminal,
+ * so the payload stays tiny. */
+export interface ReceiptSyncEventData {
+  phase?: 'evidence' | 'model' | 'finalize';
+  state?: 'ready' | 'failed';
+  error?: string;
+  blocked?: 'credits';
+  residueHash?: string;
+}
+
+/** Sync job events (publish-only, routed by budgetId to all members, like
+ * receipt-batch): three `progress` phases at most, then one `complete`. */
+export interface ReceiptSyncChangeEvent extends DataChangeEvent {
+  eventType: 'receipt-sync';
+  operation: 'progress' | 'complete';
+  budgetId: string;
+  data: ReceiptSyncEventData;
 }
 
 export interface BudgetChangeEvent extends DataChangeEvent {

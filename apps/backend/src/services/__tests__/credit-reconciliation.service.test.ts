@@ -11,6 +11,26 @@ import {
   type ReconcileDependencies,
 } from '../credit-reconciliation.service';
 import type { CreditPack } from '@my-eb-app/shared';
+import type { AiCreditRepository } from '../../repositories/ai-credit.repository';
+
+/**
+ * Default AI-credit ledger mock: no AI-credit purchase exists for any
+ * transaction (the icon-credit scenarios below must keep resolving through
+ * the credit-pack path alone). AI-credit-specific scenarios override.
+ */
+function makeAiCreditRepoMock(
+  overrides: Partial<AiCreditRepository> = {},
+): AiCreditRepository {
+  return {
+    getBalanceCents: mock(() => Promise.resolve(0)),
+    findPurchaseByTransactionIdForUser: mock(() => Promise.resolve(null)),
+    findPurchaseByTransactionId: mock(() => Promise.resolve(null)),
+    grantPurchase: mock(() => Promise.resolve(null)),
+    revokeByTransactionId: mock(() => Promise.resolve(null)),
+    drawPurchasedCredits: mock(() => Promise.resolve(0)),
+    ...overrides,
+  };
+}
 
 describe('Credit Reconciliation Service', () => {
   // Mock credit pack data
@@ -64,6 +84,7 @@ describe('Credit Reconciliation Service', () => {
 
       const result = await checkPurchaseStatus('txn_abc123', 'user-123', {
         creditPackRepo: mockRepo,
+        aiCreditRepo: makeAiCreditRepoMock(),
       });
 
       expect(result.found).toBe(true);
@@ -105,6 +126,7 @@ describe('Credit Reconciliation Service', () => {
 
       const result = await checkPurchaseStatus('txn_notfound', 'user-123', {
         creditPackRepo: mockRepo,
+        aiCreditRepo: makeAiCreditRepoMock(),
       });
 
       expect(result.found).toBe(false);
@@ -144,6 +166,7 @@ describe('Credit Reconciliation Service', () => {
 
       const result = await checkPurchaseStatus('txn_abc123', 'other-user', {
         creditPackRepo: mockRepo,
+        aiCreditRepo: makeAiCreditRepoMock(),
       });
 
       expect(result.found).toBe(false);
@@ -188,6 +211,7 @@ describe('Credit Reconciliation Service', () => {
 
       await checkPurchaseStatus('txn_abc123', 'user-123', {
         creditPackRepo: mockRepo,
+        aiCreditRepo: makeAiCreditRepoMock(),
       });
 
       // Optimized path: uses findByTransactionIdForUser (single query)
@@ -244,6 +268,7 @@ describe('Credit Reconciliation Service', () => {
             Promise.resolve({ count: 0, userIds: [] }),
           ),
         },
+        aiCreditRepo: makeAiCreditRepoMock(),
         fetchTransaction: mock(() => Promise.resolve(null)),
         processTransaction: mock(() =>
           Promise.resolve({ type: 'credits' as const, credits: 100 }),
@@ -293,6 +318,7 @@ describe('Credit Reconciliation Service', () => {
             Promise.resolve({ count: 0, userIds: [] }),
           ),
         },
+        aiCreditRepo: makeAiCreditRepoMock(),
         fetchTransaction: mock(() =>
           Promise.resolve({
             id: 'txn_new123',
@@ -349,6 +375,7 @@ describe('Credit Reconciliation Service', () => {
             Promise.resolve({ count: 0, userIds: [] }),
           ),
         },
+        aiCreditRepo: makeAiCreditRepoMock(),
         fetchTransaction: mock(() =>
           Promise.resolve({
             id: 'txn_new123',
@@ -401,6 +428,7 @@ describe('Credit Reconciliation Service', () => {
             Promise.resolve({ count: 0, userIds: [] }),
           ),
         },
+        aiCreditRepo: makeAiCreditRepoMock(),
         fetchTransaction: mock(() =>
           Promise.resolve({
             id: 'txn_new123',
@@ -453,6 +481,7 @@ describe('Credit Reconciliation Service', () => {
             Promise.resolve({ count: 0, userIds: [] }),
           ),
         },
+        aiCreditRepo: makeAiCreditRepoMock(),
         fetchTransaction: mock(() =>
           Promise.resolve({
             id: 'txn_sub123',
@@ -505,6 +534,7 @@ describe('Credit Reconciliation Service', () => {
             Promise.resolve({ count: 0, userIds: [] }),
           ),
         },
+        aiCreditRepo: makeAiCreditRepoMock(),
         fetchTransaction: mock(() => Promise.resolve(null)),
         processTransaction: mock(() =>
           Promise.resolve({ type: 'credits' as const, credits: 100 }),
@@ -516,5 +546,151 @@ describe('Credit Reconciliation Service', () => {
       expect(result.found).toBe(false);
       expect(result.error).toBe('Transaction not found in Paddle');
     });
+  });
+});
+
+describe('AI-credit pack recognition (v2 pricing D8)', () => {
+  const aiGrant = {
+    id: 'grant-1',
+    userId: 'user-123',
+    cents: 500,
+    paddleTransactionId: 'txn_ai_1',
+    priceId: 'pri_ai_500',
+    createdAt: new Date(),
+  };
+
+  const emptyPackRepo = {
+    findByTransactionId: mock(() => Promise.resolve(null)),
+    findByTransactionIdForUser: mock(() => Promise.resolve(null)),
+    findByUserId: mock(() => Promise.resolve([])),
+    getBalance: mock(() =>
+      Promise.resolve({ total: 0, activePacks: 0, nextExp: null, packs: [] }),
+    ),
+    findActiveByUserId: mock(() => Promise.resolve([])),
+    create: mock(() => Promise.reject(new Error('unused'))),
+    consumeCredits: mock(() => Promise.resolve({ consumed: 0, packIds: [] })),
+    revokeByTransactionId: mock(() =>
+      Promise.resolve({ creditsRevoked: 0, pgUserId: null, userEmail: null }),
+    ),
+    revokeAllForUser: mock(() => Promise.resolve(0)),
+    revokeBonusCreditsForUser: mock(() => Promise.resolve(0)),
+    markExpiredPacks: mock(() => Promise.resolve({ count: 0, userIds: [] })),
+  };
+
+  it('checkPurchaseStatus finds an AI-credit grant when no icon pack matches', async () => {
+    const result = await checkPurchaseStatus('txn_ai_1', 'user-123', {
+      creditPackRepo: emptyPackRepo,
+      aiCreditRepo: makeAiCreditRepoMock({
+        findPurchaseByTransactionIdForUser: mock(() =>
+          Promise.resolve(aiGrant),
+        ),
+      }),
+    });
+
+    expect(result.found).toBe(true);
+    expect(result.type).toBe('ai_credits');
+    expect(result.credits).toBe(500);
+    expect(result.transactionId).toBe('txn_ai_1');
+  });
+
+  it('reconcileTransaction serves a cached AI-credit grant without touching Paddle', async () => {
+    const fetchTransaction = mock(() => Promise.resolve(null));
+    const result = await reconcileTransaction(
+      {
+        transactionId: 'txn_ai_1',
+        firebaseUid: 'firebase-123',
+        pgUserId: 'user-123',
+        userEmail: 'test@example.com',
+        requestId: 'req-123',
+      },
+      {
+        creditPackRepo: emptyPackRepo,
+        aiCreditRepo: makeAiCreditRepoMock({
+          findPurchaseByTransactionIdForUser: mock(() =>
+            Promise.resolve(aiGrant),
+          ),
+        }),
+        fetchTransaction,
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'ai_credits' as const, credits: 500 }),
+        ),
+      },
+    );
+
+    expect(result.found).toBe(true);
+    expect(result.type).toBe('ai_credits');
+    expect(result.source).toBe('cache');
+    expect(fetchTransaction).not.toHaveBeenCalled();
+  });
+
+  it("an AI grant owned by ANOTHER user is 'Transaction not found' (no cross-user leak)", async () => {
+    const result = await reconcileTransaction(
+      {
+        transactionId: 'txn_ai_1',
+        firebaseUid: 'firebase-123',
+        pgUserId: 'other-user',
+        userEmail: 'other@example.com',
+        requestId: 'req-123',
+      },
+      {
+        creditPackRepo: emptyPackRepo,
+        aiCreditRepo: makeAiCreditRepoMock({
+          // Not the caller's grant, but SOME user's grant exists.
+          findPurchaseByTransactionId: mock(() => Promise.resolve(aiGrant)),
+        }),
+        fetchTransaction: mock(() => Promise.resolve(null)),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'skipped' as const, reason: 'unused' }),
+        ),
+      },
+    );
+
+    expect(result.found).toBe(false);
+    expect(result.error).toBe('Transaction not found');
+  });
+
+  it('a freshly processed ai_credits transaction reports type + credits from the processor', async () => {
+    const result = await reconcileTransaction(
+      {
+        transactionId: 'txn_ai_new',
+        firebaseUid: 'firebase-123',
+        pgUserId: 'user-123',
+        userEmail: 'test@example.com',
+        requestId: 'req-123',
+      },
+      {
+        creditPackRepo: emptyPackRepo,
+        aiCreditRepo: makeAiCreditRepoMock(),
+        fetchTransaction: mock(() =>
+          Promise.resolve({
+            id: 'txn_ai_new',
+            status: 'completed',
+            custom_data: { firebase_uid: 'firebase-123' },
+            items: [{ price: { id: 'pri_ai_500' } }],
+          }),
+        ),
+        processTransaction: mock(() =>
+          Promise.resolve({ type: 'ai_credits' as const, credits: 500 }),
+        ),
+      },
+    );
+
+    expect(result.found).toBe(true);
+    expect(result.type).toBe('ai_credits');
+    expect(result.credits).toBe(500);
+    expect(result.source).toBe('paddle_api');
+  });
+
+  it('createDefaultReconcileDependencies wires both credit repositories', async () => {
+    const { createDefaultReconcileDependencies } = await import(
+      '../credit-reconciliation.service'
+    );
+    const deps = createDefaultReconcileDependencies();
+    expect(deps.creditPackRepo).toBeDefined();
+    expect(deps.aiCreditRepo).toBeDefined();
+    expect(typeof deps.aiCreditRepo.findPurchaseByTransactionId).toBe(
+      'function',
+    );
+    expect(typeof deps.fetchTransaction).toBe('function');
   });
 });

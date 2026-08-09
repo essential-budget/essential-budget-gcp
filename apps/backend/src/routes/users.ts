@@ -28,6 +28,7 @@ import { createSubscriptionService } from '../lib/services/subscription.service'
 import { runAccountDeletion } from '../services/account-deletion.service';
 import { createAccountDeletionDeps } from '../services/account-deletion.deps';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
+import { aiCreditsFromCents } from '@my-eb-app/shared';
 
 const usersApp = new Hono<{
   Variables: { user: DecodedIdToken; pgUserId: string; pgUser: User };
@@ -372,11 +373,18 @@ usersApp.get('/bootstrap', async (c) => {
     return c.json({
       username,
       settings: settings ?? {},
+      // Cent fields are internal accounting; the credit fields are the
+      // user-facing view of the same window (D7: meters present credits only).
+      // usedCents is monthly-attributed spend; the purchased fields carry the
+      // rollover pack balance for the combined meter (D8).
       aiQuota: {
         percentUsed,
         usedCents: budget.usedCents,
         limitCents: budget.limitCents,
         remainingCents: budget.remainingCents,
+        purchasedBalanceCents: budget.purchasedBalanceCents,
+        purchasedDrawnWindowCents: budget.purchasedDrawnWindowCents,
+        ...aiCreditsFromCents(budget.usedCents, budget.limitCents),
       },
       subscription: {
         subscriptionStatus: subscription?.status || 'none',

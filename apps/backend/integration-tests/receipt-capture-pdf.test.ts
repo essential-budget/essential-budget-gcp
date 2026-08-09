@@ -330,17 +330,18 @@ describe('electronic receipt (PDF) capture - migration 087', () => {
     expect(noMatch.exactMatchIds).not.toContain(first!.id);
   });
 
-  test('a file/PDF import consumes the same monthly scan quota as a camera scan (the 429 source)', async () => {
+  test('a file/PDF import consumes the same lifetime scan quota as a camera scan (the 429 source)', async () => {
     // The upload route turns a null create() under quota into the 429
-    // "Monthly scan limit reached"; an isolated scanner proves the import path
+    // "Free scan limit reached"; an isolated scanner proves the import path
     // (src='file', is_pdf) is gated by the SAME atomic ledger guard, with no
     // source-based bypass. Isolated user so the shared fixture's prior scans
-    // don't pre-consume the window.
+    // don't pre-consume the allowance.
     const iso = await makeIsolatedScanner();
     const LIMIT = 3;
     const quota = {
-      limit: LIMIT,
-      windowStart: new Date('2026-06-01T00:00:00Z'),
+      scanLimit: LIMIT,
+      attemptLimit: LIMIT * 2,
+      grantAt: new Date('2026-06-01T00:00:00Z'),
     };
 
     for (let i = 0; i < LIMIT; i++) {
@@ -376,21 +377,21 @@ describe('electronic receipt (PDF) capture - migration 087', () => {
     expect(over).toBeNull();
 
     // The ledger counted the imports as scans (no per-source bypass).
-    const used = await iso
-      .repo()
-      .countQuotaUsage(iso.pgUserId, quota.windowStart);
+    const used = await iso.repo().countQuotaUsage(iso.pgUserId, quota.grantAt);
     expect(used).toBe(LIMIT);
   });
 
-  test('a scan with no readable receipt is discarded with a friendly reason and refunds the quota', async () => {
+  test('a scan with no readable receipt is discarded with a friendly reason and refunds the scan (not the attempt)', async () => {
     // Blank page / non-receipt photo: the worker must NOT park an empty row in
     // review. It discards the row (a scan the user cannot use is never saved)
-    // with a friendly reason, and F releases the scan-usage ledger, so the
-    // upload does not consume the user's monthly quota.
+    // with a friendly reason, and F releases the scan-usage ledger slot, so
+    // the upload does not consume the user's lifetime scan allowance - but
+    // the parse ATTEMPT stays consumed (D3: the AI call already happened).
     const iso = await makeIsolatedScanner();
     const quota = {
-      limit: 5,
-      windowStart: new Date('2026-06-01T00:00:00Z'),
+      scanLimit: 5,
+      attemptLimit: 10,
+      grantAt: new Date('2026-06-01T00:00:00Z'),
     };
     const created = await iso.repo().create(
       iso.pgUserId,
@@ -406,9 +407,9 @@ describe('electronic receipt (PDF) capture - migration 087', () => {
     );
     expect(created).not.toBeNull();
     // The upload consumed a slot up front.
-    expect(
-      await iso.repo().countQuotaUsage(iso.pgUserId, quota.windowStart),
-    ).toBe(1);
+    expect(await iso.repo().countQuotaUsage(iso.pgUserId, quota.grantAt)).toBe(
+      1,
+    );
 
     // The row is removed on discard, so capture the call to prove the friendly,
     // user-visible reason is the one plumbed through to the discard.
@@ -438,10 +439,14 @@ describe('electronic receipt (PDF) capture - migration 087', () => {
       .repo()
       .findById(iso.pgUserId, iso.budgetId, created!.id);
     expect(failed).toBeNull();
-    // F released the ledger: the unreadable scan was refunded, not parked.
+    // F released the ledger slot: the unreadable scan was refunded, not
+    // parked - while the severed 'F' row still counts as an attempt (D3).
+    expect(await iso.repo().countQuotaUsage(iso.pgUserId, quota.grantAt)).toBe(
+      0,
+    );
     expect(
-      await iso.repo().countQuotaUsage(iso.pgUserId, quota.windowStart),
-    ).toBe(0);
+      await iso.repo().countAttemptUsage(iso.pgUserId, quota.grantAt),
+    ).toBe(1);
   });
 
   test('cross-source dedup: three formats of one purchase collapse to one fingerprint', async () => {

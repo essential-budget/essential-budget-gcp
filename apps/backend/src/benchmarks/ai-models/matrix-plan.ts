@@ -32,6 +32,8 @@ const OUTPUT_TOKEN_ESTIMATES: Record<
   'recipe-scan': 3000,
   // Three booleans and nothing else; the schema caps output at 256 tokens.
   'recipe-photo-review': 120,
+  // Integer references plus short names/cadences per residue item.
+  'receipt-budget-build': 2500,
   'theme-colors': 2500,
   'icon-metadata-text': 1000,
   'icon-metadata-vision': 1200,

@@ -150,6 +150,16 @@ export const RATE_LIMITS = {
     windowSeconds: 86400,
   } as RateLimitConfig,
   /**
+   * Sync build trigger (S4): premium-only, at most one PRO-tier Gemini call
+   * per trigger (repeat syncs with nothing new are cache hits and free, E8).
+   * The credit budget is the real cost cap; 20/day bounds a retry loop the
+   * same way AI_BUDGET_CREATE does for the other structure-writing call.
+   */
+  RECEIPT_SYNC_BUILD: {
+    maxRequests: 20,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /**
    * Recipe URL import (FREE; shopping-list plan section 8.5): each call triggers
    * one outbound page fetch (the only user-supplied-URL fetch in the app, an
    * SSRF/abuse surface). No AI cost, so the cap is generous but bounds a fetch

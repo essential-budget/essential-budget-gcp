@@ -20,9 +20,11 @@ const {
   receiptsState,
   mockPrepareReceiptFiles,
   quotaState,
+  mockPresentToast,
 } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
   mockReload: vi.fn(),
+  mockPresentToast: vi.fn(),
   receiptsState: {
     current: {
       receipts: [],
@@ -37,6 +39,7 @@ const {
     current: {
       limit: null as number | null,
       remaining: null as number | null,
+      attemptsRemaining: null as number | null,
       isPremium: true,
       canScan: true,
     },
@@ -80,7 +83,7 @@ vi.mock('../components/ScanReceiptMenu', () => ({
 }));
 vi.mock('@/core/components/Icon', () => ({ Icon: () => null }));
 vi.mock('@/core/hooks/useAppToast', () => ({
-  useAppToast: () => ({ present: vi.fn() }),
+  useAppToast: () => ({ present: mockPresentToast }),
   APP_TOAST_POSITION: 'top',
   APP_TOAST_CSS_CLASS: 'app-toast-top-left',
 }));
@@ -110,11 +113,44 @@ vi.mock('@/features/budget-tracker/hooks/useBudgetPermission', () => ({
 vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
   useAppHeaderConfig: () => ({ setConfig: vi.fn() }),
 }));
+// The toolbar stub renders its pinned right content (the page's two primary
+// actions: Sync, Scan) AND the center content (the allowance/blocked notice
+// line), so the page-level wiring of both slots is observable.
 vi.mock('@/core/components/EBToolbar', () => ({
-  EBToolbar: () => <div data-testid="toolbar" />,
+  EBToolbar: ({
+    rightContent,
+    centerContent,
+  }: {
+    rightContent?: React.ReactNode;
+    centerContent?: React.ReactNode;
+  }) => (
+    <div data-testid="toolbar">
+      {centerContent}
+      {rightContent}
+    </div>
+  ),
 }));
+// Pass through the disabled/tooltip/testId wiring so the premium
+// out-of-credits state of the Scan button is observable.
 vi.mock('@/core/components/IconButton', () => ({
-  IconButton: () => <button />,
+  IconButton: ({
+    testId,
+    title,
+    disabled,
+    onClick,
+  }: {
+    testId?: string;
+    title?: string;
+    disabled?: boolean;
+    onClick?: () => void;
+  }) => (
+    <button
+      data-testid={testId}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+    />
+  ),
 }));
 vi.mock('@/core/components/EmptyListMessage/EmptyListMessage', () => ({
   default: () => <div data-testid="empty" />,
@@ -141,21 +177,52 @@ vi.mock('../components/FirstScanSharePrompt', () => ({ default: () => null }));
 vi.mock('../components/ReceiptScanBenefits', () => ({
   default: () => <div data-testid="scan-benefits" />,
 }));
-// Stubbed with prop capture: the journey card's own states are covered by
-// ReceiptJourneyCard.test.tsx; here we pin the page-level wiring.
-vi.mock('../components/ReceiptJourneyCard', () => ({
-  default: (props: { budgetId: string; pendingParseCount: number }) => (
-    <div
-      data-testid="journey-card-stub"
-      data-budget-id={props.budgetId}
-      data-pending={String(props.pendingParseCount)}
-    />
+// Stubbed with prop capture: the sync button's own behavior is covered by
+// ReceiptBudgetSyncButton.test.tsx; here we pin the page-level wiring.
+vi.mock('../components/ReceiptBudgetSyncButton', () => ({
+  default: (props: { budgetId: string }) => (
+    <div data-testid="sync-button-stub" data-budget-id={props.budgetId} />
+  ),
+}));
+// The sync flow (S7) is covered by its own suites (useReceiptBudgetSync /
+// ReceiptSyncPanel / BuildReviewModal); page tests keep it inert.
+vi.mock('../hooks/useReceiptBudgetSync', () => ({
+  useReceiptBudgetSync: () => ({
+    state: { kind: 'idle' },
+    isBusy: false,
+    subscriptionRequired: false,
+    clearSubscriptionRequired: () => {},
+    start: () => {},
+    confirmStart: () => {},
+    retry: () => {},
+    dismiss: () => {},
+    closeReview: () => {},
+    handleApplied: () => {},
+  }),
+}));
+vi.mock('../components/ReceiptSyncPanel', () => ({
+  default: (props: { budgetId: string }) => (
+    <div data-testid="sync-panel-stub" data-budget-id={props.budgetId} />
   ),
 }));
 vi.mock(
   '@/core/features/subscription/components/SubscribeToPremiumModal',
   () => ({ SubscribeToPremiumModal: () => null }),
 );
+// The purchase modal (D8) renders a marker when open and exposes onClose so
+// the close -> quota-refetch wiring is observable.
+vi.mock('@/features/credits', () => ({
+  AddAiCreditsModal: ({
+    isOpen,
+    onClose,
+  }: {
+    isOpen: boolean;
+    onClose: () => void;
+  }) =>
+    isOpen ? (
+      <button data-testid="add-ai-credits-modal" onClick={onClose} />
+    ) : null,
+}));
 vi.mock('ionicons/icons', () => ({
   addOutline: 'a',
   cloudUploadOutline: 'b',
@@ -167,8 +234,10 @@ vi.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
   IonHeader: ({ children }: any) => <div>{children}</div>,
   IonSpinner: () => <span data-testid="ion-spinner" />,
-  IonButton: ({ children, onClick }: any) => (
-    <button onClick={onClick}>{children}</button>
+  IonButton: ({ children, onClick, ...p }: any) => (
+    <button onClick={onClick} data-testid={p['data-testid']}>
+      {children}
+    </button>
   ),
   IonContent: ({ children, ...p }: any) => (
     <div data-testid="receipts-content" {...p}>
@@ -177,7 +246,9 @@ vi.mock('@ionic/react', () => ({
   ),
   IonList: ({ children }: any) => <div>{children}</div>,
   IonLabel: ({ children }: any) => <span>{children}</span>,
-  IonNote: ({ children }: any) => <span>{children}</span>,
+  IonNote: ({ children, ...p }: any) => (
+    <span data-testid={p['data-testid']}>{children}</span>
+  ),
   IonProgressBar: () => null,
   IonChip: ({ children, onClick, ...p }: any) => (
     <button data-testid={p['data-testid']} onClick={onClick}>
@@ -198,12 +269,14 @@ const detailPath = (id: string) => `/tracker/budget/b1/receipts/${id}`;
 beforeEach(() => {
   mockNavigate.mockReset();
   mockReload.mockReset();
+  mockPresentToast.mockReset();
   vi.mocked(receiptApiService.getQuota).mockClear();
   receiptsState.current = { receipts: [] };
   mockPrepareReceiptFiles.mockReset().mockResolvedValue([]);
   quotaState.current = {
     limit: null,
     remaining: null,
+    attemptsRemaining: null,
     isPremium: true,
     canScan: true,
   };
@@ -244,7 +317,7 @@ it('shows the empty message only when loaded and error-free', () => {
   expect(screen.queryByTestId('receipts-loading')).toBeNull();
 });
 
-it('renders the journey card above the list with the route budget and live pending count', () => {
+it('pins the sync button in the toolbar with the route budget, and carries no journey card', () => {
   receiptsState.current = {
     receipts: [
       { id: 'r1', pst: 'P', review: false, ver: 1 },
@@ -252,9 +325,11 @@ it('renders the journey card above the list with the route budget and live pendi
     ],
   };
   render(<ReceiptsPage />);
-  const card = screen.getByTestId('journey-card-stub');
-  expect(card.getAttribute('data-budget-id')).toBe('b1');
-  expect(card.getAttribute('data-pending')).toBe('1');
+  const sync = screen.getByTestId('sync-button-stub');
+  expect(sync.getAttribute('data-budget-id')).toBe('b1');
+  // The card that used to sit above the list is gone: the toolbar owns the
+  // entry point, so the list starts at the top of the page.
+  expect(screen.queryByTestId('journey-card')).toBeNull();
 });
 
 it('navigates to the receipt detail page when a list row is tapped', () => {
@@ -322,10 +397,100 @@ it('ignores a drag that carries no files', () => {
   expect(mockPrepareReceiptFiles).not.toHaveBeenCalled();
 });
 
+it('premium out of AI credits: shows the credits notice, disables Scan, and blocks drops with the same copy', async () => {
+  // Premium (no count caps) whose shared AI credit allowance cannot cover a
+  // scan: the toolbar line, the disabled button tooltip, and the drop toast
+  // must all speak credits (v2 pricing D7) - never "budget" or dollars.
+  quotaState.current = {
+    limit: null,
+    remaining: null,
+    attemptsRemaining: null,
+    isPremium: true,
+    canScan: false,
+  };
+  render(<ReceiptsPage />);
+  await act(async () => {});
+
+  expect(screen.getByTestId('scan-quota-line').textContent).toBe(
+    'Out of AI credits',
+  );
+  const scanButton = screen.getByTestId('scan-fab');
+  expect(scanButton).toBeDisabled();
+  expect(scanButton).toHaveAttribute('title', 'Out of AI credits');
+
+  dropFile();
+  await act(async () => {});
+  expect(mockPrepareReceiptFiles).not.toHaveBeenCalled();
+  expect(mockPresentToast).toHaveBeenCalledWith(
+    expect.objectContaining({ message: 'Out of AI credits' }),
+  );
+});
+
+it('premium blocked: the toolbar and the drop toast offer Add 500 AI Credits, and the modal close refetches the quota', async () => {
+  // The purchase surface appears when the user is blocked (v2 pricing D8).
+  quotaState.current = {
+    limit: null,
+    remaining: null,
+    attemptsRemaining: null,
+    isPremium: true,
+    canScan: false,
+  };
+  render(<ReceiptsPage />);
+  await act(async () => {});
+
+  // Beside the blocked notice in the toolbar.
+  const addButton = screen.getByTestId('add-ai-credits-button');
+  expect(addButton.textContent).toContain('Add 500 AI Credits');
+
+  // The blocked drop toast carries the same action, and its handler opens
+  // the purchase modal directly from the toast.
+  dropFile();
+  await act(async () => {});
+  const toastCall = mockPresentToast.mock.calls.find(
+    ([opts]) => opts?.message === 'Out of AI credits',
+  );
+  expect(toastCall?.[0].buttons?.[0]?.text).toBe('Add 500 AI Credits');
+  act(() => {
+    toastCall?.[0].buttons?.[0]?.handler?.();
+  });
+  await act(async () => {});
+  expect(screen.getByTestId('add-ai-credits-modal')).toBeInTheDocument();
+
+  // Closing refetches the quota (a completed purchase unblocks scanning
+  // without a page reload); a failed refetch is swallowed, never a crash.
+  const { receiptApiService } = await import('../services/ReceiptApiService');
+  const getQuotaMock = receiptApiService.getQuota as ReturnType<typeof vi.fn>;
+  const callsBefore = getQuotaMock.mock.calls.length;
+  getQuotaMock.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(screen.getByTestId('add-ai-credits-modal'));
+  await act(async () => {});
+  expect(getQuotaMock.mock.calls.length).toBe(callsBefore + 1);
+  expect(screen.queryByTestId('add-ai-credits-modal')).toBeNull();
+
+  // The toolbar button opens it too.
+  fireEvent.click(addButton);
+  await act(async () => {});
+  expect(screen.getByTestId('add-ai-credits-modal')).toBeInTheDocument();
+});
+
+it('a free user at the cap never sees the AI-credits purchase surface (their gate is the upgrade paywall)', async () => {
+  quotaState.current = {
+    limit: 10,
+    remaining: 0,
+    attemptsRemaining: 10,
+    isPremium: false,
+    canScan: false,
+  };
+  render(<ReceiptsPage />);
+  await act(async () => {});
+  expect(screen.queryByTestId('add-ai-credits-button')).toBeNull();
+});
+
 it('routes a dropped file to the upgrade paywall when a free user is at their scan cap', async () => {
   quotaState.current = {
-    limit: 5,
+    limit: 10,
     remaining: 0,
+    attemptsRemaining: 10,
     isPremium: false,
     canScan: false,
   };

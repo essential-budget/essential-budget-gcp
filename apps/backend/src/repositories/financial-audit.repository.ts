@@ -23,7 +23,10 @@ export type FinancialEventType =
   | 'credits_revoked_subscription_canceled'
   | 'credits_granted_premium_signup'
   | 'credits_refunded_technical_failure'
-  | 'credits_granted_promotion';
+  | 'credits_granted_promotion'
+  // Purchased AI credits (v2 pricing D8), emitted by ai-credits.service.ts
+  | 'ai_credits_purchased'
+  | 'ai_credits_revoked_refund';
 
 export interface AuditLogParams {
   userId: string; // pgUserId (preserved even after deletion)

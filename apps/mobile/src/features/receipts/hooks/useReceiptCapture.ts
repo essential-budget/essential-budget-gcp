@@ -18,6 +18,7 @@ import { useCallback } from 'react';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { useReceiptCamera } from '../components/ReceiptCameraProvider';
+import { decodeBase64Image } from '../utils/analysisFrame';
 
 export interface CapturedReceiptImage {
   base64: string;
@@ -81,12 +82,7 @@ async function encodeGrayscaleJpeg(
   maxDimension: number,
   quality: number,
 ): Promise<CapturedReceiptImage> {
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error('Image decode failed'));
-    img.src = `data:${mimeType};base64,${base64}`;
-  });
+  const img = await decodeBase64Image(base64, mimeType);
 
   const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
   const width = Math.round(img.width * scale);

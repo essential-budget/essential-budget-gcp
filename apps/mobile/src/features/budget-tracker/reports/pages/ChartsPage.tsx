@@ -57,6 +57,7 @@ import {
   chartTypes,
   migrateReportId,
   isReceiptReport,
+  gateBudgetReports,
 } from '../constants/chartTypes';
 import { extractIncomeDatesFromEvents } from '../utils/chartDataMerger';
 import { usePlaidAccess } from '@/features/plaid';
@@ -80,6 +81,9 @@ interface RouteParams {
 }
 
 const DEFAULT_CHART = 'account-balance';
+/** Where Reports lands when the budget has no structure: the receipt reports
+ * are the only ones that work with scanned receipts alone. */
+const RECEIPTS_DEFAULT_CHART = 'insights';
 
 // Charts that support navigating to past periods (history)
 // These charts load and display historical/resolved data
@@ -144,11 +148,6 @@ const ChartsPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
 
-  const filteredChartTypes = useMemo(() => {
-    // Hide subscriptions report (WIP — re-enable when ready)
-    return chartTypes.filter((chart) => chart.id !== 'subscriptions');
-  }, []);
-
   // URL is the source of truth for selected chart
   // Detect subscriptions route (has its own path, not under /charts/:chartName)
   const isSubscriptionsRoute =
@@ -175,6 +174,23 @@ const ChartsPage: React.FC = () => {
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
+
+  /**
+   * Does this budget have the structure the budget reports read? Same rule the
+   * tab bar uses for Planner (accounts AND categories AND flows). The Reports
+   * TAB is always reachable (owner, 2026-08-07) because the receipt reports need
+   * none of it; the budget reports are gated here instead.
+   */
+  const hasBudgetStructure =
+    accounts.length > 0 && categories.length > 0 && flows.length > 0;
+
+  const filteredChartTypes = useMemo(() => {
+    // Hide subscriptions report (WIP — re-enable when ready)
+    const visible = chartTypes.filter((chart) => chart.id !== 'subscriptions');
+    // Wait for the streams to emit before greying anything out, so the menu
+    // never flashes "needs setup" on a budget that simply has not loaded.
+    return gateBudgetReports(visible, !isDataLoaded || hasBudgetStructure);
+  }, [isDataLoaded, hasBudgetStructure]);
   const [toolbarSettingsClick, setToolbarSettingsClick] = useState<
     (() => void) | null
   >(null);
@@ -243,6 +259,23 @@ const ChartsPage: React.FC = () => {
       });
     }
   }, [budgetId, replace, isPlaidAvailable]);
+
+  /**
+   * A budget report reached without budget structure (a bookmark, a saved
+   * chart, or the tab's default) lands on the receipts Overview instead of the
+   * "No Data Available" wall. Runs only after the streams emit, so it cannot
+   * fire against a budget that has simply not loaded yet.
+   */
+  useEffect(() => {
+    if (!budgetId || !isDataLoaded || hasBudgetStructure) return;
+    if (isReceiptReport(selectedChart)) return;
+    replace(
+      ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
+        ':budgetId',
+        budgetId,
+      ).replace(':chartName', RECEIPTS_DEFAULT_CHART),
+    );
+  }, [budgetId, isDataLoaded, hasBudgetStructure, selectedChart, replace]);
 
   // Handle chart selection - navigates directly from click, no useEffect sync
   const handleChartSelect = useCallback(

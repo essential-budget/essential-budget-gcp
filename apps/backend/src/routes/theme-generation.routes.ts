@@ -35,6 +35,7 @@ import { createIconGenerationProgressEvent } from '../types/events';
 import { createCreditsService } from '../services/credits.service';
 import { storeGeneratedIcon } from '../services/icon-generation-cache';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
+import { aiCreditsFromCents } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 interface UserContext {
@@ -72,8 +73,10 @@ async function checkBudget(
     MONTHLY_AI_BUDGET_CENTS,
   );
 
-  // Check if adding this cost would exceed budget
-  if (budget.usedCents + estimatedCostCents > budget.limitCents) {
+  // Check if this cost fits in what is still spendable: monthly headroom
+  // PLUS the purchased rollover balance (D8 draw order - remainingCents
+  // already sums both).
+  if (estimatedCostCents > budget.remainingCents) {
     return {
       allowed: false,
       usedCents: budget.usedCents,
@@ -116,11 +119,19 @@ generationRoutes.get('/quota', async (c) => {
 
     const percentUsed = Math.ceil((budget.usedCents / budget.limitCents) * 100);
 
+    // Cent fields are internal accounting; the credit fields are the
+    // user-facing view of the same window (D7: 1 credit = 1 cent, meters
+    // present credits only). usedCents is monthly-attributed spend; the
+    // purchased fields carry the rollover pack balance for the combined
+    // meter (D8).
     return c.json({
       percentUsed,
       usedCents: budget.usedCents,
       limitCents: budget.limitCents,
       remainingCents: budget.remainingCents,
+      purchasedBalanceCents: budget.purchasedBalanceCents,
+      purchasedDrawnWindowCents: budget.purchasedDrawnWindowCents,
+      ...aiCreditsFromCents(budget.usedCents, budget.limitCents),
     });
   } catch (error) {
     console.error('[AI Quota] Error fetching quota:', error);

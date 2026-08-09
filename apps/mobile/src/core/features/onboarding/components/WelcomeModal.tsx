@@ -44,8 +44,7 @@ import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
-  RECEIPT_QUOTA_FREE_MONTHLY,
-  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+  RECEIPT_QUOTA_FREE_LIFETIME,
 } from '@my-eb-app/shared';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -466,18 +465,19 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
           />
           <h3>Start by capturing receipts</h3>
           <p>
-            Scan receipts as you go. When you have enough, the app builds your
-            budget from them.
+            Scan receipts as you go, then build your budget from them whenever
+            you are ready.
           </p>
           {!subscriptionService.isPremium() && (
             // Plan honesty up front (D12): the free scan allowance paces this
-            // path, and discovering that mid-workflow reads as a roadblock.
+            // path and building from receipts is Premium (v2 pricing D5);
+            // discovering either mid-workflow reads as a roadblock.
             <span
               className="welcome-modal__choice-plan"
               data-testid="receipts-plan-caption"
             >
-              Free plan: {RECEIPT_QUOTA_FREE_FIRST_MONTH} receipt scans in your
-              first month, then {RECEIPT_QUOTA_FREE_MONTHLY} a month
+              Free plan: {RECEIPT_QUOTA_FREE_LIFETIME} receipt scans included.
+              Building the budget from them is a Premium feature.
             </span>
           )}
         </button>
@@ -537,8 +537,8 @@ const WelcomeModal: React.FC<WelcomeModalProps> = ({
       <h2 className="welcome-modal__section-title">Name your budget</h2>
       <p className="welcome-modal__description">
         Your receipts are collected in a budget. Give it a name, then start
-        scanning. When you have enough receipts, the app builds your budget from
-        them.
+        scanning. The sync button on the Receipts tab builds your budget from
+        them whenever you want.
       </p>
 
       {error && (

@@ -101,3 +101,9 @@ export * from './notification-channels';
 
 // Free-tier receipt scan allowance (one dial for enforcement + plan captions)
 export * from './receipt-quota';
+
+// AI credits: the only user-facing unit for the monthly AI allowance (D7)
+export * from './ai-credits';
+
+// Canonical category/subcategory tree (E3): seed chart + AI example
+export * from './canonical-categories';

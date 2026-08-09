@@ -45,13 +45,17 @@ import { recordBatchProgress } from './receipt-batch.coordinator';
 import type { AIMessage, ReasoningLevel } from '../lib/ai-providers';
 
 /**
- * Cap on internal reasoning tokens per parse call (billed at the $9/MTok
+ * Cap on internal reasoning tokens per parse call (thinking bills at the
  * output rate). Receipt extraction is deterministic work: the golden
  * suite measured 450-3,300 thinking tokens on all 12 receipts in normal
- * runs, but one stochastic spike hit 62,912 (~57 cents for a single
- * scan, ~19% of a user's monthly AI budget). 8192 gives ~2.5x headroom
- * over the highest observed useful thinking while capping the worst-case
- * scan at roughly 10 cents. Validated against the golden suite.
+ * runs, but one stochastic spike hit 62,912 (~57 cents at the $9/MTok
+ * flash rate the feature was routed to at the time, ~19% of a user's
+ * monthly AI budget). 8192 gives ~2.5x headroom over the highest
+ * observed useful thinking. At the current gemini-3.5-flash-lite routing
+ * ($2.50/MTok output) the cap bounds the worst-case scan at roughly
+ * 2.6 cents; measured cost is ~0.7 cents median (benchmark figures in
+ * docs/implementation/receipt-scan-failure-and-cost.md). Validated
+ * against the golden suite.
  */
 export const RECEIPT_PARSE_THINKING_BUDGET = 8192;
 export const RECEIPT_PARSE_REASONING_LEVEL: ReasoningLevel = 'medium';
@@ -359,8 +363,8 @@ export async function runReceiptParse(job: ReceiptParseJob): Promise<void> {
     // (a network / service error that billed nothing). A billed failure - a
     // usable parse that fails validation, or unreadable output - will not improve
     // on a second PAID attempt, so we never pay for two parses of one receipt:
-    // cost stays at a single attempt's ceiling (~10 cents). The stub is
-    // deterministic and never retries.
+    // cost stays at a single attempt's ceiling (~2.6 cents at the current
+    // flash-lite routing). The stub is deterministic and never retries.
     if (!isParseStubEnabled() && 'error' in attempt && attempt.retryable) {
       attempt = await callParseModel(job, source, false, options);
     }

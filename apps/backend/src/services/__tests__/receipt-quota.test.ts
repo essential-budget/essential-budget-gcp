@@ -1,107 +1,67 @@
 /**
- * Pure unit tests for the receipt scan-quota policy: the FREE allowance window
- * anchored to the user's sign-up day. (Premium has no count cap - it is bounded
- * by the shared monthly AI dollar budget - so there is no premium policy here.)
+ * Pure unit tests for the receipt scan-quota policy (v2 pricing D1/D3): the
+ * FREE tier's ONE lifetime grant of scans and parse attempts. (Premium has no
+ * count cap - it is bounded by the shared monthly AI budget - so there is no
+ * premium policy here. The grant-EPOCH counting itself is SQL against the
+ * receipt_scan_usage ledger and is covered by the receipt-capture integration
+ * suite; these tests pin the pure refusal policy and the dials.)
  */
 
-import { describe, test, it, expect } from 'bun:test';
+import { describe, test, expect } from 'bun:test';
 import {
-  anniversaryWindowStart,
-  freeScanLimit,
-  RECEIPT_QUOTA_FREE_MONTHLY,
-  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+  freeScanRefusal,
+  RECEIPT_QUOTA_FREE_LIFETIME,
+  RECEIPT_SCAN_ATTEMPT_CAP_FREE,
 } from '../receipt-quota';
 
-// Owner decision 2026-06-13: the FREE monthly allowance resets on the user's
-// sign-up day each month, not the calendar 1st.
-describe('anniversaryWindowStart', () => {
-  const signup14th = new Date('2026-03-14T09:30:00.000Z');
-
-  test('anchors to the signup day; current month once that day has passed', () => {
-    expect(
-      anniversaryWindowStart(
-        signup14th,
-        new Date('2026-06-20T12:00:00Z'),
-      ).toISOString(),
-    ).toBe('2026-06-14T00:00:00.000Z');
-  });
-
-  test('on the reset day itself, the window opens that day', () => {
-    expect(
-      anniversaryWindowStart(
-        signup14th,
-        new Date('2026-06-14T00:00:00.000Z'),
-      ).toISOString(),
-    ).toBe('2026-06-14T00:00:00.000Z');
-  });
-
-  test('before the reset day, the window opened last month', () => {
-    expect(
-      anniversaryWindowStart(
-        signup14th,
-        new Date('2026-06-10T12:00:00Z'),
-      ).toISOString(),
-    ).toBe('2026-05-14T00:00:00.000Z');
-  });
-
-  test('a 31st signup clamps to the last day of a 30-day month', () => {
-    expect(
-      anniversaryWindowStart(
-        new Date('2026-01-31T00:00:00Z'),
-        new Date('2026-06-30T12:00:00Z'),
-      ).toISOString(),
-    ).toBe('2026-06-30T00:00:00.000Z');
-  });
-
-  test('a 31st signup clamps in February and rolls back to January (31)', () => {
-    // Feb anchor clamps to the 28th; mid-Feb is before it, so the window opened
-    // on Jan 31.
-    expect(
-      anniversaryWindowStart(
-        new Date('2026-01-31T00:00:00Z'),
-        new Date('2026-02-15T12:00:00Z'),
-      ).toISOString(),
-    ).toBe('2026-01-31T00:00:00.000Z');
-  });
-
-  test('handles the January -> December year rollover', () => {
-    expect(
-      anniversaryWindowStart(
-        new Date('2025-05-20T00:00:00Z'),
-        new Date('2026-01-10T12:00:00Z'),
-      ).toISOString(),
-    ).toBe('2025-12-20T00:00:00.000Z');
+describe('lifetime dials (D1/D3)', () => {
+  test('10 scans granted at sign-up, 20 parse attempts, attempts >= scans', () => {
+    expect(RECEIPT_QUOTA_FREE_LIFETIME).toBe(10);
+    expect(RECEIPT_SCAN_ATTEMPT_CAP_FREE).toBe(20);
+    // The attempt cap must never be the tighter dial for a failure-free user,
+    // or users with clean scans would hit a cap the UI never explains.
+    expect(RECEIPT_SCAN_ATTEMPT_CAP_FREE).toBeGreaterThanOrEqual(
+      RECEIPT_QUOTA_FREE_LIFETIME,
+    );
   });
 });
 
-describe('freeScanLimit (first-month boost, owner 2026-08-07)', () => {
-  it('gives the first anniversary window the first-month allowance', () => {
-    const anchor = new Date('2026-08-07T14:30:00Z');
-    expect(freeScanLimit(anchor, new Date('2026-08-07T00:00:00Z'))).toBe(
-      RECEIPT_QUOTA_FREE_FIRST_MONTH,
-    );
+describe('freeScanRefusal (attempt vs scan counting)', () => {
+  test('allows a scan while both caps have headroom', () => {
+    expect(freeScanRefusal(0, 0)).toBeNull();
+    expect(
+      freeScanRefusal(
+        RECEIPT_QUOTA_FREE_LIFETIME - 1,
+        RECEIPT_SCAN_ATTEMPT_CAP_FREE - 1,
+      ),
+    ).toBeNull();
   });
 
-  it('drops to the standard monthly allowance from the second window on', () => {
-    const anchor = new Date('2026-08-07T14:30:00Z');
-    expect(freeScanLimit(anchor, new Date('2026-09-07T00:00:00Z'))).toBe(
-      RECEIPT_QUOTA_FREE_MONTHLY,
-    );
+  test('refuses at the lifetime scan cap', () => {
+    expect(
+      freeScanRefusal(RECEIPT_QUOTA_FREE_LIFETIME, RECEIPT_QUOTA_FREE_LIFETIME),
+    ).toBe('scans');
   });
 
-  it('handles the short-month clamp (a 31st anchor resets on Feb 28)', () => {
-    const anchor = new Date('2026-01-31T09:00:00Z');
-    expect(freeScanLimit(anchor, new Date('2026-01-31T00:00:00Z'))).toBe(
-      RECEIPT_QUOTA_FREE_FIRST_MONTH,
-    );
-    expect(freeScanLimit(anchor, new Date('2026-02-28T00:00:00Z'))).toBe(
-      RECEIPT_QUOTA_FREE_MONTHLY,
-    );
+  test('a failed parse consumes an attempt but not a scan: attempts alone can refuse', () => {
+    // 5 scans live ('P'/'C') but 20 attempts burned (15 failures released
+    // their scan slots yet each cost an AI parse call, D3).
+    expect(freeScanRefusal(5, RECEIPT_SCAN_ATTEMPT_CAP_FREE)).toBe('attempts');
   });
 
-  it('never boosts without an anchor', () => {
-    expect(freeScanLimit(null, new Date('2026-08-07T00:00:00Z'))).toBe(
-      RECEIPT_QUOTA_FREE_MONTHLY,
+  test('the scan cap wins when both are exhausted (conversion surface)', () => {
+    expect(
+      freeScanRefusal(
+        RECEIPT_QUOTA_FREE_LIFETIME,
+        RECEIPT_SCAN_ATTEMPT_CAP_FREE,
+      ),
+    ).toBe('scans');
+  });
+
+  test('over-cap counts (race leftovers) still refuse', () => {
+    expect(freeScanRefusal(RECEIPT_QUOTA_FREE_LIFETIME + 3, 0)).toBe('scans');
+    expect(freeScanRefusal(0, RECEIPT_SCAN_ATTEMPT_CAP_FREE + 3)).toBe(
+      'attempts',
     );
   });
 });

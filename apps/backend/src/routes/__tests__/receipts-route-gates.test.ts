@@ -9,7 +9,15 @@
  * are stubbed with bun:test's mock.module so the handlers run in isolation.
  */
 
-import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  mock,
+  spyOn,
+} from 'bun:test';
 import type { Context, Next } from 'hono';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
@@ -26,6 +34,29 @@ const PG_USER_ID = '11111111-1111-4111-8111-111111111111';
 
 mock.module('../../middleware/auth', () => ({
   authMiddleware: async (c: Context, next: Next) => {
+    c.set('user', { uid: 'fb-uid' });
+    c.set('pgUserId', PG_USER_ID);
+    await next();
+  },
+  // The sync routes are premium (v2 pricing D5). The stub mirrors the real
+  // middleware's contract - the same subscription toggle the other tests
+  // drive, short-circuiting with the canonical SUBSCRIPTION_REQUIRED shape -
+  // so the gating tests below exercise route wiring, not middleware
+  // internals (the real 403 body is the middleware's own tested behavior,
+  // and the full free-vs-premium matrix runs over real HTTP + real auth in
+  // integration-tests/receipt-build-premium-gate.test.ts).
+  requirePremium: async (c: Context, next: Next) => {
+    if (!subscriptionPremium.value) {
+      return c.json(
+        {
+          error: 'Premium subscription required',
+          code: 'SUBSCRIPTION_REQUIRED',
+          message: 'This feature requires an active premium subscription.',
+          isPremium: false,
+        },
+        403,
+      );
+    }
     c.set('user', { uid: 'fb-uid' });
     c.set('pgUserId', PG_USER_ID);
     await next();
@@ -78,14 +109,11 @@ mock.module('../../services/receipt-refund-detect.service', () => ({
 }));
 
 const { default: receiptsApp } = await import('../receipts');
-// Slice 5: the apply route runs the REAL service; its transaction boundary is
-// stubbed per test through the deps holder (never mock.module, which is
-// process-global and would leak into the service's own unit suite).
-const { receiptBudgetApplyDeps } = await import(
-  '../../services/receipt-budget-apply.service'
-);
-const { ReceiptProposalApplyError } = await import(
-  '../../errors/receipt.errors'
+// The sync apply route runs the REAL service; its reads are stubbed per test
+// through the deps holder (never mock.module, which is process-global and
+// would leak into the service's own unit suite).
+const { receiptSyncApplyDeps } = await import(
+  '../../services/receipt-budget-sync-apply.service'
 );
 
 describe('receipts route gates (in-process)', () => {
@@ -147,108 +175,6 @@ describe('receipts route gates (in-process)', () => {
       // A data-driven 404 (no eligible purchases), NOT a premium 403.
       expect(res.status).toBe(404);
     });
-
-    it('serves the receipt budget proposal to a free viewer (200, collecting when empty)', async () => {
-      const res = await receiptsApp.request(
-        '/budgets/b1/receipts/budget-proposal',
-      );
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as {
-        state: string;
-        proposals: unknown[];
-        update: unknown;
-      };
-      // The stubbed DB returns no receipts and no structure.
-      expect(body.state).toBe('collecting');
-      expect(body.proposals).toEqual([]);
-      expect(body.update).toBeNull();
-    });
-  });
-
-  // The apply route (slice 5): Zod gate, the missing-account guard, and the
-  // error-to-status mapping over HTTP. The service's own orchestration and
-  // the real DB semantics are covered in its unit and integration suites.
-  describe('budget-proposal apply route', () => {
-    const originalWithTransaction = receiptBudgetApplyDeps.withTransaction;
-    const stubOutcome = (outcome: unknown) => {
-      receiptBudgetApplyDeps.withTransaction = (async () => {
-        if (outcome instanceof Error) throw outcome;
-        return outcome;
-      }) as typeof receiptBudgetApplyDeps.withTransaction;
-    };
-    afterEach(() => {
-      receiptBudgetApplyDeps.withTransaction = originalWithTransaction;
-    });
-
-    const revisionBody = {
-      selections: [
-        {
-          kind: 'revision',
-          flowId: '11111111-1111-4111-8111-111111111111',
-          scheduleId: '22222222-2222-4222-8222-222222222222',
-          amountCents: 7200,
-        },
-      ],
-    };
-    const post = (body: unknown) =>
-      receiptsApp.request('/budgets/b1/receipts/budget-proposal/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-    it('rejects an invalid body with 400 (Zod gate)', async () => {
-      const res = await post({ selections: [] });
-      expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: string };
-      expect(body.error).toBe('Invalid input');
-    });
-
-    it('rejects category selections without a paying account (400, D10)', async () => {
-      const res = await post({
-        selections: [{ kind: 'category', dept: 'produce', amountCents: 21800 }],
-      });
-      expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: string };
-      expect(body.error).toBe(
-        'Choose a paying account before building your budget.',
-      );
-    });
-
-    it('returns the apply result on success (200)', async () => {
-      const result = {
-        accountCreated: false,
-        createdCategories: 0,
-        reusedCategories: 0,
-        createdFlows: 0,
-        revisedFlows: 1,
-        skipped: [],
-      };
-      stubOutcome(result);
-      const res = await post(revisionBody);
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual(result);
-    });
-
-    it('maps a stale-proposal apply error to its status (409)', async () => {
-      stubOutcome(new ReceiptProposalApplyError('Proposal is stale.', 409));
-      const res = await post(revisionBody);
-      expect(res.status).toBe(409);
-      const body = (await res.json()) as { error: string };
-      expect(body.error).toBe('Proposal is stale.');
-    });
-
-    it('maps a repository resource-limit error to 429', async () => {
-      stubOutcome(new Error('Category limit reached (250 per budget).'));
-      const res = await post(revisionBody);
-      expect(res.status).toBe(429);
-    });
-
-    it('maps an unexpected failure to 500', async () => {
-      stubOutcome(new Error('connection reset'));
-      const res = await post(revisionBody);
-      expect(res.status).toBe(500);
-    });
   });
 
   // The edit-access gate (requireBudgetAccess('edit')) is shared middleware,
@@ -279,5 +205,781 @@ describe('receipts route gates (in-process)', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ suggestion: null });
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Free-tier lifetime caps (v2 pricing D1/D3): the upload route's 429 contract
+// (pre-check AND the atomic-guard race re-check) and the quota GET's headroom
+// payload. Ledger counts are spied at the repository prototype (never
+// mock.module - process-global, leaks across the pinned-order suite); the
+// real-DB behavior of the counts lives in the receipt-capture integration
+// suite.
+// ---------------------------------------------------------------------------
+const { ReceiptRepository } = await import(
+  '../../repositories/receipt.repository'
+);
+const { RECEIPT_QUOTA_FREE_LIFETIME, RECEIPT_SCAN_ATTEMPT_CAP_FREE } =
+  await import('../../services/receipt-quota');
+const { RECEIPT_SCAN_CAP_MESSAGE, RECEIPT_SCAN_ATTEMPT_CAP_MESSAGE } =
+  await import('@my-eb-app/shared');
+const { _setParseRunnerForTesting, _resetParseQueueForTesting } = await import(
+  '../../services/receipt-parse-queue'
+);
+
+const restores: Array<() => void> = [];
+const spyCounts = (scans: number[], attempts: number[]) => {
+  let scanCall = 0;
+  let attemptCall = 0;
+  const scanSpy = spyOn(
+    ReceiptRepository.prototype,
+    'countQuotaUsage',
+  ).mockImplementation(async () => {
+    const v = scans[Math.min(scanCall, scans.length - 1)];
+    scanCall += 1;
+    return v;
+  });
+  const attemptSpy = spyOn(
+    ReceiptRepository.prototype,
+    'countAttemptUsage',
+  ).mockImplementation(async () => {
+    const v = attempts[Math.min(attemptCall, attempts.length - 1)];
+    attemptCall += 1;
+    return v;
+  });
+  restores.push(
+    () => scanSpy.mockRestore(),
+    () => attemptSpy.mockRestore(),
+  );
+};
+
+describe('free-tier lifetime caps (upload + quota routes)', () => {
+  beforeEach(() => {
+    subscriptionPremium.value = false; // a free scanner
+    rateLimitAllowed.value = true;
+  });
+  afterEach(() => {
+    while (restores.length) restores.pop()!();
+    _resetParseQueueForTesting();
+    subscriptionPremium.value = true;
+  });
+
+  const postUpload = (imageBase64: string) =>
+    receiptsApp.request('/budgets/b1/receipts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageBase64, mimeType: 'image/png' }),
+    });
+
+  it('429s an upload at the lifetime scan cap before any image work (D1)', async () => {
+    spyCounts([RECEIPT_QUOTA_FREE_LIFETIME], [12]);
+    // Garbage base64 proves the pre-check fires BEFORE image processing.
+    const res = await postUpload('A'.repeat(150));
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as {
+      error: string;
+      quota: Record<string, unknown>;
+    };
+    expect(body.error).toBe(RECEIPT_SCAN_CAP_MESSAGE);
+    expect(body.quota).toEqual({
+      used: RECEIPT_QUOTA_FREE_LIFETIME,
+      limit: RECEIPT_QUOTA_FREE_LIFETIME,
+      attemptsUsed: 12,
+      attemptLimit: RECEIPT_SCAN_ATTEMPT_CAP_FREE,
+      isPremium: false,
+    });
+  });
+
+  it('429s at the attempt cap while scans remain (D3: failed parses burn attempts)', async () => {
+    spyCounts([3], [RECEIPT_SCAN_ATTEMPT_CAP_FREE]);
+    const res = await postUpload('A'.repeat(150));
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as {
+      error: string;
+      quota: { used: number };
+    };
+    expect(body.error).toBe(RECEIPT_SCAN_ATTEMPT_CAP_MESSAGE);
+    expect(body.quota.used).toBe(3);
+  });
+
+  it('429s when the cap races to full inside the atomic INSERT guard', async () => {
+    // Pre-check passes (0 used), the guarded INSERT refuses (concurrent scans
+    // filled the cap), and the re-check reads the now-full counts.
+    spyCounts([0, RECEIPT_QUOTA_FREE_LIFETIME], [0, 10]);
+    const createSpy = spyOn(
+      ReceiptRepository.prototype,
+      'create',
+    ).mockImplementation(async () => null);
+    restores.push(() => createSpy.mockRestore());
+
+    const sharp = (await import('sharp')).default;
+    const png = await sharp({
+      create: {
+        width: 64,
+        height: 64,
+        channels: 3,
+        background: { r: 250, g: 250, b: 250 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const res = await postUpload(png.toString('base64'));
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe(RECEIPT_SCAN_CAP_MESSAGE);
+    expect(createSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('a free upload under both caps succeeds (201) and reports the scan count', async () => {
+    spyCounts([4], [6]);
+    const fakeReceipt = { id: 'r-lifetime-1', pst: 'P' };
+    const createSpy = spyOn(
+      ReceiptRepository.prototype,
+      'create',
+    ).mockImplementation(async () => fakeReceipt as never);
+    const pathsSpy = spyOn(
+      ReceiptRepository.prototype,
+      'setImagePaths',
+    ).mockImplementation(async () => null);
+    restores.push(
+      () => createSpy.mockRestore(),
+      () => pathsSpy.mockRestore(),
+    );
+    // Swallow the fire-and-forget parse; the fs storage driver writes the
+    // processed image into a scratch dir instead of a bucket.
+    const parsed: unknown[] = [];
+    _setParseRunnerForTesting(async (job) => {
+      parsed.push(job.receiptId);
+    });
+    const originalStorageDir = process.env.RECEIPT_STORAGE_DIR;
+    process.env.RECEIPT_STORAGE_DIR = `${process.env.TMPDIR || '/tmp'}/receipt-gate-test-${Date.now()}`;
+    try {
+      const sharp = (await import('sharp')).default;
+      const png = await sharp({
+        create: {
+          width: 64,
+          height: 64,
+          channels: 3,
+          background: { r: 240, g: 240, b: 240 },
+        },
+      })
+        .png()
+        .toBuffer();
+      const res = await postUpload(png.toString('base64'));
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as {
+        receipt: { id: string };
+        quota: { used: number; limit: number | null; isPremium: boolean };
+      };
+      expect(body.receipt.id).toBe('r-lifetime-1');
+      expect(body.quota).toEqual({
+        used: 4,
+        limit: RECEIPT_QUOTA_FREE_LIFETIME,
+        isPremium: false,
+      });
+      expect(parsed).toEqual(['r-lifetime-1']);
+    } finally {
+      if (originalStorageDir === undefined) {
+        delete process.env.RECEIPT_STORAGE_DIR;
+      } else {
+        process.env.RECEIPT_STORAGE_DIR = originalStorageDir;
+      }
+    }
+  });
+
+  it('quota GET: free reports lifetime scan + attempt headroom', async () => {
+    spyCounts([4], [6]);
+    const res = await receiptsApp.request('/budgets/b1/receipts/quota');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      isPremium: false,
+      used: 4,
+      limit: RECEIPT_QUOTA_FREE_LIFETIME,
+      remaining: 6,
+      attemptsRemaining: RECEIPT_SCAN_ATTEMPT_CAP_FREE - 6,
+      canScan: true,
+    });
+  });
+
+  it('quota GET: an attempt-capped free user cannot scan even with scans left', async () => {
+    spyCounts([4], [RECEIPT_SCAN_ATTEMPT_CAP_FREE]);
+    const res = await receiptsApp.request('/budgets/b1/receipts/quota');
+    const body = (await res.json()) as {
+      remaining: number;
+      attemptsRemaining: number;
+      canScan: boolean;
+    };
+    expect(body.remaining).toBe(6);
+    expect(body.attemptsRemaining).toBe(0);
+    expect(body.canScan).toBe(false);
+  });
+
+  it('quota GET: premium has no count caps', async () => {
+    subscriptionPremium.value = true;
+    const res = await receiptsApp.request('/budgets/b1/receipts/quota');
+    expect(await res.json()).toEqual({
+      isPremium: true,
+      used: null,
+      limit: null,
+      remaining: null,
+      attemptsRemaining: null,
+      canScan: true,
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Parse re-entering transitions (keep H->P, retry F->P, batch retry): the
+// checker-found bypass. Each route must thread the SCANNER's dual-cap guard
+// into the repository flip and turn a guard refusal into the SAME shared 429
+// body as the upload route (the mobile router converts it to the paywall).
+// Real-DB guard semantics live in receipt-capture / receipt-batch integration
+// suites; these prove the route wiring + the 429/409 contract.
+// ---------------------------------------------------------------------------
+describe('free-tier caps gate keep + retry transitions (D1/D3)', () => {
+  const heldReceipt = {
+    id: 'r1',
+    pst: 'H',
+    scannedBy: PG_USER_ID,
+    img: 'receipts/b1/r1.jpg',
+  };
+  const failedReceipt = { ...heldReceipt, pst: 'F' };
+
+  const spyFindById = (value: unknown) => {
+    const spy = spyOn(
+      ReceiptRepository.prototype,
+      'findById',
+    ).mockImplementation(async () => value as never);
+    restores.push(() => spy.mockRestore());
+    return spy;
+  };
+  const spyFlip = (
+    method: 'resetForRetry' | 'keepHeldReceipt',
+    value: unknown,
+  ) => {
+    const spy = spyOn(ReceiptRepository.prototype, method).mockImplementation(
+      async () => value as never,
+    );
+    restores.push(() => spy.mockRestore());
+    return spy;
+  };
+
+  beforeEach(() => {
+    subscriptionPremium.value = false; // a free scanner
+    rateLimitAllowed.value = true;
+  });
+  afterEach(() => {
+    while (restores.length) restores.pop()!();
+    _resetParseQueueForTesting();
+    subscriptionPremium.value = true;
+  });
+
+  it('429s a free retry-parse at the scan cap with the shared paywall message', async () => {
+    spyFindById(failedReceipt);
+    const resetSpy = spyFlip('resetForRetry', null); // atomic guard refused
+    spyCounts([RECEIPT_QUOTA_FREE_LIFETIME], [12]);
+
+    const res = await receiptsApp.request(
+      '/budgets/b1/receipts/r1/retry-parse',
+      {
+        method: 'POST',
+      },
+    );
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe(RECEIPT_SCAN_CAP_MESSAGE);
+    // The flip ran WITH the scanner's dual-cap guard threaded through.
+    const guard = resetSpy.mock.calls[0]?.[3] as
+      | Record<string, unknown>
+      | undefined;
+    expect(guard).toMatchObject({
+      scanLimit: RECEIPT_QUOTA_FREE_LIFETIME,
+      attemptLimit: RECEIPT_SCAN_ATTEMPT_CAP_FREE,
+      scannerPgUserId: PG_USER_ID,
+    });
+  });
+
+  it('a premium scanner retries without a count guard (refusal stays a 409)', async () => {
+    subscriptionPremium.value = true;
+    spyFindById(failedReceipt);
+    const resetSpy = spyFlip('resetForRetry', null); // row raced out of 'F'
+    const res = await receiptsApp.request(
+      '/budgets/b1/receipts/r1/retry-parse',
+      {
+        method: 'POST',
+      },
+    );
+    expect(res.status).toBe(409);
+    expect(resetSpy.mock.calls[0]?.[3]).toBeUndefined();
+  });
+
+  it('429s a free keep at the attempt cap (a held stockpile cannot bypass the caps)', async () => {
+    spyFindById(heldReceipt);
+    const keepSpy = spyFlip('keepHeldReceipt', null); // atomic guard refused
+    spyCounts([3], [RECEIPT_SCAN_ATTEMPT_CAP_FREE]);
+
+    const res = await receiptsApp.request('/budgets/b1/receipts/r1/keep', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe(RECEIPT_SCAN_ATTEMPT_CAP_MESSAGE);
+    const guard = keepSpy.mock.calls[0]?.[3] as
+      | Record<string, unknown>
+      | undefined;
+    expect(guard).toMatchObject({ scannerPgUserId: PG_USER_ID });
+  });
+
+  it('a free keep under both caps parses (200) with the guard threaded', async () => {
+    spyFindById(heldReceipt);
+    spyFlip('keepHeldReceipt', { ...heldReceipt, pst: 'P' });
+    spyCounts([4], [6]);
+    const parsed: string[] = [];
+    _setParseRunnerForTesting(async (job) => {
+      parsed.push(job.receiptId);
+    });
+
+    const res = await receiptsApp.request('/budgets/b1/receipts/r1/keep', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(200);
+    expect(parsed).toEqual(['r1']);
+  });
+
+  it('keep of a missing receipt stays a 409 (contract unchanged)', async () => {
+    spyFindById(null);
+    const res = await receiptsApp.request('/budgets/b1/receipts/r1/keep', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it('retry-parse of a missing receipt stays a 409 (contract unchanged)', async () => {
+    spyFindById(null);
+    const res = await receiptsApp.request(
+      '/budgets/b1/receipts/r1/retry-parse',
+      { method: 'POST' },
+    );
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe(
+      'Receipt is not in a failed state or was not found',
+    );
+  });
+
+  it('429s a free batch retry-all at the scan cap; guards are per scanner', async () => {
+    const listSpy = spyOn(
+      ReceiptRepository.prototype,
+      'listBatchFailedScanners',
+    ).mockImplementation(async () => [PG_USER_ID]);
+    const batchSpy = spyOn(
+      ReceiptRepository.prototype,
+      'resetBatchFailedForRetry',
+    ).mockImplementation(async () => []); // every guarded flip refused
+    restores.push(
+      () => listSpy.mockRestore(),
+      () => batchSpy.mockRestore(),
+    );
+    spyCounts([RECEIPT_QUOTA_FREE_LIFETIME], [12]);
+
+    const res = await receiptsApp.request(
+      '/budgets/b1/receipts/batch/bb1/retry-failed',
+      { method: 'POST' },
+    );
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe(RECEIPT_SCAN_CAP_MESSAGE);
+    const guards = batchSpy.mock.calls[0]?.[3] as
+      | Array<{ scannerPgUserId: string; quota: unknown }>
+      | undefined;
+    expect(guards).toHaveLength(1);
+    expect(guards?.[0].scannerPgUserId).toBe(PG_USER_ID);
+    expect(guards?.[0].quota).toMatchObject({
+      scanLimit: RECEIPT_QUOTA_FREE_LIFETIME,
+    });
+  });
+
+  it('a batch retry-all with nothing to flip and headroom left stays a 200', async () => {
+    const listSpy = spyOn(
+      ReceiptRepository.prototype,
+      'listBatchFailedScanners',
+    ).mockImplementation(async () => [PG_USER_ID]);
+    const batchSpy = spyOn(
+      ReceiptRepository.prototype,
+      'resetBatchFailedForRetry',
+    ).mockImplementation(async () => []);
+    const countsSpy = spyOn(
+      ReceiptRepository.prototype,
+      'countBatchStatuses',
+    ).mockImplementation(
+      async () => ({ total: 0, parsed: 0, failed: 0, held: 0 }) as never,
+    );
+    const publishSpy = spyOn(
+      ReceiptRepository.prototype,
+      'publishBatchEvent',
+    ).mockImplementation(async () => undefined as never);
+    restores.push(
+      () => listSpy.mockRestore(),
+      () => batchSpy.mockRestore(),
+      () => countsSpy.mockRestore(),
+      () => publishSpy.mockRestore(),
+    );
+    spyCounts([4], [6]); // under both caps -> not a cap refusal
+
+    const res = await receiptsApp.request(
+      '/budgets/b1/receipts/batch/bb1/retry-failed',
+      { method: 'POST' },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { retried: number };
+    expect(body.retried).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The shared AI-credit scan gate (v2 pricing D7): its blocked copy must speak
+// credits - never dollar amounts - and it stays open while the window can
+// cover one more scan. The real-DB spend semantics live in the
+// receipt-capture integration suite; this pins the user-facing refusal.
+// ---------------------------------------------------------------------------
+const { receiptScanCostGate } = await import('../receipts');
+const { AIUsageRepository } = await import(
+  '../../repositories/ai-usage.repository'
+);
+
+describe('receiptScanCostGate credits copy (D7)', () => {
+  afterEach(() => {
+    while (restores.length) restores.pop()!();
+  });
+
+  const budgetCheck = (remainingCents: number) => ({
+    allowed: remainingCents > 0,
+    usedCents: 500 - remainingCents,
+    limitCents: 500,
+    remainingCents,
+    textCostCents: 0,
+    imageCostCents: 0,
+    requestCount: 0,
+    imageCount: 0,
+    purchasedBalanceCents: 0,
+    purchasedDrawnWindowCents: 0,
+    windowStart: new Date('2026-07-15T00:00:00.000Z'),
+    resetsAt: new Date('2026-08-15T00:00:00.000Z'),
+  });
+
+  const spyBudget = (remainingCents: number) => {
+    const spy = spyOn(
+      AIUsageRepository.prototype,
+      'checkMonthlyBudget',
+    ).mockImplementation(async () => budgetCheck(remainingCents));
+    restores.push(() => spy.mockRestore());
+    return spy;
+  };
+
+  it('refuses with credits copy and no dollar string when one more scan does not fit', async () => {
+    spyBudget(1); // below the 2c per-scan estimate
+    const refusal = await receiptScanCostGate(PG_USER_ID);
+    expect(refusal).toContain('Out of AI credits');
+    expect(refusal).not.toContain('$');
+    expect(refusal).not.toMatch(/budget/i);
+    // The refusal names the way forward (D8 purchase surface pairs with it).
+    expect(refusal).toContain('Add more credits');
+  });
+
+  it('stays open while the remaining window covers one more scan', async () => {
+    spyBudget(2); // exactly the per-scan estimate
+    expect(await receiptScanCostGate(PG_USER_ID)).toBeNull();
+  });
+
+  it('a purchased balance keeps scanning open after the monthly allowance is spent (D8)', async () => {
+    // Monthly allowance fully consumed, but 500c of purchased rollover
+    // credits remain: remainingCents sums both, so the gate stays open.
+    const spy = spyOn(
+      AIUsageRepository.prototype,
+      'checkMonthlyBudget',
+    ).mockImplementation(async () => ({
+      ...budgetCheck(0),
+      usedCents: 500,
+      allowed: true,
+      remainingCents: 500,
+      purchasedBalanceCents: 500,
+      purchasedDrawnWindowCents: 0,
+    }));
+    restores.push(() => spy.mockRestore());
+    expect(await receiptScanCostGate(PG_USER_ID)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The Sync job routes (slice S4): premium-gated (D5) like the proposal
+// routes, with the trigger additionally behind the daily rate limit and the
+// pre-spend credit gate (D8's purchase surface pairs with its refusal). The
+// job's own orchestration is covered in the service's unit suite; the
+// route tests swap the service deps to fakes so no real job runs here.
+// ---------------------------------------------------------------------------
+const { receiptBudgetSyncDeps } = await import(
+  '../../services/receipt-budget-sync.service'
+);
+
+describe('sync job routes (S4)', () => {
+  const syncDepsOriginals = { ...receiptBudgetSyncDeps };
+  const budgetCheck = (remainingCents: number) => ({
+    allowed: remainingCents > 0,
+    usedCents: 500 - remainingCents,
+    limitCents: 500,
+    remainingCents,
+    textCostCents: 0,
+    imageCostCents: 0,
+    requestCount: 0,
+    imageCount: 0,
+    purchasedBalanceCents: 0,
+    purchasedDrawnWindowCents: 0,
+    windowStart: new Date('2026-07-15T00:00:00.000Z'),
+    resetsAt: new Date('2026-08-15T00:00:00.000Z'),
+  });
+
+  beforeEach(() => {
+    rateLimitAllowed.value = true;
+    subscriptionPremium.value = true;
+    // Fresh in-memory job rows per test (the migration-128 durable state;
+    // the real SQL is proven in integration-tests/receipt-sync-job.test.ts).
+    const jobRows = new Map<
+      string,
+      { jobId: string; state: 'R' | 'F'; phase: string }
+    >();
+    receiptBudgetSyncDeps.createReceiptSyncJobRepository = ((
+      ..._args: never[]
+    ) => ({
+      claim: async (_pgUserId: string, budgetId: string) => {
+        if (jobRows.get(budgetId)?.state === 'R') return null;
+        const jobId = `job-${jobRows.size + 1}`;
+        jobRows.set(budgetId, { jobId, state: 'R', phase: 'evidence' });
+        return jobId;
+      },
+      getJob: async (_pgUserId: string, budgetId: string) => {
+        const row = jobRows.get(budgetId);
+        return row
+          ? {
+              state: row.state === 'F' ? 'failed' : 'running',
+              phase: row.phase,
+              error: null,
+              blocked: null,
+            }
+          : null;
+      },
+      reapStale: async () => 0,
+      setPhase: async () => {},
+      completeJob: async (jobId: string) => {
+        for (const [key, row] of jobRows) {
+          if (row.jobId === jobId) jobRows.delete(key);
+        }
+      },
+      failJob: async () => {},
+    })) as unknown as typeof receiptBudgetSyncDeps.createReceiptSyncJobRepository;
+    // Empty state -> zero residue -> the status/trigger paths complete
+    // without any model call or Redis publish.
+    receiptBudgetSyncDeps.fetchReportFacts = (async () => ({
+      receipts: [],
+      lines: [],
+    })) as typeof receiptBudgetSyncDeps.fetchReportFacts;
+    receiptBudgetSyncDeps.fetchBudgetStructure = (async () => ({
+      categories: [],
+      flows: [],
+    })) as typeof receiptBudgetSyncDeps.fetchBudgetStructure;
+    receiptBudgetSyncDeps.createReceiptSyncRuleRepository = ((
+      ..._args: never[]
+    ) => ({
+      getRules: async () => [],
+      getCachedBuild: async () => null,
+      storeCachedBuild: async () => {},
+    })) as unknown as typeof receiptBudgetSyncDeps.createReceiptSyncRuleRepository;
+    receiptBudgetSyncDeps.createProductMappingRepository = ((
+      ..._args: never[]
+    ) => ({
+      getMappings: async () => [],
+    })) as unknown as typeof receiptBudgetSyncDeps.createProductMappingRepository;
+    receiptBudgetSyncDeps.createReceiptRepository = ((..._args: never[]) => ({
+      publishSyncEvent: async () => {},
+    })) as unknown as typeof receiptBudgetSyncDeps.createReceiptRepository;
+    const budgetSpy = spyOn(
+      AIUsageRepository.prototype,
+      'checkMonthlyBudget',
+    ).mockImplementation(async () => budgetCheck(500));
+    restores.push(() => budgetSpy.mockRestore());
+  });
+
+  afterEach(() => {
+    Object.assign(receiptBudgetSyncDeps, syncDepsOriginals);
+    while (restores.length) restores.pop()!();
+  });
+
+  it('serves the status to a premium member (200, ready/empty on a bare budget)', async () => {
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      state: string;
+      built: boolean | null;
+      proposal: { flows: unknown[]; model: string | null } | null;
+    };
+    expect(body.state).toBe('ready');
+    expect(body.proposal?.flows).toEqual([]);
+    expect(body.proposal?.model).toBeNull();
+    // Structure presence rides on the status (the already-collecting notice).
+    expect(body.built).toBe(false);
+  });
+
+  it('refuses the status read to a free member (403 SUBSCRIPTION_REQUIRED)', async () => {
+    subscriptionPremium.value = false;
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync');
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe(
+      'SUBSCRIPTION_REQUIRED',
+    );
+  });
+
+  it('refuses the trigger to a free member (403, upgrade shape)', async () => {
+    subscriptionPremium.value = false;
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe(
+      'SUBSCRIPTION_REQUIRED',
+    );
+  });
+
+  it('starts the job for a premium member (202 running)', async () => {
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({
+      state: 'running',
+      alreadyRunning: false,
+    });
+  });
+
+  it('rate-limits the trigger (429 before any job starts)', async () => {
+    rateLimitAllowed.value = false;
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { error: string }).error).toContain(
+      'Too many sync requests',
+    );
+  });
+
+  it('blocks the trigger on insufficient credits with credits-speak copy (429)', async () => {
+    restores.pop()!(); // drop the generous budget spy
+    const spy = spyOn(
+      AIUsageRepository.prototype,
+      'checkMonthlyBudget',
+    ).mockImplementation(async () => budgetCheck(5)); // below the 15c estimate
+    restores.push(() => spy.mockRestore());
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync', {
+      method: 'POST',
+    });
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain('Out of AI credits');
+    expect(body.error).toContain('Add more credits');
+    expect(body.error).not.toContain('$');
+  });
+});
+
+describe('sync apply route (S5)', () => {
+  const applyDepsOriginals = { ...receiptSyncApplyDeps };
+
+  beforeEach(() => {
+    subscriptionPremium.value = true;
+    // The route runs the REAL service; the cached-build read is stubbed via
+    // the deps holder so the guard path proves the route wiring without a DB.
+    receiptSyncApplyDeps.createReceiptSyncRuleRepository = ((
+      ..._args: never[]
+    ) => ({
+      getCachedBuild: async () => null,
+    })) as unknown as typeof receiptSyncApplyDeps.createReceiptSyncRuleRepository;
+  });
+
+  afterEach(() => {
+    Object.assign(receiptSyncApplyDeps, applyDepsOriginals);
+  });
+
+  const validBody = JSON.stringify({
+    residueHash: 'h1',
+    rules: [{ kind: 'merchant', key: 'FRESHMART' }],
+  });
+
+  it('refuses a free member (403 SUBSCRIPTION_REQUIRED)', async () => {
+    subscriptionPremium.value = false;
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: validBody,
+    });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe(
+      'SUBSCRIPTION_REQUIRED',
+    );
+  });
+
+  it('rejects a selection-free request (400, Zod)', async () => {
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ residueHash: 'h1', flows: [], rules: [] }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('maps an expired review to 409 with the apply error shape', async () => {
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: validBody,
+    });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain(
+      'expired',
+    );
+  });
+
+  it('maps a repository resource-limit error to 429 (the entity routes mapping)', async () => {
+    receiptSyncApplyDeps.createReceiptSyncRuleRepository = ((
+      ..._args: never[]
+    ) => ({
+      getCachedBuild: async () => {
+        throw new Error('Flow limit reached (250 per budget).');
+      },
+    })) as unknown as typeof receiptSyncApplyDeps.createReceiptSyncRuleRepository;
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: validBody,
+    });
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { error: string }).error).toContain(
+      'limit reached',
+    );
+  });
+
+  it('maps an unexpected error to a plain 500', async () => {
+    receiptSyncApplyDeps.createReceiptSyncRuleRepository = ((
+      ..._args: never[]
+    ) => ({
+      getCachedBuild: async () => {
+        throw new Error('boom');
+      },
+    })) as unknown as typeof receiptSyncApplyDeps.createReceiptSyncRuleRepository;
+    const res = await receiptsApp.request('/budgets/b1/receipts/sync/apply', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: validBody,
+    });
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'Failed to apply the sync proposal',
+    );
   });
 });

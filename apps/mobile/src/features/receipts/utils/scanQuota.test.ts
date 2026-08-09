@@ -1,23 +1,40 @@
 /**
- * Unit Tests: scan-quota display helpers. Free tier shows an "X of N scans left"
- * count line; premium has no count cap (bounded by the shared monthly AI
- * budget) so it gets no line, and the free scan-cap drives the paywall.
+ * Unit Tests: scan-quota display helpers (v2 pricing D1/D3). Free tier shows
+ * an "X of N scans left" LIFETIME count line; premium has no count cap
+ * (bounded by the shared AI credit allowance) so it gets no line, and the
+ * free caps (scans, or the failed-parse attempt backstop) drive the paywall.
+ * The premium blocked notice speaks credits only (v2 pricing D7).
  */
 
 import { describe, it, expect } from 'vitest';
-import { scanQuotaLabel, scanQuotaColor, isAtFreeScanCap } from './scanQuota';
+import {
+  scanQuotaLabel,
+  scanQuotaColor,
+  isAtFreeScanCap,
+  freeScanCapKind,
+  OUT_OF_AI_CREDITS_NOTICE,
+} from './scanQuota';
+
+describe('OUT_OF_AI_CREDITS_NOTICE (D7)', () => {
+  it('speaks credits: no dollar amounts, no "budget" wording', () => {
+    expect(OUT_OF_AI_CREDITS_NOTICE).toContain('AI credits');
+    expect(OUT_OF_AI_CREDITS_NOTICE).not.toContain('$');
+    expect(OUT_OF_AI_CREDITS_NOTICE.toLowerCase()).not.toContain('budget');
+  });
+});
 
 describe('scanQuotaLabel', () => {
-  it('reads the free monthly allowance as a count', () => {
+  it('reads the free lifetime allowance as a count (no monthly wording)', () => {
     expect(
       scanQuotaLabel({
         canScan: true,
         used: 2,
-        limit: 5,
-        remaining: 3,
+        limit: 10,
+        remaining: 8,
+        attemptsRemaining: 18,
         isPremium: false,
       }),
-    ).toBe('3 of 5 scans left this month');
+    ).toBe('8 of 10 scans left');
   });
 
   it('returns null for premium (no count line; budget lives in the menu meter)', () => {
@@ -27,6 +44,7 @@ describe('scanQuotaLabel', () => {
         used: null,
         limit: null,
         remaining: null,
+        attemptsRemaining: null,
         isPremium: true,
       }),
     ).toBeNull();
@@ -38,33 +56,49 @@ describe('scanQuotaColor', () => {
     expect(
       scanQuotaColor({
         canScan: true,
-        used: 1,
-        limit: 5,
-        remaining: 4,
+        used: 2,
+        limit: 10,
+        remaining: 8,
+        attemptsRemaining: 18,
         isPremium: false,
       }),
     ).toBe('medium');
   });
 
-  it('a free user on their last scan warns', () => {
+  it('a free user on their last scans warns', () => {
     expect(
       scanQuotaColor({
         canScan: true,
-        used: 4,
-        limit: 5,
-        remaining: 1,
+        used: 8,
+        limit: 10,
+        remaining: 2,
+        attemptsRemaining: 12,
         isPremium: false,
       }),
     ).toBe('warning');
   });
 
-  it('free exhausted is danger', () => {
+  it('free scans exhausted is danger', () => {
+    expect(
+      scanQuotaColor({
+        canScan: false,
+        used: 10,
+        limit: 10,
+        remaining: 0,
+        attemptsRemaining: 10,
+        isPremium: false,
+      }),
+    ).toBe('danger');
+  });
+
+  it('free attempts exhausted is danger even with scans on the label', () => {
     expect(
       scanQuotaColor({
         canScan: false,
         used: 5,
-        limit: 5,
-        remaining: 0,
+        limit: 10,
+        remaining: 5,
+        attemptsRemaining: 0,
         isPremium: false,
       }),
     ).toBe('danger');
@@ -77,6 +111,7 @@ describe('scanQuotaColor', () => {
         used: null,
         limit: null,
         remaining: null,
+        attemptsRemaining: null,
         isPremium: true,
       }),
     ).toBe('medium');
@@ -89,35 +124,64 @@ describe('scanQuotaColor', () => {
         used: null,
         limit: null,
         remaining: null,
+        attemptsRemaining: null,
         isPremium: true,
       }),
     ).toBe('danger');
   });
 });
 
-describe('isAtFreeScanCap', () => {
+describe('isAtFreeScanCap / freeScanCapKind', () => {
   it('true once a free user has no scans left (the paywall moment)', () => {
-    expect(
-      isAtFreeScanCap({
-        canScan: false,
-        used: 5,
-        limit: 5,
-        remaining: 0,
-        isPremium: false,
-      }),
-    ).toBe(true);
+    const quota = {
+      canScan: false,
+      used: 10,
+      limit: 10,
+      remaining: 0,
+      attemptsRemaining: 10,
+      isPremium: false,
+    };
+    expect(isAtFreeScanCap(quota)).toBe(true);
+    expect(freeScanCapKind(quota)).toBe('scans');
   });
 
-  it('false while a free user still has scans', () => {
+  it('true when only the attempt backstop is exhausted (D3)', () => {
+    const quota = {
+      canScan: false,
+      used: 5,
+      limit: 10,
+      remaining: 5,
+      attemptsRemaining: 0,
+      isPremium: false,
+    };
+    expect(isAtFreeScanCap(quota)).toBe(true);
+    expect(freeScanCapKind(quota)).toBe('attempts');
+  });
+
+  it('scans name the cap when both are exhausted (conversion copy)', () => {
     expect(
-      isAtFreeScanCap({
-        canScan: true,
-        used: 4,
-        limit: 5,
-        remaining: 1,
+      freeScanCapKind({
+        canScan: false,
+        used: 10,
+        limit: 10,
+        remaining: 0,
+        attemptsRemaining: 0,
         isPremium: false,
       }),
-    ).toBe(false);
+    ).toBe('scans');
+  });
+
+  it('false while a free user still has scans and attempts', () => {
+    const quota = {
+      canScan: true,
+      used: 9,
+      limit: 10,
+      remaining: 1,
+      attemptsRemaining: 6,
+      isPremium: false,
+    };
+    expect(isAtFreeScanCap(quota)).toBe(false);
+    expect(freeScanCapKind(quota)).toBeNull();
   });
 
   it('false for a premium user (no count cap; the disabled button + menu meter handle it)', () => {
@@ -127,6 +191,7 @@ describe('isAtFreeScanCap', () => {
         used: null,
         limit: null,
         remaining: null,
+        attemptsRemaining: null,
         isPremium: true,
       }),
     ).toBe(false);
@@ -134,5 +199,6 @@ describe('isAtFreeScanCap', () => {
 
   it('false while the quota is still loading (null)', () => {
     expect(isAtFreeScanCap(null)).toBe(false);
+    expect(freeScanCapKind(null)).toBeNull();
   });
 });

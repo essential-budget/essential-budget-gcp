@@ -30,18 +30,36 @@ interface ReceiptListItemProps {
   onClick: () => void;
   /** Auto-filed receipts carry the marker until actually seen (7.1). */
   isNew?: boolean;
+  /**
+   * Name of the flow this receipt is linked to, when it is linked. The list
+   * resolves it once for every row (see `useLinkedFlowNames`) rather than each
+   * row subscribing to the flow store.
+   */
+  linkedTo?: string;
 }
 
-const ATTACHMENT_LABEL: Record<ReceiptAttachmentState, string> = {
-  resolved: 'Resolved',
-  attached: 'Linked',
-  unattached: 'Not linked',
-};
+/**
+ * What the badge says. `linkedTo` is the flow the receipt is attached to, which
+ * the list resolves through `useLinkedFlowNames` (the payload carries only the
+ * schedule id). It is optional on purpose: flows may not have hydrated yet, and
+ * a receipt can outlive the flow it was linked to, so the bare wording is the
+ * fallback rather than an error state.
+ */
+export function attachmentLabel(
+  state: Exclude<ReceiptAttachmentState, 'unattached'>,
+  linkedTo?: string,
+): string {
+  if (state === 'resolved') {
+    return linkedTo ? `Resolved: ${linkedTo}` : 'Resolved';
+  }
+  return linkedTo ? `Linked to ${linkedTo}` : 'Linked';
+}
 
 const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
   receipt,
   onClick,
   isNew = false,
+  linkedTo,
 }) => {
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
 
@@ -135,21 +153,21 @@ const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
               Possible duplicate
             </IonBadge>
           )}
-          {/* The default "Not linked" state carries no Ionic color so the muted
-              outline (transparent --background) actually applies - a colored
-              badge sets its background directly via :host(.ion-color) and would
-              override it. Linked/Resolved keep the filled success color. */}
-          <IonBadge
-            color={state === 'unattached' ? undefined : 'success'}
-            className={
-              state === 'unattached'
-                ? 'receipt-badge receipt-badge--muted'
-                : 'receipt-badge'
-            }
-            data-testid="badge-attachment"
-          >
-            {ATTACHMENT_LABEL[state]}
-          </IonBadge>
+          {/* An unlinked receipt shows NO badge (owner, 2026-08-07). Linking is
+              optional: plenty of people scan receipts only for the reports,
+              shopping lists, and recipe costs, and stamping "Not linked" on
+              every row read as a standing warning about something they never
+              asked for. A badge now appears only when there IS a link, and it
+              names what the receipt is linked to. */}
+          {state !== 'unattached' && (
+            <IonBadge
+              color="success"
+              className="receipt-badge"
+              data-testid="badge-attachment"
+            >
+              {attachmentLabel(state, linkedTo)}
+            </IonBadge>
+          )}
         </div>
       </IonLabel>
       <IonNote slot="end" className="receipt-row-amount">

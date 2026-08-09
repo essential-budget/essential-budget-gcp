@@ -75,10 +75,14 @@ test.describe('Receipt capture (stubbed parse)', () => {
     // cleanup. James, 2026-06-23.)
     await expect(row).toContainText('14.93');
     await expect(row).toContainText('3 items');
-    // No suggestion engine until Phase 3: saved unattached, no review flag
-    await expect(row.locator('[data-testid="badge-attachment"]')).toContainText(
-      'Not linked',
+    // No suggestion engine until Phase 3: saved unattached, no review flag. An
+    // unlinked receipt carries NO attachment badge (owner, 2026-08-07): linking
+    // is optional, so the list stays quiet until there IS a link, and the badge
+    // then names the flow it points at.
+    await expect(row.locator('[data-testid="badge-attachment"]')).toHaveCount(
+      0,
     );
+    await expect(row).not.toContainText('Not linked');
     await expect(row.locator('[data-testid="badge-review"]')).toHaveCount(0);
 
     // --- The review detail PAGE opens with parsed fields + effective tax rate.

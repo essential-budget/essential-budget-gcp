@@ -93,7 +93,13 @@ class StubAIProvider extends AIProvider {
  */
 function makeRepoStub(
   monthlyUsage: Partial<UserMonthlyUsage> = {},
-  budget: { allowed?: boolean; remainingCents?: number } = {},
+  budget: {
+    allowed?: boolean;
+    usedCents?: number;
+    remainingCents?: number;
+    purchasedBalanceCents?: number;
+    purchasedDrawnWindowCents?: number;
+  } = {},
 ) {
   const defaults: UserMonthlyUsage = {
     totalTokens: 0,
@@ -121,13 +127,15 @@ function makeRepoStub(
   const allowed = budget.allowed ?? true;
   const budgetResult = {
     allowed,
-    usedCents: allowed ? 0 : 500,
+    usedCents: budget.usedCents ?? (allowed ? 0 : 500),
     limitCents: 500,
     remainingCents: budget.remainingCents ?? (allowed ? 500 : 0),
     textCostCents: 0,
     imageCostCents: 0,
     requestCount: 0,
     imageCount: 0,
+    purchasedBalanceCents: budget.purchasedBalanceCents ?? 0,
+    purchasedDrawnWindowCents: budget.purchasedDrawnWindowCents ?? 0,
     windowStart,
     resetsAt,
   };
@@ -301,7 +309,7 @@ describe('TrackedAIProvider — thinking tokens', () => {
         TEST_MESSAGES,
         'medium',
       ),
-    ).rejects.toThrow(/Monthly AI token limit exceeded/);
+    ).rejects.toThrow(/Monthly AI usage limit reached/);
 
     expect(providerSpy).not.toHaveBeenCalled();
     expect(recordUsage).not.toHaveBeenCalled();
@@ -420,7 +428,7 @@ describe('TrackedAIProvider — tier-aware monthly token limit', () => {
     );
     await expect(
       freeTracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES),
-    ).rejects.toThrow(/Monthly AI token limit exceeded \(100,000 tokens\)/);
+    ).rejects.toThrow(/Monthly AI usage limit reached/);
     expect(recordUsage).not.toHaveBeenCalled();
 
     const premiumTracked = new TrackedAIProvider(
@@ -446,7 +454,7 @@ describe('TrackedAIProvider — tier-aware monthly token limit', () => {
     );
     await expect(
       tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES),
-    ).rejects.toThrow(/Monthly AI token limit exceeded \(1,000,000 tokens\)/);
+    ).rejects.toThrow(/Monthly AI usage limit reached/);
     expect(recordUsage).not.toHaveBeenCalled();
   });
 
@@ -461,6 +469,45 @@ describe('TrackedAIProvider — tier-aware monthly token limit', () => {
     expect(usage.limit).toBe(100_000);
     expect(usage.remaining).toBe(50_000);
     expect(usage.percentUsed).toBe(50);
+  });
+
+  it('getUserUsage carries the user-facing credit view and raw cents, never dollars (D7)', async () => {
+    // Fractional cents happen (per-million-token pricing); the credit view
+    // rounds a started credit UP and stays drift-free, while the raw cent
+    // fields pass through untouched for internal diagnostics.
+    const { repo } = makeRepoStub(
+      {
+        totalTokens: 1_000,
+        totalCostCents: 123.4,
+        promptCostCents: 100.15,
+        completionCostCents: 23.25,
+      },
+      // The credit view now maps the BUDGET check's monthly-attributed spend
+      // (which excludes purchased-credit draws, D8), not the raw usage sum.
+      { usedCents: 123.4, purchasedBalanceCents: 500 },
+    );
+    const tracked = new TrackedAIProvider(
+      repo,
+      new StubAIProvider(okResponse),
+      async () => true,
+    );
+    const usage = await tracked.getUserUsage(TEST_USER_ID);
+    expect(usage.credits).toEqual({
+      creditsUsed: 124,
+      creditsLimit: 500,
+      creditsRemaining: 376,
+    });
+    // The purchased rollover balance rides along for the combined meter.
+    expect(usage.purchasedBalanceCents).toBe(500);
+    expect(usage.purchasedDrawnWindowCents).toBe(0);
+    expect(usage.costCents).toBe(123.4);
+    expect(usage.promptCostCents).toBe(100.15);
+    expect(usage.completionCostCents).toBe(23.25);
+    // The dollar-float fields are gone: internal accounting is cents, the
+    // user-facing unit is credits.
+    expect(usage).not.toHaveProperty('costUSD');
+    expect(usage).not.toHaveProperty('costPromptUSD');
+    expect(usage).not.toHaveProperty('costCompletionUSD');
   });
 });
 
@@ -486,7 +533,7 @@ describe('TrackedAIProvider — unified dollar budget (primary cap)', () => {
 
     await expect(
       tracked.getCompletion(TEST_USER_ID, 'budget-create', TEST_MESSAGES),
-    ).rejects.toThrow(/Monthly AI budget reached/);
+    ).rejects.toThrow(/used all 500 of your monthly AI credits/);
 
     expect(checkMonthlyBudget).toHaveBeenCalled();
     expect(providerSpy).not.toHaveBeenCalled();
@@ -512,7 +559,7 @@ describe('TrackedAIProvider — unified dollar budget (primary cap)', () => {
         RECEIPT_SCAN_AI_ENDPOINT,
         TEST_MESSAGES,
       ),
-    ).rejects.toThrow(/Monthly AI budget reached/);
+    ).rejects.toThrow(/used all 500 of your monthly AI credits/);
     expect(recordUsage).not.toHaveBeenCalled();
   });
 

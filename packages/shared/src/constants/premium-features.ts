@@ -1,3 +1,5 @@
+import { RECEIPT_QUOTA_FREE_LIFETIME } from './receipt-quota';
+
 export interface PremiumFeature {
   id: string;
   name: string;
@@ -19,6 +21,7 @@ export const FEATURE_IDS = {
   BUDGET_SHARING: 'BUDGET_SHARING',
   INCREASED_LIMITS: 'INCREASED_LIMITS',
   RECEIPT_SCANNING: 'RECEIPT_SCANNING',
+  RECEIPT_BUDGET_SYNC: 'RECEIPT_BUDGET_SYNC',
   RECIPE_PHOTOS: 'RECIPE_PHOTOS',
   // PLANNER: 'PLANNER', // Not a premium feature - always available
   // DASHBOARD: 'DASHBOARD',
@@ -119,9 +122,19 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     id: FEATURE_IDS.RECEIPT_SCANNING,
     name: 'More Receipt Scanning',
     title: 'More Receipt Scanning',
-    description:
-      'Scan many more receipts a month, well beyond the free 5. With a linked bank, every receipt also matches to the right transaction automatically. Grocery insights, price tracking, and your shareable Year in Receipts are free for everyone, and more scans make them richer.',
+    // The free allowance interpolates the enforcement dial (v2 pricing D1):
+    // hardcoded copy here once promised a limit the server no longer enforced.
+    description: `Keep scanning past the ${RECEIPT_QUOTA_FREE_LIFETIME} free scans included with your account. With a linked bank, every receipt also matches to the right transaction automatically. Grocery insights, price tracking, and your shareable Year in Receipts are free for everyone, and more scans make them richer.`,
     icon: 'receipt-outline',
+    isPremium: true,
+  },
+  {
+    id: FEATURE_IDS.RECEIPT_BUDGET_SYNC,
+    name: 'Receipt-Based Budgeting',
+    title: 'Receipt-Based Budgeting',
+    description:
+      'Build a budget from your scanned receipts, then keep it in sync with one tap as new receipts arrive. You review every change before it is applied. Scanning receipts and all receipt reports stay free for everyone.',
+    icon: 'sync-outline',
     isPremium: true,
   },
   {

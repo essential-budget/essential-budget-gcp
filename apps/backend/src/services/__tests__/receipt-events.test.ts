@@ -9,6 +9,7 @@ import {
   createReceiptEvent,
   createReceiptBulkEvents,
   createReceiptBatchEvent,
+  createReceiptSyncEvent,
 } from '../../types/events';
 import {
   MAX_RECEIPT_IDS_PER_EVENT,
@@ -137,4 +138,41 @@ describe('createReceiptBatchEvent (excessive tier)', () => {
       expect(event.data).not.toHaveProperty('receipts');
     },
   );
+});
+
+describe('createReceiptSyncEvent (sync job, S4)', () => {
+  it("operation 'progress' carries the phase and budget routing", () => {
+    const event = createReceiptSyncEvent(
+      'progress',
+      'firebase-uid-1',
+      'b-1',
+      { phase: 'model' },
+      'corr-1',
+      ['u1', 'u2'],
+    );
+    expect(event.eventType).toBe('receipt-sync');
+    expect(event.operation).toBe('progress');
+    expect(event.budgetId).toBe('b-1');
+    expect(event.userId).toBe('firebase-uid-1');
+    expect(event.sharedUserIds).toEqual(['u1', 'u2']);
+    expect(event.correlationId).toBe('corr-1');
+    expect(event.data).toEqual({ phase: 'model' });
+  });
+
+  it("operation 'complete' carries the terminal state (ready or failed)", () => {
+    const ready = createReceiptSyncEvent('complete', 'firebase-uid-1', 'b-1', {
+      state: 'ready',
+      residueHash: 'hash-1',
+    });
+    expect(ready.operation).toBe('complete');
+    expect(ready.data).toEqual({ state: 'ready', residueHash: 'hash-1' });
+
+    const failed = createReceiptSyncEvent('complete', 'firebase-uid-1', 'b-1', {
+      state: 'failed',
+      error: 'Try again.',
+      blocked: 'credits',
+    });
+    expect(failed.data.state).toBe('failed');
+    expect(failed.data.blocked).toBe('credits');
+  });
 });

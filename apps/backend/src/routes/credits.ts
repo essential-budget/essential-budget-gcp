@@ -17,7 +17,12 @@ import {
   reconcileTransaction,
 } from '../services/credit-reconciliation.service';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
-import { ConsumeCreditsRequestSchema, CREDIT_TIERS } from '@my-eb-app/shared';
+import {
+  ConsumeCreditsRequestSchema,
+  CREDIT_TIERS,
+  AI_CREDITS_PACK_CREDITS,
+  AI_CREDITS_PACK_PRICE_USD,
+} from '@my-eb-app/shared';
 import { z } from 'zod';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -63,7 +68,8 @@ creditsRoutes.get('/balance', async (c) => {
 
 /**
  * GET /api/credits/prices
- * Get available credit price tiers
+ * Get available credit price tiers (icon credits) plus the one-time
+ * "500 AI Credits" pack (v2 pricing D8).
  * Public endpoint (no auth required) for displaying prices
  */
 creditsRoutes.get('/prices', async (c) => {
@@ -85,7 +91,15 @@ creditsRoutes.get('/prices', async (c) => {
     };
   });
 
-  return c.json({ tiers });
+  // The single purchasable AI-credit pack (Paddle product "500 AI Credits").
+  const aiPack = {
+    priceId: process.env.PADDLE_AI_CREDITS_PRICE_ID || '',
+    credits: AI_CREDITS_PACK_CREDITS,
+    price: AI_CREDITS_PACK_PRICE_USD,
+    priceFmt: `$${AI_CREDITS_PACK_PRICE_USD.toFixed(2)}`,
+  };
+
+  return c.json({ tiers, aiPack });
 });
 
 /**

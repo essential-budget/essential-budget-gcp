@@ -46,17 +46,6 @@ vi.mock('@/features/budget-tracker/setup/components/AccountsView', () => ({
 vi.mock('@/features/budget-tracker/setup/components/CategoriesView', () => ({
   default: () => <div data-testid="categories-view" />,
 }));
-// Setup's receipt-first build card has its own suite (SetupBuildCard.test.tsx);
-// here we pin only that every Setup page MOUNTS it with the route budget.
-const { buildCardProps } = vi.hoisted(() => ({
-  buildCardProps: [] as Array<{ budgetId: string }>,
-}));
-vi.mock('@/features/receipts/components/SetupBuildCard', () => ({
-  default: (props: { budgetId: string }) => {
-    buildCardProps.push(props);
-    return <div data-testid="setup-build-card-stub" />;
-  },
-}));
 
 vi.mock('@ionic/react', () => ({
   IonContent: ({ children }: any) => <div>{children}</div>,
@@ -90,23 +79,26 @@ import CategoriesPage from './CategoriesPage';
 beforeEach(() => {
   vi.clearAllMocks();
   viewBehavior.reportReady = true;
-  buildCardProps.length = 0;
 });
 
-describe('Setup build card mount (receipt-first, D6)', () => {
+describe('Setup pages carry no receipts card (owner, 2026-08-07)', () => {
   it.each([
     ['AccountsPage', AccountsPage],
     ['CategoriesPage', CategoriesPage],
     ['FlowsPage', FlowsPage],
-  ])('%s mounts the build card with the route budget', (_name, Page) => {
-    render(<Page />);
-    expect(screen.getAllByTestId('setup-build-card-stub')).toHaveLength(1);
-    // The stub records per render pass; every pass must carry the route budget.
-    expect(buildCardProps.length).toBeGreaterThan(0);
-    for (const props of buildCardProps) {
-      expect(props).toEqual({ budgetId: 'budget-1' });
-    }
-  });
+  ])(
+    '%s renders only its own view: the build/update card is gone from Setup',
+    (_name, Page) => {
+      const { container } = render(<Page />);
+      // The card used to repeat on all three Setup segments, eating the top of
+      // every page. The one entry point now lives in the Receipts toolbar.
+      expect(container.textContent).not.toContain('Build from receipts');
+      expect(container.textContent).not.toContain('Update from your receipts');
+      expect(
+        container.querySelector('[data-testid="setup-build-card"]'),
+      ).toBeNull();
+    },
+  );
 });
 
 describe('Setup pages segment control', () => {

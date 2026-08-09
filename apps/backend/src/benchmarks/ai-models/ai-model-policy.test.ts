@@ -70,6 +70,21 @@ const HISTORICAL_CANONICAL_FEATURE_MODELS = {
   },
 } as const;
 
+/**
+ * Features registered AHEAD of their first acceptance run: they exist at
+ * every execution seam (policy, tracked endpoint, workload, selection
+ * policy), but the accepted artifact predates them, so it carries no
+ * selection and no runs for them. Their routed model comes ONLY from a
+ * recorded override whose `selectorChose` is the sentinel 'unbenchmarked';
+ * the next full acceptance run supersedes the override with real evidence.
+ */
+const PRE_ACCEPTANCE_FEATURE_IDS = ['receipt-budget-build'] as const;
+
+const ARTIFACT_BACKED_FEATURE_IDS = AI_FEATURE_IDS.filter(
+  (featureId) =>
+    !(PRE_ACCEPTANCE_FEATURE_IDS as readonly string[]).includes(featureId),
+);
+
 const ACTIVE_CANONICAL_FEATURE_MODELS = {
   'budget-create': HISTORICAL_CANONICAL_FEATURE_MODELS['budget-create'],
   'budget-analyze': HISTORICAL_CANONICAL_FEATURE_MODELS['budget-analyze'],
@@ -113,7 +128,7 @@ describe('accepted production AI model policy', () => {
     );
     expect(artifactFeatureModels).toEqual(HISTORICAL_CANONICAL_FEATURE_MODELS);
     const activeArtifactFeatureModels = Object.fromEntries(
-      AI_FEATURE_IDS.map((featureId) => [
+      ARTIFACT_BACKED_FEATURE_IDS.map((featureId) => [
         featureId,
         artifactFeatureModels[featureId],
       ]),
@@ -121,24 +136,43 @@ describe('accepted production AI model policy', () => {
     expect(activeArtifactFeatureModels).toEqual(
       ACTIVE_CANONICAL_FEATURE_MODELS,
     );
+    // A pre-acceptance feature must be genuinely absent from the accepted
+    // evidence - no selection, no runs - or it belongs in the maps above.
+    for (const featureId of PRE_ACCEPTANCE_FEATURE_IDS) {
+      expect(artifactFeatureModels).not.toHaveProperty(featureId);
+      expect(artifact.runs.some((run) => run.feature_id === featureId)).toBe(
+        false,
+      );
+    }
     // The selector is the default authority: the policy matches it exactly
     // except where an override is recorded, and an override may only change
-    // the model, never invent a feature or hide a fallback.
+    // the model, never invent a feature or hide a fallback. A pre-acceptance
+    // feature has no selector output at all, so its policy entry comes
+    // entirely from its recorded override (never a baseline fallback claim).
     const overrides: Record<string, { model: string }> =
       AI_MODEL_POLICY_OVERRIDES;
     const expectedFeatureModels: Record<
       string,
       { model: string; baselineFallback: boolean }
-    > = Object.fromEntries(
-      Object.entries(ACTIVE_CANONICAL_FEATURE_MODELS).map(
-        ([featureId, selection]) => [
+    > = Object.fromEntries([
+      ...Object.entries(ACTIVE_CANONICAL_FEATURE_MODELS).map(
+        ([featureId, selection]): [
+          string,
+          { model: string; baselineFallback: boolean },
+        ] => [
           featureId,
           overrides[featureId]
             ? { ...selection, model: overrides[featureId]!.model }
             : selection,
         ],
       ),
-    );
+      ...PRE_ACCEPTANCE_FEATURE_IDS.map(
+        (featureId): [string, { model: string; baselineFallback: boolean }] => [
+          featureId,
+          { model: overrides[featureId]!.model, baselineFallback: false },
+        ],
+      ),
+    ]);
     expect(AI_MODEL_POLICY.featureModels).toEqual(
       expectedFeatureModels as typeof AI_MODEL_POLICY.featureModels,
     );
@@ -172,7 +206,16 @@ describe('accepted production AI model policy', () => {
       // An override that agrees with the selector is dead weight pretending
       // to be a decision, so it must genuinely differ.
       expect(override.model).not.toBe(override.selectorChose);
-      expect(activeModels[featureId]!.model).toBe(override.selectorChose);
+      if (
+        (PRE_ACCEPTANCE_FEATURE_IDS as readonly string[]).includes(featureId)
+      ) {
+        // No selector output exists: the override must say so honestly
+        // rather than invent a selection the artifact never made.
+        expect(override.selectorChose).toBe('unbenchmarked');
+        expect(activeModels[featureId]).toBeUndefined();
+      } else {
+        expect(activeModels[featureId]!.model).toBe(override.selectorChose);
+      }
       expect(override.reason.length).toBeGreaterThan(80);
       expect(policyModels[featureId]!.model).toBe(override.model);
     }

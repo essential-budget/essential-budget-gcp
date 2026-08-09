@@ -1,81 +1,67 @@
 /**
- * Receipt-first workflow: the full unicorn journey (receipt plan 2026-08-06,
- * slice 9).
+ * Receipt-first workflow: the full unicorn journey (v2 AI Sync engine,
+ * slice S7; supersedes the deterministic-engine journey).
  *
- * One continuous story as ONE fresh user, end to end against the REAL stack
- * (stubbed parse fixtures only - zero AI):
+ * One continuous story as ONE fresh premium user, end to end against the
+ * REAL stack (stubbed parse AND stubbed build model - zero AI spend, but the
+ * whole trigger -> job -> validator -> cache -> review -> apply -> backfill
+ * pipeline is live):
  *
  *   welcome fork -> "My Budget" container created -> lands on Receipts with
- *   the receipts-first tab order -> journey card collecting -> scans cross
- *   the D8 threshold -> ready -> Build review with EXACT deterministic
- *   amounts -> apply (new manual account) -> categories/flows in Setup ->
- *   more scans -> Setup card update badge -> apply the revision -> quiet.
+ *   the receipts-first tab order and the first-run callout pointing at the
+ *   sync button -> sync with nothing scanned answers plainly -> ONE receipt
+ *   syncs through the pre-spend credits confirm (D7) into the async build ->
+ *   review opens; closing and re-syncing serves the CACHE (E8: no second
+ *   confirm, no credits) -> the full build set -> review with cadences,
+ *   placements, deterministic E6 amounts, and the backdate/History preview
+ *   -> apply (new manual account) -> structure in Setup, backdated schedules
+ *   (E5), planner shows the flows' events, History shows the resolved past
+ *   periods (E7) -> re-sync says the budget already matches (rules cover
+ *   everything, E8).
  *
  * Seeding: every receipt goes through the real upload -> parse-worker ->
  * SSE pipeline (E2E_STUB_PARSE keyed by image sha256), then gets its date
  * corrected through the review PATCH endpoint - a real user action that also
  * recomputes the fingerprint, so one fixture image can seed many distinct
- * eligible receipts. The fresh user is marked premium via the same manual
- * override seam the seed script uses for the fixture user (free tier's
- * 5-scans-per-month on-ramp is monetization policy, not this journey).
+ * eligible receipts. Dates are RUN-RELATIVE (1st of the current and previous
+ * months): the backdate grid anchors periods against today, so absolute
+ * dates would age out of the 3-event cap.
  *
- * EXPECTED AMOUNTS (pinned literals; the engine must reproduce them):
- * Walmart fixture (receipt-sample-2.jpg, $14.50 paid) allocates by
- * non-discount line weights (milk 348 -> Dairy & eggs, bananas 134 ->
- * Produce, printer paper 899 -> Household; weights sum 1381) via largest
- * remainder: Household 944, Dairy & eggs 365, Produce 141 cents per receipt.
- * Corner Cafe fixture (receipt-nomatch.jpg, $4.00) is all Beverages: 400.
- *
- * Build set: 8 Walmart + 3 Cafe receipts, 2026-07-03..2026-07-17 (15 days,
- * no full calendar month -> 'early' method: total * (365/12) / 15, rounded
- * UP to the next dollar):
- *   Household   8 x 944 = 7552 -> 15313.7.. -> $154.00
- *   Dairy & eggs 8 x 365 = 2920 ->  5921.1.. ->  $60.00
- *   Produce     8 x 141 = 1128 ->  2287.3.. ->  $23.00
- *   Beverages   3 receipts: below the 4-receipt department floor -> absent.
- * Update set adds 2 Walmart + 1 Cafe through 2026-07-21 (19-day span):
- *   Household   10 x 944 = 9440 -> 15112.2.. -> $152.00 (revision)
- *   Dairy & eggs 10 x 365 = 3650 ->  5843.2.. ->  $59.00 (revision)
- *   Produce     10 x 141 = 1410 ->  2257.2.. ->  $23.00 (unchanged -> no row)
- *   Beverages    4 x 400 = 1600 ->  2561.4.. ->  $26.00 (NEW category)
+ * EXPECTED NUMBERS (deterministic; the engine must reproduce them):
+ * - Walmart fixture pays 1450 cents/receipt; Corner Cafe 400.
+ * - Walmart: receipts on the 1st of M-2, M-1, M -> monthly cadence (stub
+ *   maps ~30-day spacing), E6 'variable' = avg of the 2 fully covered
+ *   trailing months = 1450 -> $15.00 (rounded up to the dollar). Backdated 2
+ *   events; both past months hold receipts -> "2 past months ... History".
+ * - Corner Cafe: one receipt on the 1st of M-2 -> monthly (no spacing
+ *   evidence), no fully covered period -> early estimate = observed 400 ->
+ *   $4.00, NEVER scaled up. Backdated 2 events, ONE holds receipts.
+ * - Apply: 2 flows placed on the canonical tree (Food > Groceries and Food >
+ *   Dining Out, E11); History resolves 3 past
+ *   periods (Walmart M-2/M-1 + Cafe M-2); the M-1 Cafe gap period backdates
+ *   but stays unresolved; current periods stay open.
  */
 
-import { resolve } from 'path';
 import { test, expect, setupAuthentication } from '../../fixtures/auth.fixture';
 import { signUpFreshUser } from '../../utils/fresh-user';
 import { markUserPremiumByFirebaseUid } from '../../utils/test-db';
 import { createApiClient, type ApiClient } from '../../utils/api-factory';
 import { seedDatedReceipt, setReceiptDate } from '../../utils/receipt-seeding';
+// The fixtures and the run-relative month anchor are shared with the docs
+// captures, so both suites always describe the same period grid.
+import {
+  CAFE_FIXTURE,
+  monthFirst,
+  WALMART_FIXTURE,
+} from '../../utils/receipt-first-staging';
 import { clickSaveButton, openScanFileChooser } from '../../utils/test-helpers';
 
-const WALMART_FIXTURE = resolve(
-  __dirname,
-  '../../fixtures/receipt-sample-2.jpg',
-);
-const CAFE_FIXTURE = resolve(__dirname, '../../fixtures/receipt-nomatch.jpg');
-
-// Absolute past dates: deterministic regardless of the run date (the engine
-// has no now-relative window), spanning 15 days with no full calendar month.
-const WALMART_BUILD_DATES = [
-  '2026-07-03',
-  '2026-07-05',
-  '2026-07-07',
-  '2026-07-09',
-  '2026-07-11',
-  '2026-07-13',
-  '2026-07-15',
-  '2026-07-17',
-];
-const CAFE_BUILD_DATES = ['2026-07-04', '2026-07-08', '2026-07-12'];
-const WALMART_UPDATE_DATES = ['2026-07-19', '2026-07-21'];
-const CAFE_UPDATE_DATES = ['2026-07-20'];
-
 test.describe('Receipt-first unicorn journey', () => {
-  test('fork to built budget to applied revision, without ever seeing a bank screen', async ({
+  test('fork to AI-built budget with backdated History, without ever seeing a bank screen', async ({
     browser,
   }) => {
-    // The journey is one long story: 14 real parse round trips plus two
-    // apply flows, on engines down to mobile WebKit.
+    // The journey is one long story: real parse round trips, two async build
+    // jobs, and an apply with History backfill, on engines down to WebKit.
     test.setTimeout(300_000);
 
     const user = await signUpFreshUser('receipt-journey', 'Journey User');
@@ -100,7 +86,8 @@ test.describe('Receipt-first unicorn journey', () => {
       });
 
       // The PostgreSQL user now exists (bootstrap /login ran), so the
-      // premium fixture seam can apply before any scan-quota check.
+      // premium fixture seam can apply before any premium gate (D5: the
+      // build/sync flow is Premium).
       await markUserPremiumByFirebaseUid(user.firebaseUid);
 
       await page.getByRole('button', { name: 'Get Started' }).click();
@@ -137,15 +124,30 @@ test.describe('Receipt-first unicorn journey', () => {
           .evaluateAll((els) => els.map((el) => el.getAttribute('tab'))),
       ).toEqual(['receipts', 'setup', 'planner', 'reports', 'more']);
 
-      // Journey card, day one: collecting with the D8 span goal first.
-      const journeyCard = page.locator('[data-testid="journey-card"]:visible');
-      await expect(journeyCard).toBeVisible({ timeout: 15_000 });
+      // Day one: the toolbar carries the sync button, and the first-run
+      // callout points at it and explains what it does.
+      const syncButton = page.locator('[data-testid="sync-budget"]:visible');
+      await expect(syncButton).toBeVisible({ timeout: 15_000 });
+      const callout = page.locator('[data-testid="sync-callout"]');
+      await expect(callout).toBeVisible({ timeout: 15_000 });
+      await expect(callout).toContainText('Tap sync any time');
+
+      // Dismissing it is durable: it never returns, not even after a reload.
+      await page.locator('[data-testid="sync-callout-dismiss"]').click();
+      await expect(callout).toBeHidden();
+      await page.reload();
+      await expect(syncButton).toBeVisible({ timeout: 20_000 });
+      await expect(callout).toHaveCount(0);
+
+      // Syncing with nothing scanned answers plainly instead of opening a
+      // dialog or asking to spend credits.
+      await syncButton.click();
       await expect(
-        page.locator('[data-testid="journey-progress"]:visible'),
-      ).toHaveText(
-        'No receipts yet. Start scanning: your budget proposal unlocks once ' +
-          'your receipts cover 2 weeks.',
-      );
+        page.getByText('There are no receipts to build from yet', {
+          exact: false,
+        }),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('ion-modal.show-modal')).toHaveCount(0);
 
       // --- First scan through the REAL capture surface --------------------
       // (openScanFileChooser handles both layouts: the desktop dropzone
@@ -173,73 +175,128 @@ test.describe('Receipt-first unicorn journey', () => {
         page.locator('[data-testid="receipt-row"]:visible').first(),
       ).toContainText('Walmart', { timeout: 15_000 });
 
-      // The card reloaded when the parse settled: live progress.
+      // --- ONE receipt is already syncable: confirm -> AI job -> review ---
+      // The pre-spend confirm (D7): the credits cost is disclosed BEFORE the
+      // model runs, with a plain way out.
+      await syncButton.click();
+      const confirm = page.locator('ion-modal.show-modal').last();
+      await expect(confirm.getByText('Sync with AI')).toBeVisible({
+        timeout: 15_000,
+      });
       await expect(
-        page.locator('[data-testid="journey-progress"]:visible'),
-      ).toContainText('1 receipt across 1 day.', { timeout: 15_000 });
+        confirm.locator('[data-testid="sync-confirm-cost"]'),
+      ).toContainText('up to 15 AI credits');
+      await confirm.locator('[data-testid="sync-confirm-start"]').click();
 
-      // --- Cross the D8 threshold through the real pipeline ---------------
+      // The async job (stubbed model, real validator/cache) completes over
+      // SSE and the review opens on the ready proposal.
+      const firstLook = page.locator('ion-modal.show-modal').last();
+      await expect(firstLook.getByText('Build from Receipts')).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(firstLook.locator('.build-review__row-name')).toHaveText([
+        'Walmart',
+      ]);
+      await firstLook.getByRole('button', { name: 'Close' }).click();
+      await expect(firstLook).toBeHidden({ timeout: 15_000 });
+
+      // E8: syncing again with the same receipts serves the CACHED build -
+      // the review reopens directly, with NO second credits confirm.
+      await syncButton.click();
+      const cachedLook = page.locator('ion-modal.show-modal').last();
+      await expect(cachedLook.getByText('Build from Receipts')).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(
+        cachedLook.locator('[data-testid="sync-confirm-start"]'),
+      ).toHaveCount(0);
+      await cachedLook.getByRole('button', { name: 'Close' }).click();
+      await expect(cachedLook).toBeHidden({ timeout: 15_000 });
+
+      // --- The full build set through the real pipeline -------------------
       client = await createApiClient(user.email, user.password);
       // Backdate the UI-scanned receipt first: its fingerprint moves off the
       // fixture date, so the next identical upload parses clean (no dupe).
-      await setReceiptDate(
-        client,
-        budgetId,
-        firstReceiptId,
-        WALMART_BUILD_DATES[0],
-      );
-      for (const date of WALMART_BUILD_DATES.slice(1)) {
-        await seedDatedReceipt(client, budgetId, WALMART_FIXTURE, date);
-      }
-      for (const date of CAFE_BUILD_DATES) {
-        await seedDatedReceipt(client, budgetId, CAFE_FIXTURE, date);
-      }
+      await setReceiptDate(client, budgetId, firstReceiptId, monthFirst(-2));
+      await seedDatedReceipt(client, budgetId, WALMART_FIXTURE, monthFirst(-1));
+      await seedDatedReceipt(client, budgetId, WALMART_FIXTURE, monthFirst(0));
+      await seedDatedReceipt(client, budgetId, CAFE_FIXTURE, monthFirst(-2));
 
-      // --- Ready: the journey card offers the build ------------------------
+      // New evidence = a new residue hash: the sync asks to spend again.
       await page.reload();
-      await expect(journeyCard).toBeVisible({ timeout: 20_000 });
-      await expect(journeyCard).toContainText(
-        'Build your budget from your 11 receipts.',
-      );
-      await page.locator('[data-testid="journey-build"]:visible').click();
+      await expect(syncButton).toBeVisible({ timeout: 20_000 });
+      await syncButton.click();
+      const confirm2 = page.locator('ion-modal.show-modal').last();
+      await expect(confirm2.getByText('Sync with AI')).toBeVisible({
+        timeout: 15_000,
+      });
+      await confirm2.locator('[data-testid="sync-confirm-start"]').click();
 
       const review = page.locator('ion-modal.show-modal').last();
       await expect(review.getByText('Build from Receipts')).toBeVisible({
-        timeout: 15_000,
+        timeout: 30_000,
       });
 
-      // EXACT deterministic rows, sorted by amount: no AI, no variance.
-      await expect(review.locator('.build-review__row-name')).toHaveText([
-        'Household',
-        'Dairy & eggs',
-        'Produce',
-      ]);
+      // The proposed lines: one per merchant, ranked by spend (flow:1 =
+      // Walmart, flow:2 = Corner Cafe), with the E6 amounts, cadence,
+      // placement, and the backdate/History preview.
+      await expect(review.getByLabel('Include Walmart').first()).toBeVisible();
+      await expect(
+        review.getByLabel('Include Corner Cafe').first(),
+      ).toBeVisible();
       await expect(
         review.locator(
-          '[data-testid="build-row-amount-cat:household"] input:not(.cloned-input)',
+          '[data-testid="build-row-amount-flow:1"] input:not(.cloned-input)',
         ),
-      ).toHaveValue('$154.00');
+      ).toHaveValue('$15.00');
       await expect(
         review.locator(
-          '[data-testid="build-row-amount-cat:dairy-eggs"] input:not(.cloned-input)',
+          '[data-testid="build-row-amount-flow:2"] input:not(.cloned-input)',
         ),
-      ).toHaveValue('$60.00');
+      ).toHaveValue('$4.00');
       await expect(
-        review.locator(
-          '[data-testid="build-row-amount-cat:produce"] input:not(.cloned-input)',
-        ),
-      ).toHaveValue('$23.00');
-      // Every amount discloses its basis, honestly labeled as an estimate.
+        review.locator('[data-testid="build-row-cadence-flow:1"]'),
+      ).toHaveText('each month');
+      // Placement on the CANONICAL tree (E11): the grocery store lands in
+      // Food > Groceries and the cafe in Food > Dining Out, both appended
+      // parents-before-children onto this empty chart.
       await expect(
-        review.getByText('Early estimate from 8 receipts across 2 weeks.'),
-      ).toHaveCount(3);
-
-      // --- The explicit paying-account step (D10) --------------------------
-      await review.getByRole('button', { name: 'Next', exact: true }).click();
+        review.getByText('New category: Food > Groceries.').first(),
+      ).toBeVisible();
+      await expect(
+        review.getByText('New category: Food > Dining Out.').first(),
+      ).toBeVisible();
+      // The amount's basis, honestly labeled - and the early estimate is the
+      // OBSERVED spend, never scaled up (the 30x class E6 retired).
       await expect(
         review.getByText(
-          'Choose the account these monthly amounts are paid from.',
+          'From 3 receipts. The amount is the average of the last 2 full months.',
         ),
+      ).toBeVisible();
+      await expect(
+        review.getByText('Early estimate from 1 receipt', { exact: false }),
+      ).toBeVisible();
+      // The History preview (E5/E7), computed with the apply's own grid.
+      await expect(
+        review.locator('[data-testid="build-row-history-flow:1"]'),
+      ).toHaveText('2 past months of receipts will be added to History.');
+      await expect(
+        review.locator('[data-testid="build-row-history-flow:2"]'),
+      ).toHaveText('1 past month of receipts will be added to History.');
+      // Walmart's products cleared the significance floor while Walmart was
+      // unruled, so the stub records them as not-budgeted one-offs (E8:
+      // durable skip verdicts, honestly disclosed).
+      await expect(review.getByText('Not Budgeted')).toBeVisible();
+      await expect(review.getByText('Bananas')).toBeVisible();
+      // The collapsed explainer is honest about the AI and the credits.
+      await expect(
+        review.getByText('How does syncing from receipts work?'),
+      ).toBeVisible();
+
+      // --- The explicit paying-account step --------------------------------
+      await review.getByRole('button', { name: 'Next', exact: true }).click();
+      await expect(
+        review.getByText('Choose the account these amounts are paid from.'),
       ).toBeVisible();
       // Zero accounts on this container: creating one is the only path, and
       // Save stays disabled until it is explicitly named.
@@ -260,44 +317,48 @@ test.describe('Receipt-first unicorn journey', () => {
       await balanceInput.fill('500.00');
       await clickSaveButton(review);
 
-      // --- Built: confirmation, quiet card, real structure -----------------
+      // --- Applied: structure + backdated History (E5/E7) ------------------
       await expect(
-        page.getByText('Your budget was built from your receipts.', {
+        page.getByText('Your budget was built from your receipts', {
           exact: false,
         }),
-      ).toBeVisible({ timeout: 20_000 });
-      // The card refreshed to 'built' with an empty diff and disappeared.
-      await expect(page.locator('[data-testid="journey-card"]')).toHaveCount(
-        0,
-        { timeout: 15_000 },
-      );
+      ).toBeVisible({ timeout: 30_000 });
+      await expect(
+        page.getByText('3 past periods added to History', { exact: false }),
+      ).toBeVisible();
 
-      // Server truth: the created structure matches the engine EXACTLY (an
-      // empty update diff is only possible when every flow amount equals the
-      // deterministic computation).
-      const afterBuild = await (
-        await client.api.get(
-          `/api/budgets/${budgetId}/receipts/budget-proposal`,
-        )
+      // Server truth (E5): both schedules were backdated two periods - they
+      // start on the 1st of M-2, not this month.
+      const flowsPayload = await (
+        await client.api.get(`/api/budgets/${budgetId}/flows`)
       ).json();
-      expect(afterBuild.state).toBe('built');
-      expect(afterBuild.update.newCategories).toEqual([]);
-      expect(afterBuild.update.amountRevisions).toEqual([]);
+      const flowByName = new Map(
+        (
+          flowsPayload.flows as Array<{
+            nm: string;
+            sch: Array<{ beg: string }>;
+          }>
+        ).map((flow) => [flow.nm, flow]),
+      );
+      expect(flowByName.get('Walmart')?.sch[0]?.beg?.slice(0, 10)).toBe(
+        monthFirst(-2),
+      );
+      expect(flowByName.get('Corner Cafe')?.sch[0]?.beg?.slice(0, 10)).toBe(
+        monthFirst(-2),
+      );
 
-      // The flows landed in Setup, and Setup's card is the quiet D6 state.
+      // The structure landed in Setup: the appended canonical categories and
+      // both flows.
       await page.goto(`/tracker/budget/${budgetId}/setup/categories`);
-      const setupCard = page.locator(
-        '[data-testid="setup-build-card"]:visible',
-      );
-      await expect(setupCard).toBeVisible({ timeout: 20_000 });
-      await expect(setupCard).toContainText('Update from your receipts');
-      await expect(setupCard).toContainText(
-        'Your budget matches your receipts.',
-      );
-      await expect(page.locator('.setup-build-card__badge')).toHaveCount(0);
-      for (const name of ['Household', 'Dairy & eggs', 'Produce']) {
+      for (const name of ['Food', 'Groceries', 'Dining Out']) {
         await expect(page.getByText(name, { exact: true }).first()).toBeVisible(
-          { timeout: 15_000 },
+          { timeout: 20_000 },
+        );
+      }
+      await page.goto(`/tracker/budget/${budgetId}/setup/items`);
+      for (const name of ['Walmart', 'Corner Cafe']) {
+        await expect(page.getByText(name, { exact: true }).first()).toBeVisible(
+          { timeout: 20_000 },
         );
       }
       await page.goto(`/tracker/budget/${budgetId}/setup/accounts`);
@@ -305,108 +366,54 @@ test.describe('Receipt-first unicorn journey', () => {
         timeout: 20_000,
       });
 
-      // --- More scans arrive: the update path (D6/D10) ---------------------
-      for (const date of WALMART_UPDATE_DATES) {
-        await seedDatedReceipt(client, budgetId, WALMART_FIXTURE, date);
-      }
-      for (const date of CAFE_UPDATE_DATES) {
-        await seedDatedReceipt(client, budgetId, CAFE_FIXTURE, date);
-      }
-
-      await page.goto(`/tracker/budget/${budgetId}/setup/categories`);
-      await expect(setupCard).toBeVisible({ timeout: 20_000 });
-      await expect(setupCard).toContainText(
-        'Your receipts suggest 1 new category and 2 amount updates for your budget.',
-        { timeout: 20_000 },
-      );
-      // New receipts since the last review: the change badge is on.
-      await expect(setupCard.locator('.setup-build-card__badge')).toContainText(
-        'New receipts',
-      );
-      await page.locator('[data-testid="setup-review"]:visible').click();
-
-      const updateReview = page.locator('ion-modal.show-modal').last();
-      await expect(updateReview.getByText('Update from Receipts')).toBeVisible({
-        timeout: 15_000,
-      });
-      // New category first, then the revisions, largest first.
-      await expect(updateReview.locator('.build-review__row-name')).toHaveText([
-        'Beverages',
-        'Household',
-        'Dairy & eggs',
-      ]);
-      const amountValues = updateReview.locator(
-        '.build-review__row-amount input:not(.cloned-input)',
-      );
-      await expect(amountValues.nth(0)).toHaveValue('$26.00');
-      await expect(amountValues.nth(1)).toHaveValue('$152.00');
-      await expect(amountValues.nth(2)).toHaveValue('$59.00');
-      // Revisions disclose what they replace (server truth of the built
-      // schedule amounts - this pins the initial apply's exact cents).
+      // The PLANNER shows the built flows' events (generated from the
+      // backdated schedules).
+      await page.goto(`/tracker/budget/${budgetId}/planner`);
       await expect(
-        updateReview.getByText('Currently $154.00 each month.'),
-      ).toBeVisible();
-      await expect(
-        updateReview.getByText('Currently $60.00 each month.'),
-      ).toBeVisible();
-      await expect(
-        updateReview.getByText(
-          'Early estimate from 4 receipts across 3 weeks.',
-        ),
-      ).toBeVisible();
-
-      // The new category needs the paying account again: this time the
-      // existing account is offered and must be explicitly chosen.
-      await updateReview
-        .getByRole('button', { name: 'Next', exact: true })
-        .click();
-      const updateSave = updateReview.getByRole('button', {
-        name: 'Save',
-        exact: true,
-      });
-      await expect(updateReview.getByText('Everyday Checking')).toBeVisible({
-        timeout: 15_000,
-      });
-      await expect(updateSave).toBeDisabled();
-      await updateReview
-        .getByRole('radio', { name: 'Pay from Everyday Checking' })
-        .click();
-      await clickSaveButton(updateReview);
-
-      // --- Applied: revised amounts, quiet card, badge cleared -------------
-      await expect(
-        page.getByText('Your budget was updated from your receipts.', {
-          exact: false,
-        }),
-      ).toBeVisible({ timeout: 20_000 });
-      await expect(setupCard).toContainText(
-        'Your budget matches your receipts.',
-        { timeout: 20_000 },
-      );
-      await expect(page.locator('.setup-build-card__badge')).toHaveCount(0);
-
-      const afterUpdate = await (
-        await client.api.get(
-          `/api/budgets/${budgetId}/receipts/budget-proposal`,
-        )
-      ).json();
-      expect(afterUpdate.state).toBe('built');
-      expect(afterUpdate.update.newCategories).toEqual([]);
-      expect(afterUpdate.update.amountRevisions).toEqual([]);
-
-      // The Beverages flow exists alongside the originals in Setup (the
-      // Flows segment lives at the /setup/items route).
-      await page.goto(`/tracker/budget/${budgetId}/setup/items`);
-      for (const name of [
-        'Household',
-        'Dairy & eggs',
-        'Produce',
-        'Beverages',
-      ]) {
+        page.locator('ion-content[role="main"]').first(),
+      ).toBeVisible({ timeout: 15_000 });
+      for (const name of ['Walmart', 'Corner Cafe']) {
         await expect(page.getByText(name, { exact: true }).first()).toBeVisible(
           { timeout: 20_000 },
         );
       }
+
+      // HISTORY shows the resolved past periods (E7): Walmart M-2 and M-1,
+      // Corner Cafe M-2. The Cafe M-1 gap period backdated but stayed
+      // UNRESOLVED, so it must NOT be here.
+      await page.goto(`/tracker/budget/${budgetId}/history`);
+      const historyGrid = page.locator('.ag-root-wrapper').first();
+      await expect(historyGrid).toBeVisible({ timeout: 20_000 });
+      await expect(
+        historyGrid.locator('.ag-row', { hasText: 'Walmart' }),
+      ).toHaveCount(2, { timeout: 20_000 });
+      await expect(
+        historyGrid.locator('.ag-row', { hasText: 'Corner Cafe' }),
+      ).toHaveCount(1);
+
+      // --- E8 end state: everything is covered by durable rules ------------
+      // Re-syncing is free and answers plainly: no confirm, no dialog.
+      await page.goto(`/tracker/budget/${budgetId}/receipts`);
+      await expect(syncButton).toBeVisible({ timeout: 20_000 });
+      await syncButton.click();
+      await expect(
+        page.getByText('Your budget already matches your receipts', {
+          exact: false,
+        }),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('ion-modal.show-modal')).toHaveCount(0);
+
+      // Server truth: zero residue, empty update diff - the sync status is
+      // 'ready' with the caught-up proposal and would cost nothing.
+      const status = await (
+        await client.api.get(`/api/budgets/${budgetId}/receipts/sync`)
+      ).json();
+      expect(status.state).toBe('ready');
+      expect(status.proposal.flows).toEqual([]);
+      expect(status.proposal.update.amountRevisions).toEqual([]);
+      expect(status.proposal.update.obsoleteFlows).toEqual([]);
+      expect(status.evidence.residueMerchants).toBe(0);
+      expect(status.evidence.residueProducts).toBe(0);
     } finally {
       await client?.dispose();
       await context.close();

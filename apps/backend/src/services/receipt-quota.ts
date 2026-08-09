@@ -1,58 +1,57 @@
 /**
- * Receipt scan quota policy.
+ * Receipt scan quota policy (v2 pricing, D1/D3).
  *
- * FREE users get RECEIPT_QUOTA_FREE_MONTHLY scans per window (the on-ramp).
+ * FREE users hold ONE lifetime grant: RECEIPT_QUOTA_FREE_LIFETIME scans and
+ * RECEIPT_SCAN_ATTEMPT_CAP_FREE parse attempts, counted from the per-user
+ * grant epoch (users.free_scan_grant_at, migration 125) against the
+ * receipt_scan_usage ledger. Nothing refreshes monthly and there is no
+ * first-month boost (both retired 2026-08-08).
+ *
+ * - A SCAN is a ledger row in ('P','C'): reserved or consumed. A failed parse
+ *   ('F') releases its scan slot.
+ * - An ATTEMPT is a ledger row in ('P','C','F'): every parse try, including
+ *   failures. A discarded unreadable photo consumes an attempt but not a
+ *   scan; the attempt cap bounds the free tier's real AI spend (D3).
+ * - Held rows ('H') never parsed, so they consume neither.
+ *
  * PREMIUM has no count cap; premium scanning is bounded by the shared monthly
- * AI dollar budget (MONTHLY_AI_BUDGET_CENTS) instead, so there is no premium
- * count constant here.
+ * AI budget (MONTHLY_AI_BUDGET_CENTS) instead, so there is no premium count
+ * constant here.
  *
  * This module is PURE (no DB imports) so the policy is unit-testable in
- * isolation. The live wiring (subscription + ledger) lives in
- * receipt-quota-context.ts (getQuotaContext).
+ * isolation. The live wiring (subscription + grant epoch) lives in
+ * receipt-quota-context.ts (getQuotaContext); the atomic enforcement lives in
+ * the upload INSERT guard (receipt.repository.create).
+ *
+ * The VALUES live in packages/shared (one definition serves this enforcement
+ * and the mobile plan captions); re-exported here so backend imports keep one
+ * import path.
  */
 
-/**
- * Free scans per calendar month (Plan 2 decision 10). This is a DIAL: tighter
- * means more conversion pressure but thinner recaps and less community data;
- * loosen toward 7-10 if virality or contributor density underperform. Counted
- * per SCANNER (7.8) via the receipt_scan_usage ledger ('P' reserves, 'C'
- * consumes, 'F' releases), enforced atomically inside the upload INSERT. The
- * scan-cap 429 is the primary conversion surface (upgrade to scan more + live
- * bank sync). The VALUE lives in packages/shared (one definition serves this
- * enforcement and the mobile plan captions, D12); re-exported here so every
- * existing backend import keeps working.
- */
 export {
-  RECEIPT_QUOTA_FREE_MONTHLY,
-  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+  RECEIPT_QUOTA_FREE_LIFETIME,
+  RECEIPT_SCAN_ATTEMPT_CAP_FREE,
 } from '@my-eb-app/shared';
 
 import {
-  RECEIPT_QUOTA_FREE_MONTHLY as FREE_MONTHLY,
-  RECEIPT_QUOTA_FREE_FIRST_MONTH as FREE_FIRST_MONTH,
+  RECEIPT_QUOTA_FREE_LIFETIME as FREE_LIFETIME,
+  RECEIPT_SCAN_ATTEMPT_CAP_FREE as FREE_ATTEMPT_CAP,
 } from '@my-eb-app/shared';
 
 /**
- * The free tier's scan cap for the current allowance window (owner
- * 2026-08-07): the FIRST anniversary window after sign-up gets the
- * first-month boost, every later window the standard monthly cap. The first
- * window is the one that still contains the allowance anchor (sign-up day,
- * or premium activation day for once-premium users); every later window
- * starts after it. A missing anchor never gets the boost.
+ * Why a free scan is refused, or null when it is allowed.
+ *
+ * 'scans' wins when both caps are exhausted: the scan cap is the conversion
+ * surface ("you used your 10"), and the attempt cap is only the backstop for
+ * failure loops, so the user-facing reason stays the meaningful one.
  */
-export function freeScanLimit(anchor: Date | null, windowStart: Date): number {
-  const isFirstWindow = anchor !== null && anchor >= windowStart;
-  return isFirstWindow ? FREE_FIRST_MONTH : FREE_MONTHLY;
-}
+export type FreeScanRefusal = 'scans' | 'attempts' | null;
 
-/**
- * Window math lives in utils/anniversary-window.ts since the AI budget moved
- * to the same anniversary windows (owner rule 2026-07-29): the anchor is the
- * premium activation day, falling back to the signup day for never-premium
- * users. Re-exported here for this module's original free-scan callers. The
- * anchor day is clamped to short months (a 31st anchor resets on Feb 28/29).
- */
-export {
-  anniversaryWindowStart,
-  monthStartUTC,
-} from '../utils/anniversary-window';
+export function freeScanRefusal(
+  scansUsed: number,
+  attemptsUsed: number,
+): FreeScanRefusal {
+  if (scansUsed >= FREE_LIFETIME) return 'scans';
+  if (attemptsUsed >= FREE_ATTEMPT_CAP) return 'attempts';
+  return null;
+}

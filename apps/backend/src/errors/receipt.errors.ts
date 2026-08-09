@@ -27,10 +27,10 @@ export function isReceiptAdjustLinkError(
 }
 
 /**
- * A budget-proposal apply request that cannot be honored (receipt-first
- * workflow, D10): a missing paying account, an account outside this budget,
- * a budget the caller cannot edit, or a revision target that no longer
- * matches the chain the proposal was computed from. The whole apply
+ * A sync-apply request that cannot be honored: a missing paying account, an
+ * account outside this budget, a budget the caller cannot edit, an expired
+ * review (no cached build for the echoed hash), or a revision target that no
+ * longer matches the chain the proposal was computed from. The structure
  * transaction rolls back; `statusCode` maps straight to the HTTP response
  * (400 bad request, 404 no access, 409 proposal stale: refresh and review).
  */

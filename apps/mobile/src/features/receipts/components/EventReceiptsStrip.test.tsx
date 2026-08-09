@@ -14,6 +14,8 @@ const {
   mockListForAttachment,
   mockRequest,
   mockReceiptsChanged,
+  mockCheckQuality,
+  mockPresent,
 } = vi.hoisted(() => {
   // Minimal Subject stand-in: the strip subscribes to receipt SSE to stay live
   // (parse completions clear the wait overlay). `emit` pushes to subscribers.
@@ -23,6 +25,8 @@ const {
     mockUpload: vi.fn(),
     mockListForAttachment: vi.fn(),
     mockRequest: vi.fn(),
+    mockCheckQuality: vi.fn(),
+    mockPresent: vi.fn(),
     mockReceiptsChanged: {
       subscribe: (fn: (v: string | null) => void) => {
         subscribers.add(fn);
@@ -35,6 +39,14 @@ const {
 
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({ request: mockRequest }),
+}));
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({ present: mockPresent }),
+}));
+// The gate's own suite covers the heuristics; here only the wiring matters.
+vi.mock('../utils/receiptQualityGate', () => ({
+  checkReceiptImageQuality: mockCheckQuality,
+  receiptQualityRejectionMessage: (issues: string[]) => `QMSG:${issues[0]}`,
 }));
 vi.mock('@/features/budget-tracker/hooks/useBudgetPermission', () => ({
   useBudgetPermission: () => ({ isReadOnly: false }),
@@ -62,6 +74,9 @@ beforeEach(() => {
   mockCaptureFromCamera.mockReset();
   mockUpload.mockReset().mockResolvedValue({ receipt: { id: 'r-1' } });
   mockListForAttachment.mockReset().mockResolvedValue([]);
+  mockPresent.mockReset();
+  // Default: the photo passes the quality pre-check.
+  mockCheckQuality.mockReset().mockResolvedValue(null);
   // request() just invokes the supplied fn so upload() actually runs once.
   mockRequest
     .mockReset()
@@ -293,5 +308,64 @@ describe('EventReceiptsStrip scan auto-opens the pre-targeted detail page (slice
     });
 
     expect(onOpenReceipt).not.toHaveBeenCalled();
+  });
+});
+
+describe('EventReceiptsStrip photo-quality pre-check (v2 pricing P2, D4)', () => {
+  it('a rejected photo shows retake guidance and never uploads', async () => {
+    mockCaptureFromCamera.mockResolvedValue([
+      { base64: 'x', mimeType: 'image/jpeg' },
+    ]);
+    mockCheckQuality.mockResolvedValue('cut-off');
+
+    const { findByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={vi.fn()}
+      />,
+    );
+    const scanButton = await findByTestId('scan-for-event');
+    await act(async () => {
+      fireEvent.click(scanButton);
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(mockPresent).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'QMSG:cut-off' }),
+      ),
+    );
+    // No upload: the scan/attempt is not spent on an unreadable photo. The
+    // full check (including cut-off) applies to a single event scan.
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockCheckQuality).toHaveBeenCalledWith(
+      { base64: 'x', mimeType: 'image/jpeg' },
+      true,
+    );
+  });
+
+  it('a passing photo uploads normally with no toast', async () => {
+    mockCaptureFromCamera.mockResolvedValue([
+      { base64: 'x', mimeType: 'image/jpeg' },
+    ]);
+
+    const { findByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={vi.fn()}
+      />,
+    );
+    const scanButton = await findByTestId('scan-for-event');
+    await act(async () => {
+      fireEvent.click(scanButton);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
+    expect(mockPresent).not.toHaveBeenCalled();
   });
 });

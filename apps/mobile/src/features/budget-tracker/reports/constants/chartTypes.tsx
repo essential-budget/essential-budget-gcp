@@ -21,6 +21,14 @@ export interface ChartType {
   icon: React.ReactNode;
   description: string;
   children?: ChartType[];
+  /**
+   * Set at display time (never in the catalog below) when the report cannot be
+   * opened yet: the reports menu renders it greyed out and unselectable instead
+   * of hiding it, so a user still sees the report exists.
+   */
+  disabled?: boolean;
+  /** Why it is disabled, shown under the report's description. */
+  disabledNote?: string;
 }
 
 /** The receipt reports (reports rebuild): Overview, Spending, Price History,
@@ -40,6 +48,42 @@ export const RECEIPT_REPORT_IDS: string[] = [
 
 export function isReceiptReport(id: string): boolean {
   return RECEIPT_REPORT_IDS.includes(id);
+}
+
+/** Shown in place of a gated report's description. */
+export const BUDGET_REPORT_GATE_NOTE = 'Needs accounts, categories, and flows';
+
+/**
+ * Mark the reports that read budget structure as unselectable when the budget
+ * has none (owner, 2026-08-07). The Reports TAB is always reachable, because the
+ * receipt reports read only scanned receipts; the gate belongs on the individual
+ * reports that cannot work yet.
+ *
+ * Gated reports stay in the list rather than disappearing: a receipts-only user
+ * should still see what Reports contains, and the note says what unlocks it.
+ * Returns the input untouched when the structure is there, so the normal case
+ * allocates nothing.
+ */
+export function gateBudgetReports(
+  charts: ChartType[],
+  hasBudgetStructure: boolean,
+): ChartType[] {
+  if (hasBudgetStructure) return charts;
+  const gate = (chart: ChartType): ChartType =>
+    isReceiptReport(chart.id)
+      ? chart
+      : { ...chart, disabled: true, disabledNote: BUDGET_REPORT_GATE_NOTE };
+  return charts.map((chart) => {
+    if (!chart.children) return gate(chart);
+    const children = chart.children.map(gate);
+    // A group heading dims only when EVERY report under it is gated (Cash Flow
+    // Analysis), so a bright heading never sits above greyed-out rows. The
+    // Receipts group keeps its normal heading, since its reports all work.
+    const allGated = children.every((child) => child.disabled);
+    return allGated
+      ? { ...chart, children, disabled: true }
+      : { ...chart, children };
+  });
 }
 
 export const chartTypes: ChartType[] = [

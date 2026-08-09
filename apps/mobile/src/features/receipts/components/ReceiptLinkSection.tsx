@@ -23,6 +23,7 @@ import {
   type ReceiptSuggestion,
 } from '../services/ReceiptApiService';
 import { attachmentState } from './ReceiptListItem';
+import { useLinkedFlowNames } from '../hooks/useLinkedFlowNames';
 
 interface ReceiptLinkSectionProps {
   receipt: Receipt;
@@ -52,6 +53,12 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
   const [busy, setBusy] = useState(false);
 
   const state = attachmentState(receipt);
+  // Same lookup the list uses: the payload carries the schedule id, not the
+  // flow name (no extra request, the flows are already hydrated app-wide).
+  const linkedFlowNames = useLinkedFlowNames();
+  const linkedTo = receipt.schId
+    ? linkedFlowNames.get(receipt.schId)
+    : undefined;
 
   useEffect(() => {
     if (state !== 'unattached' || receipt.pst !== 'C') return;
@@ -149,7 +156,15 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
     return (
       <IonItem lines="none" data-testid="link-section-linked">
         <IonLabel>
-          {state === 'resolved' ? 'Linked (resolved)' : 'Linked'}
+          {/* Name the target, like the list badge does: "Linked" alone left the
+              user to guess what it was linked to. */}
+          {linkedTo
+            ? state === 'resolved'
+              ? `Linked to ${linkedTo} (resolved)`
+              : `Linked to ${linkedTo}`
+            : state === 'resolved'
+              ? 'Linked (resolved)'
+              : 'Linked'}
         </IonLabel>
         <IonButton
           slot="end"

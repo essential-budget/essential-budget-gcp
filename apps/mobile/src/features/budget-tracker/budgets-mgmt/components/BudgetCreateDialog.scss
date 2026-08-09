@@ -57,10 +57,13 @@
   // no rgb: custom themes leave the step ramp unset, so a literal fallback
   // would silently win and break them).
   .receipts-mode-content {
-    padding: 0 16px 16px;
+    // No horizontal padding on the wrapper: the Name field is an ion-item
+    // that supplies its own 16px start padding, and it must line up with the
+    // Manual and AI tabs. The text blocks above it add the same 16px.
+    padding: 0 0 16px;
 
     &__intro {
-      margin: 8px 0 16px;
+      margin: 8px 16px 16px;
       font-size: 0.95rem;
       color: var(--ion-text-color);
     }
@@ -69,8 +72,8 @@
     // to the existing container; creation stays allowed regardless.
     &__notice {
       display: block;
-      width: 100%;
-      margin: 0 0 16px;
+      width: auto;
+      margin: 0 16px 16px;
       padding: 12px;
       border: none;
       border-radius: 8px;
@@ -87,8 +90,12 @@
       padding: 8px 0;
     }
 
-    .list-inset {
-      margin: 0;
+    // Match the Manual tab's Name item height so the field does not sit
+    // taller or shorter than the same field on the other tabs.
+    ion-item {
+      --min-height: calc(44px * var(--user-font-scale-factor, 1));
+      --padding-bottom: calc(12px * var(--user-font-scale-factor, 1));
+      --inner-padding-bottom: calc(12px * var(--user-font-scale-factor, 1));
     }
   }
 

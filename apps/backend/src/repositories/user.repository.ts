@@ -634,6 +634,22 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
+   * Epoch of the user's lifetime free receipt-scan grant (v2 pricing D1/D2,
+   * migration 125). Free-tier scan/attempt counts read receipt_scan_usage
+   * rows at/after it. Null only for a missing user row; callers treat that
+   * as "count everything" (the conservative direction).
+   */
+  async getFreeScanGrantAt(pgUserId: string): Promise<Date | null> {
+    // row-security-ignore: Internal lookup of the caller's own grant epoch
+    const [result] = await this.sqlClient<
+      [{ free_scan_grant_at: Date | null }]
+    >`
+      SELECT free_scan_grant_at FROM users WHERE id = ${pgUserId}
+    `;
+    return result?.free_scan_grant_at ?? null;
+  }
+
+  /**
    * Get the Firebase UID for a user by their PostgreSQL ID
    * Used for SSE event routing when we only have the PG ID
    */

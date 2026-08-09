@@ -19,6 +19,7 @@ import {
   it,
   expect,
   beforeEach,
+  afterEach,
   mock,
   afterAll,
   spyOn,
@@ -69,6 +70,11 @@ const attachReceiptRow = {
     history_id: null;
   },
 };
+// Toggle for the attach-route SUCCESS test (S3 rule hook): what the guarded
+// UPDATE returns. Default [] keeps the D8 test's blocked-UPDATE behavior.
+const attachUpdateRows = { value: [] as object[] };
+// Toggle for the S3 hook's schedule->flow resolution (non-transaction sql).
+const scheduleFlowRows = { value: [] as Array<{ flow_id: string }> };
 
 // A real product line carrying a canonical, with no mapping rule -> unmapped.
 function lineRow() {
@@ -204,7 +210,8 @@ const txClient = (strings: TemplateStringsArray) => {
   // Attach-route D8 path: the guarded UPDATE matches no row and the
   // disambiguation finds an existing posting, so attachReceipt throws the
   // bank-match exclusivity error. None of these queries run in the confirm tests.
-  if (/UPDATE receipts r/.test(q)) return Promise.resolve([]);
+  if (/UPDATE receipts r/.test(q))
+    return Promise.resolve(attachUpdateRows.value);
   if (/SELECT 1 AS one FROM transactions/.test(q))
     return Promise.resolve([{ one: 1 }]);
   if (/FROM receipts r/.test(q))
@@ -218,6 +225,8 @@ const stubSql = (strings: TemplateStringsArray) => {
   if (/FROM receipts r/.test(q)) return Promise.resolve(receiptsResult.value);
   if (/FROM receipt_line_items/.test(q))
     return Promise.resolve(linesResult.value);
+  if (/FROM schedules s/.test(q))
+    return Promise.resolve(scheduleFlowRows.value);
   return Promise.resolve([]);
 };
 mock.module('../../db/config', () => ({
@@ -328,6 +337,23 @@ const { default: receiptsApp } = await import('../receipts');
 const { confirmAssociation, computeProposedAssociation } = await import(
   '../../services/receipt/receipt-association.service'
 );
+// The S3 rule-write hooks are observed through their deps seam (the
+// established receiptQuotaContextDeps discipline: originals captured at load,
+// stub installed per test, restored in afterEach) - never mock.module.
+const { receiptSyncRuleHookDeps } = await import(
+  '../../services/receipt-sync-rule-hooks'
+);
+const hookUpsertUserRule = mock(async () => null);
+const originalHookDeps = { ...receiptSyncRuleHookDeps };
+const installHookRepoStub = () => {
+  hookUpsertUserRule.mockClear();
+  receiptSyncRuleHookDeps.createReceiptSyncRuleRepository = (() => ({
+    upsertUserRule: hookUpsertUserRule,
+  })) as unknown as typeof receiptSyncRuleHookDeps.createReceiptSyncRuleRepository;
+};
+afterEach(() => {
+  Object.assign(receiptSyncRuleHookDeps, originalHookDeps);
+});
 
 const url = `/budgets/b1/receipts/${RECEIPT_ID}/proposed-association`;
 const confirmUrl = `/budgets/b1/receipts/${RECEIPT_ID}/confirm-association`;
@@ -801,5 +827,125 @@ describe('POST receipts/:receiptId/attach D8 exclusivity (in-process)', () => {
     expect(((await res.json()) as { error: string }).error).toContain(
       'already in your budget',
     );
+  });
+});
+
+// S3 (E8): the attach/confirm routes leave durable sync-rule verdicts. The
+// primary mutations run over the harness stubs; the hook's rule write is
+// observed through the deps seam.
+describe('receipt sync-rule hooks on the attach/confirm routes (S3)', () => {
+  const SCH_ID = '44444444-4444-4444-8444-444444444444';
+
+  beforeEach(() => {
+    installHookRepoStub();
+    receiptsResult.value = [receiptRow()]; // hook merchant lookup (non-tx sql)
+    linesResult.value = [];
+    scheduleFlowRows.value = [{ flow_id: 'flow-1' }];
+    attachReceiptRow.value = {
+      version: 1,
+      schedule_id: null,
+      history_id: null,
+    };
+    attachUpdateRows.value = [receiptRow()];
+  });
+
+  afterEach(() => {
+    attachReceiptRow.value = null;
+    attachUpdateRows.value = [];
+    scheduleFlowRows.value = [];
+    receiptsResult.value = [];
+  });
+
+  it('a successful attach writes a user merchant ROUTING rule for the schedule flow', async () => {
+    const res = await receiptsApp.request(
+      `/budgets/b1/receipts/${RECEIPT_ID}/attach`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ schId: SCH_ID, pos: 1, mode: 'A' }),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(hookUpsertUserRule).toHaveBeenCalledTimes(1);
+    expect(hookUpsertUserRule.mock.calls[0] as unknown[]).toEqual([
+      PG_USER_ID,
+      'b1',
+      { kind: 'M', key: 'test mart', flowId: 'flow-1' },
+    ]);
+  });
+
+  it('a refused attach (409) writes no rule', async () => {
+    attachUpdateRows.value = []; // the guarded UPDATE rejects
+    const res = await receiptsApp.request(
+      `/budgets/b1/receipts/${RECEIPT_ID}/attach`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          schId: SCH_ID,
+          pos: 1,
+          mode: 'A',
+          txHash: 'banktxhash000001',
+        }),
+      },
+    );
+    expect(res.status).toBe(409);
+    expect(hookUpsertUserRule).not.toHaveBeenCalled();
+  });
+
+  it('a successful bulk-attach writes one rule per linked receipt', async () => {
+    const res = await receiptsApp.request(
+      '/budgets/b1/receipts/batch/55555555-5555-4555-8555-555555555555/bulk-attach',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          targets: [{ receiptId: RECEIPT_ID, schId: SCH_ID, pos: 1 }],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()) as object).toEqual({ attached: 1, skipped: 0 });
+    expect(hookUpsertUserRule).toHaveBeenCalledTimes(1);
+    expect(hookUpsertUserRule.mock.calls[0] as unknown[]).toEqual([
+      PG_USER_ID,
+      'b1',
+      { kind: 'M', key: 'test mart', flowId: 'flow-1' },
+    ]);
+  });
+
+  it('a skipped bulk-attach target writes no rule', async () => {
+    attachUpdateRows.value = []; // every target refused -> skipped
+    const res = await receiptsApp.request(
+      '/budgets/b1/receipts/batch/55555555-5555-4555-8555-555555555555/bulk-attach',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          targets: [{ receiptId: RECEIPT_ID, schId: SCH_ID, pos: 1 }],
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()) as object).toEqual({ attached: 0, skipped: 1 });
+    expect(hookUpsertUserRule).not.toHaveBeenCalled();
+  });
+
+  it('a successful confirm-association writes a user merchant SKIP verdict (mixed basket)', async () => {
+    const res = await postConfirm({ events: [] }); // no-op commit, 200
+    expect(res.status).toBe(200);
+    expect(hookUpsertUserRule).toHaveBeenCalledTimes(1);
+    expect(hookUpsertUserRule.mock.calls[0] as unknown[]).toEqual([
+      PG_USER_ID,
+      'b1',
+      { kind: 'M', key: 'test mart', flowId: null },
+    ]);
+  });
+
+  it('a rejected confirm-association (unmapped lines) writes no verdict', async () => {
+    linesResult.value = [lineRow()]; // unmapped product line -> 400
+    const res = await postConfirm({});
+    expect(res.status).toBe(400);
+    expect(hookUpsertUserRule).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,8 @@ import {
 } from './budget-planning-fixture';
 import { buildIconMetadataBenchmarkCase } from './icon-metadata';
 import { buildProductFlowMapBenchmarkCase } from './product-flow-map';
+import { buildReceiptBudgetBuildBenchmarkCase } from './receipt-budget-build';
+import { loadReceiptBudgetBuildFixture } from './receipt-budget-build-fixture';
 import { buildReceiptParseBenchmarkCase } from './receipt-parse';
 import {
   loadProductFlowMapFixture,
@@ -47,11 +49,12 @@ async function loadBudgetContracts(): Promise<StructuredFinancialContract[]> {
 }
 
 async function loadReceiptContracts(): Promise<StructuredFinancialContract[]> {
-  const [parse, flow, recipe, photo] = await Promise.all([
+  const [parse, flow, recipe, photo, build] = await Promise.all([
     loadReceiptParseBenchmarkFixture(),
     loadProductFlowMapFixture(),
     loadRecipeScanFixture(),
     loadRecipePhotoReviewFixture(),
+    loadReceiptBudgetBuildFixture(),
   ]);
   const recipeContracts = await Promise.all(
     recipe.cases.map((item) => buildRecipeScanBenchmarkCase(recipe, item)),
@@ -64,6 +67,9 @@ async function loadReceiptContracts(): Promise<StructuredFinancialContract[]> {
     ...flow.cases.map((item) => buildProductFlowMapBenchmarkCase(flow, item)),
     ...recipeContracts,
     ...photoContracts,
+    ...build.cases.map((item) =>
+      buildReceiptBudgetBuildBenchmarkCase(build, item),
+    ),
   ];
 }
 

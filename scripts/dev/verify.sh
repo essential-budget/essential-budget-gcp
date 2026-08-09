@@ -20,6 +20,25 @@ if [ -f "$SQL_SCANNER_SELFTEST" ]; then
   echo "✅ SQL scanner self-test passed"
 fi
 
+# The e2e suite is outside every workspace: no eslint config covers it and no
+# tsconfig includes it, so a spec keeping a private copy of a helper that
+# e2e/utils already exports goes unnoticed until the two copies disagree. Same
+# self-test-before-trust rule as above, for the same reason.
+E2E_DUP_CHECK="$(dirname "$0")/check-e2e-util-duplication.ts"
+if [ -f "$E2E_DUP_CHECK" ]; then
+  echo "🔍 Self-testing the e2e helper-duplication check..."
+  if ! bun test "${E2E_DUP_CHECK%.ts}.test.ts" >/dev/null 2>&1; then
+    echo "❌ e2e helper-duplication self-test failed (${E2E_DUP_CHECK%.ts}.test.ts)."
+    echo "   Either the detector stopped matching (it is not trustworthy) or the"
+    echo "   live e2e tree case caught a real duplicate. Run: bun test ${E2E_DUP_CHECK%.ts}.test.ts"
+    exit 1
+  fi
+  if ! bun "$E2E_DUP_CHECK"; then
+    exit 1
+  fi
+fi
+echo ""
+
 echo "🔍 Running security scan for SQL injection vulnerabilities..."
 bun run security:scan-sql
 if [ $? -ne 0 ]; then

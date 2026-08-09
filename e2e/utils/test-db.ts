@@ -26,6 +26,55 @@ const execFileAsync = promisify(execFile);
  * bound as a parameter through the postgres client - never interpolated into
  * SQL text. Throws unless exactly one user row matched.
  */
+/**
+ * Exhaust a user's monthly AI credit allowance by inserting one over-limit
+ * premium-billed ai_usage row (billing seam with no user-facing write path,
+ * same exception class as the premium override above). The blocked state is
+ * what the "Add 500 AI Credits" purchase surface hangs off (v2 pricing D8).
+ */
+export async function exhaustAiCreditsByFirebaseUid(
+  firebaseUid: string,
+): Promise<void> {
+  const script = `
+    import postgres from 'postgres';
+    const sql = postgres(process.env.DATABASE_URL);
+    const rows = await sql\`
+      INSERT INTO ai_usage (
+        user_id, endpoint, model, usage_type, prompt_tokens,
+        completion_tokens, total_tokens, response_time_ms,
+        prompt_cost_cents, completion_cost_cents, total_cost_cents,
+        billing_source
+      )
+      SELECT id, 'e2e-exhaust-ai-credits', 'e2e-fixture', 1, 0, 0, 0, 0,
+             0, 600, 600, 1
+      FROM users WHERE firebase_uid = \${process.env.TARGET_FIREBASE_UID}
+      RETURNING id
+    \`;
+    await sql.end();
+    if (rows.length !== 1) {
+      console.error(\`expected 1 usage row inserted, got \${rows.length}\`);
+      process.exit(1);
+    }
+  `;
+  try {
+    await execFileAsync('bun', ['-e', script], {
+      env: {
+        ...process.env,
+        DATABASE_URL: E2E_DATABASE_URL,
+        TARGET_FIREBASE_UID: firebaseUid,
+      },
+      timeout: 30_000,
+    });
+  } catch (error) {
+    const e = error as { stderr?: string; message?: string };
+    throw new Error(
+      `exhaustAiCreditsByFirebaseUid(${firebaseUid}) failed: ${
+        e.stderr ?? e.message ?? ''
+      }`,
+    );
+  }
+}
+
 export async function markUserPremiumByFirebaseUid(
   firebaseUid: string,
 ): Promise<void> {
@@ -58,49 +107,6 @@ export async function markUserPremiumByFirebaseUid(
       `markUserPremiumByFirebaseUid(${firebaseUid}) failed: ${
         e.stderr ?? e.message ?? ''
       }`,
-    );
-  }
-}
-
-/**
- * Age a user's sign-up date by N days (UPDATE users.created_at backwards).
- * The receipt scan allowance anchors its anniversary windows on the sign-up
- * day for never-premium users, so aging past one month moves a fixture user
- * out of the first-month scan boost and onto the standard monthly cap.
- */
-export async function ageUserSignupByEmail(
-  email: string,
-  days: number,
-): Promise<void> {
-  const script = `
-    import postgres from 'postgres';
-    const sql = postgres(process.env.DATABASE_URL);
-    const rows = await sql\`
-      UPDATE users
-      SET created_at = created_at - (\${process.env.AGE_DAYS} || ' days')::interval
-      WHERE email = \${process.env.TARGET_EMAIL}
-      RETURNING id
-    \`;
-    await sql.end();
-    if (rows.length !== 1) {
-      console.error(\`expected 1 user row, matched \${rows.length}\`);
-      process.exit(1);
-    }
-  `;
-  try {
-    await execFileAsync('bun', ['-e', script], {
-      env: {
-        ...process.env,
-        DATABASE_URL: E2E_DATABASE_URL,
-        TARGET_EMAIL: email,
-        AGE_DAYS: String(days),
-      },
-      timeout: 30_000,
-    });
-  } catch (error) {
-    const e = error as { stderr?: string; message?: string };
-    throw new Error(
-      `ageUserSignupByEmail(${email}) failed: ${e.stderr ?? e.message ?? ''}`,
     );
   }
 }

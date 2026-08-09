@@ -513,6 +513,128 @@ describe('B-2 dedup layers + triage bulk actions', () => {
     }
   });
 
+  test('guarded keep (H->P) refuses at the scan cap: a held stockpile cannot bypass the lifetime grant', async () => {
+    const seed = await seedBudget('keep-cap');
+    try {
+      const r = repo(seed);
+      const batchId = randomUUID();
+      // The one completed scan fills a scanLimit-1 allowance.
+      const original = await seedBatchReceipt(seed, batchId, {
+        sha: 'v'.repeat(64),
+        pst: 'C',
+      });
+      const held = await r.create(seed.userId, seed.budgetId, {
+        pst: 'H',
+        sha: 'w'.repeat(64),
+        createdBy: seed.userId,
+        uploadBatchId: batchId,
+        dupeOf: original.id,
+      });
+      expect(await r.countQuotaUsage(seed.userId, null)).toBe(1);
+
+      // At the scan cap the guarded keep refuses atomically; the row STAYS
+      // held and the ledger stays uncharged.
+      const atCap = {
+        scanLimit: 1,
+        attemptLimit: 10,
+        grantAt: null,
+        scannerPgUserId: seed.userId,
+      };
+      expect(
+        await r.keepHeldReceipt(seed.userId, seed.budgetId, held!.id, atCap),
+      ).toBeNull();
+      const stillHeld = await r.findById(seed.userId, seed.budgetId, held!.id);
+      expect(stillHeld!.pst).toBe('H');
+      expect(await r.countQuotaUsage(seed.userId, null)).toBe(1);
+
+      // With headroom the same guarded keep passes and consumes the slot.
+      const withRoom = { ...atCap, scanLimit: 2 };
+      const kept = await r.keepHeldReceipt(
+        seed.userId,
+        seed.budgetId,
+        held!.id,
+        withRoom,
+      );
+      expect(kept!.pst).toBe('P');
+      expect(await r.countQuotaUsage(seed.userId, null)).toBe(2);
+    } finally {
+      await cleanupBudget(seed);
+    }
+  });
+
+  test('guarded batch retry admits only as many rows as the scan cap leaves (incremental, no overshoot)', async () => {
+    const seed = await seedBudget('retry-cap');
+    try {
+      const r = repo(seed);
+      const batchId = randomUUID();
+      // Three failed rows: 0 scans held, 3 attempts burned.
+      for (const sha of ['x', 'y', 'z']) {
+        await seedBatchReceipt(seed, batchId, {
+          sha: sha.repeat(64),
+          pst: 'F',
+        });
+      }
+      expect(await r.countQuotaUsage(seed.userId, null)).toBe(0);
+
+      // Two scan slots remain -> exactly two rows may re-enter parsing. A
+      // single multi-row UPDATE would flip all three through the remaining
+      // headroom (its AFTER triggers all fire at statement end); the per-row
+      // guarded flips must stop at the boundary instead.
+      const guard = { scanLimit: 2, attemptLimit: 10, grantAt: null };
+      const reset = await r.resetBatchFailedForRetry(
+        seed.userId,
+        seed.budgetId,
+        batchId,
+        [{ scannerPgUserId: seed.userId, quota: guard }],
+      );
+      expect(reset).toHaveLength(2);
+      expect(await r.countQuotaUsage(seed.userId, null)).toBe(2);
+
+      // The third row stays failed for a later retry (or the paywall 429).
+      const counts = await r.countBatchStatuses(
+        seed.userId,
+        seed.budgetId,
+        batchId,
+      );
+      expect(counts.failed).toBe(1);
+
+      // At the cap a follow-up retry-all flips nothing.
+      const again = await r.resetBatchFailedForRetry(
+        seed.userId,
+        seed.budgetId,
+        batchId,
+        [{ scannerPgUserId: seed.userId, quota: guard }],
+      );
+      expect(again).toHaveLength(0);
+    } finally {
+      await cleanupBudget(seed);
+    }
+  });
+
+  test('guarded batch retry with a premium scanner (quota null) flips every failed row', async () => {
+    const seed = await seedBudget('retry-premium');
+    try {
+      const r = repo(seed);
+      const batchId = randomUUID();
+      for (const sha of ['7', '8']) {
+        await seedBatchReceipt(seed, batchId, {
+          sha: sha.repeat(64),
+          pst: 'F',
+        });
+      }
+      const reset = await r.resetBatchFailedForRetry(
+        seed.userId,
+        seed.budgetId,
+        batchId,
+        [{ scannerPgUserId: seed.userId, quota: null }],
+      );
+      expect(reset).toHaveLength(2);
+      expect(reset.every((x) => x.pst === 'P')).toBe(true);
+    } finally {
+      await cleanupBudget(seed);
+    }
+  });
+
   test('completeParse persists a layer-3 fingerprint pairing', async () => {
     const seed = await seedBudget('layer3');
     try {

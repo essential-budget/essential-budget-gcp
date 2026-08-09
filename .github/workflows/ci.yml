@@ -303,6 +303,7 @@ jobs:
           PADDLE_CREDITS_250_PRICE_ID: e2e-price-250
           PADDLE_CREDITS_500_PRICE_ID: e2e-price-500
           PADDLE_CREDITS_1000_PRICE_ID: e2e-price-1000
+          PADDLE_AI_CREDITS_PRICE_ID: e2e-price-ai-500
           PLAID_CLIENT_ID: e2e-plaid-client-id
           PLAID_SECRET: e2e-plaid-secret
           PLAID_ENV: sandbox

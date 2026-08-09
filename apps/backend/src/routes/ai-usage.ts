@@ -1,18 +1,19 @@
 /**
  * AI Usage API Routes
  *
- * Provides endpoints for users to check their AI token usage and limits
+ * Provides endpoints for users to check their AI credit usage and limits.
+ * User-facing allowance data speaks CREDITS only (v2 pricing D7: 1 credit =
+ * 1 cent internally); the raw cent fields that ride along are internal
+ * accounting diagnostics and must never be rendered as dollars.
  */
 
 import { Hono } from 'hono';
 import { requirePremium, requireAuth } from '../middleware/auth';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
-import {
-  getMonthlyTokenLimit,
-  formatCost,
-} from '../lib/config/ai-pricing.config';
+import { getMonthlyTokenLimit } from '../lib/config/ai-pricing.config';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { AI_CREDITS_MONTHLY } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 const app = new Hono<{
@@ -21,7 +22,9 @@ const app = new Hono<{
 
 /**
  * GET /api/ai-usage/current
- * Get current month's AI usage for authenticated user
+ * Get current allowance-window AI usage for the authenticated user. The
+ * `usage.credits` view is the user-facing meter; the token/cent fields are
+ * internal diagnostics (see TrackedAIProvider.getUserUsage).
  */
 app.get('/current', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId');
@@ -47,7 +50,8 @@ app.get('/current', requirePremium, async (c) => {
 
 /**
  * GET /api/ai-usage/history
- * Get AI usage history for authenticated user
+ * Get AI usage history for authenticated user. Entries carry raw internal
+ * cent costs; no dollar-formatted strings (D7).
  */
 app.get('/history', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId');
@@ -63,18 +67,10 @@ app.get('/history', requirePremium, async (c) => {
       offset,
     );
 
-    // Format costs for display
-    const formattedHistory = history.map((entry) => ({
-      ...entry,
-      costFormatted: formatCost(entry.totalCostCents),
-      promptCostFormatted: formatCost(entry.promptCostCents),
-      completionCostFormatted: formatCost(entry.completionCostCents),
-    }));
-
     return c.json({
       success: true,
-      history: formattedHistory,
-      count: formattedHistory.length,
+      history,
+      count: history.length,
       limit,
       offset,
     });
@@ -92,7 +88,8 @@ app.get('/history', requirePremium, async (c) => {
 
 /**
  * GET /api/ai-usage/stats
- * Get aggregated AI usage statistics
+ * Get aggregated AI usage statistics. Raw internal cent costs only; no
+ * dollar-formatted strings (D7).
  */
 app.get('/stats', requirePremium, async (c) => {
   const pgUserId = c.get('pgUserId');
@@ -108,33 +105,9 @@ app.get('/stats', requirePremium, async (c) => {
       endDate ? new Date(endDate) : undefined,
     );
 
-    // Format costs
-    const formattedStats = {
-      ...stats,
-      totalCostFormatted: formatCost(stats.totalCostCents),
-      byEndpoint: Object.fromEntries(
-        Object.entries(stats.byEndpoint).map(([key, value]) => [
-          key,
-          {
-            ...value,
-            costFormatted: formatCost(value.costCents),
-          },
-        ]),
-      ),
-      byModel: Object.fromEntries(
-        Object.entries(stats.byModel).map(([key, value]) => [
-          key,
-          {
-            ...value,
-            costFormatted: formatCost(value.costCents),
-          },
-        ]),
-      ),
-    };
-
     return c.json({
       success: true,
-      stats: formattedStats,
+      stats,
     });
   } catch (error) {
     console.error('[AI Usage] Error fetching stats:', error);
@@ -150,7 +123,9 @@ app.get('/stats', requirePremium, async (c) => {
 
 /**
  * GET /api/ai-usage/limit
- * Get the caller's tier-aware monthly token limit
+ * Get the caller's monthly allowance. The user-facing description speaks
+ * credits (D7); the token limit rides along as the internal backstop figure
+ * for diagnostics.
  */
 app.get('/limit', requireAuth, async (c) => {
   const pgUserId = c.get('pgUserId');
@@ -159,13 +134,13 @@ app.get('/limit', requireAuth, async (c) => {
   );
   const status =
     await createSubscriptionService().getSubscriptionStatus(pgUserId);
-  const limit = getMonthlyTokenLimit(status.isPremium);
+  const tokenBackstopLimit = getMonthlyTokenLimit(status.isPremium);
 
   return c.json({
     success: true,
-    limit,
-    limitFormatted: limit.toLocaleString(),
-    description: `Your plan includes ${limit.toLocaleString()} AI tokens per month`,
+    creditsMonthly: AI_CREDITS_MONTHLY,
+    description: `Your plan includes ${AI_CREDITS_MONTHLY} AI credits per month`,
+    tokenBackstopLimit,
     resetDate: new Date(
       new Date().getFullYear(),
       new Date().getMonth() + 1,

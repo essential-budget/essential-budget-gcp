@@ -75,6 +75,9 @@ export interface ReportReceipt {
 
 /** One line item of an eligible receipt (includes discount lines). */
 export interface ReportLine {
+  /** receipt_line_items.id - optional because report math never needs it;
+   * the sync apply's composition snapshots (S5) do. */
+  id?: string;
   rcptId: string;
   prod: string | null; // product_canonical
   name: string | null;

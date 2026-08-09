@@ -52,7 +52,12 @@ const BENEFITS: Benefit[] = [
 ];
 
 const ReceiptScanBenefits: React.FC = () => (
-  <HelpAccordion title="What do I get from scanning my receipts?">
+  <HelpAccordion
+    title="What do I get from scanning my receipts?"
+    // The receipt list below brings its own divider, so the accordion's
+    // default bottom margin would only add dead space above it.
+    className="help-accordion--flush"
+  >
     <div className="receipt-scan-benefits">
       <p className="receipt-scan-benefits__lead">
         <strong>True price comparisons.</strong> Your own prices and prices

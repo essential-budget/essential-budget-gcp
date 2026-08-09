@@ -1,10 +1,11 @@
 /**
  * Free-scan quota atomicity under concurrency (the #1 TOCTOU fix), against a
- * real DB. The monthly cap is enforced by an embedded COUNT(*) < limit guard in
- * the receipts INSERT, but the usage ledger row is written by an AFTER INSERT
- * trigger, so under READ COMMITTED a concurrent scan cannot see the other's
- * uncommitted row. The per-user transaction-scoped advisory lock must serialize
- * the count-and-insert so no more than `limit` receipts are ever inserted.
+ * real DB. The lifetime caps (v2 pricing D1/D3) are enforced by embedded
+ * COUNT(*) < limit guards in the receipts INSERT, but the usage ledger row is
+ * written by an AFTER INSERT trigger, so under READ COMMITTED a concurrent
+ * scan cannot see the other's uncommitted row. The per-user
+ * transaction-scoped advisory lock must serialize the count-and-insert so no
+ * more than `scanLimit` receipts are ever inserted.
  *
  * Run with: DATABASE_URL=postgresql://localhost:5432/my_eb_app_test bun test \
  *   integration-tests/receipt-quota-concurrency.test.ts
@@ -66,8 +67,9 @@ describe('Free-scan quota is atomic under concurrency (TOCTOU)', () => {
     const LIMIT = 5;
     const N = 12;
     const quota = {
-      limit: LIMIT,
-      windowStart: new Date('2026-06-01T00:00:00Z'),
+      scanLimit: LIMIT,
+      attemptLimit: LIMIT * 2,
+      grantAt: new Date('2026-06-01T00:00:00Z'),
     };
 
     // Fire N creates for the SAME user concurrently. Without the advisory lock,

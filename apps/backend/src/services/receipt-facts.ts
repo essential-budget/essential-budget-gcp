@@ -19,6 +19,7 @@
  */
 
 import type postgres from 'postgres';
+import { merchantRuleKey, merchantDisplayName } from './receipt-merchant-key';
 
 export interface InsightFact {
   prod: string;
@@ -111,9 +112,11 @@ function toFact(row: FactRow): InsightFact {
   const qty = row.quantity == null ? null : Number(row.quantity);
   const total = Number(row.total_price);
   const unitPrice = row.unit_price == null ? null : Number(row.unit_price);
-  const merchant = (row.merchant_normalized ?? row.merchant_raw ?? '').trim();
+  // Same shared derivation as the reports/residue side (E8 byte-identity):
+  // a sync rule keyed on a receipt covers that receipt's facts everywhere.
+  const merchant = merchantRuleKey(row.merchant_normalized, row.merchant_raw);
   const merchantDisplay =
-    (row.merchant_raw ?? row.merchant_normalized ?? '').trim() ||
+    merchantDisplayName(row.merchant_raw, row.merchant_normalized) ||
     'Unknown store';
   return {
     prod: row.product_canonical,

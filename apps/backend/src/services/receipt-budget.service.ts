@@ -1,30 +1,20 @@
 /**
- * Receipt budget proposal service (receipt-first workflow).
+ * RLS-scoped budget-structure fetch for the AI Sync engine (E2): the user's
+ * real chart (categories with parents, flows with their schedules), read
+ * through `budget_access` for a budget member. Consumed by the sync
+ * proposal job (`receipt-budget-sync.service.ts`) and both applies as the
+ * structure side of the build input.
  *
- * RLS-scoped orchestration for the pure engine in
- * `receipt-budget.compute.ts`: fetches the budget's eligible receipt facts
- * through the reports' single eligibility query (`fetchReportFacts`, so the
- * proposal can never disagree with the reports about which receipts count),
- * scopes them to the dominant currency exactly like every report, fetches
- * the budget's existing structure (categories, flows, schedules), and
- * returns the computed `collecting | ready | built` payload.
- *
- * Read-only: no writes, no AI, no rate limit. The apply route (slice 5)
- * owns every mutation.
+ * Read-only. (The deterministic `collecting | ready | built` proposal
+ * engine this module used to orchestrate was superseded by the v2 Sync
+ * engine, E1, and deleted; the structure fetch is what survives.)
  */
 
-import { sql as defaultSql } from '../db/config';
 import type postgres from 'postgres';
-import type { ReceiptBudgetProposal } from '@my-eb-app/shared/schemas/budget-tracker';
-import {
-  fetchReportFacts,
-  scopeToDominantCurrency,
-} from './receipt-reports.service';
-import {
-  computeBudgetProposal,
-  type ExistingStructure,
-  type ExistingFlowLite,
-} from './receipt-budget.compute';
+import type {
+  ExistingStructure,
+  ExistingFlowLite,
+} from './receipt-budget-structure';
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 
@@ -32,6 +22,7 @@ interface CategoryLiteRow {
   id: string;
   name: string;
   type: 'I' | 'E' | 'T';
+  parent_id: string | null;
 }
 
 interface FlowScheduleRow {
@@ -61,7 +52,7 @@ export async function fetchBudgetStructure(
   // Independent reads: run concurrently (page-load waterfall rule).
   const [categoryRows, flowRows] = await Promise.all([
     sql<CategoryLiteRow[]>`
-      SELECT c.id, c.name, c.type
+      SELECT c.id, c.name, c.type, c.parent_id
       FROM categories c
       INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
       WHERE c.budget_id = ${budgetId}::uuid
@@ -114,22 +105,8 @@ export async function fetchBudgetStructure(
       id: row.id,
       nm: row.name,
       typ: row.type,
+      parentId: row.parent_id,
     })),
     flows: [...flows.values()],
   };
-}
-
-/** The `collecting | ready | built` proposal payload for a budget member. */
-export async function buildBudgetProposal(
-  pgUserId: string,
-  budgetId: string,
-  sql: Sql = defaultSql,
-): Promise<ReceiptBudgetProposal> {
-  // Facts and structure are independent reads: run concurrently.
-  const [raw, structure] = await Promise.all([
-    fetchReportFacts(pgUserId, budgetId, sql),
-    fetchBudgetStructure(pgUserId, budgetId, sql),
-  ]);
-  const { facts, cur } = scopeToDominantCurrency(raw);
-  return computeBudgetProposal(facts, structure, cur);
 }

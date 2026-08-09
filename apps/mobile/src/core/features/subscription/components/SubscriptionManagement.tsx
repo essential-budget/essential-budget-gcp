@@ -28,6 +28,9 @@ import {
   openOutline,
   trendingUpOutline,
   colorPaletteOutline,
+  receiptOutline,
+  syncOutline,
+  imagesOutline,
 } from 'ionicons/icons';
 import { Landmark } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
@@ -36,7 +39,7 @@ import { paymentService } from '@/core/services/payment';
 import type { SubscriptionTier } from '../types';
 import { SubscribeToPremiumModal } from './SubscribeToPremiumModal';
 import { CreditsDisplay } from './CreditsDisplay';
-import { PurchaseCreditsModal } from '@/features/credits';
+import { PurchaseCreditsModal, AddAiCreditsModal } from '@/features/credits';
 import { usePlaidAccounts } from '@/features/plaid';
 import { PlaidCancellationWarning } from './PlaidCancellationWarning';
 import './SubscriptionManagement.scss';
@@ -62,9 +65,12 @@ interface SubscriptionStatus {
 }
 
 /**
- * Maps icon string identifiers to actual ionicon objects
+ * Maps icon string identifiers to actual ionicon objects. Exported so the
+ * test can pin that EVERY `PREMIUM_FEATURES` icon resolves: an unmapped name
+ * renders a silent blank box next to the feature (receipt-outline and
+ * images-outline shipped that way), which no render assertion ever caught.
  */
-const getIconForFeature = (iconName: string): string | undefined => {
+export const getIconForFeature = (iconName: string): string | undefined => {
   const iconMap: Record<string, string> = {
     'time-outline': timeOutline,
     'bar-chart-outline': barChartOutline,
@@ -72,6 +78,9 @@ const getIconForFeature = (iconName: string): string | undefined => {
     'globe-outline': globeOutline,
     'trending-up-outline': trendingUpOutline,
     'color-palette-outline': colorPaletteOutline,
+    'receipt-outline': receiptOutline,
+    'sync-outline': syncOutline,
+    'images-outline': imagesOutline,
   };
   return iconMap[iconName];
 };
@@ -84,6 +93,7 @@ export const SubscriptionManagement: React.FC = () => {
   const [showErrorToast, setShowErrorToast] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
+  const [showAddAiCreditsModal, setShowAddAiCreditsModal] = useState(false);
   const [showPurchaseCreditsModal, setShowPurchaseCreditsModal] =
     useState(false);
 
@@ -271,6 +281,7 @@ export const SubscriptionManagement: React.FC = () => {
             <CreditsDisplay
               onSubscribeClick={() => setShowSubscribeModal(true)}
               onPurchaseCreditsClick={() => setShowPurchaseCreditsModal(true)}
+              onAddAiCreditsClick={() => setShowAddAiCreditsModal(true)}
               variant="card"
               showIcons={true}
             />
@@ -439,6 +450,11 @@ export const SubscriptionManagement: React.FC = () => {
       <PurchaseCreditsModal
         isOpen={showPurchaseCreditsModal}
         onClose={() => setShowPurchaseCreditsModal(false)}
+      />
+
+      <AddAiCreditsModal
+        isOpen={showAddAiCreditsModal}
+        onClose={() => setShowAddAiCreditsModal(false)}
       />
 
       <IonAlert

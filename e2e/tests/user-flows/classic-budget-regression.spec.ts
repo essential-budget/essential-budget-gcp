@@ -46,18 +46,26 @@ test.describe('Classic budgets are untouched by the receipt-first mode', () => {
     ]);
 
     // The classic Receipts page (reached through More, the classic user's
-    // real path - in-app navigation, no hard reload) has NO journey card.
+    // real path - in-app navigation, no hard reload) has NO receipt-budget
+    // surfaces: no sync button, no first-run callout, no journey card. This
+    // budget's structure was not built from receipts.
     await morePopover.getByText('Receipts', { exact: true }).click();
     await expect(morePopover).not.toBeVisible();
     await expect(
       authedPage.locator('[data-testid="scan-fab"]:visible'),
     ).toBeVisible({ timeout: 20_000 });
+    await expect(authedPage.locator('[data-testid="sync-budget"]')).toHaveCount(
+      0,
+    );
+    await expect(
+      authedPage.locator('[data-testid="sync-callout"]'),
+    ).toHaveCount(0);
     await expect(
       authedPage.locator('[data-testid="journey-card"]'),
     ).toHaveCount(0);
 
-    // Classic Setup has NO build card. Wait for the accounts grid to render
-    // first so the absence assertion is judged on a fully loaded page.
+    // Classic Setup has NO build card either. Wait for the accounts grid to
+    // render first so the absence assertion is judged on a loaded page.
     await tabBar.locator('ion-tab-button[tab="setup"]').click();
     const accountsGrid = authedPage.locator('.ag-root-wrapper:visible').first();
     await waitForGridToLoad(accountsGrid, 20_000);

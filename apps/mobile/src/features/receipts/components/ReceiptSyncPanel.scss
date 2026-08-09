@@ -1,0 +1,46 @@
+// Sync flow surfaces (v2 Sync engine, S7). Spacing/type from the shared
+// receipts token scale; every color is a theme variable (no hex, no step-ramp
+// lookups - the default palettes leave those unset, D-056).
+
+@import '@/features/receipts/receipts-tokens.scss';
+
+// The running strip mirrors .receipts-batch-progress: same slot, same voice.
+.receipts-sync-progress {
+  padding: $r-space-1 $r-space-4 $r-space-2;
+
+  ion-note {
+    display: block;
+    margin-top: $r-space-1;
+    font-size: $r-text-sub;
+  }
+}
+
+.receipts-sync-failed {
+  padding: $r-space-1 $r-space-4 $r-space-2;
+
+  ion-note {
+    display: block;
+    font-size: $r-text-sub;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $r-space-2;
+    margin-top: $r-space-1;
+  }
+}
+
+.receipts-sync-confirm {
+  &__body {
+    max-width: $r-column;
+    margin: 0 auto;
+
+    p {
+      margin: 0 0 $r-space-3;
+      font-size: $r-text-body;
+      color: var(--ion-text-color);
+    }
+  }
+}

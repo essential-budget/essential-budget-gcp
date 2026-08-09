@@ -35,9 +35,10 @@ import type {
   AssociationEventChoice,
   ConfirmAssociationResponse,
   SetProductMapping,
-  ReceiptBudgetProposal,
-  ApplyReceiptBudgetProposalRequest,
-  ApplyReceiptBudgetProposalResult,
+  ReceiptSyncStatus,
+  TriggerReceiptSyncResponse,
+  ApplyReceiptSyncProposalRequest,
+  ApplyReceiptSyncProposalResult,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
@@ -47,6 +48,18 @@ export interface ReceiptBatchUpdate {
   budgetId: string;
   batchId: string;
   counts: ReceiptBatchCounts;
+}
+
+/** A `receipt-sync` SSE update (v2 Sync engine, S4/S7): job phase while
+ * running, then one terminal state. Consumers refetch the status GET on a
+ * terminal - the event itself never carries the proposal. */
+export interface ReceiptSyncUpdate {
+  operation: 'progress' | 'complete';
+  budgetId: string;
+  phase?: 'evidence' | 'model' | 'finalize';
+  state?: 'ready' | 'failed';
+  error?: string;
+  blocked?: 'credits';
 }
 
 /** Authoritative batch state (triage screen + progress poll fallback). */
@@ -77,16 +90,20 @@ export interface ReceiptMatchCandidate {
 }
 
 export interface ReceiptQuota {
-  /** Whether a scan can start now. Free: count remaining > 0 AND AI budget can
-   * cover a scan. Premium: AI budget can cover a scan. Drives the scan button's
-   * disabled state for both tiers. */
+  /** Whether a scan can start now. Free: scan AND attempt headroom AND the AI
+   * budget can cover a scan. Premium: AI budget can cover a scan. Drives the
+   * scan button's disabled state for both tiers. */
   canScan: boolean;
   isPremium: boolean;
-  /** Free-tier scan count on-ramp ("X of N scans left"). null for premium,
-   * which has no count cap (bounded by the shared monthly AI budget instead). */
+  /** Free-tier LIFETIME scan allowance ("X of N scans left", v2 pricing D1).
+   * null for premium, which has no count cap (bounded by the shared monthly
+   * AI budget instead). */
   used: number | null;
   limit: number | null;
   remaining: number | null;
+  /** Free-tier lifetime parse-attempt headroom (D3: failed parses release
+   * the scan but consume an attempt). null for premium. */
+  attemptsRemaining: number | null;
 }
 
 export interface ReceiptListState {
@@ -215,6 +232,9 @@ export class ReceiptApiService {
   private batchUpdatesSubject = new Subject<ReceiptBatchUpdate>();
   public readonly batchUpdates$ = this.batchUpdatesSubject.asObservable();
 
+  private syncUpdatesSubject = new Subject<ReceiptSyncUpdate>();
+  public readonly syncUpdates$ = this.syncUpdatesSubject.asObservable();
+
   // Live-refresh signal for DERIVED receipt views (the Insights dashboard,
   // Plan 2 2.0b): fires the budgetId whenever any receipt event for that
   // budget arrives, or null on SSE reconnect (global invalidation). Decoupled
@@ -271,6 +291,20 @@ export class ReceiptApiService {
           operation: 'progress' | 'complete';
           budgetId: string;
           data: { batchId: string; counts: ReceiptBatchCounts };
+        },
+      ),
+    );
+    dataSyncSSE.subscribe('receipt-sync', (event) =>
+      this.handleReceiptSyncEvent(
+        event as {
+          operation: 'progress' | 'complete';
+          budgetId: string;
+          data: {
+            phase?: 'evidence' | 'model' | 'finalize';
+            state?: 'ready' | 'failed';
+            error?: string;
+            blocked?: 'credits';
+          };
         },
       ),
     );
@@ -434,6 +468,34 @@ export class ReceiptApiService {
         });
       }
     }
+  }
+
+  /**
+   * Sync job events (v2 Sync engine, S4/S7): publish-only progress/terminal
+   * signals, fanned out to subscribers (the Receipts page's sync states).
+   * The event never carries the proposal - a terminal makes the consumer
+   * refetch the status GET, and the running state polls that GET as a
+   * backstop (the backend's publish is best-effort), so a lost terminal
+   * event still converges on the server truth instead of spinning forever.
+   */
+  handleReceiptSyncEvent(event: {
+    operation: 'progress' | 'complete';
+    budgetId: string;
+    data: {
+      phase?: 'evidence' | 'model' | 'finalize';
+      state?: 'ready' | 'failed';
+      error?: string;
+      blocked?: 'credits';
+    };
+  }): void {
+    this.syncUpdatesSubject.next({
+      operation: event.operation,
+      budgetId: event.budgetId,
+      ...(event.data.phase !== undefined && { phase: event.data.phase }),
+      ...(event.data.state !== undefined && { state: event.data.state }),
+      ...(event.data.error !== undefined && { error: event.data.error }),
+      ...(event.data.blocked !== undefined && { blocked: event.data.blocked }),
+    });
   }
 
   // ==========================================================================
@@ -640,35 +702,56 @@ export class ReceiptApiService {
   }
 
   // ==========================================================================
-  // Receipt-first budget proposal (receipt-first workflow, D8-D10)
+  // AI Sync engine (v2, slices S4/S5/S7)
   // ==========================================================================
 
   /**
-   * The deterministic `collecting | ready | built` proposal payload that
-   * drives the Receipts journey card, Setup's build card, and the Build
-   * review. Read-only; free for every budget member (view permission).
+   * Where the async Sync job stands, and - when 'ready' - the assembled
+   * proposal, served from the residue-hash cache with no AI call. Also
+   * carries `built` (structure presence), which the Create Budget dialog's
+   * already-collecting notice reads. Read-only; PREMIUM (v2 pricing D5) on
+   * top of view permission - callers pre-check isPremium and treat the
+   * server's SUBSCRIPTION_REQUIRED refusal as the upgrade paywall, never a
+   * plain error.
    */
-  async getBudgetProposal(budgetId: string): Promise<ReceiptBudgetProposal> {
-    return this.apiClient.request<ReceiptBudgetProposal>(
+  async getSyncStatus(budgetId: string): Promise<ReceiptSyncStatus> {
+    return this.apiClient.request<ReceiptSyncStatus>(
       'GET',
-      `/api/budgets/${budgetId}/receipts/budget-proposal`,
+      `/api/budgets/${budgetId}/receipts/sync`,
     );
   }
 
   /**
-   * Apply the Build review's confirmed rows (D10): categories + monthly
-   * flows from one explicit paying account, and update-mode amount
-   * revisions, in ONE server transaction. A mutation: pass `(opts)` so the
-   * correlationId flows through for SSE confirmation.
+   * Start the async Sync build (S4). Returns 202 immediately; progress and
+   * the terminal outcome arrive as `receipt-sync` SSE events (syncUpdates$),
+   * with the status GET as the refetchable source of truth. Costs credits
+   * only when new residue reaches the model (E8); the route's 429s are the
+   * daily rate limit and the out-of-credits block (the purchase surface).
    */
-  async applyBudgetProposal(
-    budgetId: string,
-    request: ApplyReceiptBudgetProposalRequest,
-    opts?: ApiCallOptions,
-  ): Promise<ApplyReceiptBudgetProposalResult> {
-    return this.apiClient.request<ApplyReceiptBudgetProposalResult>(
+  async triggerSync(budgetId: string): Promise<TriggerReceiptSyncResponse> {
+    return this.apiClient.request<TriggerReceiptSyncResponse>(
       'POST',
-      `/api/budgets/${budgetId}/receipts/budget-proposal/apply`,
+      `/api/budgets/${budgetId}/receipts/sync`,
+      {},
+    );
+  }
+
+  /**
+   * Apply the confirmed Sync review (S5 + update mode): confirmed flows and
+   * rules from the cached validated build named by `residueHash`, plus
+   * amount revisions and obsolete-flow removals on existing structure - one
+   * request, structure in one server transaction, History backfilled through
+   * the association engine. A mutation: pass `(opts)` so the correlationId
+   * flows through for SSE confirmation.
+   */
+  async applySyncProposal(
+    budgetId: string,
+    request: ApplyReceiptSyncProposalRequest,
+    opts?: ApiCallOptions,
+  ): Promise<ApplyReceiptSyncProposalResult> {
+    return this.apiClient.request<ApplyReceiptSyncProposalResult>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/sync/apply`,
       request,
       { correlationId: opts?.correlationId },
     );

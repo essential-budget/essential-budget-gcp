@@ -11,6 +11,7 @@ import { createSubscriptionService } from '../lib/services/subscription.service'
 import { handlePremiumExpiration } from '../lib/services/premium-expiration.service';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditsService } from '../services/credits.service';
+import { createAiCreditsService } from '../services/ai-credits.service';
 import { processTransactionCompleted } from '../services/transaction-processor';
 import { sql } from '../db/config';
 import { removePlaidConnectionsForUser } from '../services/plaid-teardown.service';
@@ -575,19 +576,27 @@ app.post('/webhook', async (c) => {
           break;
         }
 
-        // Check if this is a credit pack refund (no subscription_id)
+        // Check if this is a one-time purchase refund (no subscription_id)
         if (!adjustment.subscription_id) {
-          // For credit pack refunds, we need to look up the user from the original transaction
-          // Since adjustments don't have custom_data, we use the transaction_id to find the pack
+          // For one-time purchase refunds, we look up the user from the
+          // original transaction id. Both processors are no-ops when the
+          // transaction is not theirs, so trying each covers icon-credit
+          // packs AND the "500 AI Credits" pack (v2 pricing D8) without
+          // knowing which product the adjustment refunds.
           const creditsServiceForRefund = createCreditsService();
+          const aiCreditsServiceForRefund = createAiCreditsService();
 
           try {
             // processRefund looks up the user and email from the credit_packs table via transaction_id
             await creditsServiceForRefund.processRefund(
               adjustment.transaction_id,
             );
+            // AI-credit pack refund (ai_credit_ledger lookup, idempotent no-op otherwise)
+            await aiCreditsServiceForRefund.processRefund(
+              adjustment.transaction_id,
+            );
             console.log(
-              `[${requestId}] ✅ Credit pack ${adjustment.action} processed: ${adjustment.transaction_id}`,
+              `[${requestId}] ✅ One-time purchase ${adjustment.action} processed: ${adjustment.transaction_id}`,
             );
           } catch (error) {
             console.error(

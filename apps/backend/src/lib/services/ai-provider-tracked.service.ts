@@ -17,6 +17,11 @@ import {
   MONTHLY_AI_BUDGET_CENTS,
 } from '../config/ai-pricing.config';
 import { resolveTrackedAIEndpointModel } from '../config/ai-model-policy.config';
+import {
+  AI_CREDITS_MONTHLY,
+  aiCreditsFromCents,
+  type AiCreditsView,
+} from '@my-eb-app/shared';
 import { redisService } from '../../services/redis';
 import { createAiQuotaChangeEvent } from '../../types/events';
 import { HTTPException } from 'hono/http-exception';
@@ -91,8 +96,9 @@ export class TrackedAIProvider {
     );
     if (!budget.allowed) {
       const remainingDays = this.daysUntilReset(budget.resetsAt);
+      // User-facing copy speaks credits only (v2 pricing D7): never dollars.
       throw new HTTPException(429, {
-        message: `Monthly AI budget reached ($${(MONTHLY_AI_BUDGET_CENTS / 100).toFixed(2)}). Resets in ${remainingDays} days.`,
+        message: `You've used all ${AI_CREDITS_MONTHLY} of your monthly AI credits. Resets in ${remainingDays} days.`,
         cause: {
           limitCents: budget.limitCents,
           usedCents: budget.usedCents,
@@ -121,8 +127,11 @@ export class TrackedAIProvider {
 
     if (usage.totalTokens >= limit) {
       const remainingDays = this.daysUntilReset(window.resetsAt);
+      // Internal backstop, but the message can reach users: keep it free of
+      // token counts and dollars (D7 - allowances are presented as credits;
+      // this backstop is not the credit allowance, so it names neither).
       throw new HTTPException(429, {
-        message: `Monthly AI token limit exceeded (${limit.toLocaleString()} tokens). Resets in ${remainingDays} days.`,
+        message: `Monthly AI usage limit reached. Resets in ${remainingDays} days.`,
         cause: {
           limit,
           used: usage.totalTokens,
@@ -277,7 +286,15 @@ export class TrackedAIProvider {
   }
 
   /**
-   * Get user's current month usage
+   * Get user's current allowance-window usage.
+   *
+   * Two meters in one payload, deliberately distinct (D7):
+   * - `credits` is the USER-FACING allowance view (the unified monthly AI
+   *   budget mapped to whole credits, 1 credit = 1 cent internally). This is
+   *   the only part a client should present.
+   * - the token fields describe the internal per-tier token BACKSTOP, and the
+   *   `*CostCents` fields are raw internal cent accounting (fractional cents
+   *   possible) - diagnostics, never for display, and never dollars.
    */
   async getUserUsage(userId: string): Promise<{
     used: number;
@@ -286,18 +303,23 @@ export class TrackedAIProvider {
     limit: number;
     remaining: number;
     percentUsed: number;
-    costUSD: number;
-    costPromptUSD: number;
-    costCompletionUSD: number;
+    costCents: number;
+    promptCostCents: number;
+    completionCostCents: number;
+    credits: AiCreditsView;
+    purchasedBalanceCents: number;
+    purchasedDrawnWindowCents: number;
     resetDate: string;
     requests: number;
   }> {
     const limit = await this.resolveTokenLimit(userId);
     const window = await this.repository.getAllowanceWindow(userId);
-    const usage = await this.repository.getUserMonthlyUsage(
-      userId,
-      window.start,
-    );
+    const [usage, budget] = await Promise.all([
+      this.repository.getUserMonthlyUsage(userId, window.start),
+      // The allowance view: monthly-attributed premium spend plus the
+      // purchased rollover balance (D8) - the same numbers the meter shows.
+      this.repository.checkMonthlyBudget(userId, MONTHLY_AI_BUDGET_CENTS),
+    ]);
     const remaining = Math.max(0, limit - usage.totalTokens);
     const percentUsed = Math.ceil((usage.totalTokens / limit) * 100);
 
@@ -308,9 +330,12 @@ export class TrackedAIProvider {
       limit,
       remaining,
       percentUsed,
-      costUSD: usage.totalCostCents / 100,
-      costPromptUSD: usage.promptCostCents / 100,
-      costCompletionUSD: usage.completionCostCents / 100,
+      costCents: usage.totalCostCents,
+      promptCostCents: usage.promptCostCents,
+      completionCostCents: usage.completionCostCents,
+      credits: aiCreditsFromCents(budget.usedCents, budget.limitCents),
+      purchasedBalanceCents: budget.purchasedBalanceCents,
+      purchasedDrawnWindowCents: budget.purchasedDrawnWindowCents,
       resetDate: window.resetsAt.toISOString(),
       requests: usage.totalRequests,
     };

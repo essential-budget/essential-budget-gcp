@@ -18,10 +18,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import {
-  RECEIPT_QUOTA_FREE_MONTHLY,
-  RECEIPT_QUOTA_FREE_FIRST_MONTH,
-} from '@my-eb-app/shared';
+import { RECEIPT_QUOTA_FREE_LIFETIME } from '@my-eb-app/shared';
 
 const {
   mockRequest,
@@ -452,10 +449,16 @@ describe('receipts path (D1/D4)', () => {
 });
 
 describe('plan caption on the receipts fork (D12)', () => {
-  it('tells free users the scan allowance on the receipts card', () => {
+  it('tells free users the lifetime scan allowance AND the premium build gate on the receipts card', () => {
     openAtFork();
-    expect(screen.getByTestId('receipts-plan-caption')).toHaveTextContent(
-      `Free plan: ${RECEIPT_QUOTA_FREE_FIRST_MONTH} receipt scans in your first month, then ${RECEIPT_QUOTA_FREE_MONTHLY} a month`,
+    const caption = screen.getByTestId('receipts-plan-caption');
+    expect(caption).toHaveTextContent(
+      `Free plan: ${RECEIPT_QUOTA_FREE_LIFETIME} receipt scans included`,
+    );
+    // v2 pricing D5: building from receipts is Premium. Saying so at the
+    // fork keeps the roadblock out of mid-workflow.
+    expect(caption).toHaveTextContent(
+      'Building the budget from them is a Premium feature',
     );
   });
 

@@ -22,6 +22,10 @@ import {
 import { sql } from '../src/db/config';
 import { randomUUID } from 'crypto';
 import { createReceiptRepository } from '../src/repositories/receipt.repository';
+import {
+  RECEIPT_QUOTA_FREE_LIFETIME,
+  RECEIPT_SCAN_ATTEMPT_CAP_FREE,
+} from '../src/services/receipt-quota';
 import { runReceiptParse } from '../src/services/receipt-parse.service';
 import { runReceiptParseReaper } from '../src/jobs/receipt-maintenance.job';
 import { redisService } from '../src/services/redis';
@@ -217,30 +221,32 @@ describe('D8 state machine', () => {
   });
 });
 
-describe('quota accounting (atomic, 7.11 no-overspend)', () => {
+describe('quota accounting (atomic, 7.11 no-overspend; v2 lifetime caps D1/D3)', () => {
   let quotaUserId: string;
 
-  beforeAll(async () => {
+  // Fresh user per test: every case asserts exact ledger counts, so no rows
+  // may leak across tests (the ledger cascades away with the user row).
+  beforeEach(async () => {
     quotaUserId = randomUUID();
     await sql`
       INSERT INTO users (id, firebase_uid, email)
-      VALUES (${quotaUserId}, ${FIREBASE_UID(quotaUserId)}, ${`receipt-quota-${RUN_ID}@example.com`})
+      VALUES (${quotaUserId}, ${FIREBASE_UID(quotaUserId)}, ${`receipt-quota-${quotaUserId.slice(0, 8)}-${RUN_ID}@example.com`})
     `;
     await sql`
       INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
       VALUES (${budgetId}, ${quotaUserId}, ${`receipt-quota-${RUN_ID}@example.com`}, 'edit', NOW())
     `;
   });
-  afterAll(async () => {
+  afterEach(async () => {
     await sql`DELETE FROM receipts WHERE created_by_user_id = ${quotaUserId}`;
     await sql`DELETE FROM users WHERE id = ${quotaUserId}`;
   });
 
-  test('pending reserves, failure releases, success consumes', async () => {
+  test('pending reserves, failure releases the scan but consumes an attempt', async () => {
     const quotaRepo = createReceiptRepository({
       firebaseUid: FIREBASE_UID(quotaUserId),
     });
-    const guard = { limit: 2, windowStart: null };
+    const guard = { scanLimit: 2, attemptLimit: 4, grantAt: null };
 
     const first = await quotaRepo.create(
       quotaUserId,
@@ -257,7 +263,7 @@ describe('quota accounting (atomic, 7.11 no-overspend)', () => {
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
 
-    // Boundary: third insert is atomically refused
+    // Boundary: third insert is atomically refused at the scan cap
     const third = await quotaRepo.create(
       quotaUserId,
       budgetId,
@@ -267,9 +273,11 @@ describe('quota accounting (atomic, 7.11 no-overspend)', () => {
     expect(third).toBeNull();
     expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(2);
 
-    // A failed parse releases its reservation
+    // A failed parse releases its scan reservation, but the attempt stays
+    // consumed (D3: the AI call already happened).
     await quotaRepo.failParse(quotaUserId, budgetId, first!.id, 'boom');
     expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(1);
+    expect(await quotaRepo.countAttemptUsage(quotaUserId, null)).toBe(2);
     const afterRelease = await quotaRepo.create(
       quotaUserId,
       budgetId,
@@ -278,9 +286,191 @@ describe('quota accounting (atomic, 7.11 no-overspend)', () => {
     );
     expect(afterRelease).not.toBeNull();
 
-    // Monthly window: usage outside the window does not count
-    const futureWindow = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    expect(await quotaRepo.countQuotaUsage(quotaUserId, futureWindow)).toBe(0);
+    // Grant epoch (D2): usage before the epoch does not count
+    const futureEpoch = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, futureEpoch)).toBe(0);
+    expect(await quotaRepo.countAttemptUsage(quotaUserId, futureEpoch)).toBe(0);
+  });
+
+  test('the attempt cap alone refuses the insert while scans have headroom (D3)', async () => {
+    const quotaRepo = createReceiptRepository({
+      firebaseUid: FIREBASE_UID(quotaUserId),
+    });
+    const guard = { scanLimit: 2, attemptLimit: 2, grantAt: null };
+
+    // Two attempts, both failed: 0 live scans, 2 attempts burned.
+    for (let i = 0; i < 2; i++) {
+      const r = await quotaRepo.create(
+        quotaUserId,
+        budgetId,
+        { pst: 'P', createdBy: quotaUserId },
+        guard,
+      );
+      expect(r).not.toBeNull();
+      await quotaRepo.failParse(quotaUserId, budgetId, r!.id, 'unreadable');
+    }
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(0);
+    expect(await quotaRepo.countAttemptUsage(quotaUserId, null)).toBe(2);
+
+    // Scan headroom exists (0 < 2) but the attempt cap atomically refuses.
+    const refused = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    expect(refused).toBeNull();
+  });
+
+  test('the real lifetime dials: 11th scan and 21st attempt are refused', async () => {
+    const quotaRepo = createReceiptRepository({
+      firebaseUid: FIREBASE_UID(quotaUserId),
+    });
+    const guard = {
+      scanLimit: RECEIPT_QUOTA_FREE_LIFETIME,
+      attemptLimit: RECEIPT_SCAN_ATTEMPT_CAP_FREE,
+      grantAt: null,
+    };
+
+    // 10 scans succeed; the 11th is atomically refused (the route turns a
+    // null insert into the scan-cap 429).
+    const scans = [];
+    for (let i = 0; i < RECEIPT_QUOTA_FREE_LIFETIME; i++) {
+      const r = await quotaRepo.create(
+        quotaUserId,
+        budgetId,
+        { pst: 'P', createdBy: quotaUserId },
+        guard,
+      );
+      expect(r).not.toBeNull();
+      scans.push(r!);
+    }
+    expect(
+      await quotaRepo.create(
+        quotaUserId,
+        budgetId,
+        { pst: 'P', createdBy: quotaUserId },
+        guard,
+      ),
+    ).toBeNull();
+
+    // Fail every scan: slots all release, and scanning resumes ('F' rows
+    // keep counting as attempts).
+    for (const r of scans) {
+      await quotaRepo.failParse(quotaUserId, budgetId, r.id, 'unreadable');
+    }
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(0);
+
+    // Burn the remaining attempts (10 used, cap 20): 10 more succeed, and
+    // the 21st attempt is refused even though no scan slot is held.
+    for (
+      let i = RECEIPT_QUOTA_FREE_LIFETIME;
+      i < RECEIPT_SCAN_ATTEMPT_CAP_FREE;
+      i++
+    ) {
+      const r = await quotaRepo.create(
+        quotaUserId,
+        budgetId,
+        { pst: 'P', createdBy: quotaUserId },
+        guard,
+      );
+      expect(r).not.toBeNull();
+      await quotaRepo.failParse(quotaUserId, budgetId, r!.id, 'unreadable');
+    }
+    expect(await quotaRepo.countAttemptUsage(quotaUserId, null)).toBe(
+      RECEIPT_SCAN_ATTEMPT_CAP_FREE,
+    );
+    expect(
+      await quotaRepo.create(
+        quotaUserId,
+        budgetId,
+        { pst: 'P', createdBy: quotaUserId },
+        guard,
+      ),
+    ).toBeNull();
+  });
+
+  test('guarded retry (F->P) cannot convert failed attempts into scans past the cap', async () => {
+    const quotaRepo = createReceiptRepository({
+      firebaseUid: FIREBASE_UID(quotaUserId),
+    });
+    const guard = { scanLimit: 1, attemptLimit: 10, grantAt: null };
+    const scannerGuard = { ...guard, scannerPgUserId: quotaUserId };
+
+    // First scan fails: slot released, attempt burned.
+    const failed = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    await quotaRepo.failParse(quotaUserId, budgetId, failed!.id, 'unreadable');
+    // A second scan takes the single lifetime slot.
+    const live = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    expect(live).not.toBeNull();
+
+    // At the scan cap the guarded F->P flip refuses atomically; the row
+    // stays failed and the ledger stays uncharged.
+    expect(
+      await quotaRepo.resetForRetry(
+        quotaUserId,
+        budgetId,
+        failed!.id,
+        scannerGuard,
+      ),
+    ).toBeNull();
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(1);
+
+    // Once the slot releases (the live scan fails too), the retry passes and
+    // re-reserves exactly one scan.
+    await quotaRepo.failParse(quotaUserId, budgetId, live!.id, 'unreadable');
+    const retried = await quotaRepo.resetForRetry(
+      quotaUserId,
+      budgetId,
+      failed!.id,
+      scannerGuard,
+    );
+    expect(retried!.pst).toBe('P');
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(1);
+  });
+
+  test('guarded retry refuses at the attempt cap even with scan headroom (D3)', async () => {
+    const quotaRepo = createReceiptRepository({
+      firebaseUid: FIREBASE_UID(quotaUserId),
+    });
+    const guard = { scanLimit: 10, attemptLimit: 2, grantAt: null };
+    const scannerGuard = { ...guard, scannerPgUserId: quotaUserId };
+
+    // Two attempts, both failed: 0 live scans, the attempt cap is exhausted.
+    const failures = [];
+    for (let i = 0; i < 2; i++) {
+      const r = await quotaRepo.create(
+        quotaUserId,
+        budgetId,
+        { pst: 'P', createdBy: quotaUserId },
+        guard,
+      );
+      await quotaRepo.failParse(quotaUserId, budgetId, r!.id, 'unreadable');
+      failures.push(r!);
+    }
+
+    // Scan headroom exists (0 < 10) but re-entering parsing is refused: at
+    // the attempt cap, nothing may spend AI again.
+    expect(
+      await quotaRepo.resetForRetry(
+        quotaUserId,
+        budgetId,
+        failures[0].id,
+        scannerGuard,
+      ),
+    ).toBeNull();
+    expect(await quotaRepo.countQuotaUsage(quotaUserId, null)).toBe(0);
+    expect(await quotaRepo.countAttemptUsage(quotaUserId, null)).toBe(2);
   });
 });
 
@@ -730,7 +920,7 @@ describe('durable scan ledger (migration 077)', () => {
   });
 
   test('deleting a receipt does NOT refund the allowance', async () => {
-    const guard = { limit: 2, windowStart: null };
+    const guard = { scanLimit: 2, attemptLimit: 4, grantAt: null };
     const first = await repoFor().create(
       ledgerUserId,
       budgetId,
@@ -855,7 +1045,9 @@ describe('Receipt scan-cost gate (shared unified AI budget)', () => {
       totalCostCents: 50,
     });
     // 200 + 250 + 50 = 500c used vs the 500c cap: 0c remaining, refused.
+    // The refusal speaks credits, never dollars (v2 pricing D7).
     const refusal = await receiptScanCostGate(gateUserId);
-    expect(refusal).toContain('AI budget reached');
+    expect(refusal).toContain('Out of AI credits');
+    expect(refusal).not.toContain('$');
   });
 });

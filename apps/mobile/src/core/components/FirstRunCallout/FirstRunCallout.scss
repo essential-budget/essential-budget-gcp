@@ -1,0 +1,67 @@
+// FirstRunCallout: a floating hint that points at a control.
+//
+// NO STEP VARIABLE MAY BE USED HERE. Ionic 8 ships the step ramp
+// (`--ion-color-step-*`, `--ion-background-color-step-*`) only in its DARK and
+// high-contrast palette files; in default LIGHT mode none of those names is
+// defined at all, and this app's generator emits them only for custom themes.
+// A `var(--ion-color-step-N)` that resolves to nothing makes the whole
+// declaration invalid at computed-value time, so `border` computes to `none`
+// and `box-shadow` to `none`: the panel renders as a flat rectangle with no
+// edge, which is exactly how this callout first shipped. `--ion-color-medium`
+// is defined in Ionic's light core, in the dark palette, AND by the custom
+// theme generator, so it is the safe hairline color everywhere.
+//
+// The shadow is a neutral translucent scrim rather than a theme color, matching
+// the app's other floating panel (InfoPopover.css). It is not a theme lookup,
+// so it cannot silently lose to an unset variable the way a step color does.
+//
+// Sizes are em-based so the callout scales with the user's font-size setting.
+
+.first-run-callout {
+  z-index: 9999;
+  max-width: 20em;
+  padding: 1em;
+  // A hairline edge plus a soft drop shadow: without both, the panel is
+  // white-on-near-white in light mode and dark-on-near-black in dark mode, so
+  // it reads as part of the page instead of as a layer above it.
+  border: 1px solid var(--ion-color-medium);
+  border-radius: 0.5em;
+  background: var(--ion-background-color);
+  color: var(--ion-text-color);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+
+  // With strokeWidth passed as a prop (see the component), FloatingArrow
+  // renders TWO paths: first the clipped outline, then the fill on top of it.
+  // They must be colored separately, and a value set on the <svg> is no use:
+  // each path carries its own `fill` / `stroke` presentation attribute, and an
+  // attribute on the element beats a value inherited from the parent. That is
+  // why an earlier `stroke` on the svg silently did nothing.
+  &__arrow {
+    // The outline: border color, on the two slanted sides only (clipped).
+    path:first-of-type {
+      fill: none;
+      stroke: var(--ion-color-medium);
+    }
+
+    // The fill sits on top, hiding the outline's inner half so the visible
+    // edge matches the panel's 1px border. It is STROKED IN THE BACKGROUND
+    // COLOR on purpose (what FloatingArrow does when it owns the fill): that
+    // stroke paints over the panel's own top border where the arrow's base
+    // meets it, so the triangle opens into the panel instead of being closed
+    // off by a hairline. The outline path's width already compensates for it.
+    path:last-of-type {
+      fill: var(--ion-background-color);
+      stroke: var(--ion-background-color);
+    }
+  }
+
+  &__message {
+    margin: 0 0 0.5em;
+    font-size: 0.9em;
+    line-height: 1.5;
+  }
+
+  ion-button {
+    margin: 0;
+  }
+}

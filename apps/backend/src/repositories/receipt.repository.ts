@@ -3,6 +3,8 @@ import {
   createReceiptEvent,
   createReceiptBulkEvents,
   createReceiptBatchEvent,
+  createReceiptSyncEvent,
+  type ReceiptSyncEventData,
 } from '../types/events';
 import { VersionConflictError } from '../errors/version-conflict.error';
 import { ReceiptAdjustLinkError } from '../errors/receipt.errors';
@@ -177,15 +179,43 @@ export interface CreateReceiptData {
 
 /**
  * Atomic scan-quota guard for create() (plan 7.11: no overspend under
- * parallel scans). A pending parse ('P') reserves a slot, success ('C')
- * consumes it, failure ('F') releases it - so failures never cost quota
- * while the count stays raceproof inside the INSERT statement itself.
+ * parallel scans; v2 pricing D1/D3: lifetime caps from the grant epoch).
+ * A pending parse ('P') reserves a scan slot, success ('C') consumes it,
+ * failure ('F') releases the scan but still counts as an ATTEMPT - so
+ * failures never cost the visible allowance while the attempt cap bounds
+ * the real AI spend, and both counts stay raceproof inside the INSERT
+ * statement itself.
  */
 export interface ReceiptQuotaGuard {
-  /** Maximum reserved+consumed scans inside the window. */
-  limit: number;
-  /** Window start (monthly quota) or null for lifetime quota. */
-  windowStart: Date | null;
+  /** Maximum reserved+consumed scans ('P'/'C') at/after the grant epoch. */
+  scanLimit: number;
+  /** Maximum parse attempts ('P'/'C'/'F') at/after the grant epoch. */
+  attemptLimit: number;
+  /** Grant epoch (users.free_scan_grant_at). Null counts every ledger row -
+   * the conservative fallback for a missing grant. */
+  grantAt: Date | null;
+}
+
+/**
+ * The dual-cap guard for a parse-(re)entering TRANSITION (keep H->P, retry
+ * F->P), bound to the SCANNER whose usage-ledger row the migration-077 sync
+ * trigger will flip: receipts.created_by_user_id ("quota is the scanner's
+ * own", 7.8), who is not always the caller on a shared budget. Routes
+ * resolve the scanner from the receipt, then their tier via getQuotaContext.
+ */
+export interface ScannerQuotaGuard extends ReceiptQuotaGuard {
+  /** Ledger owner (receipts.created_by_user_id). */
+  scannerPgUserId: string;
+}
+
+/**
+ * Batch retry guard set: one entry per distinct scanner among the batch's
+ * failed rows. `quota: null` means that scanner has no count cap (premium);
+ * rows whose scanner has NO entry are conservatively left untouched.
+ */
+export interface BatchScannerGuard {
+  scannerPgUserId: string;
+  quota: ReceiptQuotaGuard | null;
 }
 
 export class ReceiptRepository extends BaseRepository<Receipt> {
@@ -255,6 +285,46 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   }
 
   /**
+   * The free tier's dual lifetime caps as ONE SQL condition (v2 pricing
+   * D1/D3): scans = ledger rows in ('P','C'), attempts = ('P','C','F'), both
+   * at/after the grant epoch, each `COUNT(*) < limit`. Embedded in the
+   * mutating statement itself so enforcement is atomic with the state change
+   * it gates. Used by the upload INSERT and by EVERY parse-(re)entering
+   * transition (keep H->P, retry F->P): the migration-077 sync trigger flips
+   * those ledger rows to 'P', so an unguarded transition would consume
+   * allowance past the caps (a held stockpile or failed retries would become
+   * a free bypass of the lifetime grant).
+   */
+  private freeCapGuardSql(scannerPgUserId: string, quota: ReceiptQuotaGuard) {
+    return this.sqlClient`(
+        SELECT COUNT(*) FROM receipt_scan_usage q
+        WHERE q.user_id = ${scannerPgUserId}::uuid
+          AND q.status IN ('P', 'C')
+          ${quota.grantAt ? this.sqlClient`AND q.created_at >= ${quota.grantAt}` : this.sqlClient``}
+      ) < ${quota.scanLimit} AND (
+        SELECT COUNT(*) FROM receipt_scan_usage q
+        WHERE q.user_id = ${scannerPgUserId}::uuid
+          AND q.status IN ('P', 'C', 'F')
+          ${quota.grantAt ? this.sqlClient`AND q.created_at >= ${quota.grantAt}` : this.sqlClient``}
+      ) < ${quota.attemptLimit}`;
+  }
+
+  /**
+   * Serialize the scanner's quota writers. The usage ledger is written by
+   * AFTER triggers, so under READ COMMITTED a concurrent guarded statement
+   * cannot see an uncommitted reservation - two writes at the cap boundary
+   * could both pass `COUNT(*) < limit`. Every guarded statement (upload
+   * INSERT, keep, retry) takes this transaction-scoped per-scanner advisory
+   * lock first, so the second writer blocks until the first commits and then
+   * counts its ledger row.
+   */
+  private async lockScannerQuota(scannerPgUserId: string): Promise<void> {
+    await this.sqlClient`
+      SELECT pg_advisory_xact_lock(hashtextextended(${scannerPgUserId}::text, 0))
+    `;
+  }
+
+  /**
    * Create a receipt row. Phase 1 surface for tests and backup restore;
    * the Phase 2 upload route persists through this too (D8: the row exists
    * with pst='P' before any parse).
@@ -314,30 +384,20 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       )
       ${
         quota
-          ? this.sqlClient`AND (
-        SELECT COUNT(*) FROM receipt_scan_usage q
-        WHERE q.user_id = ${data.createdBy ?? pgUserId}::uuid
-          AND q.status IN ('P', 'C')
-          ${quota.windowStart ? this.sqlClient`AND q.created_at >= ${quota.windowStart}` : this.sqlClient``}
-      ) < ${quota.limit}`
+          ? this
+              .sqlClient`AND ${this.freeCapGuardSql(data.createdBy ?? pgUserId, quota)}`
           : this.sqlClient``
       }
       RETURNING *
     `;
 
-    // Quota enforcement must be ATOMIC. The usage-ledger row is written by an
-    // AFTER INSERT trigger, so under READ COMMITTED it is invisible to a
-    // concurrent transaction until commit - two parallel scans at the boundary
-    // could otherwise both pass `COUNT(*) < limit`. Serialize per user with a
-    // transaction-scoped advisory lock taken before the insert, so a second
-    // concurrent scan blocks until the first commits and then sees its ledger
-    // row. Non-quota callers (e.g. backup restore) skip the lock entirely.
+    // Quota enforcement must be ATOMIC: the embedded guard plus the
+    // per-scanner advisory lock (see lockScannerQuota for the trigger
+    // visibility race it closes). Non-quota callers (e.g. backup restore)
+    // skip the lock entirely.
     const [row] = quota
       ? await this.executeInTransaction(async () => {
-          const lockKey = data.createdBy ?? pgUserId;
-          await this.sqlClient`
-            SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))
-          `;
+          await this.lockScannerQuota(data.createdBy ?? pgUserId);
           return insertReceipt();
         })
       : await insertReceipt();
@@ -708,21 +768,43 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   // ==========================================================================
 
   /**
-   * Reserved + consumed scans for a user ('P' reserves, 'C' consumes).
+   * Reserved + consumed scans for a user ('P' reserves, 'C' consumes),
+   * at/after `since` (the lifetime grant epoch; null counts everything).
    * Reads the durable receipt_scan_usage ledger (migration 077,
    * trigger-maintained) so deleting a receipt does NOT refund the
    * allowance - the AI spend already happened, like ai_usage.
    */
   async countQuotaUsage(
     scannerPgUserId: string,
-    windowStart: Date | null,
+    since: Date | null,
   ): Promise<number> {
     // row-security-ignore: counts only the caller's own ledger rows
     const [row] = await this.sqlClient<Array<{ count: string }>>`
       SELECT COUNT(*) as count FROM receipt_scan_usage q
       WHERE q.user_id = ${scannerPgUserId}::uuid
         AND q.status IN ('P', 'C')
-        ${windowStart ? this.sqlClient`AND q.created_at >= ${windowStart}` : this.sqlClient``}
+        ${since ? this.sqlClient`AND q.created_at >= ${since}` : this.sqlClient``}
+    `;
+    return Number(row?.count ?? 0);
+  }
+
+  /**
+   * Parse ATTEMPTS for a user at/after `since` (v2 pricing D3): every ledger
+   * row that reached a parse - pending ('P'), consumed ('C'), or failed
+   * ('F'). A failed parse releases its scan slot but keeps costing an
+   * attempt, so unreadable-photo loops are bounded. Held rows ('H') never
+   * parsed and count as neither.
+   */
+  async countAttemptUsage(
+    scannerPgUserId: string,
+    since: Date | null,
+  ): Promise<number> {
+    // row-security-ignore: counts only the caller's own ledger rows
+    const [row] = await this.sqlClient<Array<{ count: string }>>`
+      SELECT COUNT(*) as count FROM receipt_scan_usage q
+      WHERE q.user_id = ${scannerPgUserId}::uuid
+        AND q.status IN ('P', 'C', 'F')
+        ${since ? this.sqlClient`AND q.created_at >= ${since}` : this.sqlClient``}
     `;
     return Number(row?.count ?? 0);
   }
@@ -893,6 +975,32 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         this.firebaseUid,
         budgetId,
         { batchId, counts },
+        this.correlationId,
+        sharedUsers,
+      ),
+    );
+  }
+
+  /**
+   * Publish a sync job event (slice S4). Called by the sync job OUTSIDE any
+   * transaction, so publishEvent goes straight to Redis and fans out to
+   * every instance's connected clients. Routed to all budget members.
+   * No-op without a firebaseUid (system/test contexts).
+   */
+  async publishSyncEvent(
+    operation: 'progress' | 'complete',
+    pgUserId: string,
+    budgetId: string,
+    data: ReceiptSyncEventData,
+  ): Promise<void> {
+    if (!this.firebaseUid) return;
+    const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
+    await this.publishEvent(
+      createReceiptSyncEvent(
+        operation,
+        this.firebaseUid,
+        budgetId,
+        data,
         this.correlationId,
         sharedUsers,
       ),
@@ -1115,14 +1223,25 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     });
   }
 
-  /** Retry affordance: F -> P (image already in Storage; no re-upload). */
+  /**
+   * Retry affordance: F -> P (image already in Storage; no re-upload).
+   *
+   * A failed row RELEASED its scan slot ('F'), so flipping it back to 'P'
+   * re-reserves one on the scanner's ledger (migration-077 sync trigger).
+   * For a free scanner the caller MUST pass `quota` so both lifetime caps
+   * (D1/D3) gate the flip atomically - unguarded, failed attempts could be
+   * converted into successful scans past the caps. Null result = the row is
+   * not 'F' anymore OR the guard refused (the route disambiguates by
+   * re-counting).
+   */
   async resetForRetry(
     pgUserId: string,
     budgetId: string,
     receiptId: string,
+    quota?: ScannerQuotaGuard,
   ): Promise<Receipt | null> {
-    // toctou-ignore: UPDATE with atomic EXISTS + state-machine guard embedded
-    const [row] = await this.sqlClient<ReceiptRow[]>`
+    // toctou-ignore: UPDATE with atomic EXISTS + state-machine + cap guards embedded
+    const flip = () => this.sqlClient<ReceiptRow[]>`
       UPDATE receipts r
       SET parse_status = 'P', parse_error = NULL, version = r.version + 1
       WHERE r.id = ${receiptId}::uuid
@@ -1135,8 +1254,21 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
             AND ba.accepted_at IS NOT NULL
             AND ba.permission IN ('edit', 'owner')
         )
+        ${
+          quota
+            ? this
+                .sqlClient`AND r.created_by_user_id = ${quota.scannerPgUserId}::uuid
+        AND ${this.freeCapGuardSql(quota.scannerPgUserId, quota)}`
+            : this.sqlClient``
+        }
       RETURNING r.*
     `;
+    const [row] = quota
+      ? await this.executeInTransaction(async () => {
+          await this.lockScannerQuota(quota.scannerPgUserId);
+          return flip();
+        })
+      : await flip();
     if (!row) return null;
     await this.publishReceiptUpdates(pgUserId, budgetId, [row]);
     return this.transformToFrontend(row);
@@ -1145,17 +1277,24 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   /**
    * Triage "Keep" for a held near-duplicate (Plan 3 B-2): H -> P and clear
    * the duplicate flag, so the row enters parsing as a real scan (the
-   * ledger sync trigger reserves quota only now). The post-parse fingerprint
-   * check re-evaluates duplicate_of from scratch. Per-entity SSE stays
-   * suppressed (batch row); the route emits batch progress.
+   * ledger sync trigger reserves quota only now). Because that flip is the
+   * moment a held row FIRST consumes allowance (a fresh scan AND attempt),
+   * the caller MUST pass `quota` for a free scanner so both lifetime caps
+   * (D1/D3) gate it atomically - unguarded, batch-held duplicates would be a
+   * cap-free stockpile convertible into unlimited parses. Null result = not
+   * held anymore OR the guard refused (the route disambiguates by
+   * re-counting). The post-parse fingerprint check re-evaluates duplicate_of
+   * from scratch. Per-entity SSE stays suppressed (batch row); the route
+   * emits batch progress.
    */
   async keepHeldReceipt(
     pgUserId: string,
     budgetId: string,
     receiptId: string,
+    quota?: ScannerQuotaGuard,
   ): Promise<Receipt | null> {
-    // toctou-ignore: UPDATE with atomic EXISTS + state-machine guard embedded
-    const [row] = await this.sqlClient<ReceiptRow[]>`
+    // toctou-ignore: UPDATE with atomic EXISTS + state-machine + cap guards embedded
+    const flip = () => this.sqlClient<ReceiptRow[]>`
       UPDATE receipts r
       SET parse_status = 'P',
           parse_error = NULL,
@@ -1171,39 +1310,160 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
             AND ba.accepted_at IS NOT NULL
             AND ba.permission IN ('edit', 'owner')
         )
+        ${
+          quota
+            ? this
+                .sqlClient`AND r.created_by_user_id = ${quota.scannerPgUserId}::uuid
+        AND ${this.freeCapGuardSql(quota.scannerPgUserId, quota)}`
+            : this.sqlClient``
+        }
       RETURNING r.*
     `;
+    const [row] = quota
+      ? await this.executeInTransaction(async () => {
+          await this.lockScannerQuota(quota.scannerPgUserId);
+          return flip();
+        })
+      : await flip();
     if (!row) return null;
     return this.transformToFrontend(row);
   }
 
   /**
-   * Triage "Retry all" for a batch (Plan 3 B-2): every failed row F -> P.
+   * Distinct scanners (created_by_user_id) among a batch's failed rows, so
+   * the retry route can resolve each scanner's quota context BEFORE the
+   * guarded F -> P flips. Restored NULL-creator rows have no ledger row and
+   * need no guard, so they are not listed.
+   */
+  async listBatchFailedScanners(
+    pgUserId: string,
+    budgetId: string,
+    batchId: string,
+  ): Promise<string[]> {
+    const rows = await this.sqlClient<Array<{ created_by_user_id: string }>>`
+      SELECT DISTINCT r.created_by_user_id FROM receipts r
+      INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+      WHERE r.budget_id = ${budgetId}::uuid
+        AND r.upload_batch_id = ${batchId}::uuid
+        AND r.parse_status = 'F'
+        AND r.created_by_user_id IS NOT NULL
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND ba.permission IN ('edit', 'owner')
+    `;
+    return rows.map((r) => r.created_by_user_id);
+  }
+
+  /**
+   * Triage "Retry all" for a batch (Plan 3 B-2): failed rows F -> P.
    * Returns the reset rows (with image paths) so the caller re-enqueues the
    * parses. Per-entity SSE suppressed (batch rows); route emits progress.
+   *
+   * Each F -> P flip re-reserves that row's SCANNER's scan slot (D1/D3), so
+   * the route passes `scannerGuards` - one entry per distinct scanner among
+   * the failed rows (see listBatchFailedScanners), `quota: null` for a
+   * premium scanner. Free scanners' rows are flipped ONE STATEMENT AT A TIME
+   * with the dual-cap guard embedded: the ledger sync trigger fires when each
+   * statement completes, so every next guard counts the previous flip and a
+   * nearly-full cap admits only as many retries as slots remain (a single
+   * multi-row UPDATE would let a whole batch through one remaining slot,
+   * because all its AFTER triggers fire at statement end). Rows whose scanner
+   * has no guard entry (mid-flight race) are conservatively left untouched.
+   * Omitting `scannerGuards` skips quota enforcement entirely (test-only
+   * surface; the route always passes the resolved guards).
    */
   async resetBatchFailedForRetry(
     pgUserId: string,
     budgetId: string,
     batchId: string,
+    scannerGuards?: BatchScannerGuard[],
   ): Promise<Receipt[]> {
-    // toctou-ignore: UPDATE with atomic EXISTS + state-machine guard embedded
-    const rows = await this.sqlClient<ReceiptRow[]>`
-      UPDATE receipts r
-      SET parse_status = 'P', parse_error = NULL, version = r.version + 1
-      WHERE r.budget_id = ${budgetId}::uuid
-        AND r.upload_batch_id = ${batchId}::uuid
-        AND r.parse_status = 'F'
-        AND EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = r.budget_id
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-      RETURNING r.*
-    `;
-    return rows.map((r) => this.transformToFrontend(r));
+    if (!scannerGuards) {
+      // toctou-ignore: UPDATE with atomic EXISTS + state-machine guard embedded
+      const rows = await this.sqlClient<ReceiptRow[]>`
+        UPDATE receipts r
+        SET parse_status = 'P', parse_error = NULL, version = r.version + 1
+        WHERE r.budget_id = ${budgetId}::uuid
+          AND r.upload_batch_id = ${batchId}::uuid
+          AND r.parse_status = 'F'
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = r.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+        RETURNING r.*
+      `;
+      return rows.map((r) => this.transformToFrontend(r));
+    }
+
+    const quotaByScanner = new Map(
+      scannerGuards.map((g) => [g.scannerPgUserId, g.quota]),
+    );
+    return this.executeInTransaction(async () => {
+      // Deterministic lock order so concurrent guarded writers cannot
+      // deadlock; only capped (free) scanners need serializing.
+      const guarded = scannerGuards
+        .filter((g) => g.quota !== null)
+        .map((g) => g.scannerPgUserId)
+        .sort();
+      for (const scannerPgUserId of guarded) {
+        await this.lockScannerQuota(scannerPgUserId);
+      }
+
+      // The batch's failed rows, RLS-scoped, oldest first (deterministic
+      // partial fills at the cap boundary).
+      const failed = await this.sqlClient<
+        Array<{ id: string; created_by_user_id: string | null }>
+      >`
+        SELECT r.id, r.created_by_user_id FROM receipts r
+        INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
+        WHERE r.budget_id = ${budgetId}::uuid
+          AND r.upload_batch_id = ${batchId}::uuid
+          AND r.parse_status = 'F'
+          AND ba.shared_with_user_id = ${pgUserId}::uuid
+          AND ba.accepted_at IS NOT NULL
+          AND ba.permission IN ('edit', 'owner')
+        ORDER BY r.created_at, r.id
+      `;
+
+      const rows: ReceiptRow[] = [];
+      for (const row of failed) {
+        // NULL creator (restored rows): no ledger row, nothing to cap.
+        // Unresolved creator (raced in after the route's scanner listing):
+        // skip rather than flip unguarded.
+        const quota =
+          row.created_by_user_id === null
+            ? null
+            : quotaByScanner.get(row.created_by_user_id);
+        if (quota === undefined) continue;
+        // toctou-ignore: UPDATE with atomic EXISTS + state-machine + cap guards embedded
+        const [reset] = await this.sqlClient<ReceiptRow[]>`
+          UPDATE receipts r
+          SET parse_status = 'P', parse_error = NULL, version = r.version + 1
+          WHERE r.id = ${row.id}::uuid
+            AND r.budget_id = ${budgetId}::uuid
+            AND r.parse_status = 'F'
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = r.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
+            ${
+              quota
+                ? this
+                    .sqlClient`AND ${this.freeCapGuardSql(row.created_by_user_id!, quota)}`
+                : this.sqlClient``
+            }
+          RETURNING r.*
+        `;
+        if (reset) rows.push(reset);
+      }
+      return rows.map((r) => this.transformToFrontend(r));
+    });
   }
 
   /**

@@ -12,6 +12,8 @@
  * - Vision: https://cloud.google.com/vision/pricing
  */
 
+import { AI_CREDITS_MONTHLY, CENTS_PER_AI_CREDIT } from '@my-eb-app/shared';
+
 export interface ModelPricing {
   promptCentsPerMillion: number;
   completionCentsPerMillion: number;
@@ -335,7 +337,9 @@ export function getModelMaxOutputTokens(model: string): number {
 }
 
 /**
- * Format cost for display
+ * Format a cent cost as a dollar string for INTERNAL LOGS ONLY (correlation
+ * traces, cost telemetry). Never send this to a client: user-facing AI
+ * allowance surfaces speak credits, not dollars (v2 pricing D7).
  */
 export function formatCost(cents: number): string {
   return `$${(cents / 100).toFixed(4)}`;
@@ -354,29 +358,42 @@ export function formatCost(cents: number): string {
  * secondary cost backstop, not a feature grant: the general-AI endpoints (AI
  * budget create, AI budget analyze) are premium-gated, and the unified dollar
  * budget below is the primary cap. A free user only spends tokens on receipt
- * scans (bounded first by their 5/month scan count), so they normally stay far
- * under this allowance.
+ * scans (bounded first by their 10 lifetime scans / 20 attempts, v2 pricing
+ * D1/D3), so they normally stay far under this allowance.
  */
 /**
- * Monthly AI budget in cents for premium subscribers ($5.00). This is the
- * SINGLE hard cap on all metered AI: general AI (budget create/analyze),
- * receipt scanning, and recipe scanning all draw from it, so a user chooses how
- * to spend their allowance. The per-tier token limit below remains as a
- * secondary backstop against pathological single-request token bursts.
+ * Monthly AI budget in cents. This is the SINGLE hard cap on all metered AI:
+ * general AI (budget create/analyze), receipt scanning, and recipe scanning
+ * all draw from it, so a user chooses how to spend their allowance. The
+ * per-tier token limit below remains as a secondary backstop against
+ * pathological single-request token bursts.
+ *
+ * DERIVED from the shared user-facing allowance (v2 pricing D7: the user
+ * sees "500 AI credits/month", 1 credit = 1 cent internally), so the
+ * enforced cap can never drift from the advertised number. User-facing
+ * surfaces must present this only as credits, never dollars.
  */
-export const MONTHLY_AI_BUDGET_CENTS = 500;
+export const MONTHLY_AI_BUDGET_CENTS = AI_CREDITS_MONTHLY * CENTS_PER_AI_CREDIT;
 
 const DEFAULT_PREMIUM_TOKEN_LIMIT = 1_000_000;
 const DEFAULT_FREE_TOKEN_LIMIT = 100_000;
 
 /**
  * AI usage endpoint label for receipt OCR scans. Receipt scans draw from the
- * same unified monthly dollar budget (MONTHLY_AI_BUDGET_CENTS) as all other
- * metered AI; this label is used to attribute scan cost for analytics and to
- * keep the free tier's separate 5-scan count on-ramp (the count, not the
- * dollars, is what bounds a free user first).
+ * same unified monthly budget (MONTHLY_AI_BUDGET_CENTS) as all other metered
+ * AI; this label is used to attribute scan cost for analytics and to keep the
+ * free tier's separate lifetime scan count on-ramp (the count, not the
+ * credits, is what bounds a free user first).
  */
 export const RECEIPT_SCAN_AI_ENDPOINT = 'receipt-parse';
+
+/**
+ * AI usage endpoint label for the Sync engine's build call (slice S4). The
+ * pro-tier call draws the same unified monthly budget; the label routes the
+ * model via TRACKED_AI_ENDPOINT_FEATURES ('receipt-budget-build' ->
+ * gemini-3.1-pro-preview) and attributes its cost for analytics.
+ */
+export const RECEIPT_BUDGET_BUILD_AI_ENDPOINT = 'receipt-budget-build';
 
 function parseTokenLimit(envName: string, fallback: number): number {
   const limit = process.env[envName];

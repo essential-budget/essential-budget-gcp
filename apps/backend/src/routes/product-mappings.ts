@@ -27,6 +27,7 @@ import { jsonValidator } from '../utils/validation-helpers';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
 import { suggestProductMappings } from '../services/shopping/product-mapping-suggest.service';
+import { clearProductSkipsForMappings } from '../services/receipt-sync-rule-hooks';
 import {
   SetProductMappingSchema,
   BulkSetProductMappingsSchema,
@@ -76,6 +77,13 @@ productMappingsApp.put(
       const repo = createProductMappingRepository(getRepositoryOptions(c));
       const mapping = await repo.upsertMapping(pgUserId, budgetId, input);
       if (!mapping) return c.json({ error: 'Flow not found in budget' }, 404);
+      // The mapping is now the durable verdict (E8): clear any AI skip rule
+      // so a later unmap re-opens the product. Non-fatal hook.
+      await clearProductSkipsForMappings(
+        { pgUserId, budgetId },
+        [mapping],
+        getRepositoryOptions(c),
+      );
       return c.json(mapping);
     } catch (error) {
       console.error('Error saving product mapping:', error);
@@ -100,6 +108,13 @@ productMappingsApp.put(
     try {
       const repo = createProductMappingRepository(getRepositoryOptions(c));
       const result = await repo.upsertMany(pgUserId, budgetId, mappings);
+      // Clear AI skip rules for the SAVED rows only (E8); skipped inputs
+      // wrote no verdict. Non-fatal hook.
+      await clearProductSkipsForMappings(
+        { pgUserId, budgetId },
+        result.mappings,
+        getRepositoryOptions(c),
+      );
       return c.json(result);
     } catch (error) {
       console.error('Error bulk-saving product mappings:', error);

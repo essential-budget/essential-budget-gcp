@@ -354,6 +354,9 @@ describe('User Account Management', () => {
           usedCents: number;
           limitCents: number;
           remainingCents: number;
+          creditsUsed: number;
+          creditsLimit: number;
+          creditsRemaining: number;
         };
         subscription: {
           subscriptionStatus: string;
@@ -379,6 +382,14 @@ describe('User Account Management', () => {
       expect(response.data.settings.maxEvtDay).toBe(4);
       expect(response.data.aiQuota.limitCents).toBeGreaterThan(0);
       expect(response.data.aiQuota.remainingCents).toBeGreaterThanOrEqual(0);
+      // The user-facing credit view rides alongside the internal cents
+      // (v2 pricing D7): drift-free (used + remaining = limit) and sized by
+      // the advertised 500-credit monthly allowance.
+      expect(response.data.aiQuota.creditsLimit).toBe(500);
+      expect(
+        response.data.aiQuota.creditsUsed +
+          response.data.aiQuota.creditsRemaining,
+      ).toBe(response.data.aiQuota.creditsLimit);
       expect(response.data.subscription.isPremium).toBe(true);
       expect(response.data.subscription.subscriptionTier).toBe('premium');
     });

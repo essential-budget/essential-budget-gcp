@@ -1,0 +1,16 @@
+// HelpAccordion outer spacing.
+//
+// The margin lives here rather than as an inline style so a caller can override
+// it with a class (inline styles cannot be overridden by CSS). The default
+// suits a dialog, where the explainer floats above form content.
+
+.help-accordion {
+  margin: 0 0 16px;
+
+  // For a surface whose next element brings its own separation (the Receipts
+  // list starts with its own row divider), so the default margin reads as dead
+  // space above the content.
+  &--flush {
+    margin-bottom: 0;
+  }
+}

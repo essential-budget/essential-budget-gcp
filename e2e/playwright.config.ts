@@ -58,6 +58,11 @@ const BACKEND_ENV = {
     __dirname,
     'fixtures/receipt-parse-fixtures.json',
   ),
+  // The Sync engine's pro-tier build call is stubbed the same way (S7): a
+  // deterministic response generated from the REAL build input, validated by
+  // the REAL strict validator - e2e never spends AI credits and the whole
+  // job/cache/apply path stays live.
+  E2E_STUB_BUILD: '1',
   RECEIPT_STORAGE_DIR: E2E_RECEIPT_STORAGE_DIR,
   // Relax the monthly budget-creation cap (premium 10 / free 3): the suite
   // builds many budgets for a few fixed users against a long-lived DB, so the
@@ -70,6 +75,7 @@ const BACKEND_ENV = {
   PADDLE_CREDITS_250_PRICE_ID: 'e2e-price-250',
   PADDLE_CREDITS_500_PRICE_ID: 'e2e-price-500',
   PADDLE_CREDITS_1000_PRICE_ID: 'e2e-price-1000',
+  PADDLE_AI_CREDITS_PRICE_ID: 'e2e-price-ai-500',
   // Plaid is never contacted in e2e. These exist only so `new PlaidService()`
   // can be constructed: without them the constructor throws and
   // GET /api/plaid/balances answers 500, which hides the Bank Connection

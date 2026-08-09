@@ -90,10 +90,18 @@ exporting the real env vars before running.
   through the real parse pipeline (stubbed vision) and backdate it via the
   review PATCH, so one image can seed many distinct eligible receipts. Used
   by `user-flows/receipt-first-journey.spec.ts`, the receipt-first unicorn
-  journey (welcome fork -> collecting -> threshold -> exact deterministic
-  build -> update revision); its classic counterpart is
+  journey (welcome fork -> sync with the AI build stubbed -> review -> apply
+  with backdated History); its classic counterpart is
   `user-flows/classic-budget-regression.spec.ts` (classic tabs, More menu,
   and onboarding unchanged).
+- **Receipt-first staging** (`utils/receipt-first-staging.ts`): the single
+  home for the receipts-first fixture vocabulary - which fixture image is
+  which merchant (`WALMART_FIXTURE`, `CAFE_FIXTURE`) and the run-relative
+  month anchor (`monthFirst`) every seeded date is built from - plus the
+  ready-to-build staging walk the marketing captures use. The journey spec
+  and the documentation captures stage their own walks but import the
+  fixtures and the anchor from here, so all three always describe the same
+  period grid.
 
 ## Working agreements
 
@@ -109,6 +117,14 @@ exporting the real env vars before running.
 4. **Determinism over sleeps.** Wait on conditions (network response,
    element state, SSE-driven UI change), never fixed timeouts, except where
    the assertion is about time itself (confirmation-timer tests).
+5. **One copy of every helper.** A spec must never re-declare something
+   `utils/` already exports: import it, or give the local one a different
+   name. Nothing lints or type-checks `e2e/`, so two copies of a helper drift
+   apart silently - one suite moves, the other keeps asserting the old
+   behavior, and neither fails. `scripts/dev/check-e2e-util-duplication.ts`
+   enforces this (it runs inside `bun run verify`, so the loop gate's static
+   leg catches it) and self-tests first, so a detector that stops matching
+   fails loudly instead of reading as green.
 
 ## Determinism (no flaky tests)
 

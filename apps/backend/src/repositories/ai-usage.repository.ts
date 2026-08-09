@@ -15,6 +15,8 @@
 import { sql } from '../db/config';
 import { redisService } from '../services/redis';
 import { createAiQuotaChangeEvent } from '../types/events';
+import { createAiCreditRepository } from './ai-credit.repository';
+import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import {
   anniversaryWindowStart,
   anniversaryWindowEnd,
@@ -105,13 +107,27 @@ export interface UserMonthlyUsage {
 
 export interface MonthlyBudgetCheck {
   allowed: boolean;
+  /**
+   * Window spend attributed to the MONTHLY allowance only (v2 pricing D8):
+   * premium AI spend minus this window's purchased-credit draws. Never
+   * counts spend that purchased credits already covered.
+   */
   usedCents: number;
+  /** The monthly allowance in cents (unchanged by purchased credits). */
   limitCents: number;
+  /**
+   * TOTAL spendable cents right now: monthly headroom PLUS the purchased
+   * balance. Gates compare per-call estimates against this.
+   */
   remainingCents: number;
   textCostCents: number;
   imageCostCents: number;
   requestCount: number;
   imageCount: number;
+  /** Purchased AI-credit balance in cents, floored at 0 (D8 rollover). */
+  purchasedBalanceCents: number;
+  /** Purchased cents drawn this window (the meter's extra-segment fill). */
+  purchasedDrawnWindowCents: number;
   /** First instant of the current allowance window (see getAllowanceWindow). */
   windowStart: Date;
   /** The moment the allowance resets: the next monthly anniversary. */
@@ -129,11 +145,53 @@ export interface AllowanceWindow {
 
 export class AIUsageRepository {
   /**
+   * Query client seam: the global pool by default, injectable for unit tests
+   * and transactions (the table-function-queries pattern - a process-global
+   * mock of db/config would poison every other suite in the shared test
+   * process).
+   */
+  private readonly sqlClient: typeof sql;
+
+  constructor(sqlClient: typeof sql = sql) {
+    this.sqlClient = sqlClient;
+  }
+
+  /**
+   * After premium-billed spend is recorded, draw any over-allowance overflow
+   * from the user's purchased AI-credit balance (v2 pricing D8: monthly
+   * credits spend first, purchased credits cover the rest). The SQL function
+   * is advisory-locked, catch-up (a previously missed draw is folded into
+   * the next call's overflow within the window) and balance-capped, so this
+   * single choke point behind every premium usage insert keeps the ledger
+   * consistent without any caller changes. Best-effort like the usage insert
+   * itself: a failure is logged, never thrown, and self-heals on the next
+   * premium call in the window.
+   */
+  private async drawPurchasedOverflow(
+    userId: string,
+    billingSource: BillingSource | undefined,
+    costCents: number,
+  ): Promise<void> {
+    if ((billingSource ?? 'premium') !== 'premium' || costCents <= 0) return;
+    try {
+      const window = await this.getAllowanceWindow(userId);
+      await createAiCreditRepository({
+        sqlClient: this.sqlClient,
+      }).drawPurchasedCredits(userId, MONTHLY_AI_BUDGET_CENTS, window.start);
+    } catch (error) {
+      console.error(
+        '[AI Usage] Failed to draw purchased AI credits (will catch up on the next premium call):',
+        error,
+      );
+    }
+  }
+
+  /**
    * Record AI text generation usage for a user
    */
   async recordUsage(usage: AIUsageEntry): Promise<void> {
     try {
-      await sql`
+      await this.sqlClient`
         INSERT INTO ai_usage (
           user_id,
           endpoint,
@@ -196,6 +254,14 @@ export class AIUsageRepository {
       console.log(
         `[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)})${thinkingInfo}, Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})${cacheInfo}`,
       );
+
+      // Purchased-credit draw order (D8): settle any over-allowance overflow
+      // against the rollover balance right behind the spend it covers.
+      await this.drawPurchasedOverflow(
+        usage.userId,
+        usage.billingSource,
+        usage.totalCostCents,
+      );
     } catch (error) {
       console.error('[AI Usage] Failed to record usage:', error);
       // Don't throw - we don't want to break the AI request if logging fails
@@ -207,7 +273,7 @@ export class AIUsageRepository {
    */
   async recordImageUsage(usage: ImageUsageEntry): Promise<void> {
     try {
-      await sql`
+      await this.sqlClient`
         INSERT INTO ai_usage (
           user_id,
           endpoint,
@@ -248,6 +314,13 @@ export class AIUsageRepository {
       const formatCost = (cents: number) => `$${(cents / 100).toFixed(4)}`;
       console.log(
         `[AI Usage] [${usage.correlationId || 'unknown'}] Recorded IMAGE: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model} - ${usage.imageCount} image(s) (${formatCost(usage.costCents)})`,
+      );
+
+      // Purchased-credit draw order (D8), same choke point as recordUsage.
+      await this.drawPurchasedOverflow(
+        usage.userId,
+        usage.billingSource,
+        usage.costCents,
       );
     } catch (error) {
       console.error('[AI Usage] Failed to record image usage:', error);
@@ -316,7 +389,7 @@ export class AIUsageRepository {
     now: Date = new Date(),
   ): Promise<AllowanceWindow> {
     // row-security-ignore: Query filtered by authenticated user_id
-    const [row] = await sql<
+    const [row] = await this.sqlClient<
       Array<{
         signup_at: Date | null;
         premium_at: Date | null;
@@ -373,7 +446,7 @@ export class AIUsageRepository {
       } satisfies AllowanceWindow;
     });
     try {
-      const result = await sql<
+      const result = await this.sqlClient<
         Array<{
           allowed: boolean;
           used_cents: string;
@@ -383,6 +456,8 @@ export class AIUsageRepository {
           image_cost_cents: string;
           request_count: string;
           image_count: string;
+          purchased_balance_cents: string;
+          purchased_drawn_window_cents: string;
         }>
       >`
         SELECT * FROM fn_check_monthly_ai_budget(${userId}::UUID, ${limitCents}, ${window.start})
@@ -398,22 +473,32 @@ export class AIUsageRepository {
           imageCostCents: 0,
           requestCount: 0,
           imageCount: 0,
+          purchasedBalanceCents: 0,
+          purchasedDrawnWindowCents: 0,
           windowStart: window.start,
           resetsAt: window.resetsAt,
         };
       }
 
       const row = result[0];
+      // used_cents is the monthly-attributed spend (window premium spend
+      // minus this window's purchased-credit draws, migration 126).
       const usedCents = parseFloat(row.used_cents);
+      const purchasedBalanceCents = parseFloat(row.purchased_balance_cents);
       return {
-        allowed: usedCents <= limitCents,
+        // D8 draw order: blocked only when the monthly allowance is spent
+        // AND no purchased balance remains (mirrors the SQL function).
+        allowed: usedCents <= limitCents || purchasedBalanceCents > 0,
         usedCents,
         limitCents,
-        remainingCents: Math.max(0, limitCents - usedCents),
+        remainingCents:
+          Math.max(0, limitCents - usedCents) + purchasedBalanceCents,
         textCostCents: parseFloat(row.text_cost_cents),
         imageCostCents: parseFloat(row.image_cost_cents),
         requestCount: parseInt(row.request_count),
         imageCount: parseInt(row.image_count),
+        purchasedBalanceCents,
+        purchasedDrawnWindowCents: parseFloat(row.purchased_drawn_window_cents),
         windowStart: window.start,
         resetsAt: window.resetsAt,
       };
@@ -429,6 +514,8 @@ export class AIUsageRepository {
         imageCostCents: 0,
         requestCount: 0,
         imageCount: 0,
+        purchasedBalanceCents: 0,
+        purchasedDrawnWindowCents: 0,
         windowStart: window.start,
         resetsAt: window.resetsAt,
       };
@@ -450,7 +537,7 @@ export class AIUsageRepository {
       windowStart ?? (await this.getAllowanceWindow(userId)).start;
 
     // toctou-ignore: Read-only analytics query, not an authorization check
-    const result = await sql<AIUsageMonthlyRow[]>`
+    const result = await this.sqlClient<AIUsageMonthlyRow[]>`
       SELECT
         COALESCE(SUM(total_tokens), 0)::TEXT AS total_tokens,
         COALESCE(SUM(prompt_tokens), 0)::TEXT AS prompt_tokens,
@@ -493,7 +580,7 @@ export class AIUsageRepository {
     offset: number = 0,
   ): Promise<AIUsageEntry[]> {
     // toctou-ignore: Read-only analytics query, not an authorization check
-    const result = await sql<AIUsageRow[]>`
+    const result = await this.sqlClient<AIUsageRow[]>`
       SELECT
         id,
         user_id,
@@ -567,7 +654,7 @@ export class AIUsageRepository {
     let overall: AIUsageStatsRow[];
     if (startDate && endDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      overall = await sql<AIUsageStatsRow[]>`
+      overall = await this.sqlClient<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
           COALESCE(SUM(total_tokens), 0)::TEXT AS total_tokens,
@@ -579,7 +666,7 @@ export class AIUsageRepository {
       `;
     } else if (startDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      overall = await sql<AIUsageStatsRow[]>`
+      overall = await this.sqlClient<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
           COALESCE(SUM(total_tokens), 0)::TEXT AS total_tokens,
@@ -590,7 +677,7 @@ export class AIUsageRepository {
       `;
     } else if (endDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      overall = await sql<AIUsageStatsRow[]>`
+      overall = await this.sqlClient<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
           COALESCE(SUM(total_tokens), 0)::TEXT AS total_tokens,
@@ -601,7 +688,7 @@ export class AIUsageRepository {
       `;
     } else {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      overall = await sql<AIUsageStatsRow[]>`
+      overall = await this.sqlClient<AIUsageStatsRow[]>`
         SELECT
           COUNT(*)::TEXT AS total_requests,
           COALESCE(SUM(total_tokens), 0)::TEXT AS total_tokens,
@@ -615,7 +702,7 @@ export class AIUsageRepository {
     let byEndpoint: AIUsageByEndpointRow[];
     if (startDate && endDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byEndpoint = await sql<AIUsageByEndpointRow[]>`
+      byEndpoint = await this.sqlClient<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
           COUNT(*)::TEXT AS requests,
@@ -629,7 +716,7 @@ export class AIUsageRepository {
       `;
     } else if (startDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byEndpoint = await sql<AIUsageByEndpointRow[]>`
+      byEndpoint = await this.sqlClient<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
           COUNT(*)::TEXT AS requests,
@@ -642,7 +729,7 @@ export class AIUsageRepository {
       `;
     } else if (endDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byEndpoint = await sql<AIUsageByEndpointRow[]>`
+      byEndpoint = await this.sqlClient<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
           COUNT(*)::TEXT AS requests,
@@ -655,7 +742,7 @@ export class AIUsageRepository {
       `;
     } else {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byEndpoint = await sql<AIUsageByEndpointRow[]>`
+      byEndpoint = await this.sqlClient<AIUsageByEndpointRow[]>`
         SELECT
           endpoint,
           COUNT(*)::TEXT AS requests,
@@ -671,7 +758,7 @@ export class AIUsageRepository {
     let byModel: AIUsageByModelRow[];
     if (startDate && endDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byModel = await sql<AIUsageByModelRow[]>`
+      byModel = await this.sqlClient<AIUsageByModelRow[]>`
         SELECT
           model,
           COUNT(*)::TEXT AS requests,
@@ -685,7 +772,7 @@ export class AIUsageRepository {
       `;
     } else if (startDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byModel = await sql<AIUsageByModelRow[]>`
+      byModel = await this.sqlClient<AIUsageByModelRow[]>`
         SELECT
           model,
           COUNT(*)::TEXT AS requests,
@@ -698,7 +785,7 @@ export class AIUsageRepository {
       `;
     } else if (endDate) {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byModel = await sql<AIUsageByModelRow[]>`
+      byModel = await this.sqlClient<AIUsageByModelRow[]>`
         SELECT
           model,
           COUNT(*)::TEXT AS requests,
@@ -711,7 +798,7 @@ export class AIUsageRepository {
       `;
     } else {
       // toctou-ignore: Read-only analytics query, not an authorization check
-      byModel = await sql<AIUsageByModelRow[]>`
+      byModel = await this.sqlClient<AIUsageByModelRow[]>`
         SELECT
           model,
           COUNT(*)::TEXT AS requests,
@@ -784,7 +871,7 @@ export class AIUsageRepository {
    */
   async updateUsageError(requestId: string, error: string): Promise<void> {
     try {
-      await sql`
+      await this.sqlClient`
         UPDATE ai_usage
         SET error = ${error}
         WHERE request_id = ${requestId}
@@ -804,7 +891,7 @@ export class AIUsageRepository {
     userId: string,
     endpoint: string,
   ): Promise<number> {
-    const result = await sql<[{ count: string }]>`
+    const result = await this.sqlClient<[{ count: string }]>`
       SELECT COUNT(*)::TEXT as count
       FROM ai_usage
       WHERE user_id = ${userId}::UUID

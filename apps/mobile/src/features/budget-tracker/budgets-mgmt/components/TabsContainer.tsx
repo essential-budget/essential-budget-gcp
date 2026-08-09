@@ -300,7 +300,14 @@ const TabsContainer: React.FC = () => {
   const canNavigateToCoreData = !routeNeedsCoreData && isRouteDataReady;
   const isPlannerTabEnabled = isDataTabsEnabled || canNavigateToCoreData;
   const isHistoryTabEnabled = true; // History tab is always enabled
-  const isChartsTabEnabled = isDataTabsEnabled || canNavigateToCoreData;
+  // Reports is ALWAYS enabled (owner, 2026-08-07). It hosts the receipt reports
+  // (Overview, Spending, Price History, Stores & Savings, Area Prices, Recaps),
+  // which read only scanned receipts and need no accounts, categories, or
+  // flows: someone who scans receipts for the reports, shopping lists, and
+  // recipe costs must not be locked out of them by a budget they never set up.
+  // The reports that DO need budget data are disabled inside the reports menu
+  // instead (ChartsPage), which is a precise gate rather than a whole tab.
+  const isChartsTabEnabled = true;
   const isMoreTabEnabled = true; // More hosts Shopping Lists (works with zero data)
 
   const handleTabClick = (url: string) => {

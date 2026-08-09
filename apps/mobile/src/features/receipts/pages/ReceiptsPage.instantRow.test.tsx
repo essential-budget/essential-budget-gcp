@@ -59,6 +59,7 @@ vi.mock('../services/ReceiptApiService', () => ({
     getQuota: vi.fn().mockResolvedValue({
       limit: null,
       remaining: null,
+      attemptsRemaining: null,
       isPremium: true,
       canScan: true,
     }),
@@ -76,6 +77,18 @@ vi.mock('../hooks/useReceiptCapture', () => ({
   }),
   prepareReceiptFiles: vi.fn().mockResolvedValue([]),
   segmentsFitUploadCaps: () => true,
+}));
+// The quality gate passes everything through: jsdom's Image never loads, so
+// the REAL gate would hang these upload flows; its behavior has its own
+// suites (receiptQualityGate.test.ts, ReceiptsPage.qualityCheck.test.tsx).
+vi.mock('../utils/receiptQualityGate', () => ({
+  screenPreparedReceipts: async (prepared: unknown[]) => ({
+    accepted: prepared,
+    rejected: [],
+  }),
+  screenLongReceiptSegments: async () => null,
+  receiptQualityRejectionMessage: () => '',
+  longReceiptQualityMessage: () => '',
 }));
 vi.mock('../hooks/useReceiptBatchUpload', () => ({
   useReceiptBatchUpload: () => ({
@@ -130,9 +143,31 @@ vi.mock('@/core/components/EmptyListMessage/EmptyListMessage', () => ({
 vi.mock('../components/ReceiptScanBenefits', () => ({
   default: () => <div data-testid="scan-benefits" />,
 }));
-// Stubbed: the journey card's states are covered by ReceiptJourneyCard.test.tsx.
-vi.mock('../components/ReceiptJourneyCard', () => ({
-  default: () => <div data-testid="journey-card-stub" />,
+// Stubbed: the sync button has its own suite
+// (ReceiptBudgetSyncButton.test.tsx).
+vi.mock('../components/ReceiptBudgetSyncButton', () => ({
+  default: () => <div data-testid="sync-button-stub" />,
+}));
+// The sync flow (S7) is covered by its own suites (useReceiptBudgetSync /
+// ReceiptSyncPanel / BuildReviewModal); page tests keep it inert.
+vi.mock('../hooks/useReceiptBudgetSync', () => ({
+  useReceiptBudgetSync: () => ({
+    state: { kind: 'idle' },
+    isBusy: false,
+    subscriptionRequired: false,
+    clearSubscriptionRequired: () => {},
+    start: () => {},
+    confirmStart: () => {},
+    retry: () => {},
+    dismiss: () => {},
+    closeReview: () => {},
+    handleApplied: () => {},
+  }),
+}));
+vi.mock('../components/ReceiptSyncPanel', () => ({
+  default: (props: { budgetId: string }) => (
+    <div data-testid="sync-panel-stub" data-budget-id={props.budgetId} />
+  ),
 }));
 // Rows surface their parse status so the assertions can pin the 'P' card.
 vi.mock('../components/ReceiptListItem', () => ({
@@ -167,6 +202,8 @@ vi.mock(
   '@/core/features/subscription/components/SubscribeToPremiumModal',
   () => ({ SubscribeToPremiumModal: () => null }),
 );
+// The Add-500-AI-Credits purchase modal (D8) is out of scope for this suite.
+vi.mock('@/features/credits', () => ({ AddAiCreditsModal: () => null }));
 vi.mock('ionicons/icons', () => ({
   addOutline: 'a',
   cloudUploadOutline: 'b',

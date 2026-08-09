@@ -25,10 +25,15 @@ import { IonButton, IonItem, IonLabel, IonNote } from '@ionic/react';
 import { attachOutline, cameraOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { useReceiptCapture } from '../hooks/useReceiptCapture';
+import {
+  checkReceiptImageQuality,
+  receiptQualityRejectionMessage,
+} from '../utils/receiptQualityGate';
 import { formatCents } from '../utils/receiptMoney';
 import '../receipts.scss';
 
@@ -77,6 +82,7 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
   onOpenReceipt,
 }) => {
   const { request } = useApiRequest();
+  const { present } = useAppToast();
   const { isReadOnly } = useBudgetPermission();
   const { captureFromCamera } = useReceiptCapture();
   const [receipts, setReceipts] = useState<Receipt[] | null>(null);
@@ -176,6 +182,16 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
     try {
       const images = await captureFromCamera();
       if (images.length === 0) return;
+      // Quality pre-check (D4): reject an obviously bad photo BEFORE the
+      // upload spends a scan/attempt, with guidance on how to retake it.
+      const qualityIssue = await checkReceiptImageQuality(images[0], true);
+      if (qualityIssue) {
+        present({
+          message: receiptQualityRejectionMessage([qualityIssue], 1),
+          duration: 6000,
+        });
+        return;
+      }
       setParseWaitExpired(false);
       setUploading(true);
       const result = await request(

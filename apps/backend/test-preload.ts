@@ -39,3 +39,6 @@ process.env.PADDLE_CREDITS_500_PRICE_ID =
   process.env.PADDLE_CREDITS_500_PRICE_ID || 'pri_500';
 process.env.PADDLE_CREDITS_1000_PRICE_ID =
   process.env.PADDLE_CREDITS_1000_PRICE_ID || 'pri_1000';
+// "500 AI Credits" one-time pack (v2 pricing D8)
+process.env.PADDLE_AI_CREDITS_PRICE_ID =
+  process.env.PADDLE_AI_CREDITS_PRICE_ID || 'pri_ai_500';

@@ -25,8 +25,7 @@ import {
 } from '@testing-library/react';
 import {
   DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
-  RECEIPT_QUOTA_FREE_MONTHLY,
-  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+  RECEIPT_QUOTA_FREE_LIFETIME,
 } from '@my-eb-app/shared';
 
 const {
@@ -38,7 +37,7 @@ const {
   onCloseProp,
   onOpenReceiptsBudget,
   requestOrThrowOptions,
-  getBudgetProposal,
+  getSyncStatus,
 } = vi.hoisted(() => ({
   layoutProps: {} as Record<string, any>,
   segmentHandlers: { onChange: (_v: string) => {} },
@@ -48,7 +47,7 @@ const {
   onCloseProp: vi.fn(),
   onOpenReceiptsBudget: vi.fn(),
   requestOrThrowOptions: { current: null as Record<string, unknown> | null },
-  getBudgetProposal: vi.fn(),
+  getSyncStatus: vi.fn(),
 }));
 
 vi.mock('@/core/features/app/contexts/AppContext', () => ({
@@ -110,7 +109,7 @@ vi.mock('@/core/hooks/useApiRequest', () => ({
   }),
 }));
 vi.mock('@/features/receipts/services/ReceiptApiService', () => ({
-  receiptApiService: { getBudgetProposal },
+  receiptApiService: { getSyncStatus },
 }));
 vi.mock('@/features/ai/transaction-analysis/components/FileUploadArea', () => ({
   FileUploadArea: () => null,
@@ -282,6 +281,18 @@ const openReceiptsMode = async () => {
   await act(async () => {});
 };
 
+/** A sync status answer with the given structure presence (`built`). */
+const syncStatus = (built: boolean | null) => ({
+  state: 'idle' as const,
+  phase: null,
+  evidence: { receipts: 3, residueMerchants: 1, residueProducts: 0 },
+  proposal: null,
+  error: null,
+  retryable: null,
+  blocked: null,
+  built,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   isPremiumMock.mockReturnValue(false);
@@ -297,13 +308,7 @@ beforeEach(() => {
     upd: 'x',
     receiptsFirst: true,
   });
-  getBudgetProposal.mockResolvedValue({
-    state: 'built',
-    cur: 'USD',
-    progress: { receipts: 0, spanDays: 0, proposableDepartments: 0 },
-    proposals: [],
-    update: { newCategories: [], amountRevisions: [] },
-  });
+  getSyncStatus.mockResolvedValue(syncStatus(true));
 });
 
 describe('the From Receipts source (D5)', () => {
@@ -312,7 +317,7 @@ describe('the From Receipts source (D5)', () => {
 
     const panel = screen.getByTestId('from-receipts-panel');
     expect(panel.textContent).toContain(
-      'Start by capturing receipts into this budget. When you have enough, the app builds your budget from them.',
+      'Start by capturing receipts into this budget. The sync button on the Receipts tab builds your budget from them whenever you want.',
     );
     // Name prefilled with the shared D1 default, label carries an info popover.
     expect(
@@ -402,6 +407,13 @@ describe('the From Receipts source (D5)', () => {
 });
 
 describe('the already-collecting notice (D5)', () => {
+  // The notice reads the sync status route (`built` = structure presence),
+  // which is premium-gated server side (v2 pricing D5): only premium users
+  // fetch it at all.
+  beforeEach(() => {
+    isPremiumMock.mockReturnValue(true);
+  });
+
   it('appears for a receipts-first budget still before its build and links to it', async () => {
     budgetsState.current = [
       { id: 'b1', nm: 'Main', cur: 'USD', upd: 'x', sort: 100 },
@@ -414,18 +426,12 @@ describe('the already-collecting notice (D5)', () => {
         receiptsFirst: true,
       },
     ];
-    getBudgetProposal.mockResolvedValue({
-      state: 'collecting',
-      cur: 'USD',
-      progress: { receipts: 3, spanDays: 4, proposableDepartments: 0 },
-      proposals: [],
-      update: null,
-    });
+    getSyncStatus.mockResolvedValue(syncStatus(false));
 
     await openReceiptsMode();
 
     const notice = await screen.findByTestId('collecting-notice');
-    expect(getBudgetProposal).toHaveBeenCalledWith('rf1');
+    expect(getSyncStatus).toHaveBeenCalledWith('rf1');
     expect(notice.textContent).toContain(
       "You're already collecting receipts in My Budget",
     );
@@ -435,7 +441,7 @@ describe('the already-collecting notice (D5)', () => {
     expect(onOpenReceiptsBudget).toHaveBeenCalledWith('rf1');
   });
 
-  it('never appears for a built receipts-first budget or when the read fails', async () => {
+  it('never appears for a built budget, a running job (built unknown), or a failed read', async () => {
     budgetsState.current = [
       {
         id: 'rf1',
@@ -450,7 +456,20 @@ describe('the already-collecting notice (D5)', () => {
     await act(async () => {});
     expect(screen.queryByTestId('collecting-notice')).toBeNull();
 
-    getBudgetProposal.mockRejectedValue(new Error('offline'));
+    // A running job answers `built: null` (unknown): the courtesy notice
+    // stays quiet rather than guessing.
+    getSyncStatus.mockResolvedValue({
+      ...syncStatus(null),
+      state: 'running',
+      phase: 'model',
+      evidence: null,
+    });
+    fireEvent.click(screen.getByTestId('segment-manual'));
+    fireEvent.click(screen.getByTestId('mode-receipts'));
+    await act(async () => {});
+    expect(screen.queryByTestId('collecting-notice')).toBeNull();
+
+    getSyncStatus.mockRejectedValue(new Error('offline'));
     fireEvent.click(screen.getByTestId('segment-manual'));
     fireEvent.click(screen.getByTestId('mode-receipts'));
     await act(async () => {});
@@ -470,10 +489,27 @@ describe('the already-collecting notice (D5)', () => {
     ];
     renderDialog();
     await act(async () => {});
-    expect(getBudgetProposal).not.toHaveBeenCalled();
+    expect(getSyncStatus).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('mode-receipts'));
-    await waitFor(() => expect(getBudgetProposal).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getSyncStatus).toHaveBeenCalledTimes(1));
+  });
+
+  it('a free user never fetches it: the read is premium-gated and would only 403', async () => {
+    isPremiumMock.mockReturnValue(false);
+    budgetsState.current = [
+      {
+        id: 'rf1',
+        nm: 'My Budget',
+        cur: 'USD',
+        upd: 'x',
+        sort: 100,
+        receiptsFirst: true,
+      },
+    ];
+    await openReceiptsMode();
+    expect(getSyncStatus).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('collecting-notice')).toBeNull();
   });
 });
 
@@ -491,9 +527,16 @@ describe('plan captions (D12)', () => {
     );
     fireEvent.click(screen.getByTestId('mode-receipts'));
     await act(async () => {});
-    expect(screen.getByTestId('plan-caption')).toHaveTextContent(
-      `The free plan includes ${RECEIPT_QUOTA_FREE_FIRST_MONTH} receipt scans in your first month, then ${RECEIPT_QUOTA_FREE_MONTHLY} a month.`,
+    // v2 pricing D1 + D5: the scan dial AND the premium build gate, honestly
+    // named at the option. "Free on every plan" would now be misleading.
+    const receiptsCaption = screen.getByTestId('plan-caption');
+    expect(receiptsCaption).toHaveTextContent(
+      `The free plan includes ${RECEIPT_QUOTA_FREE_LIFETIME} receipt scans.`,
     );
+    expect(receiptsCaption).toHaveTextContent(
+      'Building the budget from them is a Premium feature.',
+    );
+    expect(receiptsCaption.textContent).not.toContain('Free on every plan');
   });
 
   it('premium users see no free-plan noise', async () => {

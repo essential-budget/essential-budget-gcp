@@ -32,7 +32,7 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
-import { PurchaseCreditsModal } from '@/features/credits';
+import { PurchaseCreditsModal, AddAiCreditsModal } from '@/features/credits';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
 import { CreditsDisplay } from '@/core/features/subscription/components/CreditsDisplay';
 import './HamburgerMenu.scss';
@@ -54,6 +54,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     usePWAInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [showAddAiCreditsModal, setShowAddAiCreditsModal] = useState(false);
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
 
   const closeMenuAndNavigate = (route: string) => {
@@ -149,6 +150,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           <CreditsDisplay
             onSubscribeClick={handleSubscribeClick}
             onPurchaseCreditsClick={() => setShowPurchaseModal(true)}
+            onAddAiCreditsClick={() => setShowAddAiCreditsModal(true)}
             variant="compact"
             showIcons={true}
           />
@@ -464,6 +466,11 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
       <PurchaseCreditsModal
         isOpen={showPurchaseModal}
         onClose={() => setShowPurchaseModal(false)}
+      />
+
+      <AddAiCreditsModal
+        isOpen={showAddAiCreditsModal}
+        onClose={() => setShowAddAiCreditsModal(false)}
       />
 
       <SubscribeToPremiumModal

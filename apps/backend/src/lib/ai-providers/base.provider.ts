@@ -66,7 +66,8 @@ export interface CompletionConfig {
    * Cap on internal reasoning tokens (billed at the output rate). Use for
    * deterministic extraction tasks where unbounded thinking is pure cost:
    * the golden-receipt suite observed a stochastic 62,912-token spike
-   * (~57 cents for one scan) on a task that normally thinks <3,500.
+   * (~57 cents for one scan at the $9/MTok flash rate then routed; ~16
+   * cents at flash-lite rates) on a task that normally thinks <3,500.
    */
   thinkingBudget?: number;
   /**

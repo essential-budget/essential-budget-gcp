@@ -267,6 +267,30 @@ describe('TabsContainer', () => {
     );
   });
 
+  it('keeps Reports reachable with an EMPTY budget (receipt reports need no setup)', async () => {
+    // Owner, 2026-08-07: someone who scans receipts for the reports, shopping
+    // lists, and recipe costs must not be locked out of Reports by a budget
+    // they never set up. The budget-dependent reports are disabled inside the
+    // reports menu instead (ChartsPage), not by blocking the whole tab.
+    routeState.pathname = '/tracker/budget/budget-1/receipts';
+    mockService.hasBudgetContext.mockReturnValue(true);
+    mockService.hasBudgetProfileData.mockReturnValue(true);
+    // Every core stream emits an EMPTY array: loaded, with no structure.
+    (mockService.accounts$ as BehaviorSubject<unknown>).next([]);
+    (mockService.categories$ as BehaviorSubject<unknown>).next([]);
+    (mockService.flows$ as BehaviorSubject<unknown>).next([]);
+
+    render(<TabsContainer />);
+
+    const reportsTab = await screen.findByTestId('tab-reports');
+    expect(reportsTab).not.toBeDisabled();
+    expect(reportsTab.className).not.toContain('tab-disabled');
+    fireEvent.click(reportsTab);
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      '/tracker/budget/budget-1/reports',
+    );
+  });
+
   it('blocks Planner rendering until full selection recalculates core data', async () => {
     routeState.pathname = '/tracker/budget/budget-1/receipts';
     mockService.hasBudgetContext.mockReturnValue(true);

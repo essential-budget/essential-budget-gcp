@@ -193,6 +193,55 @@ test.describe('Budgets - Create', () => {
     // Close the dialog for now (full AI flow is tested separately)
     await authedPage.getByRole('button', { name: 'Close' }).click();
   });
+
+  test('the Name field starts at the same left edge on every source tab', async ({
+    authedPage,
+  }) => {
+    // Regression guard: the From Receipts panel once wrapped its Name field in
+    // an inset IonList inside a padded container, so the field sat 16px further
+    // in than the Manual and AI tabs. Only a real layout can catch that, which
+    // is why the assertion lives here and not in a jsdom unit test.
+    await authedPage.goto('/tracker/budgets');
+    await expect(
+      authedPage.locator('[data-testid="budgets-data-grid"]'),
+    ).toBeVisible({ timeout: 10000 });
+    await authedPage
+      .getByRole('button', { name: 'Create Budget', exact: true })
+      .click();
+
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await waitForModalInteractive(modal);
+
+    const labelLeftEdge = async (panelSelector: string) => {
+      const label = modal
+        .locator(panelSelector)
+        .getByText('Name', { exact: false })
+        .first();
+      await expect(label).toBeVisible();
+      const box = await label.boundingBox();
+      return box!.x;
+    };
+
+    await clickIonSegmentButton(
+      modal.locator('ion-segment-button[value="manual"]'),
+    );
+    const manualLeft = await labelLeftEdge('.manual-mode-content');
+
+    await clickIonSegmentButton(
+      modal.locator('ion-segment-button[value="ai"]'),
+    );
+    const aiLeft = await labelLeftEdge('.ai-mode-content');
+
+    await clickIonSegmentButton(modal.getByTestId('mode-receipts'));
+    const receiptsLeft = await labelLeftEdge(
+      '[data-testid="from-receipts-panel"]',
+    );
+
+    expect(aiLeft).toBeCloseTo(manualLeft, 0);
+    expect(receiptsLeft).toBeCloseTo(manualLeft, 0);
+
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+  });
 });
 
 test.describe('Budgets - Edit', () => {

@@ -23,9 +23,15 @@ const AUTH_INIT_TIMEOUT_MS = 5000;
 
 export interface AiQuota {
   percentUsed: number;
+  /** Monthly-attributed window spend (purchased-credit draws excluded). */
   usedCents: number;
   limitCents: number;
+  /** Total spendable: monthly headroom plus the purchased balance. */
   remainingCents?: number;
+  /** Purchased AI-credit rollover balance (v2 pricing D8), in cents. */
+  purchasedBalanceCents?: number;
+  /** Purchased cents drawn this window (combined meter's extra fill). */
+  purchasedDrawnWindowCents?: number;
 }
 
 interface AuthContextType {

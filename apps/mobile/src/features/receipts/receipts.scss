@@ -15,6 +15,19 @@
   flex-shrink: 0;
 }
 
+// Budget sync button (toolbar): while the proposal is being read, the icon
+// itself spins. One element throughout, so the toolbar never reflows and the
+// first-run callout keeps its anchor.
+@keyframes receipts-sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.receipts-sync-button.is-busy ion-icon {
+  animation: receipts-sync-spin 1s linear infinite;
+}
+
 // Bulk-backfill upload progress (Plan 3): a thin bar + count under the
 // toolbar while a batch uploads.
 .receipts-batch-progress {
@@ -792,6 +805,16 @@
   border-radius: $r-radius-sm;
   box-shadow: $r-card-shadow;
 
+  // State the icon color. This is NOT cosmetic: the icon is a stroke-only
+  // ionicon painted with `currentColor`, and a <button> does not inherit color
+  // from the page, it starts at the UA's `buttontext`. That keyword follows the
+  // OS color-scheme, NOT the app theme, so a user whose system is in dark mode
+  // while the app renders its light theme got a WHITE glyph on this white
+  // button and saw an empty box (it looked fine in the app's dark mode, where
+  // white sits on a dark button). Every other icon button in the app already
+  // names its color for the same reason; this one was the omission.
+  color: var(--ion-color-primary);
+
   &:hover:not(.disabled) {
     background: var(--ion-background-color, #fff);
   }
@@ -1231,6 +1254,24 @@
     --padding-start: #{$r-space-4};
     --inner-padding-end: #{$r-space-4};
     --min-height: 48px;
+  }
+}
+
+// Toolbar allowance line plus, for a premium member blocked on AI credits,
+// the "Add 500 AI Credits" purchase surface beside it (v2 pricing D8).
+.receipts-quota-center {
+  display: inline-flex;
+  align-items: center;
+  gap: $r-space-2;
+  min-width: 0;
+
+  ion-button {
+    margin: 0;
+    --padding-start: #{$r-space-2};
+    --padding-end: #{$r-space-2};
+    font-size: $r-text-sub;
+    text-transform: none;
+    flex-shrink: 0;
   }
 }
 

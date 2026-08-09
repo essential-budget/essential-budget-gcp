@@ -11,10 +11,11 @@
 
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { authMiddleware } from '../middleware/auth';
+import { authMiddleware, requirePremium } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import { createReceiptRepository } from '../repositories';
+import type { ScannerQuotaGuard } from '../repositories/receipt.repository';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { isVersionConflictError } from '../errors/version-conflict.error';
@@ -42,6 +43,14 @@ import {
 import { enqueueReceiptParse } from '../services/receipt-parse-queue';
 import { buildReceiptParseJobSource } from './receipt-upload.helpers';
 import { getQuotaContext } from '../services/receipt-quota-context';
+import { freeScanRefusal } from '../services/receipt-quota';
+import {
+  RECEIPT_SCAN_CAP_MESSAGE,
+  RECEIPT_SCAN_ATTEMPT_CAP_MESSAGE,
+  RECEIPT_SYNC_EST_CREDITS,
+  RECEIPT_SYNC_CREDITS_MESSAGE,
+  CENTS_PER_AI_CREDIT,
+} from '@my-eb-app/shared';
 import {
   decodeReceiptListCursor,
   type ReceiptListCursor,
@@ -57,8 +66,11 @@ import {
   buildReceiptRecap,
 } from '../services/receipt-reports.service';
 import type { CommunityGeoLevel } from '@my-eb-app/shared/schemas/budget-tracker';
-import { buildBudgetProposal } from '../services/receipt-budget.service';
-import { applyBudgetProposal } from '../services/receipt-budget-apply.service';
+import {
+  getReceiptSyncStatus,
+  triggerReceiptSync,
+} from '../services/receipt-budget-sync.service';
+import { applyReceiptSyncProposal } from '../services/receipt-budget-sync-apply.service';
 import {
   emitBatchComplete,
   recordBatchProgress,
@@ -69,6 +81,10 @@ import {
   computeProposedAssociation,
   confirmAssociation,
 } from '../services/receipt/receipt-association.service';
+import {
+  recordMerchantRuleFromAttach,
+  recordMerchantSkipFromItemize,
+} from '../services/receipt-sync-rule-hooks';
 import { checkRateLimit, RATE_LIMITS } from '../utils/rate-limiter';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
@@ -77,15 +93,17 @@ import {
   RECEIPT_BULK_EVENT_MAX_IDS,
   ConfirmAssociationRequestSchema,
   ProposedAssociationPreviewRequestSchema,
-  ApplyReceiptBudgetProposalRequestSchema,
+  ApplyReceiptSyncProposalRequestSchema,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
-// Scan allowance: FREE users get a fixed monthly scan COUNT on-ramp (free 5/mo
-// - Plan 2 decision 10), enforced atomically in the upload INSERT
-// (getQuotaContext). PREMIUM has no count cap; premium scanning is bounded by
-// the shared monthly AI dollar budget (MONTHLY_AI_BUDGET_CENTS), which receipt
-// scans, recipe scans, and general AI all draw from. The dollar gate below
+// Scan allowance (v2 pricing D1/D3): FREE users hold ONE lifetime grant - 10
+// scans and 20 parse attempts from the sign-up grant epoch - enforced
+// atomically in the upload INSERT (getQuotaContext + ReceiptQuotaGuard).
+// Nothing refreshes monthly. PREMIUM has no count cap; premium scanning is
+// bounded by the shared monthly AI credit budget (MONTHLY_AI_BUDGET_CENTS,
+// presented to users as credits, 1 credit = 1 cent - D7), which receipt
+// scans, recipe scans, and general AI all draw from. The credit gate below
 // applies to both tiers and blocks once there is not enough budget left to
 // finish one scan.
 
@@ -93,22 +111,136 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 const RECEIPT_SCAN_EST_COST_CENTS = 2;
 
 /**
- * Shared AI-budget gate for scanning: blocks when the user's remaining unified
- * monthly AI budget cannot cover one more scan. For a free user the 5-scan
- * count quota bites first; for premium this is the real limit. Exported for
- * integration tests.
+ * Estimated cost of one Sync build call (S4), for the pre-spend check: a
+ * pro-tier call (gemini-3.1-pro-preview, $2/MTok in, $12/MTok out) with a
+ * chart+residue prompt of a few thousand tokens, ~2.5k output tokens (the
+ * benchmark matrix estimate), and 'high' reasoning. ~15 cents bounds the
+ * realistic worst case without blocking users who can still afford a build.
+ * DERIVED from the shared credits constant (S7): the number the review flow
+ * discloses before a model-calling sync is by construction the number this
+ * gate enforces (1 credit = 1 cent, D7).
  */
-export async function receiptScanCostGate(
+const RECEIPT_SYNC_EST_COST_CENTS =
+  RECEIPT_SYNC_EST_CREDITS * CENTS_PER_AI_CREDIT;
+
+/**
+ * Pre-spend AI-budget gate shared by the metered receipt AI calls: blocks
+ * (with the given credits-speak refusal) when the user's remaining unified
+ * monthly AI budget cannot cover one more call of the estimated size.
+ */
+async function aiCreditCostGate(
   pgUserId: string,
+  estCostCents: number,
+  refusal: string,
 ): Promise<string | null> {
   const budget = await createAIUsageRepository().checkMonthlyBudget(
     pgUserId,
     MONTHLY_AI_BUDGET_CENTS,
   );
-  if (budget.remainingCents < RECEIPT_SCAN_EST_COST_CENTS) {
-    return 'Monthly AI budget reached. Scanning resumes next billing cycle.';
-  }
-  return null;
+  return budget.remainingCents < estCostCents ? refusal : null;
+}
+
+/**
+ * The scan gate: blocks when the remaining budget cannot cover one more
+ * scan. For a free user the lifetime scan/attempt caps bite first; for
+ * premium this is the real limit. Exported for integration tests.
+ * Blocked copy speaks credits, never dollars (v2 pricing D7); the client
+ * pairs the refusal with the "Add 500 AI Credits" button (D8), so the copy
+ * names both ways forward.
+ */
+export async function receiptScanCostGate(
+  pgUserId: string,
+): Promise<string | null> {
+  return aiCreditCostGate(
+    pgUserId,
+    RECEIPT_SCAN_EST_COST_CENTS,
+    'Out of AI credits. Add more credits to keep scanning, or wait for your next billing cycle.',
+  );
+}
+
+/**
+ * The Sync build gate (S4): same contract as the scan gate, sized for the
+ * pro-tier build call. Exported for integration tests. The refusal is the
+ * SHARED constant (S7): the mobile sync flow matches it byte-for-byte to
+ * pair the failure with the "Add 500 AI Credits" purchase surface (D8).
+ */
+export async function receiptSyncCostGate(
+  pgUserId: string,
+): Promise<string | null> {
+  return aiCreditCostGate(
+    pgUserId,
+    RECEIPT_SYNC_EST_COST_CENTS,
+    RECEIPT_SYNC_CREDITS_MESSAGE,
+  );
+}
+
+/**
+ * The free-tier cap 429 payload, identical for the cheap pre-check and the
+ * atomic-guard race re-check so the client sees ONE contract. `refusal`
+ * picks the user-facing reason (scan cap = the conversion surface; attempt
+ * cap = the failure-loop backstop, D3).
+ */
+function freeCapBody(
+  refusal: 'scans' | 'attempts',
+  scansUsed: number,
+  attemptsUsed: number,
+  guard: { scanLimit: number; attemptLimit: number },
+) {
+  return {
+    error:
+      refusal === 'scans'
+        ? RECEIPT_SCAN_CAP_MESSAGE
+        : RECEIPT_SCAN_ATTEMPT_CAP_MESSAGE,
+    quota: {
+      used: scansUsed,
+      limit: guard.scanLimit,
+      attemptsUsed,
+      attemptLimit: guard.attemptLimit,
+      isPremium: false,
+    },
+  };
+}
+
+/**
+ * The free-tier cap guard for a receipt's SCANNER (v2 pricing D1/D3). Keep
+ * (H->P) and retry (F->P) re-enter parsing, and the migration-077 sync
+ * trigger flips the SCANNER's usage-ledger row to 'P' - so the lifetime caps
+ * apply to those transitions exactly like to an upload, guarded against the
+ * receipt's created_by_user_id ("quota is the scanner's own", 7.8), who is
+ * not always the caller on a shared budget. Undefined = no count cap
+ * (premium scanner).
+ */
+async function scannerFreeGuard(
+  scannerPgUserId: string,
+): Promise<ScannerQuotaGuard | undefined> {
+  const quota = await getQuotaContext(scannerPgUserId);
+  return quota.limit !== null && quota.attemptLimit !== null
+    ? {
+        scanLimit: quota.limit,
+        attemptLimit: quota.attemptLimit,
+        grantAt: quota.grantAt,
+        scannerPgUserId,
+      }
+    : undefined;
+}
+
+/**
+ * The dual-cap refusal as the shared 429 body, or null while under both
+ * caps. Serves the upload pre-check AND the re-check after any guarded
+ * statement matched nothing (atomic guard refused vs. state raced away):
+ * ONE count + message contract for every cap surface, so the mobile paywall
+ * router can never drift.
+ */
+async function freeCapRefusalBody(
+  receiptRepository: ReturnType<typeof createReceiptRepository>,
+  guard: ScannerQuotaGuard,
+) {
+  const [scansUsed, attemptsUsed] = await Promise.all([
+    receiptRepository.countQuotaUsage(guard.scannerPgUserId, guard.grantAt),
+    receiptRepository.countAttemptUsage(guard.scannerPgUserId, guard.grantAt),
+  ]);
+  const refusal = freeScanRefusal(scansUsed, attemptsUsed);
+  return refusal ? freeCapBody(refusal, scansUsed, attemptsUsed, guard) : null;
 }
 
 // ~2MB binary becomes ~2.7MB base64; the client downscales to 300-500KB,
@@ -259,15 +391,26 @@ receiptsApp.post(
 
     try {
       // Cost guards FIRST, before any image processing burns CPU.
-      // Order: daily rate limit (failed parses release their quota slot, so
-      // the monthly quota alone does not bound an upload loop), then a cheap
-      // monthly scan-count pre-check (free 5/mo - Plan 2 decision 10; premium
-      // has no count cap). The atomic INSERT guard below stays authoritative,
+      // Order: daily rate limit (bounds burst loops for both tiers), then a
+      // cheap lifetime scan/attempt pre-check (v2 pricing D1/D3; premium has
+      // no count cap). The atomic INSERT guard below stays authoritative,
       // and the shared AI-budget gate caps real scan spend across both tiers.
       const quota = await getQuotaContext(pgUserId);
+      // Free tier's atomic guard: both lifetime caps, counted from the grant
+      // epoch. undefined for premium (no count guard). The uploader IS the
+      // scanner here (create() persists createdBy = pgUserId).
+      const freeGuard: ScannerQuotaGuard | undefined =
+        quota.limit !== null && quota.attemptLimit !== null
+          ? {
+              scanLimit: quota.limit,
+              attemptLimit: quota.attemptLimit,
+              grantAt: quota.grantAt,
+              scannerPgUserId: pgUserId,
+            }
+          : undefined;
       // Backfill uploads use a separate, higher daily counter so a legit
       // bulk import is not blocked by the interactive cap (Plan 3); the
-      // monthly quota and scan-cost gate below still bound real spend.
+      // lifetime caps and scan-cost gate below still bound real spend.
       const isBatch = body.uploadBatchId !== undefined;
       const rate = await checkRateLimit(
         isBatch
@@ -281,26 +424,13 @@ receiptsApp.post(
           429,
         );
       }
-      // Free tier: enforce the monthly scan-count on-ramp. Premium (limit null)
-      // has no count cap and is bounded by the shared AI dollar budget below.
-      if (quota.limit !== null) {
-        const usedSoFar = await receiptRepository.countQuotaUsage(
-          pgUserId,
-          quota.windowStart,
-        );
-        if (usedSoFar >= quota.limit) {
-          return c.json(
-            {
-              error: 'Monthly scan limit reached',
-              quota: {
-                used: usedSoFar,
-                limit: quota.limit,
-                isPremium: quota.isPremium,
-              },
-            },
-            429,
-          );
-        }
+      // Free tier: enforce the lifetime scan cap (D1) and the lifetime parse
+      // attempt cap (D3 - failed parses release the scan slot but still
+      // consumed an AI call). Premium has no count cap and is bounded by the
+      // shared AI dollar budget below.
+      if (freeGuard) {
+        const capBody = await freeCapRefusalBody(receiptRepository, freeGuard);
+        if (capBody) return c.json(capBody, 429);
       }
       // Shared AI-budget gate (both tiers): blocks when the remaining unified
       // AI budget cannot cover one more scan.
@@ -381,30 +511,20 @@ receiptsApp.post(
             }),
         },
         // A held row spends nothing, so it never consumes a quota slot; premium
-        // (no count cap, limit null) likewise skips the atomic count guard and
-        // is bounded by the shared AI dollar budget instead.
-        isHeld || quota.limit === null
-          ? undefined
-          : { limit: quota.limit, windowStart: quota.windowStart },
+        // (no count cap, freeGuard undefined) likewise skips the atomic count
+        // guard and is bounded by the shared AI dollar budget instead.
+        isHeld ? undefined : freeGuard,
       );
 
       if (!receipt) {
-        // A null insert under an enforced count guard means the quota raced to
+        // A null insert under an enforced count guard means a cap raced to
         // full (free tier only; premium has no count guard).
-        if (quota.limit !== null) {
-          const used = await receiptRepository.countQuotaUsage(
-            pgUserId,
-            quota.windowStart,
+        if (freeGuard) {
+          const capBody = await freeCapRefusalBody(
+            receiptRepository,
+            freeGuard,
           );
-          if (used >= quota.limit) {
-            return c.json(
-              {
-                error: 'Monthly scan limit reached',
-                quota: { used, limit: quota.limit, isPremium: quota.isPremium },
-              },
-              429,
-            );
-          }
+          if (capBody) return c.json(capBody, 429);
         }
         return c.json({ error: 'Failed to create receipt' }, 403);
       }
@@ -501,7 +621,7 @@ receiptsApp.post(
 
       const used = await receiptRepository.countQuotaUsage(
         pgUserId,
-        quota.windowStart,
+        quota.grantAt,
       );
       return c.json(
         {
@@ -616,28 +736,33 @@ receiptsApp.get(
 
     // Premium (no count cap): no allowance line in the UI; the scan button is
     // disabled only when the shared AI budget can't cover one more scan.
-    if (quota.limit === null) {
+    if (quota.limit === null || quota.attemptLimit === null) {
       return c.json({
         isPremium: true,
         used: null,
         limit: null,
         remaining: null,
+        attemptsRemaining: null,
         canScan: dollarOk,
       });
     }
 
-    // Free tier: the visible "X of N scans left" on-ramp.
-    const used = await receiptRepository.countQuotaUsage(
-      pgUserId,
-      quota.windowStart,
-    );
+    // Free tier: the visible "X of N scans left" lifetime allowance (D1),
+    // plus the attempt headroom (D3) so an attempt-capped user's scan button
+    // converts instead of uploading into a guaranteed 429.
+    const [used, attemptsUsed] = await Promise.all([
+      receiptRepository.countQuotaUsage(pgUserId, quota.grantAt),
+      receiptRepository.countAttemptUsage(pgUserId, quota.grantAt),
+    ]);
     const remaining = Math.max(0, quota.limit - used);
+    const attemptsRemaining = Math.max(0, quota.attemptLimit - attemptsUsed);
     return c.json({
       isPremium: false,
       used,
       limit: quota.limit,
       remaining,
-      canScan: dollarOk && remaining > 0,
+      attemptsRemaining,
+      canScan: dollarOk && remaining > 0 && attemptsRemaining > 0,
     });
   },
 );
@@ -785,8 +910,9 @@ receiptsApp.post(
     const receiptRepository = createReceiptRepository(options);
 
     // Re-parsing spends tokens: bounded by the per-user retry rate limit and
-    // the scan-cost gate (re-parses an already-counted scan, so no monthly
-    // quota recheck - same as premium).
+    // the scan-cost gate. Each F -> P flip also RE-RESERVES that row's
+    // scanner's scan slot (the failed row released it), so free scanners'
+    // lifetime caps (D1/D3) gate the flips below.
     const rate = await checkRateLimit(
       `receipt-retry:${pgUserId}`,
       RATE_LIMITS.RECEIPT_RETRY_PARSE,
@@ -800,11 +926,40 @@ receiptsApp.post(
     const budgetError = await receiptScanCostGate(pgUserId);
     if (budgetError) return c.json({ error: budgetError }, 429);
 
-    const reset = await receiptRepository.resetBatchFailedForRetry(
+    // Resolve every failed row's scanner and their tier so the repository
+    // can flip free scanners' rows under the atomic dual-cap guard (per-row:
+    // a nearly-full cap admits only as many retries as slots remain; the
+    // rest stay failed and a later "Retry all" converts to the paywall 429).
+    const scanners = await receiptRepository.listBatchFailedScanners(
       pgUserId,
       budgetId,
       batchId,
     );
+    const scannerGuards = await Promise.all(
+      scanners.map(async (scannerPgUserId) => ({
+        scannerPgUserId,
+        quota: (await scannerFreeGuard(scannerPgUserId)) ?? null,
+      })),
+    );
+    const reset = await receiptRepository.resetBatchFailedForRetry(
+      pgUserId,
+      budgetId,
+      batchId,
+      scannerGuards,
+    );
+    if (reset.length === 0) {
+      // Nothing flipped: when a free scanner sits at a lifetime cap, surface
+      // the shared 429 (the mobile router converts it to the upgrade paywall)
+      // instead of a silent zero-retry success.
+      for (const g of scannerGuards) {
+        if (!g.quota) continue;
+        const capBody = await freeCapRefusalBody(receiptRepository, {
+          ...g.quota,
+          scannerPgUserId: g.scannerPgUserId,
+        });
+        if (capBody) return c.json(capBody, 429);
+      }
+    }
     for (const receipt of reset) {
       if (!receipt.img) continue;
       enqueueReceiptParse({
@@ -903,6 +1058,14 @@ receiptsApp.post(
         stage: t.stage,
         correlationId: options.correlationId,
       });
+      // Durable sync rule (E8) per accepted link, exactly like single attach.
+      // Non-fatal; a same-merchant repeat is an idempotent upsert.
+      await recordMerchantRuleFromAttach(
+        { pgUserId, budgetId },
+        t.receiptId,
+        t.schId,
+        options,
+      );
     }
     return c.json({ attached: attached.length, skipped: skipped.length });
   },
@@ -1024,6 +1187,14 @@ receiptsApp.post(
         400,
       );
     }
+    // Durable sync rule (E8): confirming the itemized split says this
+    // merchant routes per product (mixed basket) - a merchant SKIP verdict.
+    // Non-fatal; never fails the confirm.
+    await recordMerchantSkipFromItemize(
+      { pgUserId, budgetId },
+      receiptId,
+      options,
+    );
     return c.json(result.response);
   },
 );
@@ -1300,10 +1471,12 @@ receiptsApp.post(
     const options = getRepositoryOptions(c);
     const receiptRepository = createReceiptRepository(options);
 
-    // Each retry is 1-2 model calls and a failed receipt can be retried
-    // forever (F never consumes quota), so cap the spend loop per day. Re-
-    // parsing an already-counted scan needs no tier gate or monthly recheck
-    // (Plan 2 decision 10); the rate limit + scan-cost gate bound the cost.
+    // Each retry is 1-2 model calls, so cap the spend loop per day; the
+    // shared scan-cost gate bounds dollar spend. The failed row RELEASED its
+    // scan slot ('F'), so flipping it back to 'P' re-reserves one on the
+    // SCANNER's ledger: for a free scanner both lifetime caps (D1/D3) gate
+    // the flip atomically below - otherwise failed attempts could be
+    // converted into successful scans past the caps.
     const rate = await checkRateLimit(
       `receipt-retry:${pgUserId}`,
       RATE_LIMITS.RECEIPT_RETRY_PARSE,
@@ -1314,6 +1487,23 @@ receiptsApp.post(
         429,
       );
     }
+    // The scanner whose ledger row this flip re-reserves is the receipt's
+    // creator, not always the caller (shared budgets); a restored receipt
+    // (no scanner) has no ledger row and needs no count guard.
+    const target = await receiptRepository.findById(
+      pgUserId,
+      budgetId,
+      receiptId,
+    );
+    if (!target) {
+      return c.json(
+        { error: 'Receipt is not in a failed state or was not found' },
+        409,
+      );
+    }
+    const freeGuard = target.scannedBy
+      ? await scannerFreeGuard(target.scannedBy)
+      : undefined;
     // Retries spend tokens too: same scan-cost gate as uploads
     const budgetError = await receiptScanCostGate(pgUserId);
     if (budgetError) return c.json({ error: budgetError }, 429);
@@ -1322,8 +1512,16 @@ receiptsApp.post(
       pgUserId,
       budgetId,
       receiptId,
+      freeGuard,
     );
     if (!receipt) {
+      // Nothing matched: either the atomic cap guard refused (free scanner
+      // at a lifetime cap -> the shared 429 the mobile router converts to
+      // the paywall) or the receipt is no longer in a failed state.
+      if (freeGuard) {
+        const capBody = await freeCapRefusalBody(receiptRepository, freeGuard);
+        if (capBody) return c.json(capBody, 429);
+      }
       return c.json(
         { error: 'Receipt is not in a failed state or was not found' },
         409,
@@ -1378,8 +1576,12 @@ receiptsApp.post(
     const receiptRepository = createReceiptRepository(options);
 
     // Keeping a held near-duplicate re-parses it (spends tokens), bounded by
-    // the batch rate limit + the scan-cost gate. No tier gate: scanning is free
-    // up to the monthly cap (Plan 2 decision 10).
+    // the batch rate limit + the scan-cost gate. A held row consumed NO
+    // allowance at upload (its guard was skipped), so this H -> P flip is the
+    // moment it costs a scan AND an attempt on the SCANNER's ledger: for a
+    // free scanner both lifetime caps (D1/D3) gate the flip atomically below,
+    // otherwise held duplicates would be a cap-free stockpile convertible
+    // into unlimited parses.
     const rate = await checkRateLimit(
       `receipt-batch-upload:${pgUserId}`,
       RATE_LIMITS.RECEIPT_BATCH_UPLOAD,
@@ -1390,6 +1592,19 @@ receiptsApp.post(
         429,
       );
     }
+    // The scanner (receipt creator) owns the ledger row this flip reserves;
+    // not always the caller on a shared budget.
+    const target = await receiptRepository.findById(
+      pgUserId,
+      budgetId,
+      receiptId,
+    );
+    if (!target) {
+      return c.json({ error: 'Receipt is not held or was not found' }, 409);
+    }
+    const freeGuard = target.scannedBy
+      ? await scannerFreeGuard(target.scannedBy)
+      : undefined;
     const budgetError = await receiptScanCostGate(pgUserId);
     if (budgetError) return c.json({ error: budgetError }, 429);
 
@@ -1397,8 +1612,16 @@ receiptsApp.post(
       pgUserId,
       budgetId,
       receiptId,
+      freeGuard,
     );
     if (!receipt) {
+      // Nothing matched: either the atomic cap guard refused (free scanner
+      // at a lifetime cap -> the shared 429 the mobile router converts to
+      // the paywall) or the receipt is no longer held.
+      if (freeGuard) {
+        const capBody = await freeCapRefusalBody(receiptRepository, freeGuard);
+        if (capBody) return c.json(capBody, 429);
+      }
       return c.json({ error: 'Receipt is not held or was not found' }, 409);
     }
     if (!receipt.img) {
@@ -1621,6 +1844,14 @@ receiptsApp.post(
         stage: body.stage,
         correlationId: options.correlationId,
       });
+      // Durable sync rule (E8): this attach says the receipt's merchant
+      // routes to the schedule's flow. Non-fatal; never fails the attach.
+      await recordMerchantRuleFromAttach(
+        { pgUserId, budgetId },
+        receiptId,
+        body.schId,
+        options,
+      );
       return c.json({ receipt });
     } catch (error) {
       if (isVersionConflictError(error)) throw error;
@@ -2143,38 +2374,91 @@ receiptsApp.get(
   },
 );
 
-// Receipt budget proposal (receipt-first workflow): the deterministic
-// collecting | ready | built payload that drives the Receipts journey card,
-// Setup's build card, and the Build review. Computed at query time from the
-// budget's eligible receipts (the reports' eligibility) and its existing
-// structure. Read-only - no AI, no writes, no rate limit; the apply route
-// below owns every mutation.
+// Sync job status (S4): where the async build stands and, when ready, the
+// assembled proposal (validated model output + deterministic E6 amounts),
+// served from the residue-hash cache with no AI call. Computed at query
+// time. Read-only. PREMIUM (v2 pricing D5, product-mappings/suggest gate
+// order): building/syncing from receipts is the premium feature; free
+// members keep scanning and every report. The mobile sync button pre-checks
+// isPremium and upsells instead of calling this, so a free 403 here only
+// catches a stale client.
 receiptsApp.get(
-  '/budgets/:budgetId/receipts/budget-proposal',
+  '/budgets/:budgetId/receipts/sync',
   requireBudgetAccess('view'),
+  requirePremium,
   async (c) => {
     const budgetId = c.req.param('budgetId');
     const pgUserId = c.get('pgUserId');
-    return c.json(await buildBudgetProposal(pgUserId, budgetId));
+    return c.json(
+      await getReceiptSyncStatus(pgUserId, budgetId, getRepositoryOptions(c)),
+    );
   },
 );
 
-// Apply the receipt budget proposal (D10): the Build review's confirmed rows
-// become real structure in ONE transaction through the existing
-// repositories: expense categories (same-name reused, never duplicated) with
-// monthly flows due the 1st from one explicit paying account, and update
-// mode amount revisions through the canonical flow-update pipeline. Standard
-// per-entity SSE events publish after commit. Deterministic, no AI (D9).
+// Sync job trigger (S4): start the async build. Follows the parse-queue
+// pattern - the route returns 202 immediately; progress and completion
+// arrive over `receipt-sync` SSE. Single-flight per budget ACROSS instances
+// (the durable migration-128 claim: a second POST anywhere joins the running
+// job, never double-pays). Order: edit access -> premium (D5) -> daily rate
+// limit (bounds retry loops; the old read-only proposal route had none) ->
+// pre-spend credit gate (the blocked state pairs with "Add 500 AI Credits",
+// D8). Only a genuinely new residue reaches the model (E8): zero residue
+// and repeat inputs complete with no AI call and no credits drawn.
 receiptsApp.post(
-  '/budgets/:budgetId/receipts/budget-proposal/apply',
+  '/budgets/:budgetId/receipts/sync',
   requireBudgetAccess('edit'),
-  jsonValidator(ApplyReceiptBudgetProposalRequestSchema),
+  requirePremium,
+  async (c) => {
+    const budgetId = c.req.param('budgetId');
+    const pgUserId = c.get('pgUserId');
+    const rate = await checkRateLimit(
+      `receipt-sync:${pgUserId}`,
+      RATE_LIMITS.RECEIPT_SYNC_BUILD,
+    );
+    if (!rate.allowed) {
+      return c.json(
+        { error: 'Too many sync requests today. Try again tomorrow.' },
+        429,
+      );
+    }
+    const budgetError = await receiptSyncCostGate(pgUserId);
+    if (budgetError) {
+      return c.json({ error: budgetError }, 429);
+    }
+    const result = await triggerReceiptSync(
+      pgUserId,
+      budgetId,
+      getRepositoryOptions(c),
+    );
+    return c.json(
+      { state: 'running' as const, alreadyRunning: !result.started },
+      202,
+    );
+  },
+);
+
+// Sync apply (S5): the confirmed Build review becomes structure AND history
+// (E5/E7). The server applies ONLY what the cached validated build for the
+// echoed residue hash proposed: confirmed flows are created at their
+// proposed cadence (tracking ON, schedule backdated up to 3 events),
+// confirmed verdicts become durable rules (E8), and fully past periods with
+// receipts post itemized actuals through the association engine and resolve
+// into History (balance-inert). Structure writes run in ONE transaction
+// under the budget lock; the backfill composes the engine's own
+// transactional commits and a re-apply completes idempotently. PREMIUM
+// (D5), same gate order as the sync trigger. No AI call and no rate limit:
+// applying a reviewed proposal costs nothing.
+receiptsApp.post(
+  '/budgets/:budgetId/receipts/sync/apply',
+  requireBudgetAccess('edit'),
+  requirePremium,
+  jsonValidator(ApplyReceiptSyncProposalRequestSchema),
   async (c) => {
     const budgetId = c.req.param('budgetId');
     const pgUserId = c.get('pgUserId');
     const validated = c.req.valid('json');
     try {
-      const result = await applyBudgetProposal(
+      const result = await applyReceiptSyncProposal(
         pgUserId,
         budgetId,
         validated,
@@ -2190,8 +2474,8 @@ receiptsApp.post(
       if (error instanceof Error && error.message.includes('limit reached')) {
         return c.json({ error: error.message }, 429);
       }
-      console.error('Error applying budget proposal:', error);
-      return c.json({ error: 'Failed to apply the budget proposal' }, 500);
+      console.error('Error applying receipt sync proposal:', error);
+      return c.json({ error: 'Failed to apply the sync proposal' }, 500);
     }
   },
 );

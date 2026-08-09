@@ -48,6 +48,36 @@ mock.module('../../middleware/auth', () => ({
     c.set('pgUserId', PG_USER_ID);
     await next();
   },
+  // Not exercised here (the bnk-offer route is not premium-gated), but the
+  // receipts route module registers requirePremium on its sync routes at
+  // IMPORT time - and in the pinned full-suite order THIS file
+  // imports ../receipts first, so THIS closure is the one baked into the
+  // router for every later file. It must therefore behave like the real
+  // gate: consult the subscription service AT CALL TIME (dynamic import, so
+  // a later file's mock.module of the service - e.g. receipts-route-gates'
+  // controllable free/premium toggle - is what actually answers) and refuse
+  // non-premium with the canonical SUBSCRIPTION_REQUIRED shape.
+  requirePremium: async (c: Context, next: Next) => {
+    const { createSubscriptionService } = await import(
+      '../../lib/services/subscription.service'
+    );
+    const status =
+      await createSubscriptionService().getSubscriptionStatus(PG_USER_ID);
+    if (!status.isPremium) {
+      return c.json(
+        {
+          error: 'Premium subscription required',
+          code: 'SUBSCRIPTION_REQUIRED',
+          message: 'This feature requires an active premium subscription.',
+          isPremium: false,
+        },
+        403,
+      );
+    }
+    c.set('user', { uid: 'fb-uid' });
+    c.set('pgUserId', PG_USER_ID);
+    await next();
+  },
 }));
 
 mock.module('../../utils/access-control', () => ({

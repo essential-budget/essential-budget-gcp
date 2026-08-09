@@ -3,7 +3,6 @@ import {
   IonButton,
   IonContent,
   IonIcon,
-  IonList,
   IonSegment,
   IonSegmentButton,
   IonLabel,
@@ -39,8 +38,7 @@ import {
   DateUtils,
   DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
   PromptGenerationService,
-  RECEIPT_QUOTA_FREE_MONTHLY,
-  RECEIPT_QUOTA_FREE_FIRST_MONTH,
+  RECEIPT_QUOTA_FREE_LIFETIME,
 } from '@my-eb-app/shared';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { receiptApiService } from '@/features/receipts/services/ReceiptApiService';
@@ -291,11 +289,15 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
   // Already-collecting notice (D5): fetched lazily, only when the user opens
   // the From Receipts panel, one concurrent read per receipts-first budget
-  // (no serial chain). 'built' budgets are past collecting and never noticed;
-  // a failed read quietly shows no notice (the notice is a courtesy, not a
-  // gate: another container is always allowed).
+  // (no serial chain). Built budgets (any structure: `built` on the sync
+  // status) are past collecting and never noticed; a failed read - or a
+  // running job's `built: null` - quietly shows no notice (the notice is a
+  // courtesy, not a gate: another container is always allowed). Premium
+  // only: the sync status read is premium-gated server side (v2 pricing
+  // D5), so a free user's reads could only 403 - skip them instead of
+  // firing doomed requests.
   useEffect(() => {
-    if (!isOpen || creationMode !== 'receipts') return;
+    if (!isOpen || creationMode !== 'receipts' || !userIsPremium) return;
     const receiptsFirstBudgets = budgets.filter(
       (b) => b.receiptsFirst === true,
     );
@@ -307,8 +309,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     void Promise.all(
       receiptsFirstBudgets.map(async (budget) => {
         try {
-          const proposal = await receiptApiService.getBudgetProposal(budget.id);
-          return proposal.state !== 'built' ? budget : null;
+          const status = await receiptApiService.getSyncStatus(budget.id);
+          return status.built === false ? budget : null;
         } catch {
           return null;
         }
@@ -325,7 +327,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, creationMode, budgets]);
+  }, [isOpen, creationMode, budgets, userIsPremium]);
 
   // Store original theme when modal opens
   useEffect(() => {
@@ -904,7 +906,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
             {creationMode === 'ai' &&
               'Free with your own AI assistant. Premium connects your bank.'}
             {creationMode === 'receipts' &&
-              `Free on every plan. The free plan includes ${RECEIPT_QUOTA_FREE_FIRST_MONTH} receipt scans in your first month, then ${RECEIPT_QUOTA_FREE_MONTHLY} a month.`}
+              `The free plan includes ${RECEIPT_QUOTA_FREE_LIFETIME} receipt scans. Building the budget from them is a Premium feature.`}
           </p>
         )}
 
@@ -1020,8 +1022,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
             data-testid="from-receipts-panel"
           >
             <p className="receipts-mode-content__intro">
-              Start by capturing receipts into this budget. When you have
-              enough, the app builds your budget from them.
+              Start by capturing receipts into this budget. The sync button on
+              the Receipts tab builds your budget from them whenever you want.
             </p>
 
             {collectingBudget && (
@@ -1036,43 +1038,45 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
               </button>
             )}
 
-            <IonList inset={true} lines="none">
-              <IonItem lines="none">
-                <div className="receipts-mode-content__field">
-                  <FieldLabel
-                    label="Name"
-                    required
-                    info="The name of the budget your receipts are collected in. You can rename it anytime from the Budgets page."
-                  />
-                  <IonInput
-                    className="no-underline"
-                    value={receiptsName}
-                    onIonInput={(e) => {
-                      setReceiptsName(e.detail.value?.slice(0, 50) ?? '');
-                      setReceiptsNameTouched(true);
-                    }}
-                    maxlength={50}
-                    placeholder={DEFAULT_RECEIPTS_FIRST_BUDGET_NAME}
-                    required
-                    autocorrect="off"
-                    autocapitalize="words"
-                    aria-label="Budget name"
-                    data-testid="receipts-budget-name"
-                  />
-                  <FormError
-                    message={
-                      !trimmedReceiptsName
-                        ? 'Required'
-                        : `A budget named "${trimmedReceiptsName}" already exists`
-                    }
-                    show={
-                      receiptsNameTouched &&
-                      (!trimmedReceiptsName || isReceiptsDuplicateName)
-                    }
-                  />
-                </div>
-              </IonItem>
-            </IonList>
+            {/* Bare IonItem, no inset IonList wrapper: the Manual and AI
+                tabs render the Name field the same way, and an inset list
+                would add its own margin on top of the item's start padding
+                (the field would sit 16px further in than the other tabs). */}
+            <IonItem lines="none">
+              <div className="receipts-mode-content__field">
+                <FieldLabel
+                  label="Name"
+                  required
+                  info="The name of the budget your receipts are collected in. You can rename it anytime from the Budgets page."
+                />
+                <IonInput
+                  className="no-underline"
+                  value={receiptsName}
+                  onIonInput={(e) => {
+                    setReceiptsName(e.detail.value?.slice(0, 50) ?? '');
+                    setReceiptsNameTouched(true);
+                  }}
+                  maxlength={50}
+                  placeholder={DEFAULT_RECEIPTS_FIRST_BUDGET_NAME}
+                  required
+                  autocorrect="off"
+                  autocapitalize="words"
+                  aria-label="Budget name"
+                  data-testid="receipts-budget-name"
+                />
+                <FormError
+                  message={
+                    !trimmedReceiptsName
+                      ? 'Required'
+                      : `A budget named "${trimmedReceiptsName}" already exists`
+                  }
+                  show={
+                    receiptsNameTouched &&
+                    (!trimmedReceiptsName || isReceiptsDuplicateName)
+                  }
+                />
+              </div>
+            </IonItem>
           </div>
         )}
 
