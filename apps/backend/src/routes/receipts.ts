@@ -16,6 +16,7 @@ import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import { createReceiptRepository } from '../repositories';
 import type { ScannerQuotaGuard } from '../repositories/receipt.repository';
+import { STUCK_PARSE_TIMEOUT_MINUTES } from '../repositories/receipt.repository';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createSubscriptionService } from '../lib/services/subscription.service';
 import { isVersionConflictError } from '../errors/version-conflict.error';
@@ -651,7 +652,10 @@ receiptsApp.get(
 
     // Lazy stuck-parse check (plan 7.11): aged 'P' rows flip to 'F' on
     // read so a missed event can never leave an eternal spinner.
-    const stale = await receiptRepository.failStaleParses(10, budgetId);
+    const stale = await receiptRepository.failStaleParses(
+      STUCK_PARSE_TIMEOUT_MINUTES,
+      budgetId,
+    );
     for (const [staleBudgetId, rows] of stale) {
       await publishReaperUpdates(receiptRepository, staleBudgetId, rows);
     }
@@ -819,7 +823,10 @@ receiptsApp.get(
 
     // A missed parse-completion event must never leave a batch receipt
     // spinning; flip aged 'P' rows to 'F' on read, exactly like the list.
-    const stale = await receiptRepository.failStaleParses(10, budgetId);
+    const stale = await receiptRepository.failStaleParses(
+      STUCK_PARSE_TIMEOUT_MINUTES,
+      budgetId,
+    );
     for (const [staleBudgetId, rows] of stale) {
       await publishReaperUpdates(receiptRepository, staleBudgetId, rows);
     }

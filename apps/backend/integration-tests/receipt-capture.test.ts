@@ -27,7 +27,7 @@ import {
   RECEIPT_SCAN_ATTEMPT_CAP_FREE,
 } from '../src/services/receipt-quota';
 import { runReceiptParse } from '../src/services/receipt-parse.service';
-import { runReceiptParseReaper } from '../src/jobs/receipt-maintenance.job';
+import { STUCK_PARSE_TIMEOUT_MINUTES } from '../src/repositories/receipt.repository';
 import { redisService } from '../src/services/redis';
 
 const RUN_ID = randomUUID().slice(0, 8);
@@ -292,6 +292,79 @@ describe('quota accounting (atomic, 7.11 no-overspend; v2 lifetime caps D1/D3)',
     expect(await quotaRepo.countAttemptUsage(quotaUserId, futureEpoch)).toBe(0);
   });
 
+  /**
+   * The predicate that replaced the `receipt-parse-reaper` cron. A parse that
+   * died leaves its row in 'P'; without this the scanner loses that free-tier
+   * scan slot permanently unless something writes 'F' over it.
+   *
+   * The abuse case is asserted beside the fix, because this is entitlement:
+   * exempting aged 'P' from the SCAN cap must not become a way to mine free
+   * scans by letting parses hang.
+   */
+  test('an aged pending parse frees its scan slot but still burns an attempt', async () => {
+    const quotaRepo = createReceiptRepository({
+      firebaseUid: FIREBASE_UID(quotaUserId),
+    });
+    const guard = { scanLimit: 1, attemptLimit: 3, grantAt: null };
+
+    const stuck = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    expect(stuck).not.toBeNull();
+
+    // Control: while it is FRESH it holds the only scan slot.
+    expect(
+      await quotaRepo.create(
+        quotaUserId,
+        budgetId,
+        { pst: 'P', createdBy: quotaUserId },
+        guard,
+      ),
+    ).toBeNull();
+
+    // Age the LEDGER row, which is what the guard reads. `updated_at` is the
+    // column that means "when this parse attempt started"; ageing `created_at`
+    // instead would prove nothing, since a retry keeps the receipt's original
+    // creation time.
+    await sql`
+      UPDATE receipt_scan_usage
+      SET updated_at = now() - make_interval(mins => ${STUCK_PARSE_TIMEOUT_MINUTES + 5})
+      WHERE receipt_id = ${stuck!.id}
+    `;
+
+    // The fix: the stuck row no longer holds the slot.
+    const afterStuck = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      guard,
+    );
+    expect(afterStuck).not.toBeNull();
+
+    // The guard against abuse: the attempt cap still counts the aged row, so
+    // hanging parses cannot be farmed for free scans. Two receipts exist and
+    // both consumed an attempt.
+    expect(await quotaRepo.countAttemptUsage(quotaUserId, null)).toBe(2);
+
+    // And the attempt cap still bites: a third insert is refused once the
+    // attempts run out, even though the aged row is exempt from the scan cap.
+    await sql`
+      UPDATE receipt_scan_usage
+      SET updated_at = now() - make_interval(mins => ${STUCK_PARSE_TIMEOUT_MINUTES + 5})
+      WHERE receipt_id = ${afterStuck!.id}
+    `;
+    const third = await quotaRepo.create(
+      quotaUserId,
+      budgetId,
+      { pst: 'P', createdBy: quotaUserId },
+      { scanLimit: 1, attemptLimit: 2, grantAt: null },
+    );
+    expect(third).toBeNull();
+  });
+
   test('the attempt cap alone refuses the insert while scans have headroom (D3)', async () => {
     const quotaRepo = createReceiptRepository({
       firebaseUid: FIREBASE_UID(quotaUserId),
@@ -474,7 +547,11 @@ describe('quota accounting (atomic, 7.11 no-overspend; v2 lifetime caps D1/D3)',
   });
 });
 
-describe('stuck-parse reaper (7.11)', () => {
+describe('stuck-parse write-on-read reaper (7.11)', () => {
+  // The scheduled reaper is gone; this is the write-on-read path the receipt
+  // list and batch routes call, which is what still corrects the STORED
+  // status. The quota half of what the cron used to do is covered by
+  // "an aged pending parse does not hold a scan slot" below.
   test('aged P rows flip to F; fresh ones survive', async () => {
     const stale = await createPending();
     const fresh = await createPending();
@@ -483,8 +560,14 @@ describe('stuck-parse reaper (7.11)', () => {
       WHERE id = ${stale.id}
     `;
 
-    const result = await runReceiptParseReaper();
-    expect(result.reapedCount).toBeGreaterThanOrEqual(1);
+    const byBudget = await createReceiptRepository().failStaleParses(
+      STUCK_PARSE_TIMEOUT_MINUTES,
+    );
+    const reapedCount = [...byBudget.values()].reduce(
+      (sum, rows) => sum + rows.length,
+      0,
+    );
+    expect(reapedCount).toBeGreaterThanOrEqual(1);
 
     const [staleRow] = await sql<
       Array<{ parse_status: string; parse_error: string }>

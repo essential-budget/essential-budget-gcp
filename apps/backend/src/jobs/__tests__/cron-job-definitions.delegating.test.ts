@@ -21,7 +21,6 @@ import { describe, expect, it } from 'bun:test';
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 
 const {
-  runReceiptParseReaper,
   runReceiptOrphanSweep,
   runBillDueDigests,
   runReceiptRecapAnnounce,
@@ -34,32 +33,6 @@ const {
 } = await import('../cron-job-definitions');
 
 const { SCHEDULED_JOBS } = await import('../scheduled-job-registry');
-
-describe('receipt-parse-reaper', () => {
-  it('forwards the reaper result verbatim', async () => {
-    let called = 0;
-
-    const result = await runReceiptParseReaper({
-      runReceiptParseReaper: async () => {
-        called += 1;
-        return { reapedCount: 3, budgetsAffected: 2 };
-      },
-    });
-
-    expect(called).toBe(1);
-    expect(result).toEqual({ reapedCount: 3, budgetsAffected: 2 });
-  });
-
-  it('propagates a failure so the execution is marked failed', async () => {
-    await expect(
-      runReceiptParseReaper({
-        runReceiptParseReaper: async () => {
-          throw new Error('receipt repository unavailable');
-        },
-      }),
-    ).rejects.toThrow('receipt repository unavailable');
-  });
-});
 
 describe('receipt-orphan-sweep', () => {
   it('runs ALL THREE passes and forwards every set of counters', async () => {
@@ -343,7 +316,6 @@ describe('re-exported definitions', () => {
 
 describe('registry wiring', () => {
   it.each([
-    ['receipt-parse-reaper', runReceiptParseReaper],
     ['receipt-orphan-sweep', runReceiptOrphanSweep],
     ['bill-due-digests', runBillDueDigests],
     ['receipt-recap-announce', runReceiptRecapAnnounce],
@@ -386,7 +358,6 @@ describe('every scheduled job is covered', () => {
     'sync-google-fonts',
     'paddle-reconciliation',
     // this file
-    'receipt-parse-reaper',
     'receipt-orphan-sweep',
     'bill-due-digests',
     'receipt-recap-announce',

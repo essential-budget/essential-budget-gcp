@@ -1,5 +1,5 @@
 /**
- * The storage-deletion drain (`storage-deletion-drain`, every 5 minutes).
+ * The storage-deletion drain (`storage-deletion-drain`, nightly).
  *
  * This job is the outbox that makes receipt-image deletion durable: a row in
  * `pending_storage_deletions` is the promise that an object WILL be removed
@@ -26,8 +26,31 @@ process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 import type { Sql } from 'postgres';
 import type { StorageDeleteOutcome } from '../../services/receipt-image.service';
 
-const { runStorageDeletionDrain, STORAGE_DELETION_POISON_ATTEMPTS } =
-  await import('../storage-deletion.job');
+const {
+  runStorageDeletionDrain,
+  STORAGE_DELETION_POISON_ATTEMPTS,
+  TIME_BUDGET_MS,
+} = await import('../storage-deletion.job');
+
+/** Comfortably past the budget, derived so raising the budget cannot silently
+ * turn these tests into assertions about nothing. They previously hardcoded
+ * 130s against a 120s budget; at the nightly budget that number is INSIDE the
+ * window and both tests failed for a reason unrelated to what they check. */
+const PAST_BUDGET_MS = TIME_BUDGET_MS + 10_000;
+
+const { DEFAULT_JOB_DEADLINE_MS } = await import('../scheduled-job-cli');
+
+describe('the budget against the runner deadline', () => {
+  // These constants live in different modules and mean nothing apart. If the
+  // budget ever reached the runner's deadline the drain would be abandoned
+  // mid-run and never report `hasMore`, so the backlog would look drained.
+  it('leaves the run time to finish and report', () => {
+    expect(TIME_BUDGET_MS).toBeLessThan(DEFAULT_JOB_DEADLINE_MS);
+    expect(DEFAULT_JOB_DEADLINE_MS - TIME_BUDGET_MS).toBeGreaterThanOrEqual(
+      60_000,
+    );
+  });
+});
 
 interface DrainSql {
   sql: Sql;
@@ -349,9 +372,9 @@ describe('the poison cap', () => {
 });
 
 describe('the time budget', () => {
-  // Cloud Scheduler fires this every 5 minutes. A run that keeps going past
-  // its budget overlaps the next one, and two drains competing for the same
-  // FIFO head is how the same object gets deleted twice.
+  // At a nightly cadence the budget is no longer about overlapping runs; it is
+  // the ceiling that keeps a run inside the job runner's own deadline, so the
+  // drain reports hasMore itself instead of being abandoned mid-batch.
   it('stops and reports hasMore when the budget is spent', async () => {
     const drain = createDrainSql({
       batches: [['a.jpg'], ['b.jpg'], ['c.jpg']],
@@ -364,7 +387,7 @@ describe('the time budget', () => {
       deleteObjects: async (paths) => allOk(paths),
       // First read starts the clock, second is inside budget, third is past it.
       now: () => {
-        const offsets = [0, 0, 130_000];
+        const offsets = [0, 0, PAST_BUDGET_MS];
         const offset = offsets[Math.min(call, offsets.length - 1)];
         call += 1;
         return new Date(start + offset);
@@ -385,7 +408,7 @@ describe('the time budget', () => {
       sql: drain.sql,
       deleteObjects: async (paths) => allOk(paths),
       now: () => {
-        const offset = call === 0 ? 0 : 130_000;
+        const offset = call === 0 ? 0 : PAST_BUDGET_MS;
         call += 1;
         return new Date(start + offset);
       },

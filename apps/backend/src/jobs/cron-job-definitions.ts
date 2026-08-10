@@ -124,10 +124,6 @@ export interface PaddleReconciliationDeps {
  * loaded on demand rather than at module load, so the deps are optional and
  * the real dynamic import is the fallback.
  */
-export interface ReceiptParseReaperJobDeps {
-  runReceiptParseReaper: typeof import('./receipt-maintenance.job').runReceiptParseReaper;
-}
-
 export interface ReceiptOrphanSweepJobDeps {
   runReceiptOrphanSweep: typeof import('./receipt-maintenance.job').runReceiptOrphanSweep;
   runRecipePhotoOrphanSweep: typeof import('./receipt-maintenance.job').runRecipePhotoOrphanSweep;
@@ -324,16 +320,6 @@ export const runStatsAggregates = async (
     dailyDeleted: Number(daily_deleted),
     weeklyDeleted: Number(weekly_deleted),
   };
-};
-
-/** `receipt-parse-reaper` */
-export const runReceiptParseReaper = async (
-  deps?: ReceiptParseReaperJobDeps,
-): Promise<JobResult> => {
-  const { runReceiptParseReaper } =
-    deps ?? (await import('./receipt-maintenance.job'));
-  const result = await runReceiptParseReaper();
-  return { ...result };
 };
 
 /**

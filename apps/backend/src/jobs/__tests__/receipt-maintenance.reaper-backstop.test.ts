@@ -1,17 +1,16 @@
 /**
- * The two receipt-maintenance jobs the existing suite does not reach.
+ * The receipt-maintenance job the existing suite does not reach.
  *
- * `receipt-maintenance.job.test.ts` covers `runReceiptOrphanSweep` only. The
- * other two exports run on their own schedules and were covered by integration
- * tests alone, which the core gate skips:
+ * `receipt-maintenance.job.test.ts` covers `runReceiptOrphanSweep` only.
+ * `receipt-price-contribution-backstop` (weekly) DELETES from
+ * `shared_price_facts`, and its predicate is an anti-match against a rebuilt
+ * key set. Two ways that goes wrong destroy the whole community price corpus
+ * in one statement, so both are pinned below.
  *
- *  - `receipt-parse-reaper` (every 5 minutes) is what stops a receipt whose
- *    parse died from sitting in 'P' forever. A receipt stuck in 'P' shows the
- *    user a spinner that never resolves and holds a quota reservation.
- *  - `receipt-price-contribution-backstop` (weekly) DELETES from
- *    `shared_price_facts`, and its predicate is an anti-match against a
- *    rebuilt key set. Two ways that goes wrong destroy the whole community
- *    price corpus in one statement, so both are pinned below.
+ * This file also covered `receipt-parse-reaper` until that job was removed:
+ * staleness is now derived by `freeCapGuardSql` and by the write-on-read check
+ * the receipt routes call, so there is no scheduled reaper left to unit test.
+ * The write-on-read path is exercised in `integration-tests/`.
  *
  * Collaborators are injected, never `mock.module` (process-global in Bun).
  */
@@ -21,110 +20,10 @@ import { describe, expect, it } from 'bun:test';
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 
 import type { Sql } from 'postgres';
-import type { ReceiptRow } from '../../repositories/receipt.repository';
 
-const {
-  runReceiptParseReaper,
-  runReceiptContributionBackstop,
-  STUCK_PARSE_TIMEOUT_MINUTES,
-} = await import('../receipt-maintenance.job');
-
-/** Only the id is read here; the reaper passes rows through untouched. */
-const row = (id: string) => ({ id }) as unknown as ReceiptRow;
-
-describe('receipt-parse-reaper', () => {
-  function reaperDeps(byBudget: Map<string, ReceiptRow[]>) {
-    const timeouts: number[] = [];
-    const published: Array<[string, ReceiptRow[]]> = [];
-    return {
-      timeouts,
-      published,
-      deps: {
-        receiptRepository: {
-          failStaleParses: async (olderThanMinutes: number) => {
-            timeouts.push(olderThanMinutes);
-            return byBudget;
-          },
-          publishSystemReceiptUpdates: async (
-            budgetId: string,
-            rows: ReceiptRow[],
-          ) => {
-            published.push([budgetId, rows]);
-          },
-        },
-      },
-    };
-  }
-
-  it('reaps nothing and notifies nobody when no parse is stuck', async () => {
-    const { deps, published } = reaperDeps(new Map());
-
-    const result = await runReceiptParseReaper(deps);
-
-    expect(result).toEqual({ reapedCount: 0, budgetsAffected: 0 });
-    expect(published).toEqual([]);
-  });
-
-  it('counts every reaped row across every budget', async () => {
-    const { deps } = reaperDeps(
-      new Map([
-        ['budget-a', [row('r1'), row('r2')]],
-        ['budget-b', [row('r3')]],
-      ]),
-    );
-
-    const result = await runReceiptParseReaper(deps);
-
-    // reapedCount is rows, budgetsAffected is budgets. Reporting the same
-    // number twice is the easy mistake and would misstate the blast radius.
-    expect(result).toEqual({ reapedCount: 3, budgetsAffected: 2 });
-  });
-
-  // The row flips to 'F' in the database, but the open tab is showing a
-  // spinner driven by SSE. Without the publish the user sees the spinner until
-  // they reload, which is the symptom the reaper exists to end.
-  it('notifies each affected budget exactly once, with its own rows', async () => {
-    const { deps, published } = reaperDeps(
-      new Map([
-        ['budget-a', [row('r1'), row('r2')]],
-        ['budget-b', [row('r3')]],
-      ]),
-    );
-
-    await runReceiptParseReaper(deps);
-
-    expect(published).toHaveLength(2);
-    expect(published[0][0]).toBe('budget-a');
-    expect(published[0][1].map((r) => r.id)).toEqual(['r1', 'r2']);
-    expect(published[1][0]).toBe('budget-b');
-    expect(published[1][1].map((r) => r.id)).toEqual(['r3']);
-  });
-
-  it('uses the stuck-parse timeout, not an arbitrary window', async () => {
-    const { deps, timeouts } = reaperDeps(new Map());
-
-    await runReceiptParseReaper(deps);
-
-    // Too short and a parse still running gets failed underneath the user.
-    expect(timeouts).toEqual([STUCK_PARSE_TIMEOUT_MINUTES]);
-    expect(STUCK_PARSE_TIMEOUT_MINUTES).toBe(10);
-  });
-
-  it('propagates a publish failure so the execution is marked failed', async () => {
-    const deps = {
-      receiptRepository: {
-        failStaleParses: async () => new Map([['budget-a', [row('r1')]]]),
-        publishSystemReceiptUpdates: async () => {
-          throw new Error('redis unreachable');
-        },
-      },
-    };
-
-    await expect(runReceiptParseReaper(deps)).rejects.toThrow(
-      'redis unreachable',
-    );
-  });
-});
+const { runReceiptContributionBackstop } = await import(
+  '../receipt-maintenance.job'
+);
 
 describe('receipt-price-contribution-backstop', () => {
   interface BackstopSql {

@@ -1,10 +1,13 @@
 /**
  * Receipt maintenance jobs (receipt plan 1, section 7.11).
  *
- * 1. Stuck-parse reaper (scheduled sweep; the lazy on-read check in the
- *    list route is the fast path): rows in 'P' older than the timeout flip
- *    to 'F' with a retry affordance; quota is untouched (a 'F' row releases
- *    its reservation by definition).
+ * 1. REMOVED: the stuck-parse reaper. It polled every 5 minutes to write a
+ *    status that is a pure function of two columns the row already carries,
+ *    and matched nothing on almost every run. Staleness is now derived where
+ *    it actually mattered: `freeCapGuardSql` stops a stuck 'P' consuming a
+ *    free-tier scan slot, and the write-on-read check at the receipt list and
+ *    batch routes still corrects the stored status for anyone looking. See
+ *    `STUCK_PARSE_TIMEOUT_MINUTES` in `receipt.repository.ts`.
  *
  * 2. Orphaned-object sweep (weekly backstop): Storage objects under
  *    receipts/ whose receipt row no longer exists are deleted. Orphans are
@@ -17,7 +20,6 @@
 
 import { sql as defaultSql } from '../db/config';
 import type { Sql } from 'postgres';
-import { createReceiptRepository } from '../repositories/receipt.repository';
 import {
   listReceiptObjectPaths,
   deleteReceiptImages,
@@ -26,40 +28,6 @@ import {
   contributorKey,
   resolveContributorSecret,
 } from '../services/community-contributor-key';
-
-export const STUCK_PARSE_TIMEOUT_MINUTES = 10;
-
-export interface ReceiptReaperResult {
-  reapedCount: number;
-  budgetsAffected: number;
-}
-
-/**
- * The slice of the receipt repository the reaper uses. Narrow on purpose: a
- * test supplies these two methods rather than a whole repository.
- */
-export interface ParseReaperDeps {
-  receiptRepository: Pick<
-    ReturnType<typeof createReceiptRepository>,
-    'failStaleParses' | 'publishSystemReceiptUpdates'
-  >;
-}
-
-/** Flip aged 'P' rows to 'F' and notify connected clients. */
-export async function runReceiptParseReaper(
-  deps: ParseReaperDeps = { receiptRepository: createReceiptRepository() },
-): Promise<ReceiptReaperResult> {
-  const { receiptRepository } = deps;
-  const byBudget = await receiptRepository.failStaleParses(
-    STUCK_PARSE_TIMEOUT_MINUTES,
-  );
-  let reapedCount = 0;
-  for (const [budgetId, rows] of byBudget) {
-    reapedCount += rows.length;
-    await receiptRepository.publishSystemReceiptUpdates(budgetId, rows);
-  }
-  return { reapedCount, budgetsAffected: byBudget.size };
-}
 
 export interface OrphanSweepResult {
   scannedObjects: number;

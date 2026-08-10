@@ -342,7 +342,6 @@ jobs:
           plaid-lapsed-reaper|30 2 * * *
           plaid-partition-management|0 3 1 * *
           receipt-orphan-sweep|0 4 * * 0
-          receipt-parse-reaper|*/5 * * * *
           receipt-price-contribution|30 6 * * *
           receipt-price-contribution-backstop|0 8 * * 0
           receipt-price-rollup|0 7 * * *
@@ -353,7 +352,7 @@ jobs:
           stats-hourly|5 * * * *
           stats-monthly|0 2 1 * *
           stats-weekly|0 1 * * 1
-          storage-deletion-drain|*/5 * * * *
+          storage-deletion-drain|15 3 * * *
           sync-google-fonts|0 6 * * *
           transaction-hashes|0 4 * * *
           zip-code-sync|30 2 1 * *
@@ -458,6 +457,11 @@ jobs:
           # scheduled-job-registry.test.ts asserts this list and the JOB_TABLE
           # above are disjoint, so a future rename cannot turn this step into a
           # self-inflicted outage.
+          # `receipt-parse-reaper` is here because the JOB WAS DELETED, not
+          # renamed: staleness is now derived in the quota guard and by the
+          # write-on-read check, so nothing polls for it. Its trigger would
+          # otherwise be left behind firing at a Cloud Run Job that no longer
+          # exists, which is precisely the orphan class this list cleans up.
           OLD_JOBS="
           delete-ai-metadata
           delete-budget-creation-log
@@ -465,6 +469,7 @@ jobs:
           delete-revoked-resources
           delete-stats-aggregates
           delete-transaction-hashes
+          receipt-parse-reaper
           "
 
           for NAME in $OLD_JOBS; do
@@ -476,6 +481,18 @@ jobs:
                 --location "${{ env.REGION }}" --project "${{ env.PROJECT_ID }}" --quiet
             else
               echo "Already gone: $NAME"
+            fi
+
+            # A retired job may also have left a Cloud Run Job behind. The
+            # legacy `delete-*` ids never had one (they were HTTP routes), but
+            # a job removed from the registry does, and leaving it is debris
+            # that reads as live in the console. Safe to run for every name:
+            # the describe guard means the ones that never existed are skipped.
+            if gcloud run jobs describe "$NAME" \
+                 --region "${{ env.REGION }}" --project "${{ env.PROJECT_ID }}" >/dev/null 2>&1; then
+              echo "Deleting retired Cloud Run Job $NAME from ${{ env.PROJECT_ID }}"
+              gcloud run jobs delete "$NAME" \
+                --region "${{ env.REGION }}" --project "${{ env.PROJECT_ID }}" --quiet
             fi
           done
 

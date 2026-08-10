@@ -42,7 +42,6 @@ const SCHEDULED_IN_PRODUCTION = [
   'plaid-lapsed-reaper',
   'plaid-partition-management',
   'receipt-orphan-sweep',
-  'receipt-parse-reaper',
   'receipt-price-contribution',
   'receipt-price-contribution-backstop',
   'receipt-price-rollup',

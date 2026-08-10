@@ -26,8 +26,24 @@ import {
 } from '../services/receipt-image.service';
 
 const BATCH_SIZE = 200;
-/** Wall-clock budget; the run reports hasMore=true when exceeded. */
-const TIME_BUDGET_MS = 120_000;
+/**
+ * Wall-clock budget; the run reports hasMore=true when exceeded.
+ *
+ * Sized for a NIGHTLY cadence. It was 120s when this ran every 5 minutes,
+ * where the budget's job was to stop one run overlapping the next. Nightly
+ * there is nothing to overlap, and a capped run is actively harmful: a backlog
+ * larger than one budget would then take one night per budget to clear. The
+ * 2026-08-05 outage produced exactly that backlog, and the first run after the
+ * fix took 1m48s against the 120s cap, i.e. it stopped with work still queued.
+ *
+ * The ceiling is the runner's own deadline (`DEFAULT_JOB_DEADLINE_MS`, 840s),
+ * not Cloud Run's 900s task timeout: overrunning that deadline means the job is
+ * abandoned without reporting `hasMore`, so the budget must leave the run time
+ * to finish its bookkeeping and return. `storage-deletion.job.test.ts` pins
+ * that relationship, because the two constants live in different modules and
+ * nothing else would notice them drifting together.
+ */
+export const TIME_BUDGET_MS = 600_000;
 /**
  * After this many failed attempts a row is poisoned: left queued + surfaced for
  * investigation, but no longer retried, so one permanently-bad path is visible

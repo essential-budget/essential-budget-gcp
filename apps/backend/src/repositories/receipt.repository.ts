@@ -123,6 +123,18 @@ export interface ReceiptLineRow {
   created_at: Date;
 }
 
+/**
+ * How long a receipt may sit in parse status 'P' before it counts as stuck.
+ *
+ * ONE definition, because three places time out the same fact and they must
+ * not drift: the quota guard (`freeCapGuardSql`, which stops a stuck parse
+ * holding a free-tier scan slot), the write-on-read reaper the receipt list
+ * and batch routes call, and `runReceiptParseReaper`'s remaining callers. It
+ * previously lived in `receipt-maintenance.job.ts` while both routes passed a
+ * bare `10`, which is two copies of a number that has to agree.
+ */
+export const STUCK_PARSE_TIMEOUT_MINUTES = 10;
+
 /** Fields accepted by create(). Server-assigned fields are excluded. */
 export interface CreateReceiptData {
   schId?: string;
@@ -294,12 +306,42 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * those ledger rows to 'P', so an unguarded transition would consume
    * allowance past the caps (a held stockpile or failed retries would become
    * a free bypass of the lifetime grant).
+   *
+   * **A parse stuck in 'P' past the timeout does not consume a SCAN slot.**
+   * This is what replaced the `receipt-parse-reaper` cron. "Stuck" is a pure
+   * function of two columns the ledger already carries, so nothing needs to
+   * run on a timer to know it: polling every 5 minutes to write a status the
+   * reader can derive is work for no information. The write-on-read reaper at
+   * the receipt list and batch routes still corrects the stored status for
+   * anyone actually looking; this predicate makes the *quota* correct for
+   * everyone else, including a user who uploads without ever opening the list
+   * (the one path the write-on-read reaper never covered).
+   *
+   * Two details this depends on, both verified against migration 077 rather
+   * than assumed:
+   *
+   * 1. **`updated_at`, never `created_at`.** The record trigger copies the
+   *    RECEIPT's `created_at` into the ledger and the sync trigger never
+   *    touches it, so a retried receipt keeps a timestamp from days ago. Aging
+   *    on `created_at` would treat every retry of an old receipt as instantly
+   *    stale and hand out free scans. `updated_at` is set to `now()` on insert
+   *    and on every status change, so for a 'P' row it means "when this parse
+   *    attempt started", which is the thing being timed out.
+   * 2. **The ATTEMPT cap deliberately does not get this exemption.** 'P' stays
+   *    counted there whatever its age, so a user cannot mine free scans by
+   *    letting parses hang: each one still burns an attempt. The only slack is
+   *    a genuinely slow parse that lands after the timeout and becomes 'C',
+   *    briefly counting again, and the attempt cap bounds that too.
    */
   private freeCapGuardSql(scannerPgUserId: string, quota: ReceiptQuotaGuard) {
     return this.sqlClient`(
         SELECT COUNT(*) FROM receipt_scan_usage q
         WHERE q.user_id = ${scannerPgUserId}::uuid
           AND q.status IN ('P', 'C')
+          AND NOT (
+            q.status = 'P'
+            AND q.updated_at < now() - make_interval(mins => ${STUCK_PARSE_TIMEOUT_MINUTES})
+          )
           ${quota.grantAt ? this.sqlClient`AND q.created_at >= ${quota.grantAt}` : this.sqlClient``}
       ) < ${quota.scanLimit} AND (
         SELECT COUNT(*) FROM receipt_scan_usage q
