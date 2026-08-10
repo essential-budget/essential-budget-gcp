@@ -68,6 +68,26 @@ function jobDeployStep(): string {
   return workflow.slice(start, next === -1 ? undefined : next);
 }
 
+/**
+ * The secret NAMES the job deploy actually mounts.
+ *
+ * Parsed from the `for S in ...; do` list rather than searched for in the step
+ * text. Searching the text passes on a mention in a COMMENT: an earlier
+ * version of this file asserted `step.toContain('RECEIPT_CONTRIBUTOR_KEY_SECRET')`
+ * and stayed green when that secret was deleted from the list, because the
+ * comment above it explains why the secret matters. Falsification caught it;
+ * the shape is the fix.
+ */
+function jobSecretNames(): string[] {
+  const block = jobDeployStep().match(/for S in ([\s\S]*?); do/);
+  if (!block)
+    throw new Error('job secret list not found in deploy-backend.yml');
+  return block[1]!
+    .split(/[\s\\]+/)
+    .map((token) => token.trim())
+    .filter((token) => /^[A-Z][A-Z0-9_]*$/.test(token));
+}
+
 describe('scheduled job deploy contract', () => {
   it('deploys every registered job and nothing else', () => {
     expect(jobTableNames().slice().sort()).toEqual(
@@ -105,17 +125,72 @@ describe('scheduled job deploy contract', () => {
     expect(step).toContain('--project "${{ env.PROJECT_ID }}"');
   });
 
+  it('gives jobs the same env file as the service, not a hand-picked subset', () => {
+    // The subset WAS the bug. `paddle-reconciliation` died on a missing
+    // PADDLE_API_KEY the first night connectivity worked, and
+    // `receipt-price-contribution` would have died the same night on
+    // RECEIPT_CONTRIBUTOR_KEY_SECRET. Picking a new subset moves the same
+    // failure to a different job.
+    const step = jobDeployStep();
+    expect(step).toContain('cp backend.env.yaml');
+    expect(step).toContain('--env-vars-file');
+    // The connection string must come from that file, not be restated here,
+    // or the two can disagree about which database a job talks to.
+    expect(step).not.toContain('DATABASE_URL=postgresql://');
+  });
+
+  it('passes every secret the service passes', () => {
+    // Read the service's own deploy rather than a copy of its list, so adding
+    // a secret to the service and forgetting the jobs fails here.
+    const serviceStep = (() => {
+      const start = workflow.indexOf(
+        '- name: Deploy to Cloud Run (Production Mode)',
+      );
+      expect(start).toBeGreaterThan(-1);
+      const next = workflow.indexOf('\n      - name:', start + 1);
+      return workflow.slice(start, next === -1 ? undefined : next);
+    })();
+
+    const serviceSecrets = [
+      ...serviceStep.matchAll(/([A-Z_]+)=\1:latest/g),
+    ].map((m) => m[1]!);
+    expect(serviceSecrets.length).toBeGreaterThan(0);
+
+    const mounted = jobSecretNames();
+    const missing = serviceSecrets.filter((name) => !mounted.includes(name));
+    expect(missing).toEqual([]);
+  });
+
+  it('passes the secrets the job code actually reads', () => {
+    // Named explicitly, because each has a job that cannot run without it and
+    // the failure is per-job rather than fleet-wide, so it surfaces one night
+    // at a time rather than all at once.
+    const mounted = jobSecretNames();
+    for (const secret of [
+      'PADDLE_API_KEY', // paddle-reconciliation
+      'RECEIPT_CONTRIBUTOR_KEY_SECRET', // receipt-price-contribution + backstop
+      'RESEND_API_KEY', // bill-due-digests, inactive-account-removal
+      'GOOGLE_FONTS_API_KEY', // sync-google-fonts
+      'PLAID_CLIENT_ID', // plaid-lapsed-reaper
+      'PLAID_SECRET',
+      'PLAID_ENCRYPTION_KEY',
+    ]) {
+      expect(mounted).toContain(secret);
+    }
+  });
+
   it('disables Redis in job processes, and still routes SSE through the proxy', () => {
     const step = jobDeployStep();
     // A job has no route to Memorystore. Without REDIS_DISABLED it dials
     // 127.0.0.1:6379 and retries forever, which floods the logs and keeps the
     // event loop alive so the process cannot exit. `redis-config.ts` documents
     // this flag for exactly that; the scheduled jobs simply never set it.
-    expect(step).toContain('REDIS_DISABLED=1');
+    expect(step).toContain("REDIS_DISABLED: '1'");
     // Safe only because publish() checks the proxy BEFORE the disabled flag,
     // so events still reach users. If this pairing were ever broken, jobs
-    // would silently stop publishing SSE updates.
-    expect(step).toContain('SSE_PUBLISH_URL=');
-    expect(step).toContain('SSE_PUBLISH_TOKEN=');
+    // would silently stop publishing SSE updates, which no test downstream of
+    // here would notice.
+    expect(step).toContain('SSE_PUBLISH_URL:');
+    expect(step).toContain('SSE_PUBLISH_TOKEN');
   });
 });

@@ -369,6 +369,55 @@ jobs:
           # would be a second way for this deploy to fail silently.
           RUNNER="${{ env.PROJECT_ID }}@appspot.gserviceaccount.com"
 
+          # A job gets the SAME configuration as the service, from the SAME
+          # file, plus the two settings only a job needs.
+          #
+          # It used to get a hand-picked subset of four secrets and four env
+          # vars. That subset was the bug: `paddle-reconciliation` died on a
+          # missing PADDLE_API_KEY the first night connectivity worked, and
+          # `receipt-price-contribution` would have died the same night on
+          # RECEIPT_CONTRIBUTOR_KEY_SECRET. Every job that reaches past the
+          # database needs something the subset did not list, and picking a
+          # NEW subset just moves the same failure to a different job.
+          #
+          # `backend.env.yaml` already carries DATABASE_URL as the appspot IAM
+          # user over the Cloud SQL socket, which is exactly what a job needs,
+          # so the connection string is no longer duplicated here.
+          JOB_ENV_FILE="$(mktemp -d)/job.env.yaml"
+          cp backend.env.yaml "$JOB_ENV_FILE"
+          {
+            # A job has no route to Memorystore and publishes SSE through the
+            # API instead; see redis-config.ts. Without this it dials
+            # 127.0.0.1:6379 forever and the process cannot exit.
+            echo "REDIS_DISABLED: '1'"
+            echo "SSE_PUBLISH_URL: 'https://api.eb.app/internal/sse-publish'"
+          } >> "$JOB_ENV_FILE"
+
+          # Every secret the service's deploy mounts, plus the ones only a job
+          # reads. REDIS_AUTH_TOKEN and CRON_AUTH_TOKEN are here even though a
+          # job needs neither: same project, same identity the service runs as,
+          # so parity that needs no reasoning beats a least-privilege list that
+          # has already failed twice.
+          #
+          # Note the service ALSO carries secrets this workflow never sets
+          # (GEMINI_API_KEY, GOOGLE_FONTS_API_KEY,
+          # RECEIPT_CONTRIBUTOR_KEY_SECRET, SYS_CHECK_API_KEY), applied
+          # out-of-band by scripts/security/secrets/set-prod-vars.sh. So
+          # "matches the service" cannot be derived from this file alone, and
+          # the two that jobs genuinely need are listed explicitly below rather
+          # than inherited.
+          #
+          # `scheduled-job-deploy.test.ts` fails if this list drops a secret the
+          # service's deploy mounts, or one the job code reads.
+          JOB_SECRETS=""
+          for S in PADDLE_API_KEY PADDLE_WEBHOOK_SECRET REDIS_AUTH_TOKEN \
+                   CRON_AUTH_TOKEN PLAID_CLIENT_ID PLAID_SECRET \
+                   PLAID_ENCRYPTION_KEY RESEND_API_KEY SSE_PUBLISH_TOKEN \
+                   GEMINI_API_KEY GOOGLE_FONTS_API_KEY \
+                   RECEIPT_CONTRIBUTOR_KEY_SECRET SYS_CHECK_API_KEY; do
+            JOB_SECRETS="${JOB_SECRETS:+$JOB_SECRETS,}$S=projects/${{ env.PROJECT_NUMBER }}/secrets/$S:latest"
+          done
+
           while IFS='|' read -r NAME SCHEDULE; do
             [ -z "${NAME// }" ] && continue
             NAME="$(echo "$NAME" | xargs)"
@@ -388,8 +437,8 @@ jobs:
               --network default \
               --subnet default \
               --vpc-egress private-ranges-only \
-              --set-env-vars "REDIS_DISABLED=1,SSE_PUBLISH_URL=https://api.eb.app/internal/sse-publish,FRONTEND_URL=https://my.eb.app,DATABASE_URL=postgresql://${{ env.PROJECT_ID }}@appspot@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
-              --set-secrets "SSE_PUBLISH_TOKEN=projects/${{ env.PROJECT_NUMBER }}/secrets/SSE_PUBLISH_TOKEN:latest,PLAID_CLIENT_ID=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_CLIENT_ID:latest,PLAID_SECRET=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/RESEND_API_KEY:latest" \
+              --env-vars-file "$JOB_ENV_FILE" \
+              --set-secrets "$JOB_SECRETS" \
               --command "bun" \
               --args "run,src/scripts/run-scheduled-job.ts,$NAME" \
               --max-retries 0 \
