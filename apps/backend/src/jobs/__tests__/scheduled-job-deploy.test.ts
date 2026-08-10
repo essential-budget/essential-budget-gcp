@@ -104,4 +104,18 @@ describe('scheduled job deploy contract', () => {
     expect(step).not.toContain('--project "${{ env.JOBS_PROJECT_ID }}"');
     expect(step).toContain('--project "${{ env.PROJECT_ID }}"');
   });
+
+  it('disables Redis in job processes, and still routes SSE through the proxy', () => {
+    const step = jobDeployStep();
+    // A job has no route to Memorystore. Without REDIS_DISABLED it dials
+    // 127.0.0.1:6379 and retries forever, which floods the logs and keeps the
+    // event loop alive so the process cannot exit. `redis-config.ts` documents
+    // this flag for exactly that; the scheduled jobs simply never set it.
+    expect(step).toContain('REDIS_DISABLED=1');
+    // Safe only because publish() checks the proxy BEFORE the disabled flag,
+    // so events still reach users. If this pairing were ever broken, jobs
+    // would silently stop publishing SSE updates.
+    expect(step).toContain('SSE_PUBLISH_URL=');
+    expect(step).toContain('SSE_PUBLISH_TOKEN=');
+  });
 });

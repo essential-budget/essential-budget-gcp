@@ -23,9 +23,15 @@ const executeJob = mock(
 
 const reaper = mock(async () => ({ adopted: 0, reaped: 2 }));
 
-const { main, EXIT_OK, EXIT_USAGE, EXIT_JOB_FAILED } = await import(
-  '../scheduled-job-cli'
-);
+const {
+  main,
+  EXIT_OK,
+  EXIT_USAGE,
+  EXIT_JOB_FAILED,
+  EXIT_DEADLINE,
+  DEFAULT_JOB_DEADLINE_MS,
+  resolveJobDeadlineMs,
+} = await import('../scheduled-job-cli');
 
 const deps = {
   executeJob,
@@ -81,5 +87,76 @@ describe('run-scheduled-job entrypoint', () => {
     // name so it stops at the lookup: resolving the real deps loads
     // `job-runner`, and running a real job would need a database.
     expect(await main(['no-such-job'])).toBe(EXIT_USAGE);
+  });
+});
+
+/**
+ * The 2026-08-05 outage: every job hung on an unreachable database and was
+ * killed by Cloud Run's 900s task timeout, which reports
+ * `exit code: 0, timeout reached`. Exit code ZERO, for five days, on a fleet
+ * that ran nothing. These assertions are the regression guard for that.
+ */
+describe('the job deadline', () => {
+  it('abandons a job that never settles, instead of hanging forever', async () => {
+    const hangs = mock(() => new Promise<never>(() => {}));
+    const hangingDeps = {
+      ...deps,
+      executeJob: hangs,
+      deadlineMs: 5,
+    } as unknown as Parameters<typeof main>[1];
+
+    // If the deadline did not fire this test would never finish, which is the
+    // production failure reproduced at millisecond scale.
+    expect(await main(['plaid-lapsed-reaper'], hangingDeps)).toBe(
+      EXIT_DEADLINE,
+    );
+  });
+
+  it('reports the deadline as its OWN distinct failure, never as success', async () => {
+    // The whole point: Cloud Run's timeout kill exits 0. This must not.
+    expect(EXIT_DEADLINE).not.toBe(EXIT_OK);
+    expect(EXIT_DEADLINE).not.toBe(EXIT_JOB_FAILED);
+  });
+
+  it('does not fire for a job that finishes inside its deadline', async () => {
+    const quick = { ...deps, deadlineMs: 10_000 } as unknown as Parameters<
+      typeof main
+    >[1];
+    expect(await main(['plaid-lapsed-reaper'], quick)).toBe(EXIT_OK);
+  });
+
+  it('leaves the ordinary failure path alone', async () => {
+    // A job that throws must still be EXIT_JOB_FAILED, not the deadline code,
+    // so the two triage separately.
+    const boom = mock(async () => {
+      throw new Error('boom');
+    });
+    const failing = {
+      ...deps,
+      executeJob: boom,
+      deadlineMs: 10_000,
+    } as unknown as Parameters<typeof main>[1];
+    expect(await main(['plaid-lapsed-reaper'], failing)).toBe(EXIT_JOB_FAILED);
+  });
+
+  it('sits inside Cloud Run’s 900s task timeout, with room to report', () => {
+    // A deadline at or past the platform timeout would never be reached, and
+    // the process would be killed exactly as it was during the outage.
+    expect(DEFAULT_JOB_DEADLINE_MS).toBeLessThan(900_000);
+    expect(900_000 - DEFAULT_JOB_DEADLINE_MS).toBeGreaterThanOrEqual(30_000);
+  });
+
+  it('honours JOB_DEADLINE_MS, and ignores nonsense', () => {
+    expect(resolveJobDeadlineMs({ JOB_DEADLINE_MS: '1234' })).toBe(1234);
+    expect(resolveJobDeadlineMs({ JOB_DEADLINE_MS: '0' })).toBe(
+      DEFAULT_JOB_DEADLINE_MS,
+    );
+    expect(resolveJobDeadlineMs({ JOB_DEADLINE_MS: '-5' })).toBe(
+      DEFAULT_JOB_DEADLINE_MS,
+    );
+    expect(resolveJobDeadlineMs({ JOB_DEADLINE_MS: 'soon' })).toBe(
+      DEFAULT_JOB_DEADLINE_MS,
+    );
+    expect(resolveJobDeadlineMs({})).toBe(DEFAULT_JOB_DEADLINE_MS);
   });
 });

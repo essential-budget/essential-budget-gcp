@@ -33,6 +33,44 @@ import { SCHEDULED_JOB_NAMES, getScheduledJob } from './scheduled-job-registry';
 export const EXIT_OK = 0;
 export const EXIT_USAGE = 2;
 export const EXIT_JOB_FAILED = 1;
+/** The job overran its own deadline. Distinct so it triages differently. */
+export const EXIT_DEADLINE = 3;
+
+/**
+ * How long a job may run before THIS process gives up on it, rather than
+ * waiting to be killed by Cloud Run's task timeout.
+ *
+ * The task timeout is 900s. Being killed by it produces
+ * `exit code: 0 and message: The configured timeout was reached`, which names
+ * the symptom, hides the cause, and reports SUCCESS as the exit code. During
+ * the 2026-08-05 outage every job in the fleet died that way for five days
+ * (docs/production-incidents/2026-08-10-scheduled-jobs-total-outage.md).
+ *
+ * A shorter internal deadline means the process reports its OWN failure, with
+ * the job name and the elapsed time, and exits non-zero. The 60s of headroom
+ * is for that reporting to happen before the platform intervenes.
+ *
+ * Why a deadline is needed at all when the pool already sets
+ * `connect_timeout: 60`: the database is reached over a unix socket to the
+ * Cloud SQL Auth proxy. When the proxy cannot reach the instance, the SOCKET
+ * still connects, so the connect timeout never fires and the client waits on a
+ * wire that will never answer. A connect timeout cannot see that; only a
+ * wall-clock deadline can.
+ */
+export const DEFAULT_JOB_DEADLINE_MS = 840_000;
+
+/** Resolved from `JOB_DEADLINE_MS` when set to a positive number. */
+export function resolveJobDeadlineMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const parsed = Number(env.JOB_DEADLINE_MS);
+  return Number.isFinite(parsed) && parsed > 0
+    ? parsed
+    : DEFAULT_JOB_DEADLINE_MS;
+}
+
+/** Race marker. A unique object, so no job result can be mistaken for it. */
+const DEADLINE_REACHED = Symbol('job-deadline-reached');
 
 /**
  * Dependencies, injectable for tests. They are parameters rather than module
@@ -44,6 +82,8 @@ export interface RunScheduledJobDeps {
   executeJob: typeof ExecuteJob;
   getScheduledJob: typeof getScheduledJob;
   jobNames: string[];
+  /** Overrides the wall-clock deadline; tests pass a few milliseconds. */
+  deadlineMs?: number;
 }
 
 /** The real dependencies, loaded only when none were injected. */
@@ -81,8 +121,33 @@ export async function main(
     return EXIT_USAGE;
   }
 
+  const deadlineMs = deps.deadlineMs ?? resolveJobDeadlineMs();
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+  const startedAt = Date.now();
+
   try {
-    const { jobId, durationMs, result } = await deps.executeJob(jobName, job);
+    // The deadline is reported by THIS process, deliberately without touching
+    // the database: the failure it exists to catch is the database being
+    // unreachable, so a deadline that tried to record itself in
+    // job_execution_log would hang in exactly the case it is meant to report.
+    const outcome = await Promise.race([
+      deps.executeJob(jobName, job),
+      new Promise<typeof DEADLINE_REACHED>((resolve) => {
+        deadlineTimer = setTimeout(() => resolve(DEADLINE_REACHED), deadlineMs);
+      }),
+    ]);
+
+    if (outcome === DEADLINE_REACHED) {
+      console.error(
+        `[${jobName}] exceeded its ${deadlineMs}ms deadline after ` +
+          `${Date.now() - startedAt}ms and was abandoned by the runner. ` +
+          `The job may be blocked on an unreachable dependency; a socket that ` +
+          `connects and never answers cannot be caught by a connect timeout.`,
+      );
+      return EXIT_DEADLINE;
+    }
+
+    const { jobId, durationMs, result } = outcome;
     console.log(
       `[${jobName}] ${jobId} finished in ${durationMs}ms: ${JSON.stringify(result)}`,
     );
@@ -93,5 +158,9 @@ export async function main(
     // failed rather than complete.
     console.error(`[${jobName}] failed:`, error);
     return EXIT_JOB_FAILED;
+  } finally {
+    // Without this a short-lived test process would idle until the timer
+    // fired, and a fast job would hold an unnecessary handle.
+    if (deadlineTimer) clearTimeout(deadlineTimer);
   }
 }
