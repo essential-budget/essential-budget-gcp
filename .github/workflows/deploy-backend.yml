@@ -298,21 +298,34 @@ jobs:
 
           echo "✅ Migrations completed successfully"
 
-      - name: Deploy Scheduled Jobs (isolated jobs project)
+      - name: Deploy Scheduled Jobs (own processes, app project)
         run: |
           set -euo pipefail
 
-          # Scheduled jobs run in their OWN project, as their own
-          # least-privilege identity, and are started by Cloud Scheduler
-          # through the Cloud Run Admin API. None of them is an HTTP endpoint
-          # on the API: a job's execution must not depend on the API being
-          # reachable, and a compromised job must not reach the API project
-          # (defect D-022).
+          # Scheduled jobs run as their OWN Cloud Run Job processes, started by
+          # Cloud Scheduler through the Cloud Run Admin API. None of them is an
+          # HTTP endpoint on the API: a job's execution must not depend on the
+          # API being reachable, and a long job must not consume a
+          # request-serving instance (defect D-022).
           #
-          # Everything they need crosses the project boundary on IAM alone:
-          # Cloud SQL through the Auth proxy (NOT the VPC), Secret Manager,
-          # and Artifact Registry for this same image. The one exception is
-          # Redis, which they reach through POST /internal/sse-publish.
+          # They run in the APP project, alongside the VPC and the database.
+          #
+          # THEY USED TO RUN IN A SEPARATE PROJECT AND THAT BROKE EVERYTHING.
+          # The comment here previously claimed Cloud SQL was reachable "through
+          # the Auth proxy (NOT the VPC)". That is false when the instance has
+          # no public IP, which is deliberate and permanent for this database
+          # (ipv4Enabled: False, private 10.77.1.3). The proxy still needs a
+          # route into the VPC. Deployed without --network/--subnet/--vpc-egress
+          # into a project that has no VPC at all, every job dialled
+          # 10.77.1.3:3307 until the task timeout killed it. All 25 jobs failed
+          # on every run for five days and nothing noticed, because a Cloud
+          # Scheduler trigger reports success once the execution STARTS.
+          # See docs/production-incidents/2026-08-10-scheduled-jobs-total-outage.md
+          #
+          # The isolation requirement was always about PROCESSES, not projects:
+          # jobs must not run inside the backend service. A Cloud Run Job in this
+          # project satisfies that. The VPC flags below are the same three the
+          # backend service deploy passes, and they must stay in sync.
           #
           # NAME|SCHEDULE. The name is the registry key, the Cloud Run Job
           # name, the scheduler job id, and the job_name column, all at once;
@@ -348,7 +361,14 @@ jobs:
           )
 
           IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}"
-          RUNNER="eb-jobs-runner@${{ env.JOBS_PROJECT_ID }}.iam.gserviceaccount.com"
+
+          # The app project's appspot account: already a Cloud SQL IAM user,
+          # already holds the db_app runtime role (CRUD only, no DDL), and
+          # already what the backend-admin Cloud Run Job runs as. Reusing it
+          # needs no new identity, no new GRANT, and no cross-project service
+          # account attachment, which org policy commonly blocks and which
+          # would be a second way for this deploy to fail silently.
+          RUNNER="${{ env.PROJECT_ID }}@appspot.gserviceaccount.com"
 
           while IFS='|' read -r NAME SCHEDULE; do
             [ -z "${NAME// }" ] && continue
@@ -361,12 +381,15 @@ jobs:
             # only duplicates side effects. A failure surfaces as a failed
             # execution instead.
             gcloud run jobs deploy "$NAME" \
-              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --project "${{ env.PROJECT_ID }}" \
               --region "${{ env.REGION }}" \
               --image "$IMAGE" \
               --service-account "$RUNNER" \
               --set-cloudsql-instances "${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
-              --set-env-vars "SSE_PUBLISH_URL=https://api.eb.app/internal/sse-publish,FRONTEND_URL=https://my.eb.app,DATABASE_URL=postgresql://eb-jobs-runner%40your-jobs-project.iam@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
+              --network default \
+              --subnet default \
+              --vpc-egress private-ranges-only \
+              --set-env-vars "SSE_PUBLISH_URL=https://api.eb.app/internal/sse-publish,FRONTEND_URL=https://my.eb.app,DATABASE_URL=postgresql://${{ env.PROJECT_ID }}@appspot@/my-eb-app?host=/cloudsql/${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod" \
               --set-secrets "SSE_PUBLISH_TOKEN=projects/${{ env.PROJECT_NUMBER }}/secrets/SSE_PUBLISH_TOKEN:latest,PLAID_CLIENT_ID=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_CLIENT_ID:latest,PLAID_SECRET=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=projects/${{ env.PROJECT_NUMBER }}/secrets/RESEND_API_KEY:latest" \
               --command "bun" \
               --args "run,src/scripts/run-scheduled-job.ts,$NAME" \
@@ -375,22 +398,27 @@ jobs:
               --quiet
 
             gcloud run jobs add-iam-policy-binding "$NAME" \
-              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --project "${{ env.PROJECT_ID }}" \
               --region "${{ env.REGION }}" \
               --member "serviceAccount:$RUNNER" \
               --role roles/run.invoker \
               --quiet
 
-            URI="https://${{ env.REGION }}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${{ env.JOBS_PROJECT_ID }}/jobs/$NAME:run"
+            # 18 of these 25 names already exist in this project as legacy
+            # triggers pointing at the deleted /cron/* routes, so this
+            # update-or-create REPOINTS them at the Cloud Run Job rather than
+            # leaving a duplicate. The 6 legacy `delete-*` names do not collide
+            # and are removed by the retirement step below.
+            URI="https://${{ env.REGION }}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${{ env.PROJECT_ID }}/jobs/$NAME:run"
             if gcloud scheduler jobs describe "$NAME" \
-                 --location "${{ env.REGION }}" --project "${{ env.JOBS_PROJECT_ID }}" >/dev/null 2>&1; then
+                 --location "${{ env.REGION }}" --project "${{ env.PROJECT_ID }}" >/dev/null 2>&1; then
               ACTION=update
             else
               ACTION=create
             fi
 
             gcloud scheduler jobs ${ACTION} http "$NAME" \
-              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --project "${{ env.PROJECT_ID }}" \
               --location "${{ env.REGION }}" \
               --schedule "$SCHEDULE" \
               --time-zone "Etc/UTC" \
@@ -403,49 +431,40 @@ jobs:
             # A paused trigger is an invisible outage, which is how D-022
             # happened. Resuming is a no-op when it is already enabled.
             gcloud scheduler jobs resume "$NAME" \
-              --project "${{ env.JOBS_PROJECT_ID }}" \
+              --project "${{ env.PROJECT_ID }}" \
               --location "${{ env.REGION }}" --quiet || true
 
             echo "::endgroup::"
           done <<< "$JOB_TABLE"
 
-      - name: Retire the old /cron schedulers (app project)
+      - name: Retire the legacy /cron schedulers that do not collide
         run: |
           set -euo pipefail
 
-          # The cutover. The new triggers in the jobs project were created by
-          # the step above, so leaving these in place would run every job
-          # TWICE, once against a Cloud Run Job and once against the API's
-          # /cron route, which this deploy also removes.
+          # ONLY the legacy ids that no registry name reuses.
           #
-          # Note the historical `delete-` prefix on some ids: the scheduler
-          # jobs were named after the HTTP verb of the route rather than the
-          # job. The new triggers use the registry name.
+          # DO NOT put a registry name in this list. The jobs now deploy into
+          # THIS project, so 18 of the 24 legacy triggers share a name with a
+          # registry job and the deploy step above repointed them from the
+          # deleted /cron/* route at the Cloud Run Job. Deleting those here
+          # would remove the triggers this deploy just fixed, and the outage
+          # would silently continue.
+          #
+          # These 6 are the exception: the old scheduler ids were named after
+          # the HTTP verb of the route ("delete-x") rather than after the job
+          # ("x"), so nothing recreates them and they must be removed
+          # explicitly.
+          #
+          # scheduled-job-registry.test.ts asserts this list and the JOB_TABLE
+          # above are disjoint, so a future rename cannot turn this step into a
+          # self-inflicted outage.
           OLD_JOBS="
-          bill-due-digests
-          cleanup-job-logs
           delete-ai-metadata
           delete-budget-creation-log
           delete-frontend-errors
           delete-revoked-resources
           delete-stats-aggregates
           delete-transaction-hashes
-          paddle-reconciliation
-          plaid-lapsed-reaper
-          plaid-partition-management
-          receipt-orphan-sweep
-          receipt-parse-reaper
-          receipt-price-contribution
-          receipt-price-contribution-backstop
-          receipt-price-rollup
-          receipt-recap-announce
-          stats-daily
-          stats-hourly
-          stats-monthly
-          stats-weekly
-          storage-deletion-drain
-          sync-google-fonts
-          zip-code-sync
           "
 
           for NAME in $OLD_JOBS; do
@@ -458,6 +477,37 @@ jobs:
             else
               echo "Already gone: $NAME"
             fi
+          done
+
+      - name: Retire the abandoned jobs project
+        continue-on-error: true
+        run: |
+          # Best effort, and deliberately NOT fatal. The jobs in
+          # ${{ env.JOBS_PROJECT_ID }} cannot reach the database and have failed
+          # on every run since 2026-08-05; leaving them costs nothing but noise,
+          # whereas failing this deploy would keep the real fix from landing.
+          # `continue-on-error` plus `|| true` on each call, so a permissions
+          # gap in that project cannot block the restore.
+          #
+          # Triggers first, so nothing tries to start a job being deleted.
+          for NAME in $(gcloud scheduler jobs list \
+                          --location "${{ env.REGION }}" \
+                          --project "${{ env.JOBS_PROJECT_ID }}" \
+                          --format="value(name.basename())" 2>/dev/null || true); do
+            echo "Deleting trigger $NAME from ${{ env.JOBS_PROJECT_ID }}"
+            gcloud scheduler jobs delete "$NAME" \
+              --location "${{ env.REGION }}" \
+              --project "${{ env.JOBS_PROJECT_ID }}" --quiet || true
+          done
+
+          for NAME in $(gcloud run jobs list \
+                          --region "${{ env.REGION }}" \
+                          --project "${{ env.JOBS_PROJECT_ID }}" \
+                          --format="value(name)" 2>/dev/null || true); do
+            echo "Deleting Cloud Run Job $NAME from ${{ env.JOBS_PROJECT_ID }}"
+            gcloud run jobs delete "$NAME" \
+              --region "${{ env.REGION }}" \
+              --project "${{ env.JOBS_PROJECT_ID }}" --quiet || true
           done
 
       - name: Deploy to Cloud Run (Production Mode)
