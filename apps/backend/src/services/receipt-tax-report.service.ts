@@ -14,6 +14,10 @@ import type postgres from 'postgres';
 import { computeTaxAllocation } from '@my-eb-app/shared';
 import { downloadReceiptImage } from './receipt-image.service';
 import {
+  displayNameResolver,
+  fetchRememberedNamesByMerchant,
+} from './receipt-display-names';
+import {
   netRefundsAgainstGross,
   type TaxReportReceipt,
   type TaxReportRefund,
@@ -90,6 +94,8 @@ export const TAX_REPORT_SCOPE_NOTE =
 interface ReportReceiptRow {
   id: string;
   merchant_raw: string | null;
+  /** The scope the label half of the name-memory key is matched inside (I7). */
+  merchant_normalized: string | null;
   receipt_date: Date | null;
   tax_amount: number | null;
   store_country: string | null;
@@ -101,6 +107,8 @@ interface ReportLineRow {
   id: string;
   receipt_id: string;
   raw_text: string;
+  /** The printed product code, the stronger half of the name-memory key (I1). */
+  upc: string | null;
   name_normalized: string | null;
   category_hint: string | null;
   total_price: number;
@@ -142,8 +150,8 @@ export async function buildTaxReport(
   // `adjusts_receipt_id IS NULL` filter keeps a linked refund from being
   // counted as its own deduction (decision R1) - it only ever subtracts.
   const receipts = await sql<ReportReceiptRow[]>`
-    SELECT DISTINCT r.id, r.merchant_raw, r.receipt_date, r.tax_amount,
-           r.store_country, r.thumbnail_path, r.image_path
+    SELECT DISTINCT r.id, r.merchant_raw, r.merchant_normalized, r.receipt_date,
+           r.tax_amount, r.store_country, r.thumbnail_path, r.image_path
     FROM receipts r
     INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
     INNER JOIN receipt_line_items rli ON rli.receipt_id = r.id
@@ -168,6 +176,15 @@ export async function buildTaxReport(
       AND ba.accepted_at IS NOT NULL
   `;
 
+  // The line NAMES this report prints are re-derived through the budget's name
+  // memory (I.5, I9), so a product corrected once reads the same way on every
+  // year already filed. Read ONCE for the whole report rather than inside the
+  // per-receipt loop below. It moves the label only: every amount here comes
+  // from `computeTaxAllocation` over the stored money columns.
+  const resolveName = displayNameResolver(
+    await fetchRememberedNamesByMerchant(pgUserId, budgetId, sql),
+  );
+
   const lines: TaxReportLine[] = [];
   const groupMap = new Map<string, TaxReportGroup>();
   // Gross (pre-refund) deductible per original receipt, used to net refunds.
@@ -179,9 +196,9 @@ export async function buildTaxReport(
 
   for (const receipt of receipts) {
     const receiptLines = await sql<ReportLineRow[]>`
-      SELECT rli.id, rli.receipt_id, rli.raw_text, rli.name_normalized,
-             rli.category_hint, rli.total_price, rli.is_discount,
-             rli.is_taxable, rli.is_tax_deductible
+      SELECT rli.id, rli.receipt_id, rli.raw_text, rli.upc,
+             rli.name_normalized, rli.category_hint, rli.total_price,
+             rli.is_discount, rli.is_taxable, rli.is_tax_deductible
       FROM receipt_line_items rli
       WHERE rli.receipt_id = ${receipt.id}::uuid
         AND rli.budget_id = ${budgetId}::uuid
@@ -217,7 +234,12 @@ export async function buildTaxReport(
         receiptId: receipt.id,
         merchant: receipt.merchant_raw,
         receiptDate: isoDateOf(receipt.receipt_date),
-        lineName: line.name_normalized ?? line.raw_text,
+        lineName:
+          resolveName(receipt.merchant_normalized, {
+            upc: line.upc,
+            name: line.name_normalized,
+            rawText: line.raw_text,
+          }) ?? line.raw_text,
         categoryHint: line.category_hint,
         amountCents: Number(line.total_price),
         allocatedTaxCents: taxShare,
@@ -265,9 +287,9 @@ export async function buildTaxReport(
   const classifiedRefunds: ClassifiedRefund[] = [];
   for (const refund of refundRows) {
     const refundLines = await sql<ReportLineRow[]>`
-      SELECT rli.id, rli.receipt_id, rli.raw_text, rli.name_normalized,
-             rli.category_hint, rli.total_price, rli.is_discount,
-             rli.is_taxable, rli.is_tax_deductible
+      SELECT rli.id, rli.receipt_id, rli.raw_text, rli.upc,
+             rli.name_normalized, rli.category_hint, rli.total_price,
+             rli.is_discount, rli.is_taxable, rli.is_tax_deductible
       FROM receipt_line_items rli
       WHERE rli.receipt_id = ${refund.id}::uuid
         AND rli.budget_id = ${budgetId}::uuid

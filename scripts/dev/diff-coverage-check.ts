@@ -431,6 +431,34 @@ export function isDeclarativeRouteShellLine(line: string): boolean {
   return false;
 }
 
+/**
+ * Is this changed file a source file the gate requires coverage for?
+ *
+ * Workspace `src/` is the bulk of it. `scripts/testing/` is included because
+ * those evaluation harnesses are plain modules the backend unit suite imports,
+ * so they appear in its lcov exactly like backend source does - excluding them
+ * meant a slice could rewrite a whole harness (the receipt golden runner, 543
+ * lines) with this leg reporting green about it.
+ *
+ * Still OUT, deliberately: `scripts/dev/` (this gate's own tooling, which no
+ * workspace test run loads - it is self-tested by its own test files, and
+ * gating it here would mean "no coverage record" on every edit to it) and the
+ * per-app `apps/<app>/scripts/` libraries. Both are blind spots; see the
+ * operator guide.
+ *
+ * Exported for direct unit testing (diff-coverage-check.test.ts).
+ */
+export function isGatedSourceFile(f: string): boolean {
+  return (
+    (/^(apps\/[^/]+|packages\/[^/]+)\/src\/.*\.(ts|tsx)$/.test(f) ||
+      /^scripts\/testing\/.*\.ts$/.test(f)) &&
+    !/\.(test|spec)\.(ts|tsx)$/.test(f) &&
+    !/__tests__\//.test(f) &&
+    !/\.d\.ts$/.test(f) &&
+    !/types\.generated\.ts$/.test(f)
+  );
+}
+
 if (import.meta.main) {
   // ---- args ------------------------------------------------------------------
   const argv = process.argv.slice(2);
@@ -480,12 +508,7 @@ if (import.meta.main) {
   }
 
   // ---- 2. which source files/lines are new or changed ------------------------
-  const isSource = (f: string): boolean =>
-    /^(apps\/[^/]+|packages\/[^/]+)\/src\/.*\.(ts|tsx)$/.test(f) &&
-    !/\.(test|spec)\.(ts|tsx)$/.test(f) &&
-    !/__tests__\//.test(f) &&
-    !/\.d\.ts$/.test(f) &&
-    !/types\.generated\.ts$/.test(f);
+  const isSource = isGatedSourceFile;
 
   const changed = new Map<string, Set<number>>();
 

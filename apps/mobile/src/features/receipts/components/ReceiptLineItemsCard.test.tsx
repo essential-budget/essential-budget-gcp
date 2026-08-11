@@ -601,3 +601,80 @@ it('disables "Map all" while a map is in flight (D4)', () => {
     true,
   );
 });
+
+// A name carried over from the user's own earlier correction is marked, so a
+// remembered name is never mistaken for a fresh read of THIS receipt (S8).
+const remembered: ReceiptLineItem[] = [
+  line({
+    id: 'h1',
+    nm: 'Sabra Roasted Pine Nut Hummus',
+    upc: '040822346130',
+    prod: 'other',
+    tot: 297,
+    line: 1,
+    rem: true,
+  }),
+  line({
+    id: 'p1',
+    nm: 'Great Value Paper Towels',
+    upc: '194346066780',
+    prod: 'paper towels',
+    tot: 897,
+    line: 2,
+  }),
+];
+
+it('marks a remembered name in view mode, and only that line (S8)', () => {
+  renderCard({ lines: remembered, mappedItemByLineId: new Map() });
+  const marks = screen.getAllByText('Your name');
+  expect(marks).toHaveLength(1);
+  expect(marks[0].getAttribute('title')).toContain('earlier receipt');
+  // The parser-named line carries nothing: the badge is provenance, not
+  // decoration.
+  expect(screen.getByText('Great Value Paper Towels')).toBeTruthy();
+});
+
+it('marks it in edit mode too, beside the name it describes (S8)', () => {
+  renderCard({
+    lines: remembered,
+    mappedItemByLineId: new Map(),
+    edit: makeEdit(),
+  });
+  expect(screen.getAllByText('Your name')).toHaveLength(1);
+  // The name is still editable: showing where a name came from does not lock
+  // it, and correcting it again simply re-records the memory.
+  const input = screen.getByLabelText('Item name line 1') as HTMLInputElement;
+  expect(input.value).toBe('Sabra Roasted Pine Nut Hummus');
+});
+
+it('marks a remembered name on a line that prints NO code (I.4)', () => {
+  // At five of the six sampled chains the register prints no product code, so
+  // the badge has to reach a line whose only identity is the store's own
+  // printed wording. The card reads one flag either way; what this pins is that
+  // it does not quietly depend on `upc` being present.
+  renderCard({
+    lines: [
+      line({
+        id: 'b1',
+        nm: 'Greenwise Organic Black Beans',
+        raw: 'GW ORG LS BLK BNS 1 @ 10 FOR 10.00 1.00 F',
+        prod: 'beans',
+        tot: 100,
+        line: 1,
+        rem: true,
+      }),
+    ],
+    mappedItemByLineId: new Map(),
+  });
+  const marks = screen.getAllByText('Your name');
+  expect(marks).toHaveLength(1);
+  expect(marks[0].getAttribute('title')).toContain('earlier receipt');
+});
+
+it('shows nothing when no line carries a remembered name (S8)', () => {
+  renderCard({
+    lines: remembered.map((l) => ({ ...l, rem: undefined })),
+    mappedItemByLineId: new Map(),
+  });
+  expect(screen.queryByText('Your name')).toBeNull();
+});

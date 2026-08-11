@@ -15,6 +15,7 @@ import {
 } from '../../services/receipt-parse.service';
 import {
   compareReceiptGoldenResult,
+  RECEIPT_GOLDEN_AGGREGATE_KEYS,
   type ReceiptParseMismatchCategory,
 } from '../../../../../scripts/testing/receipt-golden/run-golden-receipts';
 import { hashBenchmarkContract } from './hash';
@@ -130,7 +131,8 @@ function receiptGoldenMetricValues(
     parsed as unknown as Record<string, unknown>,
   );
   const topLevelCount = Object.keys(fixtureCase.expected).filter(
-    (key) => !['lineItems', 'lineItemCount', 'minConfidence'].includes(key),
+    (key) =>
+      !(RECEIPT_GOLDEN_AGGREGATE_KEYS as readonly string[]).includes(key),
   ).length;
   return {
     top_level_field_accuracy:

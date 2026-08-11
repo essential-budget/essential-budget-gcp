@@ -27,6 +27,11 @@ import {
   type NewLowCandidate,
 } from './receipt-price-watch.compute';
 import { createNotificationRepository } from '../repositories/notification.repository';
+import {
+  displayNameResolver,
+  fetchRememberedNamesByMerchant,
+} from './receipt-display-names';
+import type { NameableLine } from './receipt-name-memory';
 
 interface LineRow {
   prod: string;
@@ -36,6 +41,16 @@ interface LineRow {
   quantity: number | string | null;
   unit: string | null;
 }
+/**
+ * A line of the receipt being scanned: the pricing columns plus the identity
+ * the name memory resolves on (I.5). Only the CANDIDATE lines carry it - the
+ * historical rows below are read for their prices alone and never for a name.
+ */
+interface CandidateLineRow extends LineRow {
+  upc: string | null;
+  raw_text: string | null;
+}
+
 interface MetaRow {
   merchant_raw: string | null;
   merchant_normalized: string | null;
@@ -43,6 +58,10 @@ interface MetaRow {
 }
 
 interface PricedCandidate extends NewLowCandidate {
+  /** The line's identity, so the push can name the product the way THIS budget
+   * does rather than the way the parser read it (I.5). Resolved only for the
+   * winner, so a scan that sets no low costs no extra query. */
+  line: NameableLine;
   /** Basis grouping key ('measure:volume', 'package', ...). */
   basis: string;
   /** Cents to SHOW in the push: the per-display-unit rate (measure) or the
@@ -101,9 +120,9 @@ export async function detectAndNotifyReceiptLow(
     // The new receipt's eligible lines; keep the cheapest per product.
     // row-security-ignore: budget-scoped system context (parse worker already
     // authorized this scanner for this budget at upload).
-    const newLines = await sql<LineRow[]>`
+    const newLines = await sql<CandidateLineRow[]>`
       SELECT product_canonical AS prod, name_normalized AS name,
-             unit_price, total_price, quantity, unit
+             unit_price, total_price, quantity, unit, upc, raw_text
       FROM receipt_line_items
       WHERE receipt_id = ${receiptId}::uuid
         AND is_discount = false
@@ -120,6 +139,7 @@ export async function detectAndNotifyReceiptLow(
         candByProd.set(row.prod, {
           prod: row.prod,
           name: row.name ?? row.prod,
+          line: { upc: row.upc, name: row.name, rawText: row.raw_text },
           price: priced.rate,
           basis: priced.basis,
           displayCents: priced.displayCents,
@@ -176,13 +196,22 @@ export async function detectAndNotifyReceiptLow(
       (meta?.merchant_raw ?? meta?.merchant_normalized ?? '').trim() ||
       undefined;
 
+    // Name the product the way THIS budget calls it (I.5, I9): a push that
+    // repeats a misread the user already corrected reads as the app ignoring
+    // them. Read only now, once a low is actually going out. It moves the LABEL
+    // alone - `low.displayCents` and the basis behind it are already decided.
+    const productName =
+      displayNameResolver(
+        await fetchRememberedNamesByMerchant(pgUserId, budgetId, sql),
+      )(meta?.merchant_normalized ?? null, low.line) ?? low.name;
+
     const notified =
       await createNotificationRepository().createReceiptPriceLowNotification(
         pgUserId,
         {
           budgetId,
           product: low.prod,
-          productName: low.name,
+          productName,
           priceCents: low.displayCents,
           currency: meta?.currency ?? 'USD',
           ...(low.unitLabel ? { unitLabel: low.unitLabel } : {}),

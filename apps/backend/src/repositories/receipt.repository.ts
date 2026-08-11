@@ -16,6 +16,7 @@ import type {
   ReceiptAttachMode,
   ReceiptBatchCounts,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import { isPrintedProductCode } from '@my-eb-app/shared';
 import { receiptRowToFrontend, receiptRowToSummary } from './receipt.transform';
 import {
   receiptImagePaths,
@@ -28,6 +29,26 @@ import {
   queueVacatedEventsComposite,
 } from '../services/receipt-posting-reversal';
 import { reconcileReceiptTotals } from '../services/receipt-parse.schema';
+import {
+  collectRenamedProducts,
+  displayNameFor,
+  indexRememberedNames,
+  nameIsRemembered,
+  rememberedNameQuery,
+  rememberedNamesToken,
+  usableKeyPart,
+  withoutDisplayNameEcho,
+  NO_REMEMBERED_NAMES,
+  type NameableLine,
+  type RememberedNameRow,
+  type RememberedNames,
+  type RememberedProductName,
+  type StoredLineName,
+} from '../services/receipt-name-memory';
+import {
+  lineSaveChangesSharedData,
+  type StoredReceiptLine,
+} from '../services/receipt-shared-data-diff';
 import {
   encodeReceiptListCursor,
   type ReceiptListCursor,
@@ -102,12 +123,56 @@ export interface ReceiptRow {
   version: number;
 }
 
+/**
+ * One receipt line as every write path accepts it (parse completion, the
+ * line-items editor save, backup restore). Declared once: the three writers
+ * used to repeat the same inline shape, so a new column had to be added in
+ * three places and silently dropped wherever it was missed.
+ */
+export interface ReceiptLineInput {
+  line: number;
+  raw: string;
+  /** Printed product code (UPC/EAN/GTIN/PLU), digits as printed (D1);
+   * omitted when the line prints none. */
+  upc?: string;
+  nm?: string;
+  brand?: string;
+  prod?: string;
+  qty?: number;
+  unit?: string;
+  unitPrice?: number;
+  tot: number;
+  disc?: boolean;
+  catHint?: string;
+  taxable?: boolean | null;
+  ded?: boolean;
+  taxonomyVer?: number;
+}
+
+/**
+ * A receipt's lines as the LINE-ITEMS EDITOR reads them: the rows with their
+ * names resolved for display (I.5), and the token that says which memory
+ * answers resolved them.
+ *
+ * The two travel together because the payload the editor sends back is only
+ * interpretable against the memory it was drawn from - so the save presents the
+ * token beside the receipt version, and a token that has moved is refused
+ * (D-I5-c).
+ */
+export interface ReceiptLineItemsView {
+  lines: ReceiptLineItem[];
+  /** Opaque; the client only ever echoes it back. */
+  nameToken: string;
+}
+
 export interface ReceiptLineRow {
   id: string;
   receipt_id: string;
   budget_id: string;
   line_no: number;
   raw_text: string;
+  /** Printed product code (UPC/EAN/GTIN/PLU), digits as printed (migration 132). */
+  upc: string | null;
   name_normalized: string | null;
   brand: string | null;
   product_canonical: string | null;
@@ -474,22 +539,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     pgUserId: string,
     budgetId: string,
     receiptId: string,
-    lines: Array<{
-      line: number;
-      raw: string;
-      nm?: string;
-      brand?: string;
-      prod?: string;
-      qty?: number;
-      unit?: string;
-      unitPrice?: number;
-      tot: number;
-      disc?: boolean;
-      catHint?: string;
-      taxable?: boolean | null;
-      ded?: boolean;
-      taxonomyVer?: number;
-    }>,
+    lines: ReceiptLineInput[],
   ): Promise<number> {
     if (lines.length === 0) return 0;
 
@@ -498,17 +548,51 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     // for a multi-row unnest. Callers run this inside a transaction.
     let insertedCount = 0;
     for (const line of lines) {
+      // The column's invariant, enforced where it is written rather than only
+      // where it is validated: `upc` holds a printed product code or NULL, so
+      // nothing keyed on it (the per-budget name memory) can inherit junk from
+      // a caller that skipped the schema.
+      const upc = isPrintedProductCode(line.upc, {
+        totalCents: line.tot,
+        unitCents: line.unitPrice,
+      })
+        ? line.upc
+        : null;
+      // The same treatment for the one line field that LEAVES the budget
+      // (S5/D6): a shopping category is a claim about a product that was
+      // IDENTIFIED, so a line carrying no usable name carries no category.
+      // `normalizeParseLineOutput` applies this to a raw parse response, but
+      // the editor save and backup restore reach this column without passing
+      // through that seam - `LineItemInputSchema` takes `prod` and `nm`
+      // independently - so the rule held on one write path only.
+      //
+      // Nothing can reach shared data through that gap TODAY: a line save sets
+      // `user_corrected` and a restore sets `exempt`, and the contribution job
+      // excludes both. But the editor's protection is exactly the flag OD-1
+      // proposes to narrow so that a name-only edit stays contribution
+      // eligible, and clearing a name IS a name-only edit. Enforcing it at the
+      // write keeps that decision from silently opening this.
+      //
+      // Withdrawing rather than rejecting, matching the parse seam: lines
+      // stored before S5 can hold a category with no name, and rejecting would
+      // make those receipts unsaveable instead of repairing them on save.
+      const named =
+        typeof line.nm === 'string' && line.nm.trim().length > 0
+          ? line.nm
+          : null;
+      const prod = named === null ? null : (line.prod ?? null);
       // toctou-ignore: INSERT...SELECT with atomic EXISTS checks embedded
       const [inserted] = await this.sqlClient<Array<{ id: string }>>`
         INSERT INTO receipt_line_items (
-          receipt_id, budget_id, line_no, raw_text, name_normalized, brand,
+          receipt_id, budget_id, line_no, raw_text, upc, name_normalized, brand,
           product_canonical, quantity, unit, unit_price, total_price,
           is_discount, category_hint, is_taxable, is_tax_deductible,
           taxonomy_version
         )
         SELECT
           ${receiptId}::uuid, ${budgetId}::uuid, ${line.line}, ${line.raw},
-          ${line.nm ?? null}, ${line.brand ?? null}, ${line.prod ?? null},
+          ${upc},
+          ${named}, ${line.brand ?? null}, ${prod},
           ${line.qty ?? null}, ${line.unit ?? null},
           ${line.unitPrice ?? null}, ${line.tot}, ${line.disc ?? false},
           ${line.catHint ?? null}, ${line.taxable ?? null},
@@ -1082,21 +1166,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
        * a held row is kept and re-parsed). */
       dupeOf?: string;
     },
-    lines: Array<{
-      line: number;
-      raw: string;
-      nm?: string;
-      brand?: string;
-      prod?: string;
-      qty?: number;
-      unit?: string;
-      unitPrice?: number;
-      tot: number;
-      disc?: boolean;
-      catHint?: string;
-      taxable?: boolean | null;
-      taxonomyVer?: number;
-    }>,
+    lines: ReceiptLineInput[],
   ): Promise<Receipt | null> {
     return this.executeInTransaction(async () => {
       const receiptDate = parsed.dt
@@ -1818,32 +1888,40 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
 
   /**
    * Replace all line items (the line-items editor's save). One transaction;
-   * bumps the receipt version and refreshes the denormalized count. Marks
-   * user_corrected and re-runs the reconciliation guard on the NEW lines
-   * against the receipt's money totals: an edit whose lines still do not sum to
-   * the subtotal keeps its review flag rather than silently clearing it.
+   * bumps the receipt version and refreshes the denormalized count, and
+   * re-runs the reconciliation guard on the NEW lines against the receipt's
+   * money totals: an edit whose lines still do not sum to the subtotal keeps
+   * its review flag rather than silently clearing it.
+   *
+   * `user_corrected` is set only when the save changed a field that REACHES
+   * SHARED DATA (I8 / owner decision OD-1). The flag is the community pool's
+   * manipulation guard - `receipt-contribution.job.ts` excludes a corrected
+   * receipt entirely - and it used to fire on any save at all, so correcting a
+   * misread product name withdrew the whole receipt from the pool for an edit
+   * that cannot reach it. The judgment is made on the stored rows before and
+   * after the replace (`lineSaveChangesSharedData`), never on the payload: the
+   * editor sends every line back on every save, and clearing a name also
+   * clears `product_canonical`, which only the stored rows reveal.
+   *
+   * The flag is monotonic. A name-only save never CLEARS a correction an
+   * earlier money edit recorded, or a user could launder a hand-typed price
+   * back into the pool with a second, innocent-looking save.
+   *
+   * TWO OPTIMISTIC-CONCURRENCY GUARDS, because the payload depends on two
+   * things. `expectedVersion` is the receipt the editor read; `expectedNameToken`
+   * is the set of NAME answers that read was resolved through (I.5, D-I5-c).
+   * The editor renders resolved names and sends every line back, so a save made
+   * against a read older than the last correction would present untouched lines
+   * as renames. Both are optional and both are checked the same way: a caller
+   * that presents one gets it enforced, and the line-items editor presents both.
    */
   async replaceLineItems(
     pgUserId: string,
     budgetId: string,
     receiptId: string,
-    lines: Array<{
-      line: number;
-      raw: string;
-      nm?: string;
-      brand?: string;
-      prod?: string;
-      qty?: number;
-      unit?: string;
-      unitPrice?: number;
-      tot: number;
-      disc?: boolean;
-      catHint?: string;
-      taxable?: boolean | null;
-      ded?: boolean;
-      taxonomyVer?: number;
-    }>,
+    lines: ReceiptLineInput[],
     expectedVersion?: number,
+    expectedNameToken?: string,
   ): Promise<Receipt | null> {
     return this.executeInTransaction(async () => {
       const [current] = await this.sqlClient<ReceiptRow[]>`
@@ -1868,11 +1946,106 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         );
       }
 
+      // What the user actually CHANGED has to be read before the replace: the
+      // editor sends every line back on every save, so the correction is the
+      // diff between these rows and the payload (S7a). Every column is read,
+      // not just the two the name memory needs, because the same rows are the
+      // BEFORE side of the shared-data comparison below.
+      // row-security-ignore: receipt locked above with RLS in this transaction
+      const previousLines = await this.sqlClient<StoredReceiptLine[]>`
+        SELECT * FROM receipt_line_items
+        WHERE receipt_id = ${receiptId}::uuid
+      `;
+      const before: StoredLineName[] = previousLines.map((row) => ({
+        line: Number(row.line_no),
+        upc: (row.upc as string | null) ?? null,
+        name: (row.name_normalized as string | null) ?? null,
+        // The printed line as the parse STORED it. The label key is only ever
+        // one of these, so a payload cannot introduce an identity of its own.
+        rawText: (row.raw_text as string | null) ?? null,
+      }));
+
+      // THE PAYLOAD ARRIVES IN DISPLAY TERMS, AND THE RECORD IS WHAT FOLLOWS
+      // (I.5). `getLineItems` resolves the name it returns and the editor sends
+      // every line back on every save, so an untouched line carries the
+      // resolver's own answer rather than what its row stores. Undoing that here
+      // - once, against the same memory the read resolved through - is what
+      // makes the round trip lossless: the diff and the insert below then see
+      // the record the user did not change, so editing ONE line cannot rewrite
+      // another line's stored name or claim its label key for a different
+      // product. A name that is NOT the resolver's echo is a real correction and
+      // reaches them untouched.
+      const remembered = await this.findRememberedProductNames(
+        pgUserId,
+        budgetId,
+        before,
+        current.merchant_normalized,
+      );
+
+      // AND THE PAYLOAD IS ONLY READABLE AGAINST THE MEMORY IT WAS DRAWN FROM
+      // (D-I5-c). Both judgments below - is this name the screen's own answer,
+      // and did the user change it - ask what the memory resolves. A correction
+      // made elsewhere in the budget since this editor loaded moves those
+      // answers, and every untouched line would then read as a rename: a stored
+      // name rewritten, another product's printed label claimed (which DELETES
+      // the row holding it) and the receipt withdrawn from the community pool,
+      // with nobody having typed anything. The read handed the client a token
+      // for the answers it drew, so a save that presents a token which has
+      // moved is refused exactly as a stale receipt `version` is - inside this
+      // transaction, before anything is written, so the editor refreshes and
+      // the user re-applies the edit instead of silently reverting someone
+      // else's.
+      if (
+        expectedNameToken !== undefined &&
+        rememberedNamesToken(remembered) !== expectedNameToken
+      ) {
+        throw new VersionConflictError(
+          'The names on this receipt changed while you were editing it. Please refresh and try again.',
+          current.version,
+          this.transformToFrontend(current),
+        );
+      }
+
+      const recordLines = withoutDisplayNameEcho(lines, before, remembered);
+
+      // The PAYLOAD, not `recordLines`: the diff asks what the user changed, and
+      // that is a question about the screen, so both of its sides are display
+      // names. The un-echo has already restored the untouched lines for the
+      // RECORD below, which is the other question.
+      const renamed = collectRenamedProducts(
+        before,
+        lines,
+        // The receipt's own normalized merchant, so the label key is scoped by
+        // the same spelling the read side joins on. NULL scopes nothing, and a
+        // receipt that named no merchant therefore records no label key (I5).
+        current.merchant_normalized,
+        remembered,
+      );
+
       // row-security-ignore: receipt locked above with RLS in this transaction
       await this.sqlClient`
         DELETE FROM receipt_line_items WHERE receipt_id = ${receiptId}::uuid
       `;
-      await this.insertLineItems(pgUserId, budgetId, receiptId, lines);
+      await this.insertLineItems(pgUserId, budgetId, receiptId, recordLines);
+      // Same transaction as the correction it came from: a remembered name can
+      // never outlive a save that rolled back, and a save cannot land without
+      // its memory. `renamed` carries both directions of a name edit - a name
+      // recorded, and a name CLEARED, which withdraws the memory's answer so
+      // the next read cannot re-derive what the user just deleted (I9).
+      await this.rememberProductNames(pgUserId, budgetId, renamed);
+
+      // Read the rows back rather than re-deriving what the insert stored: the
+      // normalization `insertLineItems` applies (a code held to the printed-code
+      // contract, a category withdrawn from an unnamed line) is part of the
+      // answer, and restating it here would be a second copy to keep in step.
+      // row-security-ignore: receipt locked above with RLS in this transaction
+      const nextLines = await this.sqlClient<StoredReceiptLine[]>`
+        SELECT * FROM receipt_line_items
+        WHERE receipt_id = ${receiptId}::uuid
+      `;
+      const corrected =
+        current.user_corrected ||
+        lineSaveChangesSharedData(previousLines, nextLines);
 
       // The new lines are the resulting rows; reconcile them against the
       // receipt's (unchanged) money totals so an under-parse edit stays flagged.
@@ -1884,10 +2057,13 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         })),
       );
 
+      // `user_corrected` stays in the SET clause even when it is unchanged: the
+      // contribution outbox trigger fires on UPDATE OF that column, so a save
+      // that leaves the receipt eligible still re-enqueues it for the pool.
       // toctou-ignore: row locked above in the same transaction
       const [row] = await this.sqlClient<ReceiptRow[]>`
         UPDATE receipts r
-        SET user_corrected = true, needs_review = ${needsReview},
+        SET user_corrected = ${corrected}, needs_review = ${needsReview},
             version = r.version + 1,
             line_item_count = (
               SELECT COUNT(*) FROM receipt_line_items rli
@@ -1899,6 +2075,386 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       await this.publishReceiptUpdates(pgUserId, budgetId, [row]);
       return this.transformToFrontend(row);
     });
+  }
+
+  /**
+   * Take a label key away from whatever holds it (I1) - for the correction
+   * about to claim it, or for a clear that disowns it.
+   *
+   * A label belongs to ONE product at a time: the unique constraint on
+   * `(budget_id, merchant_normalized, abbreviation)` holds one row per label in
+   * a budget, whether or not that row also carries a code. Two sizes can be rung
+   * up under one printed label, so a claim collides - and what the collision
+   * costs depends on which key the claiming upsert names as its conflict target,
+   * which is why BOTH directions release first rather than only the coded one:
+   *
+   *   - a CODED claim conflicts on `(budget_id, upc)`, so the label constraint
+   *     rejects it outright and takes the user's whole line-items save with it;
+   *   - an UNCODED claim conflicts on the label itself, so it lands SILENTLY on
+   *     the coded row: that row keeps its code and its label, and its name is
+   *     replaced by the other product's. Every later scan of that code would
+   *     then show the wrong name, badged as the user's own correction - worse
+   *     than remembering nothing (D1), and invisible to the user.
+   *
+   * Both release the same way. A row that also holds a code keeps its code AND
+   * its name and surrenders only the label, because the code is the stronger
+   * identity and can still find it. `keepUpc` is the row this caller intends to
+   * leave standing - the claiming correction's own code, which the upsert that
+   * follows is going to update.
+   *
+   * `dropKeyless` decides the row whose ONLY identity is that label, and the
+   * two callers want opposite things from it:
+   *
+   *   - a CODED claim drops it: the label is moving to a different row and the
+   *     schema refuses to keep a keyless one behind. An UNCODED claim keeps it,
+   *     because its own upsert conflicts onto that very row and renames it in
+   *     place - the same product corrected twice - so deleting it would throw
+   *     away the row the upsert is aiming at.
+   *   - a CLEAR (`forgetProductName`) always drops it: nothing is going to land
+   *     on it, and it is the row that was answering for the line whose name the
+   *     user just deleted.
+   *
+   * Both statements carry the same atomic `budget_access` check as the write, so
+   * a caller outside the budget cannot strip a key it can neither read nor
+   * write.
+   *
+   * This release is what makes the ORDINARY path work. It is not what makes the
+   * rule true, because ordering two statements cannot enforce it: two saves in
+   * one budget claiming the same label at the same instant run at READ
+   * COMMITTED (`executeInTransaction` sets no isolation level), so the other
+   * transaction's uncommitted row is invisible to this UPDATE and does not
+   * block it. What each direction does then differs, and neither renames a
+   * product:
+   *
+   *   - a CODED claim conflicts on `(budget_id, upc)`, so the label collision
+   *     falls on a NON-arbiter index and Postgres raises a unique violation:
+   *     the losing save fails, loudly, in front of the user. That is the
+   *     behaviour the code key has had since migration 133.
+   *   - an UNCODED claim conflicts on the label ITSELF, so Postgres does not
+   *     raise - it waits, then resolves onto the winner's row down the
+   *     `DO UPDATE` path. That is why the uncoded upsert carries
+   *     `WHERE receipt_product_names.upc IS NULL`: meeting a coded row it
+   *     matches nothing, and the correction is dropped instead of renaming the
+   *     product that code is remembered by.
+   *
+   * A save is the user's own action on one receipt at a time, so neither
+   * outcome is worth a lock the ordinary path would pay for.
+   */
+  private async releaseLabelKey(
+    pgUserId: string,
+    budgetId: string,
+    merchant: string,
+    abbreviation: string,
+    { keepUpc, dropKeyless }: { keepUpc: string | null; dropKeyless: boolean },
+  ): Promise<void> {
+    // `IS DISTINCT FROM` rather than `<>` so a caller with no code of its own
+    // (null) releases every coded holder instead of matching none of them.
+    // toctou-ignore: UPDATE with the atomic EXISTS check embedded
+    await this.sqlClient`
+      UPDATE receipt_product_names rpn
+      SET merchant_normalized = NULL, abbreviation = NULL
+      WHERE rpn.budget_id = ${budgetId}::uuid
+        AND rpn.merchant_normalized = ${merchant}
+        AND rpn.abbreviation = ${abbreviation}
+        AND rpn.upc IS NOT NULL
+        AND rpn.upc IS DISTINCT FROM ${keepUpc}::text
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+    `;
+    if (!dropKeyless) return;
+    // toctou-ignore: DELETE with the atomic EXISTS check embedded
+    await this.sqlClient`
+      DELETE FROM receipt_product_names rpn
+      WHERE rpn.budget_id = ${budgetId}::uuid
+        AND rpn.merchant_normalized = ${merchant}
+        AND rpn.abbreviation = ${abbreviation}
+        AND rpn.upc IS NULL
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+    `;
+  }
+
+  /**
+   * Withdraw this budget's name for a product, because the user cleared it
+   * (I9).
+   *
+   * The memory has one column for a name and the schema holds it NOT NULL, so
+   * "no name" is not a value: it is the row not being there. Until a clear was
+   * read as an edit it reached nothing here at all, and that was the whole
+   * defect - the record dropped the name (and `product_canonical` with it,
+   * which withdraws the receipt from the community pool), the next read
+   * resolved the untouched memory straight back onto the screen, and the user
+   * saw NOTHING change while all of it happened.
+   *
+   * IT WITHDRAWS THE KEY THAT ANSWERED, WHICH IS THE ONE `collectRenamedProducts`
+   * SENDS. A line can print two keys held by two different rows (two sizes rung
+   * up under one printed label, D-073), and the user cleared the name they were
+   * SHOWN, so only that row may move; the other belongs to a product this edit
+   * never displayed.
+   *
+   *   - a CODE key deletes the row that code identifies. That row carries its
+   *     label with it, so the line stops resolving on either key at once.
+   *   - a LABEL key deletes the row whose only identity is that label, and
+   *     RELEASES the label from a row that also carries a code
+   *     (`releaseLabelKey`) instead of deleting it - that row is a product
+   *     remembered by its code, and the code still finds it. Same statements,
+   *     same atomic `budget_access` check, as the claim.
+   *
+   * A line that then falls back to a label another product holds shows that
+   * name, badged as the budget's own, and clearing again withdraws that one
+   * too: every step is visible and re-correctable, which a delete of a key the
+   * user was not looking at would not be.
+   */
+  private async forgetProductName(
+    pgUserId: string,
+    budgetId: string,
+    upc: string | null,
+    label: { merchant: string; abbreviation: string } | null,
+  ): Promise<void> {
+    if (upc !== null) {
+      // toctou-ignore: DELETE with the atomic EXISTS check embedded
+      await this.sqlClient`
+        DELETE FROM receipt_product_names rpn
+        WHERE rpn.budget_id = ${budgetId}::uuid
+          AND rpn.upc = ${upc}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${budgetId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+      `;
+      return;
+    }
+    // An entry with neither key is dropped before it reaches here, so a clear
+    // with no code always carries the label it was answered by.
+    const { merchant, abbreviation } = label!;
+    await this.releaseLabelKey(pgUserId, budgetId, merchant, abbreviation, {
+      keepUpc: null,
+      dropKeyless: true,
+    });
+  }
+
+  /**
+   * Make the memory agree with the name changes a save carried (S7a/I.2,
+   * decisions D1-D4, I1-I5, I9).
+   *
+   * Per-budget memory of a user's name correction, under the printed product
+   * code, under the merchant plus the printed label, or under both. A line that
+   * carries both keys writes ONE row holding both, so the same correction is
+   * found either way and the two can never drift apart; the code is checked
+   * first on the read side because it is the stronger identity (I1).
+   *
+   * AN ENTRY WITH NO NAME IS A CLEAR, and it deletes rather than writes
+   * (`forgetProductName`). Every name edit has to reach the memory or I9 is
+   * false, and the one edit that cannot be expressed as a name is the user
+   * removing it - the column is NOT NULL, so "no name" is the absence of the
+   * row. Skipping it left the read re-deriving the deleted name over the user's
+   * own edit, with nothing visible on screen to show for it.
+   *
+   * Every row is scoped to ONE budget and reachable only through
+   * `budget_access`, so a correction cannot travel to another budget (D2), and
+   * the table holds a display name and nothing else, so it cannot carry
+   * `product_canonical`, `quantity` or `unit` back into shared data (D3).
+   *
+   * A correction that carries a label always releases that label first, in
+   * either direction (`releaseLabelKey`), because a label belongs to one product
+   * at a time. The release settles the ordinary path; the rule that a correction
+   * without a code can never rename a CODED row is carried by the uncoded
+   * upsert's own `WHERE receipt_product_names.upc IS NULL`, so it holds even
+   * when a concurrent coded claim commits between the two statements.
+   *
+   * Atomic RLS: the permission check is embedded in every statement itself
+   * (`INSERT ... SELECT ... WHERE EXISTS`, and the same EXISTS on the release
+   * statements), never a read followed by a write, so a permission revoked
+   * between the two cannot be raced. The upsert makes a later correction of the
+   * same product REPLACE the earlier one rather than accumulate rows, which is
+   * what "what this budget calls it" means.
+   *
+   * Nothing is returned: a caller cannot act on a denial (the route already
+   * gated the request, and a correction the memory could not record must not
+   * fail the save it belongs to), and the state that matters is the table.
+   */
+  async rememberProductNames(
+    pgUserId: string,
+    budgetId: string,
+    entries: readonly RememberedProductName[],
+  ): Promise<void> {
+    for (const entry of entries) {
+      // The identity key is held to the same shared contract as the column it
+      // mirrors (D1): a junk code would remember a name for the wrong product.
+      const upc = isPrintedProductCode(entry.upc) ? entry.upc : null;
+      // Both halves or neither (I5): half of a two-part key looks nothing up,
+      // and an unnamed merchant would collapse every store into one namespace.
+      // The schema states the same rule as a CHECK; this is what keeps a caller
+      // from meeting it with an exception instead of a skipped key.
+      const merchantPart = usableKeyPart(entry.merchant);
+      const labelPart = usableKeyPart(entry.abbreviation);
+      const label =
+        merchantPart !== null && labelPart !== null
+          ? { merchant: merchantPart, abbreviation: labelPart }
+          : null;
+      const merchant = label?.merchant ?? null;
+      const abbreviation = label?.abbreviation ?? null;
+      if (upc === null && label === null) continue;
+
+      // A cleared name is the one change that cannot be a row (I9): the column
+      // is NOT NULL, so "this budget has no name for it" is the row's absence.
+      if (entry.name === null) {
+        await this.forgetProductName(pgUserId, budgetId, upc, label);
+        continue;
+      }
+
+      if (label !== null) {
+        // This correction has just claimed the label, so whatever holds it must
+        // let it go first - in BOTH directions, because a coded claim would be
+        // rejected by the second unique constraint while an uncoded one would
+        // silently rename the coded row instead.
+        await this.releaseLabelKey(
+          pgUserId,
+          budgetId,
+          label.merchant,
+          label.abbreviation,
+          { keepUpc: upc, dropKeyless: upc !== null },
+        );
+      }
+
+      if (upc !== null) {
+        // Keyed on the code, carrying the label when this line printed one.
+        // COALESCE rather than assignment on the label columns: a later
+        // correction of the same product from a receipt whose merchant did not
+        // parse must not erase the label key an earlier one recorded.
+        // toctou-ignore: INSERT...SELECT with the atomic EXISTS check embedded
+        await this.sqlClient`
+          INSERT INTO receipt_product_names
+            (budget_id, upc, name, merchant_normalized, abbreviation)
+          SELECT ${budgetId}::uuid, ${upc}, ${entry.name},
+                 ${merchant}, ${abbreviation}
+          WHERE EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = ${budgetId}::uuid
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          ON CONFLICT (budget_id, upc)
+          DO UPDATE SET
+            name = EXCLUDED.name,
+            merchant_normalized = COALESCE(
+              EXCLUDED.merchant_normalized,
+              receipt_product_names.merchant_normalized
+            ),
+            abbreviation = COALESCE(
+              EXCLUDED.abbreviation,
+              receipt_product_names.abbreviation
+            )
+        `;
+        continue;
+      }
+
+      // No code at all - the case at five of six sampled chains. The label key
+      // is the only identity this line has, so it is the conflict target, and
+      // the row it lands on may be a CODED one: the constraint from migration
+      // 134 is plain, not partial. The release above clears the coded holders
+      // this transaction can SEE, but ordering two statements is not what makes
+      // the rule true - under READ COMMITTED a coded claim in another
+      // transaction can be invisible to the release and committed by the time
+      // this statement reaches the index, and `DO UPDATE` would then rename it
+      // rather than raise (the concurrent conflict resolves onto the winner's
+      // row). So the rule lives in the statement that would do the damage: this
+      // upsert only ever touches a KEYLESS row - the same product corrected
+      // again, which is what `DO UPDATE SET name` is for. When the row it meets
+      // carries a code, the guard matches nothing and this correction is simply
+      // not recorded; a dropped correction is recoverable by correcting the
+      // line again, and a coded product silently wearing another product's name
+      // is not (D1).
+      // toctou-ignore: INSERT...SELECT with the atomic EXISTS check embedded
+      await this.sqlClient`
+        INSERT INTO receipt_product_names
+          (budget_id, name, merchant_normalized, abbreviation)
+        SELECT ${budgetId}::uuid, ${entry.name}, ${merchant}, ${abbreviation}
+        WHERE EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+        ON CONFLICT (budget_id, merchant_normalized, abbreviation)
+        DO UPDATE SET name = EXCLUDED.name
+        WHERE receipt_product_names.upc IS NULL
+      `;
+    }
+  }
+
+  /**
+   * What this budget calls the products on these lines (S7b, I.3, D2/D3).
+   *
+   * The read side of the name memory, under BOTH keys (I1). It takes the LINES
+   * rather than a list of codes, because at five of the six sampled chains a
+   * line prints no usable code and its only identity is the label the register
+   * printed; deriving both keys from the same lines, through
+   * `rememberedNameQuery`, is what keeps the value looked up here identical to
+   * the value a correction recorded.
+   *
+   * ONE query for both keys, and the two arms are scoped differently ON PURPOSE
+   * (I7). The label arm carries the merchant as a PREDICATE, so no row is
+   * fetched for a label another store recorded. The code arm carries none: a
+   * printed code names the same product at every merchant, which is the whole
+   * reason it is the stronger key. That asymmetry is why the SELECT returns
+   * `merchant_normalized` - a row pulled in by its CODE can carry another
+   * store's label, and `indexRememberedNames` compares the merchant before it
+   * will index any label. Scoped through `budget_access` like every other read,
+   * so one budget can never see another's corrections, and it returns NAMES
+   * only: there is nothing else in the table to return (D3).
+   *
+   * Interpreting the rows is `indexRememberedNames`, in the pure module beside
+   * the key derivation, so this method is the I/O and nothing else. It confines
+   * every row to the key it was ASKED about, WHOLE: a row matched on its code
+   * may also carry a label this receipt never printed, or one printed at
+   * another store, and either in the map would let a line resolve on a key the
+   * caller never derived.
+   *
+   * A receipt with neither key short-circuits: a restaurant bill whose merchant
+   * did not parse and whose lines print no codes must not cost a query.
+   */
+  async findRememberedProductNames(
+    pgUserId: string,
+    budgetId: string,
+    lines: readonly NameableLine[],
+    merchant: string | null,
+  ): Promise<RememberedNames> {
+    const query = rememberedNameQuery(lines, merchant);
+    const { codes, merchant: merchantKey, labels } = query;
+    if (codes.length === 0 && labels.length === 0) return NO_REMEMBERED_NAMES;
+    const rows = await this.sqlClient<RememberedNameRow[]>`
+      SELECT rpn.upc, rpn.merchant_normalized AS merchant,
+             rpn.abbreviation, rpn.name
+      FROM receipt_product_names rpn
+      INNER JOIN budget_access ba ON ba.budget_id = rpn.budget_id
+      WHERE rpn.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND (
+          rpn.upc = ANY(${codes}::text[])
+          OR (
+            rpn.merchant_normalized = ${merchantKey}::text
+            AND rpn.abbreviation = ANY(${labels}::text[])
+          )
+        )
+    `;
+    return indexRememberedNames(rows, query);
   }
 
   /**
@@ -2026,13 +2582,69 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     });
   }
 
-  async getLineItems(
+  /**
+   * The lines of one receipt, each showing the budget's OWN name for the
+   * product where it has one (S8, I.4, I.5), PLUS the token that says which
+   * memory answers they were resolved through.
+   *
+   * `nm` is RE-DERIVED here rather than read straight out of
+   * `name_normalized` (I9): any name edit updates the memory, so the memory
+   * holds this budget's latest word on a product, and a correction therefore
+   * changes how that product reads on every receipt already filed. Nothing
+   * stored moves - `tot`, `qty`, `unit` and `prod` below are the stored row,
+   * and no receipt, line or transaction is rewritten.
+   *
+   * `nm` IS THE FIELD THE EDITOR SENDS BACK, so this resolution has an inverse
+   * or it would not be read-only for long: the card renders what is returned
+   * here and `replaceLineItems` receives every line again on the next save.
+   * `withoutDisplayNameEcho` undoes it there, against the same memory, so an
+   * untouched line's stored name survives a save of the line beside it. A
+   * separate wire field would have moved that judgment to the client, and a
+   * client cannot be the authority on what the record says.
+   *
+   * `rem` says: the memory SUPPLIED this line's displayed name, so what is on
+   * screen is yours and not the parser's read. It is DERIVED on every read
+   * rather than stored, so it can never go stale against a memory that changed
+   * since the receipt was filed, and it is derived from the SAME resolver as
+   * `nm`, so the badge cannot claim a name the display does not show.
+   *
+   * IT IS RESOLVED, NOT JOINED. Until I.4 it was a SQL `LEFT JOIN` on
+   * `(budget_id, upc)`, which could only ever light on a printed product code -
+   * and one sampled chain in six prints one, so at Publix, Sprouts, The Fresh
+   * Market, Target and AutoZone the badge was structurally unreachable. The
+   * label key that fixes that (I1) is `normalizeReceiptLineAbbreviation` of the
+   * printed line, which no SQL predicate can compute; restating it in SQL would
+   * be a second derivation of an identity key, and a key computed two ways is a
+   * memory that silently stops matching (D-I3-a). So the flag asks the ONE
+   * resolver the parse path applies, `rememberedNameFor`, over the same read
+   * (`findRememberedProductNames`) - code first, then this receipt's merchant
+   * plus the printed label.
+   *
+   * `nameToken` is what makes that inverse SAFE across time. The un-echo can
+   * only tell the screen's answer from a typed name while the memory it asks is
+   * the one this read resolved through, and a correction made elsewhere in the
+   * budget - a second device, or another member of a shared budget - moves it.
+   * The token pins these answers; the editor hands it back with the save, and
+   * `replaceLineItems` refuses a save whose token has moved (D-I5-c). It is
+   * opaque and only ever echoed, so holding it makes the client the authority on
+   * nothing (D-I5-b).
+   *
+   * The cost is one extra indexed read per receipt, and only when the receipt
+   * yields a key at all: a bill whose merchant did not parse and whose lines
+   * print no codes short-circuits without a query.
+   */
+  async getLineItemsView(
     pgUserId: string,
     budgetId: string,
     receiptId: string,
-  ): Promise<ReceiptLineItem[]> {
-    const rows = await this.sqlClient<ReceiptLineRow[]>`
-      SELECT rli.* FROM receipt_line_items rli
+  ): Promise<ReceiptLineItemsView> {
+    const rows = await this.sqlClient<
+      Array<ReceiptLineRow & { receipt_merchant: string | null }>
+    >`
+      SELECT rli.*, r.merchant_normalized AS receipt_merchant
+      FROM receipt_line_items rli
+      INNER JOIN receipts r
+        ON r.id = rli.receipt_id AND r.budget_id = rli.budget_id
       INNER JOIN budget_access ba ON ba.budget_id = rli.budget_id
       WHERE rli.receipt_id = ${receiptId}::uuid
         AND rli.budget_id = ${budgetId}::uuid
@@ -2040,26 +2652,64 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         AND ba.accepted_at IS NOT NULL
       ORDER BY rli.line_no
     `;
-    return rows.map((row) => ({
-      id: row.id,
-      rcptId: row.receipt_id,
-      bgt: row.budget_id,
-      line: row.line_no,
-      raw: row.raw_text,
-      ...(row.name_normalized && { nm: row.name_normalized }),
-      ...(row.brand && { brand: row.brand }),
-      ...(row.product_canonical && { prod: row.product_canonical }),
-      ...(row.quantity !== null && { qty: Number(row.quantity) }),
-      ...(row.unit && { unit: row.unit }),
-      ...(row.unit_price !== null && { unitPrice: Number(row.unit_price) }),
-      tot: Number(row.total_price),
-      disc: row.is_discount,
-      ...(row.category_hint && { catHint: row.category_hint }),
-      taxable: row.is_taxable,
-      ded: row.is_tax_deductible,
-      taxonomyVer: row.taxonomy_version,
-      cre: row.created_at,
+    // Every row belongs to ONE receipt, so they all carry that receipt's
+    // merchant - the scope the label key is only ever matched inside (I7).
+    const identities: NameableLine[] = rows.map((row) => ({
+      upc: row.upc,
+      name: row.name_normalized,
+      rawText: row.raw_text,
     }));
+    const remembered = await this.findRememberedProductNames(
+      pgUserId,
+      budgetId,
+      identities,
+      rows[0]?.receipt_merchant ?? null,
+    );
+    const lines = rows.map((row, index) => {
+      const identity = identities[index]!;
+      // The name to SHOW: this budget's own where it has one, the stored column
+      // where it has none (I9, I.5). Only the label re-derives - every money
+      // column, quantity and canonical product below is the stored row.
+      const nm = displayNameFor(remembered, identity);
+      return {
+        id: row.id,
+        rcptId: row.receipt_id,
+        bgt: row.budget_id,
+        line: row.line_no,
+        raw: row.raw_text,
+        ...(row.upc && { upc: row.upc }),
+        ...(nm && { nm }),
+        ...(nameIsRemembered(remembered, identity) && { rem: true }),
+        ...(row.brand && { brand: row.brand }),
+        ...(row.product_canonical && { prod: row.product_canonical }),
+        ...(row.quantity !== null && { qty: Number(row.quantity) }),
+        ...(row.unit && { unit: row.unit }),
+        ...(row.unit_price !== null && { unitPrice: Number(row.unit_price) }),
+        tot: Number(row.total_price),
+        disc: row.is_discount,
+        ...(row.category_hint && { catHint: row.category_hint }),
+        taxable: row.is_taxable,
+        ded: row.is_tax_deductible,
+        taxonomyVer: row.taxonomy_version,
+        cre: row.created_at,
+      };
+    });
+    return { lines, nameToken: rememberedNamesToken(remembered) };
+  }
+
+  /**
+   * The same lines, for a reader that never sends them back.
+   *
+   * Delegates rather than repeating the read: the resolution, the badge and the
+   * merchant scope have to be identical wherever a name is shown, or the
+   * shopping list and the receipt card could disagree about one product.
+   */
+  async getLineItems(
+    pgUserId: string,
+    budgetId: string,
+    receiptId: string,
+  ): Promise<ReceiptLineItem[]> {
+    return (await this.getLineItemsView(pgUserId, budgetId, receiptId)).lines;
   }
 
   // ==========================================================================

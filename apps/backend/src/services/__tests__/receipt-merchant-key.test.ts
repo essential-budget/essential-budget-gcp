@@ -88,12 +88,19 @@ const PERMUTATIONS: Array<{
 function fakeSql(tables: {
   receipts?: Array<Record<string, unknown>>;
   lines?: Array<Record<string, unknown>>;
+  /** The budget's product-name memory, which the display-name re-derivation
+   * reads alongside the facts (I.5). Empty here: this file pins the MERCHANT
+   * key, and every fixture name below is therefore the stored one. */
+  rememberedNames?: Array<Record<string, unknown>>;
 }): postgres.Sql {
   const tag = (
     strings: TemplateStringsArray | string[],
     ..._values: unknown[]
   ): unknown => {
     const text = Array.isArray(strings) ? strings.join(' ') : String(strings);
+    if (text.includes('FROM receipt_product_names')) {
+      return Promise.resolve(tables.rememberedNames ?? []);
+    }
     if (text.includes('FROM receipt_line_items')) {
       return Promise.resolve(tables.lines ?? []);
     }

@@ -10,16 +10,28 @@
  * E2E_PARSE_FIXTURES_PATH merges additional sha-keyed fixtures, letting
  * e2e specs pin specific images to specific outcomes (e.g. the
  * low-confidence review path) without code changes.
+ *
+ * Every loaded fixture is validated against the SAME contract the live path
+ * validates model output with (`receiptParseResultSchema`) - see
+ * `parseFixtureEntry` for why that check is not optional.
  */
 
-import type { ReceiptParseResult } from './receipt-parse.schema';
+import {
+  receiptParseResultSchema,
+  type ReceiptParseResult,
+} from './receipt-parse.schema';
 
 export function isParseStubEnabled(): boolean {
   return process.env.E2E_STUB_PARSE === '1';
 }
 
 /** Confident, fully reconciled grocery receipt: 348 + 134 + 899 = 1381
- * subtotal, + 112 tax = 1493 total. Auto-files. */
+ * subtotal, + 112 tax = 1493 total. Auto-files.
+ *
+ * The printed product codes (D1) cover the three real shapes: a 12-digit
+ * UPC-A, a 4-digit produce PLU (4011 is the standard bananas code), and a line
+ * whose code is not printed. The 12-digit codes are synthetic, not scanned from
+ * any real package. */
 export const STUB_PARSE_DEFAULT: ReceiptParseResult = {
   merchant: 'Walmart',
   storeAddressRaw: '1234 Main St, Denver, CO 80202',
@@ -37,7 +49,8 @@ export const STUB_PARSE_DEFAULT: ReceiptParseResult = {
   lineItems: [
     {
       lineNo: 1,
-      rawText: 'GV 2% MLK GAL',
+      rawText: 'GV 2% MLK GAL 007874200011',
+      upc: '007874200011',
       name: 'Great Value 2% Milk',
       brand: 'Great Value',
       canonicalProduct: 'milk',
@@ -46,12 +59,13 @@ export const STUB_PARSE_DEFAULT: ReceiptParseResult = {
       unitPriceCents: 348,
       totalPriceCents: 348,
       isDiscount: false,
-      taxabilityCode: 'F',
+      isTaxable: false,
       categoryHint: 'Groceries',
     },
     {
       lineNo: 2,
-      rawText: 'BANANAS',
+      rawText: 'BANANAS 4011',
+      upc: '4011',
       name: 'Bananas',
       brand: null,
       canonicalProduct: 'bananas',
@@ -60,12 +74,13 @@ export const STUB_PARSE_DEFAULT: ReceiptParseResult = {
       unitPriceCents: null,
       totalPriceCents: 134,
       isDiscount: false,
-      taxabilityCode: 'F',
+      isTaxable: false,
       categoryHint: 'Groceries',
     },
     {
       lineNo: 3,
       rawText: 'HP PRINTER PAPER',
+      upc: null,
       name: 'HP Printer Paper',
       brand: 'HP',
       canonicalProduct: 'printer paper',
@@ -74,7 +89,7 @@ export const STUB_PARSE_DEFAULT: ReceiptParseResult = {
       unitPriceCents: 899,
       totalPriceCents: 899,
       isDiscount: false,
-      taxabilityCode: 'T',
+      isTaxable: true,
       categoryHint: 'Office supplies',
     },
   ],
@@ -102,6 +117,51 @@ export type StubFixture = ReceiptParseResult | { fail: string };
 let fileFixtures: Record<string, StubFixture> | null = null;
 let loadedFixturesPath: string | undefined;
 
+/**
+ * One fixture entry, held to the parse contract.
+ *
+ * A fixtures file is the untyped sibling of `STUB_PARSE_DEFAULT`: it stands in
+ * for a parse result that has already been validated, so it must satisfy the
+ * same schema. Nothing else can catch it drifting - the file is JSON, so the
+ * compiler sees nothing, and the stub path returns the entry straight to the
+ * caller without the `safeParse` the live path runs on model output. That gap
+ * is not hypothetical: when `taxabilityCode` became `isTaxable` (D-072) the
+ * file kept the old key, every e2e line was stored with a NULL taxability, and
+ * the whole gate stayed green over a parse shape production can never produce.
+ *
+ * Validated with `receiptParseResultSchema` itself, never a copy, so a fixture
+ * can only be as stale as the contract it is checked against. A drifted entry
+ * THROWS rather than being dropped: dropping it would serve the spec the
+ * default Walmart fixture instead of the receipt it pinned, which is the same
+ * silence in a new place.
+ */
+function parseFixtureEntry(
+  path: string,
+  sha: string,
+  entry: unknown,
+): StubFixture {
+  const fail =
+    entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+      ? (entry as Record<string, unknown>)['fail']
+      : undefined;
+  if (fail !== undefined) {
+    if (typeof fail === 'string' && fail.length > 0) return { fail };
+    throw new Error(
+      `[Receipt Parse Stub] ${path} fixture "${sha}": "fail" must be a non-empty message`,
+    );
+  }
+  const parsed = receiptParseResultSchema.safeParse(entry);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue?.path.join('.') || '(root)';
+    throw new Error(
+      `[Receipt Parse Stub] ${path} fixture "${sha}" does not match the parse ` +
+        `contract at ${where}: ${issue?.message ?? 'unknown issue'}`,
+    );
+  }
+  return parsed.data;
+}
+
 async function loadFileFixtures(): Promise<Record<string, StubFixture>> {
   const path = process.env.E2E_PARSE_FIXTURES_PATH;
   // Memo keyed on the path: re-read when it changes or is removed, so a
@@ -109,22 +169,44 @@ async function loadFileFixtures(): Promise<Record<string, StubFixture>> {
   // same process (integration files share one runtime). Within a single run
   // the path is stable, so this still reads the file exactly once.
   if (fileFixtures !== null && loadedFixturesPath === path) return fileFixtures;
+  // Drop the memo BEFORE reading: a load that throws below must not leave the
+  // previous file's fixtures memoized under the new path, which would serve one
+  // suite's receipts to the next - the very leak this path-keyed memo exists to
+  // prevent. Cleared, the next call re-reads and fails the same way.
+  fileFixtures = null;
   loadedFixturesPath = path;
   if (!path) {
     fileFixtures = {};
     return fileFixtures;
   }
+  // A missing or unreadable file means "no pinned fixtures" (the built-in
+  // default still serves every sha), so it warns. Content that does not match
+  // the contract is a different thing entirely - see parseFixtureEntry - and
+  // must not be swallowed here.
+  let raw: unknown;
   try {
     const { readFile } = await import('fs/promises');
-    fileFixtures = JSON.parse(await readFile(path, 'utf8'));
+    raw = JSON.parse(await readFile(path, 'utf8'));
   } catch (error) {
     console.warn(
       '[Receipt Parse Stub] Could not load fixtures file, using defaults:',
       error instanceof Error ? error.message : error,
     );
     fileFixtures = {};
+    return fileFixtures;
   }
-  return fileFixtures!;
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(
+      `[Receipt Parse Stub] ${path} must be a JSON object keyed by image sha256`,
+    );
+  }
+  fileFixtures = Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>).map(([sha, entry]) => [
+      sha,
+      parseFixtureEntry(path, sha, entry),
+    ]),
+  );
+  return fileFixtures;
 }
 
 export async function getStubParseResult(

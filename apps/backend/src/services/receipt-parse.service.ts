@@ -41,6 +41,7 @@ import {
 import { downloadReceiptImage } from './receipt-image.service';
 import { scheduleReceiptImageCleanup } from './receipt-storage.service';
 import { isParseStubEnabled, getStubParseResult } from './receipt-parse.stub';
+import { applyRememberedNames } from './receipt-name-memory';
 import { recordBatchProgress } from './receipt-batch.coordinator';
 import type { AIMessage, ReasoningLevel } from '../lib/ai-providers';
 
@@ -122,10 +123,14 @@ export function buildParseMessages(
     'You extract structured data from retail receipts (a photo, a scanned image, or a PDF document).',
     'Return ONLY the JSON object described by the schema. Rules:',
     '- All money fields are integer CENTS (e.g. $3.48 -> 348), never decimals of dollars.',
-    '- rawText is the line EXACTLY as printed. name is the human-readable product name you derive from it: expand receipt shorthand into full words with normal capitalization (e.g. "GV 2% MLK GAL" -> "Great Value 2% Milk, 1 Gallon", "KLX FCL TISS 4X" -> "Kleenex Facial Tissue, 4 Pack") and drop UPC/PLU digits, taxability codes, and prices. Never echo the printed abbreviation as the name; when you cannot tell what a line is, set name null.',
-    `- canonicalProduct MUST be one of this taxonomy (or "other"): ${taxonomyPromptBlock()}`,
+    '- rawText is the line EXACTLY as printed, including any marks printed before or after the price.',
+    '- upc is the product code printed on the line (UPC, EAN, GTIN or a produce PLU), transcribed EXACTLY as printed. Copy the digits; never invent, correct, complete or pad them, and set upc null when the line prints no code. Read the code BEFORE naming the line: the code identifies the product, the printed abbreviation is only a hint, so "SBR 8OZ PN 040822346130" is the product that code belongs to, not a guess from the letters.',
+    '- name is the human-readable product name you derive from the line: expand receipt shorthand into full words with normal capitalization (e.g. "GV 2% MLK GAL" -> "Great Value 2% Milk, 1 Gallon", "KLX FCL TISS 4X" -> "Kleenex Facial Tissue, 4 Pack"). Never let UPC/PLU digits, taxability codes, or prices into name - the digits belong in upc and nowhere else. Never echo the printed abbreviation as the name; when you cannot tell what a line is, set name null.',
+    '- brand is the maker of the product you resolved, spelled the way the brand spells it ("Great Value", "Sabra"). Read it from the code and the printed text TOGETHER, and set brand null when neither of them tells you who made the item: an unsupported brand is a guess, and a guessed brand is worse than none.',
+    `- canonicalProduct is the shopping category of the product you RESOLVED above - its name, brand and code - and never a category read off the printed abbreviation. File what the item IS, not what its shorthand letters resemble: "CHKN NDL SP" resolves to canned chicken noodle soup, so the category is "canned soup", not "chicken" (a word in the name is not what the product is). Pick the most specific entry that describes the resolved product. Pick "other" only when you did identify the product and no entry fits it. Set canonicalProduct null when you could not identify the line (name null), because a category derived from letters you could not read is a WRONG category, not a missing one. It MUST be one of this taxonomy (or "other"): ${taxonomyPromptBlock()}`,
+    '- quantity is HOW MANY THE REGISTER RANG UP on that line. Every purchased line has a count, so the DEFAULT is 1: a line that prints no count at all is quantity 1 with unit null. Depart from 1 only when the line itself prints something else - a stated count ("2 @ 3.97" is quantity 2, "3 TACOS 6.75" is quantity 3) or a weighed measure ("2.34 lb @ 0.58 /lb" is quantity 2.34, unit lb). In the multi-buy shape "COUNT @ N FOR PRICE" ("1 @ 2 FOR 3.00", "1 @ 10 FOR 10.00") the count is the number BEFORE the @; "N FOR PRICE" is the offer the register priced it at and is never the count, so those lines are quantity 1, and unitPriceCents is what this line actually cost, not the offer price. A size or pack descriptor printed in the description is NOT a count and never sets unit: "6M" on a paper-towel pack is a marketing equivalence (six "mega" rolls worth, two actual rolls), "4X" is a pack claim, and "8OZ" describes the package - none of them says how many you bought, so "GV PREM 6M" and "SBR 8OZ PN" are each quantity 1, unit null. unit is ONLY the unit of a measure the line actually weighed or counted out (lb, kg, oz on a scale line); a package size printed in the description is not one. Never work a count above 1 out from the product name, the package, or what you think is inside it - leave it at 1. Quantity 1 prices the package, which is exactly what the receipt said, while a guessed count becomes a unit price wrong by that factor, for every user of that product.',
     '- Reduction lines (a discount, coupon, rebate, return or returned item, store credit, account or subscription credit, or a proration such as an unused-time credit): anything that REDUCES the amount owed. Set isDiscount true and totalPriceCents to the positive magnitude of the reduction. A normal purchased item is never a reduction, even a cheap one.',
-    '- taxabilityCode: the printed per-line tax code (T = taxable, F = not), null when the receipt prints none.',
+    '- isTaxable: whether sales tax was charged on the line, decided from the tax code printed AFTER the line price. Registers use different letters for it (T/F, X/N/O and others), so INTERPRET the code rather than transcribing it: true when it means taxed, false when it means not taxed. A mark printed BEFORE the price (commonly F) is a food / SNAP-eligibility flag, not a tax code - never read taxability from it. Set isTaxable null when no code is printed after the price or you cannot interpret the one that is; never infer taxability from what the product is.',
     '- Store geography: read the PRINTED store address; normalize city/state/postal; storeCountry is ISO 3166-1 alpha-2; null anything not printed. An emailed or online-order receipt often prints NO store address - leave all store geography null in that case.',
     '- receiptDate is the purchase date printed on the receipt as YYYY-MM-DD, null when unreadable.',
     '- tipCents only when a tip line is PRINTED (restaurants); null otherwise.',
@@ -407,9 +412,31 @@ export async function runReceiptParse(job: ReceiptParseJob): Promise<void> {
 
     const finalValidation = validateParseResult(parse);
 
+    // The merchant, spelled the one way the whole feature spells it. Computed
+    // here rather than below because it is the SCOPE of the label key the
+    // memory read resolves uncoded lines by (I7): the same value that is stored
+    // on the receipt and that a later correction keys against.
     const merchantNormalized = parse.merchant
       ? normalizeMerchantString(parse.merchant)
       : undefined;
+
+    // What this budget already calls these products (S7b/I.3, D2/D3). A name
+    // the user corrected on an earlier receipt replaces the model's name - found
+    // by the line's printed code, or, where the register prints none, by this
+    // merchant plus the label it printed (I1), which is the only identity a
+    // line has at five of the six sampled chains. NOTHING else on the line
+    // moves: the memory is read after validation so it cannot influence the
+    // auto-file decision, and it can only substitute `name`, never
+    // `product_canonical`, `quantity` or `unit` - the three fields that leave
+    // the budget. Scoped to this budget by the repository read, so a correction
+    // never reaches another household.
+    const rememberedNames = await receiptRepo.findRememberedProductNames(
+      job.pgUserId,
+      job.budgetId,
+      parse.lineItems,
+      merchantNormalized ?? null,
+    );
+    const lineItems = applyRememberedNames(parse.lineItems, rememberedNames);
     const fingerprint = computeReceiptFingerprint(
       merchantNormalized,
       parse.receiptDate,
@@ -454,9 +481,12 @@ export async function runReceiptParse(job: ReceiptParseJob): Promise<void> {
         // Layer 3: record the suspected original so triage can pair them.
         dupeOf: fingerprintDuplicate ?? undefined,
       },
-      parse.lineItems.map((line) => ({
+      lineItems.map((line) => ({
         line: line.lineNo,
         raw: line.rawText,
+        // The printed product code (D1): the identity key later slices resolve
+        // names and canonical products from. Null stays null.
+        upc: line.upc ?? undefined,
         nm: line.name ?? undefined,
         brand: line.brand ?? undefined,
         prod: normalizeCanonicalProduct(line.canonicalProduct),
@@ -466,12 +496,10 @@ export async function runReceiptParse(job: ReceiptParseJob): Promise<void> {
         tot: Math.abs(line.totalPriceCents),
         disc: line.isDiscount,
         catHint: line.categoryHint ?? undefined,
-        taxable:
-          line.taxabilityCode === 'T'
-            ? true
-            : line.taxabilityCode === 'F'
-              ? false
-              : null,
+        // Taxability as the model read it from the code printed AFTER the
+        // price, already checked against that printed mark (D-072). Null means
+        // the line printed no tax code, or the read was contradicted.
+        taxable: line.isTaxable,
         taxonomyVer: PRODUCT_TAXONOMY_VERSION,
       })),
     );

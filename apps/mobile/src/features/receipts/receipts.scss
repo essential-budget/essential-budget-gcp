@@ -508,6 +508,29 @@
   text-align: right;
 }
 
+// "Your name": this line carries the name this budget gave the product on an
+// earlier receipt, not the parser's read of this one (S8). Quiet by design - it
+// is provenance, not a warning - and it sits inline with the name it describes.
+.receipt-line-items__remembered {
+  display: inline-block;
+  margin-left: $r-space-2;
+  padding: 1px $r-space-2;
+  font-size: $r-text-eyebrow;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--ion-color-medium);
+  border: 1px solid var(--ion-color-medium);
+}
+
+// The edit row's Name cell: the input plus, when it applies, the provenance
+// badge above it. A column so the badge never squeezes the input.
+.receipt-line-items__name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
 // The Ded column's read-only mark: a centered check on deductible lines.
 .receipt-line-items__ded-mark {
   display: flex;

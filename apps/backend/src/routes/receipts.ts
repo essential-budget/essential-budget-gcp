@@ -51,6 +51,8 @@ import {
   RECEIPT_SYNC_EST_CREDITS,
   RECEIPT_SYNC_CREDITS_MESSAGE,
   CENTS_PER_AI_CREDIT,
+  printedProductCodeSchema,
+  refineReceiptLineProductCode,
 } from '@my-eb-app/shared';
 import {
   decodeReceiptListCursor,
@@ -306,26 +308,40 @@ const UpdateReceiptSchema = z.object({
   ver: z.number().int().positive().optional(),
 });
 
-const LineItemInputSchema = z.object({
-  line: z.number().int().min(1),
-  raw: z.string().min(1).max(200),
-  nm: z.string().max(200).optional(),
-  brand: z.string().max(100).optional(),
-  prod: z.string().max(60).optional(),
-  qty: z.number().optional(),
-  unit: z.string().max(20).optional(),
-  unitPrice: z.number().int().optional(),
-  tot: z.number().int(),
-  disc: z.boolean().optional(),
-  catHint: z.string().max(60).optional(),
-  taxable: z.boolean().nullable().optional(),
-  ded: z.boolean().optional(),
-  taxonomyVer: z.number().int().optional(),
-});
+const LineItemInputSchema = z
+  .object({
+    line: z.number().int().min(1),
+    raw: z.string().min(1).max(200),
+    // The printed product code round-trips through the editor: the save replaces
+    // every line, so a payload without it would erase what the scan captured.
+    // Shape-checked here with the same contract the parse layer applies, because
+    // this column is product identity: arbitrary text written by a client is a
+    // false identity for everything keyed on it.
+    upc: printedProductCodeSchema.optional(),
+    nm: z.string().max(200).optional(),
+    brand: z.string().max(100).optional(),
+    prod: z.string().max(60).optional(),
+    qty: z.number().optional(),
+    unit: z.string().max(20).optional(),
+    unitPrice: z.number().int().optional(),
+    tot: z.number().int(),
+    disc: z.boolean().optional(),
+    catHint: z.string().max(60).optional(),
+    taxable: z.boolean().nullable().optional(),
+    ded: z.boolean().optional(),
+    taxonomyVer: z.number().int().optional(),
+  })
+  .superRefine(refineReceiptLineProductCode);
 
 const ReplaceLinesSchema = z.object({
   lines: z.array(LineItemInputSchema).max(200),
   ver: z.number().int().positive().optional(),
+  // The name answers this payload was DRAWN from (I.5, D-I5-c). The editor
+  // renders resolved names and sends every line back, so a save made against a
+  // read older than the last correction would present untouched lines as
+  // renames. Opaque and only ever echoed: the client is handed it by the detail
+  // read and returns it here, exactly as it does the receipt version.
+  nameToken: z.string().max(128).optional(),
 });
 
 // Plan 5 (R1/R5): link this receipt as a refund/credit for the original it
@@ -1098,12 +1114,14 @@ receiptsApp.get(
       receiptId,
     );
     if (!receipt) return c.json({ error: 'Receipt not found' }, 404);
-    const lines = await receiptRepository.getLineItems(
+    // The lines PLUS the token for the memory answers they were resolved
+    // through, which the line-items save presents back (I.5, D-I5-c).
+    const { lines, nameToken } = await receiptRepository.getLineItemsView(
       pgUserId,
       budgetId,
       receiptId,
     );
-    return c.json({ receipt, lines });
+    return c.json({ receipt, lines, nameToken });
   },
 );
 
@@ -1356,7 +1374,7 @@ receiptsApp.put(
     const budgetId = c.req.param('budgetId');
     const receiptId = c.req.param('receiptId');
     const pgUserId = c.get('pgUserId') as string;
-    const { lines, ver } = c.req.valid('json');
+    const { lines, ver, nameToken } = c.req.valid('json');
     const options = getRepositoryOptions(c);
     const receiptRepository = createReceiptRepository(options);
 
@@ -1367,6 +1385,7 @@ receiptsApp.put(
         receiptId,
         lines,
         ver,
+        nameToken,
       );
       if (!updated) return c.json({ error: 'Receipt not found' }, 404);
       return c.json({ receipt: updated });

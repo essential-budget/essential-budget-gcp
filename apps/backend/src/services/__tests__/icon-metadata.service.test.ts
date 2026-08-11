@@ -34,7 +34,7 @@ afterAll(() => {
   Object.assign(iconMetadataDeps, originalDeps);
 });
 
-function iconAiResponse(content: string, model = 'gemini-3.5-flash-lite') {
+function iconAiResponse(content: string, model = 'gemini-3.6-flash') {
   return {
     content,
     tokens: { prompt: 31, completion: 14, thinking: 0, total: 45 },
@@ -137,7 +137,7 @@ describe('suggestIconMetadata preservation seam', () => {
       tags: ['coffee', 'cafe'],
       expandedDescription: 'A mug with steam and a curved handle.',
       usage: {
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-3.6-flash',
         promptTokens: 31,
         completionTokens: 14,
         totalTokens: 45,
@@ -155,7 +155,7 @@ describe('suggestIconMetadata preservation seam', () => {
     );
     expect(level).toBe('low');
     expect(config).toEqual({
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       temperature: 0.3,
       maxOutputTokens: ICON_METADATA_MAX_OUTPUT_TOKENS,
       responseSchema: ICON_METADATA_RESPONSE_SCHEMA,
@@ -170,7 +170,7 @@ describe('suggestIconMetadata preservation seam', () => {
           tags: ['bicycle'],
           expandedDescription: 'Two wheels joined by a triangular frame.',
         }),
-        'gemini-3.5-flash-lite',
+        'gemini-3.6-flash',
       ),
     );
     const vision = await suggestIconMetadata(
@@ -179,7 +179,7 @@ describe('suggestIconMetadata preservation seam', () => {
       'png-base64',
     );
     expect(vision.usage).toEqual({
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       promptTokens: 31,
       completionTokens: 14,
       totalTokens: 45,
@@ -193,7 +193,7 @@ describe('suggestIconMetadata preservation seam', () => {
     >;
     expect(visionMessages[1].imageBase64).toBe('png-base64');
     expect(visionConfig).toEqual({
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       temperature: 0.3,
       maxOutputTokens: ICON_METADATA_MAX_OUTPUT_TOKENS,
       responseSchema: ICON_METADATA_RESPONSE_SCHEMA,

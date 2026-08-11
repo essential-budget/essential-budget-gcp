@@ -90,19 +90,23 @@ async function createNativeSyntheticPdf(pages: string[][]): Promise<Buffer> {
   return Buffer.from(await document.save({ useObjectStreams: false }));
 }
 
-export async function renderSyntheticDocument(
-  input: SyntheticDocumentRenderInput,
-): Promise<RenderedSyntheticDocument> {
-  if (input.printedPages.length === 0) {
+function assertSyntheticPages(printedPages: string[][]): void {
+  if (printedPages.length === 0) {
     throw new Error('A synthetic document must contain at least one page.');
   }
-  if (input.format === 'native_pdf') {
-    const pdf = await createNativeSyntheticPdf(input.printedPages);
-    return { kind: 'pdf', pdfBase64: pdf.toString('base64') };
-  }
-  const pages = await Promise.all(
-    input.printedPages.map(renderSyntheticPageJpeg),
-  );
+}
+
+/**
+ * The image form on its own, because the rendered kind is decided entirely by
+ * the requested format. A caller that only ever renders an image would
+ * otherwise have to branch on a `kind` its own call can never produce, and a
+ * branch that cannot happen is a branch no test can cover.
+ */
+export async function renderSyntheticImage(
+  printedPages: string[][],
+): Promise<Extract<RenderedSyntheticDocument, { kind: 'image' }>> {
+  assertSyntheticPages(printedPages);
+  const pages = await Promise.all(printedPages.map(renderSyntheticPageJpeg));
   return {
     kind: 'image',
     imageBase64: pages[0]!.toString('base64'),
@@ -110,4 +114,15 @@ export async function renderSyntheticDocument(
       .slice(1)
       .map((page) => page.toString('base64')),
   };
+}
+
+export async function renderSyntheticDocument(
+  input: SyntheticDocumentRenderInput,
+): Promise<RenderedSyntheticDocument> {
+  assertSyntheticPages(input.printedPages);
+  if (input.format === 'native_pdf') {
+    const pdf = await createNativeSyntheticPdf(input.printedPages);
+    return { kind: 'pdf', pdfBase64: pdf.toString('base64') };
+  }
+  return renderSyntheticImage(input.printedPages);
 }

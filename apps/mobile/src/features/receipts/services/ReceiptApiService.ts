@@ -684,10 +684,25 @@ export class ReceiptApiService {
     );
   }
 
+  /**
+   * One receipt with its lines, and the token for the name answers those lines
+   * were RESOLVED through (I.5).
+   *
+   * A line's `nm` is the budget's own name for the product where it has one,
+   * re-derived server-side, and the editor sends every line back on save - so
+   * the save has to say which answers it was looking at. `nameToken` is opaque
+   * and is only ever echoed back to `replaceLines`, where a token that has moved
+   * (someone corrected that product in the meantime) is refused rather than
+   * saved over.
+   */
   async getDetail(
     budgetId: string,
     receiptId: string,
-  ): Promise<{ receipt: Receipt; lines: ReceiptLineItem[] }> {
+  ): Promise<{
+    receipt: Receipt;
+    lines: ReceiptLineItem[];
+    nameToken?: string;
+  }> {
     return this.apiClient.request(
       'GET',
       `/api/budgets/${budgetId}/receipts/${receiptId}`,
@@ -1033,17 +1048,24 @@ export class ReceiptApiService {
     return response.receipt;
   }
 
+  /**
+   * Save the edited lines. `nameToken` is the one the detail read handed over:
+   * it pins the name answers this payload was built from, so a correction made
+   * on another device (or by another member of a shared budget) since the editor
+   * loaded is a conflict the server refuses rather than a silent revert (I.5).
+   */
   async replaceLines(
     budgetId: string,
     receiptId: string,
     lines: Array<Record<string, unknown>>,
     ver?: number,
+    nameToken?: string,
     opts?: ApiCallOptions,
   ): Promise<Receipt> {
     const response = await this.apiClient.request<{ receipt: Receipt }>(
       'PUT',
       `/api/budgets/${budgetId}/receipts/${receiptId}/lines`,
-      { lines, ver },
+      { lines, ver, nameToken },
       { correlationId: opts?.correlationId },
     );
     this.mergeFull(response.receipt);

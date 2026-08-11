@@ -80,6 +80,33 @@ else
   pass "no documentable code change in scope"
 fi
 
+# ---- G5b  run-state record: the summary may not out-claim the metrics table ----
+# The run-state log is what the owner reads to decide whether a branch is ready
+# for a PR, and its most load-bearing claim - was this slice independently
+# reviewed - lived in two places that drifted twice in one run (a summary saying
+# every slice was "independently reviewed" over a table recording four as never
+# checked). The Metrics table is the single authority; the summary carries one
+# line derived from it, and this leg recomputes that line AND fails prose beside
+# it that claims coverage the table denies. Self-tested first, on the same
+# reasoning as the SQL and secret scanners: a detector that quietly stops
+# matching reads as green - which is why the script treats a run-state log it
+# cannot parse (renamed heading or column) as a red rather than a quiet pass.
+hr "G5b  loop run-state record"
+STATE_LOGS="$(echo "$CHANGED" | grep -E '^docs/plans/loop-runs/.*\.md$' || true)"
+if [ -z "$STATE_LOGS" ]; then
+  pass "no run-state log in scope"
+elif ! bun test "$ROOT/scripts/dev/check-loop-state-consistency.test.ts" > /dev/null 2>&1; then
+  fail "run-state checker self-test failed (scripts/dev/check-loop-state-consistency.test.ts)."
+  echo "       Either the detector stopped matching (it is not trustworthy) or its live case"
+  echo "       caught a real contradiction in a run-state log this slice did not change."
+  echo "       Run: bun test scripts/dev/check-loop-state-consistency.test.ts"
+# shellcheck disable=SC2086  # one path per line, no spaces in repo paths
+elif bun "$ROOT/scripts/dev/check-loop-state-consistency.ts" $STATE_LOGS; then
+  pass "run-state record consistent (metrics table read; summary matches it, in the line and in the prose)"
+else
+  fail "run-state record contradicts itself (see above)"
+fi
+
 # ---- G6  house rules (reliable greps; reviewer agent covers the judgment calls) ----
 hr "G6  house rules"
 # em-dash in changed TS/TSX (code comments are exempt; checker judges user-facing strings)

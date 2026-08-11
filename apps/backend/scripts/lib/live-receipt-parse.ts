@@ -54,6 +54,31 @@ export function parseLiveReceiptBenchmarkModel(
   return value === undefined ? undefined : BenchmarkModelIdSchema.parse(value);
 }
 
+/**
+ * Which model the eval calls, in precedence order.
+ *
+ * The reasoning-level default is a LAST RESORT, not the norm: production's
+ * tracked provider resolves the feature's ROUTED model and passes it as
+ * `config.model` (`ai-provider-tracked.service.ts:177-182`), so reading the
+ * level default measured `GEMINI_MODEL_MEDIUM` while receipt scans actually
+ * ran the routed model. Recorded baselines then described a model no user
+ * gets. Pure so the precedence is testable without loading a provider.
+ */
+export function pickLiveReceiptParseModel({
+  override,
+  routed,
+  levelDefault,
+}: {
+  /** An explicit `--model` (benchmark sweeps compare models deliberately). */
+  override?: string;
+  /** The feature's production routing, when it has one. */
+  routed?: string;
+  /** Only reached by a feature with no routing entry at all. */
+  levelDefault: () => string;
+}): string {
+  return override ?? routed ?? levelDefault();
+}
+
 function isLiveReceiptEnvironmentEnabled(value: string | undefined): boolean {
   const normalized = value?.trim().toLowerCase();
   return normalized === '1' || normalized === 'true';
@@ -125,13 +150,25 @@ async function withSuppressedLiveReceiptConsole<T>(
 }
 
 async function loadLiveReceiptParseModules() {
-  const [providers, parser, schema] = await Promise.all([
+  const [providers, parser, schema, policy, pricing] = await Promise.all([
     import('../../src/lib/ai-providers'),
     import('../../src/services/receipt-parse.service'),
     import('../../src/services/receipt-parse.schema'),
+    import('../../src/lib/config/ai-model-policy.config'),
+    import('../../src/lib/config/ai-pricing.config'),
   ]);
   return {
     getProvider: providers.getDefaultProvider,
+    // Production does NOT call the provider's reasoning-level default: the
+    // tracked provider resolves the FEATURE's routed model and passes it as
+    // `config.model` (ai-provider-tracked.service.ts:177-182). Reading the
+    // level default here measured `GEMINI_MODEL_MEDIUM` (gemini-3.5-flash)
+    // while receipt scans actually run gemini-3.5-flash-lite, so the eval
+    // scored a stronger model than any user gets. Resolve it the same way
+    // production does.
+    routedModel: policy.resolveTrackedAIEndpointModel(
+      pricing.RECEIPT_SCAN_AI_ENDPOINT,
+    ),
     buildImageMessages: parser.buildParseMessagesForEval,
     buildPdfMessages: parser.buildPdfParseMessagesForEval,
     thinkingBudget: parser.RECEIPT_PARSE_THINKING_BUDGET,
@@ -139,6 +176,10 @@ async function loadLiveReceiptParseModules() {
     temperature: parser.RECEIPT_PARSE_TEMPERATURE,
     jsonSchema: schema.receiptParseJsonSchema,
     resultSchema: schema.receiptParseResultSchema,
+    // Production repairs recoverable model slips (currency symbol, product-code
+    // digits, a code leaked into the name) before validating. The eval must run
+    // the SAME seam or it scores raw model output nobody ever receives.
+    normalizeOutput: schema.normalizeReceiptParseOutput,
   };
 }
 
@@ -190,8 +231,11 @@ export async function createLiveReceiptParseRunner(
     if (provider.providerId !== 'gemini') {
       throw new Error('Live evaluation requires the production provider.');
     }
-    const model =
-      options.model ?? provider.getModelForLevel(modules.reasoningLevel);
+    const model = pickLiveReceiptParseModel({
+      override: options.model,
+      routed: modules.routedModel,
+      levelDefault: () => provider.getModelForLevel(modules.reasoningLevel),
+    });
     return {
       provider: provider.providerId,
       model,
@@ -213,7 +257,9 @@ export async function createLiveReceiptParseRunner(
             );
             return {
               succeeded: true as const,
-              parsed: modules.resultSchema.parse(JSON.parse(response.content)),
+              parsed: modules.resultSchema.parse(
+                modules.normalizeOutput(JSON.parse(response.content)),
+              ),
               telemetry: toLiveReceiptParseTelemetry(
                 response,
                 provider.providerId,

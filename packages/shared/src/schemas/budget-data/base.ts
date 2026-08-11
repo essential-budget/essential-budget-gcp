@@ -11,6 +11,10 @@
 import { z } from 'zod';
 import { currencyCodeSchema } from '../validation-helpers';
 import { normalizeAIResponse } from './normalize';
+import {
+  printedProductCodeSchema,
+  refineReceiptLineProductCode,
+} from '../../utils/receiptProductCode';
 
 // =============================================================================
 // Constants
@@ -289,6 +293,10 @@ export const baseReceiptLineItemBackupSchema = z
   .object({
     line: z.number().int(),
     raw: z.string(),
+    // Printed product code (migration 132). A backup file is user-editable, so
+    // the same shape contract the editor save uses applies on restore: this
+    // column is product identity, never free text.
+    upc: printedProductCodeSchema.optional(),
     nm: z.string().optional(),
     brand: z.string().optional(),
     prod: z.string().optional(),
@@ -302,7 +310,8 @@ export const baseReceiptLineItemBackupSchema = z
     ded: z.boolean().optional(),
     taxonomyVer: z.number().int().optional(),
   })
-  .strip();
+  .strip()
+  .superRefine(refineReceiptLineProductCode);
 
 /**
  * Receipt in a backup. The backup format is name-based (no entity IDs

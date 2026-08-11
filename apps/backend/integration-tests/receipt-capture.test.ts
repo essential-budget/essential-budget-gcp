@@ -609,10 +609,17 @@ describe('stubbed parse worker end-to-end', () => {
 
     const lines = await repo().getLineItems(userId, budgetId, receipt.id);
     expect(lines).toHaveLength(3);
-    expect(lines[0].raw).toBe('GV 2% MLK GAL');
+    expect(lines[0].raw).toBe('GV 2% MLK GAL 007874200011');
     expect(lines[0].taxable).toBe(false);
     expect(lines[2].taxable).toBe(true); // printed 'T' code mapped (D12)
     expect(lines[2].prod).toBe('printer paper');
+    // D1: the printed product code is captured, persisted, and read back - a
+    // 12-digit UPC-A, a 4-digit produce PLU, and a line printing no code.
+    expect(lines[0].upc).toBe('007874200011');
+    expect(lines[1].upc).toBe('4011');
+    expect(lines[2].upc).toBeUndefined();
+    // The code never leaks into the display name.
+    expect(lines[0].nm).toBe('Great Value 2% Milk');
   });
 
   test('a second identical parse is fingerprint-flagged for review', async () => {
@@ -854,6 +861,48 @@ describe('user edits', () => {
     );
     expect(updated!.review).toBe(false);
     expect(updated!.corrected).toBe(true);
+  });
+
+  // D1: the line-items editor REPLACES every line, so a save that did not carry
+  // the printed product code would erase, on the first name correction, exactly
+  // the identity the scan captured. The code round-trips; a line saved without
+  // one simply has none.
+  test('replaceLineItems round-trips the printed product code', async () => {
+    const receipt = await createUnderParse(`fp-underparse-upc-${RUN_ID}`);
+
+    await repo().replaceLineItems(userId, budgetId, receipt.id, [
+      {
+        line: 1,
+        raw: 'SBR 8OZ PN 040822346130',
+        upc: '040822346130',
+        tot: 400,
+      },
+      { line: 2, raw: 'BANANAS 4011', upc: '4011', tot: 400 },
+      { line: 3, raw: 'DELI COUNTER', tot: 464 },
+    ]);
+
+    const saved = await repo().getLineItems(userId, budgetId, receipt.id);
+    expect(saved.map((l) => l.upc)).toEqual([
+      '040822346130',
+      '4011',
+      undefined,
+    ]);
+
+    // A later name-only correction that carries the codes back keeps them.
+    await repo().replaceLineItems(userId, budgetId, receipt.id, [
+      {
+        line: 1,
+        raw: 'SBR 8OZ PN 040822346130',
+        upc: '040822346130',
+        nm: 'Sabra Roasted Pine Nut Hummus',
+        tot: 400,
+      },
+      { line: 2, raw: 'BANANAS 4011', upc: '4011', tot: 400 },
+      { line: 3, raw: 'DELI COUNTER', tot: 464 },
+    ]);
+    const corrected = await repo().getLineItems(userId, budgetId, receipt.id);
+    expect(corrected[0].upc).toBe('040822346130');
+    expect(corrected[0].nm).toBe('Sabra Roasted Pine Nut Hummus');
   });
 
   test('markReviewed clears the flag WITHOUT marking corrected; idempotent', async () => {

@@ -12,7 +12,13 @@
 
 import { z } from 'zod';
 import crypto from 'crypto';
-import { PRODUCT_TAXONOMY } from '@my-eb-app/shared';
+import {
+  PRODUCT_TAXONOMY,
+  isPrintedProductCode,
+  type ReceiptLinePrices,
+} from '@my-eb-app/shared';
+import { assessBrandConsistency } from './receipt-product-identity';
+import { printedQuantitySupports } from './receipt-line-quantity';
 
 // ============================================================================
 // Parse output schema
@@ -21,15 +27,34 @@ import { PRODUCT_TAXONOMY } from '@my-eb-app/shared';
 export const receiptParseLineSchema = z.object({
   lineNo: z.number().int().min(1),
   rawText: z.string().min(1).max(200),
+  // The printed product code (UPC/EAN/GTIN/PLU), transcribed as printed (D1).
+  // Declared BEFORE `name` on purpose: structured output is generated in key
+  // order, so the model transcribes the identifier first and derives the name
+  // with the code already in context, which is the causal order that fixes
+  // "SBR 8OZ PN" -> Sabra (not Sweet Baby Ray's). Null when none is printed.
+  upc: z.string().max(20).nullable(),
   name: z.string().max(200).nullable(),
   brand: z.string().max(100).nullable(),
+  // The shopping category, and the ONLY line field that leaves the budget: the
+  // community rollups aggregate on it. Declared AFTER the three identity keys
+  // (`upc`, `name`, `brand`) for the same reason `upc` precedes `name` -
+  // structured output is generated in key order, so the model classifies a
+  // product it has already RESOLVED instead of classifying the printed
+  // abbreviation (D6). That order is half of the rule; the other half is
+  // deterministic, in `normalizeParseLineOutput`: an unidentified line carries
+  // no category at all.
   canonicalProduct: z.string().max(60).nullable(),
   quantity: z.number().nullable(),
   unit: z.string().max(20).nullable(),
   unitPriceCents: z.number().int().nullable(),
   totalPriceCents: z.number().int(),
   isDiscount: z.boolean(),
-  taxabilityCode: z.enum(['T', 'F']).nullable(), // printed code; null when not printed (D12)
+  // Was the line taxed? An INTERPRETATION of the tax code printed after the
+  // price, not a transcription of it (D-072). The printed notation is
+  // merchant-specific (`T`/`F`, `X`/`N`/`O`, and others), which no fixed enum
+  // can express, while every consumer of the stored column already reads a
+  // boolean. Null when the line prints no tax code after its price.
+  isTaxable: z.boolean().nullable(),
   categoryHint: z.string().max(60).nullable(),
 });
 
@@ -69,6 +94,284 @@ const CURRENCY_SYMBOL_TO_ISO: Record<string, string> = {
 };
 
 /**
+ * One transcribed code: an optional DIGIT-FREE label ("UPC", "PLU:") in front
+ * of a single digit run whose only internal punctuation is the spacing a
+ * receipt prints. Anchored at both ends on purpose - see `normalizeUpcDigits`.
+ */
+const TRANSCRIBED_CODE = /^\D*(\d[\d\s-]*)$/;
+
+/** Spacing a receipt prints inside a code ("0 40822 34613 0", "040-822-..."). */
+const CODE_SEPARATORS = /[\s-]+/g;
+
+/**
+ * Digits-only view of the product code the model transcribed.
+ *
+ * Receipts print the code with spaces or hyphens ("0 40822 34613 0"), and the
+ * model sometimes copies that spacing or prefixes a label ("UPC 040822346130").
+ * Removing those separators is TRANSCRIPTION. Deleting anything else would be
+ * INVENTION, which is why the value must be one digit run behind a digit-free
+ * label and nothing more: when a small model echoes the whole printed line
+ * instead of the code ("SBR 8OZ PN 040822346130"), harvesting every digit out
+ * of it manufactures a code that was never printed - the "8" of "8OZ" glued to
+ * the real UPC yields a shape-valid EAN-13 (and "12 OZ 040822346130" a
+ * shape-valid GTIN-14). That is worse than no code twice over: the per-budget
+ * name memory (S7) is keyed on this value, and `stripCodeFromName` would then
+ * hunt the display name for a string that does not occur in it, leaving the
+ * real digits on screen. So a letter or a decimal point touching the digits
+ * yields null: no code beats a wrong code (D1 - transcribe, never repair).
+ *
+ * `prices` is this line's own money. The prompt now demands a code on every
+ * line, so the likeliest model slip is copying the line's price into the field,
+ * and a 4-digit price between $30.00 and $49.99 is indistinguishable from a
+ * produce PLU by shape alone. Null in, null out; a missing field lands here as
+ * null, which is also how the field is repaired when the model omits it.
+ */
+export function normalizeUpcDigits(
+  value: unknown,
+  prices?: ReceiptLinePrices,
+): string | null {
+  if (typeof value !== 'string') return null;
+  const transcribed = TRANSCRIBED_CODE.exec(value);
+  if (!transcribed) return null;
+  const digits = transcribed[1]!.replace(CODE_SEPARATORS, '');
+  return isPrintedProductCode(digits, prices) ? digits : null;
+}
+
+/**
+ * A digit run in a display name, receipt spacing allowed inside it.
+ */
+const NAME_DIGIT_RUN = /\d(?:[\d\s-]*\d)?/g;
+
+/**
+ * Digit count from which a run left in `name` can only be the barcode.
+ *
+ * A GTIN-length run (12-14) never belongs to a product name, so it is removed
+ * even when no code was captured for the line. A PLU-length run is genuinely
+ * ambiguous next to real product names ("Charmin 3000 Sheets"), so it stays.
+ */
+const NAME_LEAKED_CODE_MIN_DIGITS = 12;
+
+/**
+ * Deterministic backstop for "never let the code into the name" (D1).
+ *
+ * The prompt instructs the model to transcribe the digits into `upc` and keep
+ * them out of `name`, but a name carrying its own barcode ("Sabra Hummus
+ * 040822346130") would be stored, displayed, and searched that way forever.
+ * The code CAPTURED for this line is removed wherever its digits appear in
+ * order (separators allowed). A GTIN-length run is then removed even when NO
+ * code was captured, because the two cases that produce no code - the model
+ * echoed the printed line, or the digits failed the contract - are exactly the
+ * cases where it also leaves digits in the name, and a 12-14 digit run is never
+ * part of a product name. Shorter runs stay, so a legitimate numeric name is
+ * intact ("Great Value 2% Milk, 1 Gallon"). A name that was nothing but the
+ * code becomes null - the same answer the prompt asks for when a line cannot
+ * be identified.
+ */
+export function stripCodeFromName(
+  name: string,
+  upc: string | null,
+): string | null {
+  let out = name;
+  if (upc) {
+    // Digits only, so nothing here can be a regex metacharacter.
+    const separated = upc.split('').join('[\\s-]*');
+    out = out.replace(new RegExp(separated, 'g'), ' ');
+  }
+  out = out.replace(NAME_DIGIT_RUN, (run) => {
+    const digits = run.replace(CODE_SEPARATORS, '');
+    return digits.length >= NAME_LEAKED_CODE_MIN_DIGITS &&
+      isPrintedProductCode(digits)
+      ? ' '
+      : run;
+  });
+  out = out
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,;:./-]+/, '')
+    .replace(/[\s,;:./-]+$/, '')
+    .trim();
+  return out.length > 0 ? out : null;
+}
+
+/**
+ * The tax code printed AFTER the line's price, which is the only mark on the
+ * line that describes taxability (D-072).
+ *
+ * A grocery line can print two independent marks, and they mean different
+ * things: `SBR 8OZ PN  040822346130 F  2.97 N` carries a food / SNAP
+ * eligibility flag (`F`) BEFORE the price and the tax code (`N`) after it.
+ * Reading the first one records food eligibility as taxability, which happens
+ * to agree only in a state that does not tax groceries. Anchoring at the end of
+ * the line is what separates them, so this pattern deliberately requires the
+ * price, then a SINGLE letter, then the end of the line - `2.99 EA` and a pack
+ * size such as `KLX FCL TISS 4X` are not tax codes and must not read as one.
+ */
+const PRINTED_TAX_CODE = /\d[.,]\d{2}\s*([A-Za-z])\s*$/;
+
+/**
+ * What a printed tax code means, for the notations this app has actually
+ * observed: the classic `T`/`F` pair and Walmart's `X`/`N`/`O` (D-072).
+ *
+ * Deliberately NOT exhaustive. `A`/`B` and similar letters denote a tax RATE
+ * class on some registers, where the letter says which rate applied rather than
+ * whether tax applied at all, so they are left unrecognized: an unknown mark is
+ * no evidence, and no evidence is better than a guess about a field the user's
+ * tax report reads.
+ */
+const PRINTED_TAX_CODE_MEANING: Record<string, boolean> = {
+  T: true,
+  X: true,
+  F: false,
+  N: false,
+  O: false,
+};
+
+/**
+ * Taxability as the LINE prints it, or null when the line prints no tax code
+ * after its price or prints one this app does not recognize.
+ *
+ * This is a deterministic reading of `rawText` (transcribed exactly as
+ * printed), used only to check the model's answer - never to supply one. See
+ * `normalizeParseLineOutput`.
+ */
+export function readPrintedTaxability(rawText: unknown): boolean | null {
+  if (typeof rawText !== 'string') return null;
+  const match = PRINTED_TAX_CODE.exec(rawText);
+  if (!match) return null;
+  return PRINTED_TAX_CODE_MEANING[match[1]!.toUpperCase()] ?? null;
+}
+
+/**
+ * Does this line's own money corroborate a claimed count?
+ *
+ * The printed unit price times the count must make the printed total, which is
+ * exactly the test `findLineMathFailures` already applies to every line, so it
+ * is REUSED here rather than restated: one tolerance, one half-cent rule, one
+ * place to change them. The difference is the direction. That function asks
+ * whether the money CONTRADICTS the line (and stays silent when there is no
+ * unit price to check against); this asks whether the money SUPPORTS it, so a
+ * missing or zero unit price is "no evidence", not "no problem".
+ */
+function moneyCorroboratesQuantity(
+  quantity: number,
+  unitPriceCents: unknown,
+  totalPriceCents: unknown,
+): boolean {
+  if (typeof unitPriceCents !== 'number' || unitPriceCents <= 0) return false;
+  if (typeof totalPriceCents !== 'number') return false;
+  return (
+    findLineMathFailures([
+      {
+        lineNo: 1,
+        quantity,
+        unitPriceCents,
+        totalPriceCents,
+        isDiscount: false,
+      },
+    ]).length === 0
+  );
+}
+
+/**
+ * A count the line does not support: an invented pack count (D7, S6).
+ *
+ * Judged ONLY on whole counts above one, and that boundary is the rule's whole
+ * safety margin:
+ *   - `1` is free either way - one package priced per package - so there is
+ *     nothing to withdraw and no reason to risk it.
+ *   - A FRACTIONAL quantity comes off a scale (`2.34 lb`). A marketing claim
+ *     does not produce 2.34 of anything, so a fraction is never the failure
+ *     this rule is looking for, and withdrawing one would throw away the most
+ *     precisely measured line on the receipt.
+ *
+ * Above one and whole, the count must be corroborated by the line's own money
+ * or stated in the printed text. `6M` on a paper-towel pack is neither: `M` is
+ * not a unit, the pack claim is not a count, and nothing on the line multiplies
+ * out to the total.
+ */
+function isUnsupportedPackCount(line: Record<string, unknown>): boolean {
+  const quantity = line['quantity'];
+  if (typeof quantity !== 'number' || !Number.isFinite(quantity)) return false;
+  if (!Number.isInteger(quantity) || quantity <= 1) return false;
+  if (
+    moneyCorroboratesQuantity(
+      quantity,
+      line['unitPriceCents'],
+      line['totalPriceCents'],
+    )
+  ) {
+    return false;
+  }
+  return !printedQuantitySupports(line['rawText'], quantity);
+}
+
+/**
+ * Normalize one raw line item in place: the printed code becomes digits-only
+ * (or null), a code the model leaked into the display name is removed, a
+ * taxability the printed line contradicts is withdrawn, a shopping category
+ * claimed for a line the parse never identified is withdrawn, and so is a pack
+ * count nothing on the line supports.
+ */
+function normalizeParseLineOutput(line: Record<string, unknown>): void {
+  const total = line['totalPriceCents'];
+  const unit = line['unitPriceCents'];
+  const upc = normalizeUpcDigits(line['upc'], {
+    totalCents: typeof total === 'number' ? total : null,
+    unitCents: typeof unit === 'number' ? unit : null,
+  });
+  line['upc'] = upc;
+  const name = line['name'];
+  // A non-string name is left untouched so Zod still rejects a genuinely
+  // malformed line instead of it being silently nulled here.
+  if (typeof name === 'string') {
+    line['name'] = stripCodeFromName(name, upc);
+  }
+  // Classification follows identity (D6), deterministically as well as by key
+  // order: when the line was NOT identified - `name` null, absent, or nulled
+  // just above because it held nothing but the printed code - the only thing a
+  // category could have been chosen from is the printed abbreviation, and that
+  // is exactly the D-073 failure ("KG SLTD STX", salted pretzel sticks, filed
+  // as `buns and rolls` from the letters "STX").
+  //
+  // It is WITHDRAWN rather than kept, because this is the one line field that
+  // leaves the budget. `receipt-contribution.job.ts` aggregates on
+  // `product_canonical` and skips a NULL one, so withdrawing costs this line's
+  // price one data point, while keeping a category guessed from letters nobody
+  // could read puts that price on a DIFFERENT product for every user in the
+  // geography - and identically for every user, since the same abbreviation
+  // through the same prompt misfires the same way (D7: silence beats a
+  // confident wrong value on anything that leaves the budget).
+  if (typeof line['name'] !== 'string') {
+    line['canonicalProduct'] = null;
+  }
+  // Refuse to keep a pack count the line never stated (D7). `unit` goes with
+  // it: it is the unit OF that count, so leaving `ct` or `rolls` behind would
+  // let `priceReceiptLine` build a per-unit rate on a count that has just been
+  // judged unsupported - the same wrong number, one field over. With both null
+  // the line prices per PACKAGE, which is all the receipt actually said.
+  if (isUnsupportedPackCount(line)) {
+    line['quantity'] = null;
+    line['unit'] = null;
+  }
+  // The model INTERPRETS the printed tax code (there is no fixed notation to
+  // transcribe), so the one thing that can be checked deterministically is
+  // whether its answer contradicts the mark the line prints after its price.
+  // The failure this catches is D-072's: reading the food/SNAP flag instead of
+  // the tax code, which in a state that taxes groceries records every food line
+  // with the wrong taxability and feeds it to the user's tax report.
+  //
+  // A contradiction withdraws the value rather than replacing it. Which side is
+  // right cannot be established here - the notation table is not exhaustive and
+  // the model may have read a mark this code cannot see - and a null is an
+  // honest "unknown" that the tax allocation already handles, while an
+  // overwrite would be a confident value with nothing behind it.
+  const printed = readPrintedTaxability(line['rawText']);
+  const claimed = line['isTaxable'];
+  if (printed !== null && typeof claimed === 'boolean' && claimed !== printed) {
+    line['isTaxable'] = null;
+  }
+}
+
+/**
  * Repair recoverable model slips in a raw parse response before validation.
  *
  * The wire schema sent to Gemini is structure-only (see stripBoundsForGemini),
@@ -81,6 +384,14 @@ const CURRENCY_SYMBOL_TO_ISO: Record<string, string> = {
  * to its ISO code, valid codes are uppercased, and anything else becomes null
  * (both fields are nullable and every consumer treats null as unknown).
  * Financial fields stay strict.
+ *
+ * Per line it also normalizes the printed product code to digits (D1), removes
+ * a code the model leaked into the display name, withdraws a taxability the
+ * printed line contradicts (D-072), withdraws a shopping category claimed for a
+ * line that was never identified (D6/D-073), and withdraws a pack count nothing
+ * on the line supports (D7). This is the ONE seam where a raw parse response is
+ * repaired, so the eval harness runs it too
+ * (`scripts/lib/live-receipt-parse.ts`) and measures what users actually get.
  */
 export function normalizeReceiptParseOutput(value: unknown): unknown {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -97,6 +408,14 @@ export function normalizeReceiptParseOutput(value: unknown): unknown {
     const trimmed = currency.trim();
     const mapped = CURRENCY_SYMBOL_TO_ISO[trimmed] ?? trimmed.toUpperCase();
     record['currency'] = /^[A-Z]{3}$/.test(mapped) ? mapped : null;
+  }
+  const lineItems = record['lineItems'];
+  if (Array.isArray(lineItems)) {
+    for (const line of lineItems) {
+      if (line !== null && typeof line === 'object' && !Array.isArray(line)) {
+        normalizeParseLineOutput(line as Record<string, unknown>);
+      }
+    }
   }
   return value;
 }
@@ -171,6 +490,17 @@ export interface ReceiptValidation {
   lineLevelFailures: number[];
   /** Receipt date missing, >10y old, or beyond tomorrow. */
   dateSane: boolean;
+  /**
+   * lineNo values where ONE printed product code was read as two different
+   * brands (S4, D5 tier A). Only this tier of the brand check blocks: the
+   * weaker company-prefix tier is measured on the golden fixtures instead,
+   * because an ordinary multi-brand owner produces the same shape while both
+   * lines are correct (`receipt-product-identity.ts`). "Two different brands"
+   * is decided by `brandsAgree`, which reconciles one brand's spellings
+   * (spacing, apostrophe, accent, possessive S, the register's initials) but
+   * not a nickname against a legal name - see its docstring for that residual.
+   */
+  brandContradictionLines: number[];
   /** All of the above plus the confidence threshold. */
   autoFileEligible: boolean;
 }
@@ -276,7 +606,21 @@ export function isReceiptDateSane(
   return parsed >= tenYearsAgo;
 }
 
-/** Full validation verdict for a parse result. */
+/**
+ * Full validation verdict for a parse result.
+ *
+ * Every check here except the brand one is arithmetic: a confidently wrong
+ * PRODUCT reconciles perfectly, which is how a hallucinated name used to
+ * auto-file. `assessBrandConsistency` is the first check on what the lines say
+ * they ARE, and it uses only what the receipt prints about itself (S4, D5 tier
+ * A). Only its CONTRADICTION tier is enforced here - one printed code read as
+ * two brands, which is impossible rather than merely suspicious. Its weaker
+ * company-prefix tier is deliberately not consulted: a multi-brand owner
+ * (Procter & Gamble prints `BOUNTY` and abbreviates Charmin to `CHRMN`)
+ * produces exactly that shape while both lines are CORRECT, and review is not
+ * free - it also withholds the receipt from the community price dataset until
+ * its owner opens it.
+ */
 export function validateParseResult(
   parse: ReceiptParseResult,
   now: Date = new Date(),
@@ -284,14 +628,19 @@ export function validateParseResult(
   const receiptLevelOk = reconcileReceiptTotals(parse);
   const lineLevelFailures = findLineMathFailures(parse.lineItems);
   const dateSane = isReceiptDateSane(parse.receiptDate, now);
+  const { contradictions: brandContradictionLines } = assessBrandConsistency(
+    parse.lineItems,
+  );
   return {
     receiptLevelOk,
     lineLevelFailures,
     dateSane,
+    brandContradictionLines,
     autoFileEligible:
       receiptLevelOk &&
       dateSane &&
       lineLevelFailures.length === 0 &&
+      brandContradictionLines.length === 0 &&
       parse.confidence >= PARSE_CONFIDENCE_THRESHOLD,
   };
 }

@@ -14,8 +14,52 @@ import {
   coverageExemptLines,
   isBranchFreeTemplateLine,
   isDeclarativeRouteShellLine,
+  isGatedSourceFile,
   parseAddedLinesByFile,
 } from './diff-coverage-check';
+
+describe('isGatedSourceFile', () => {
+  it('gates workspace source and the evaluation harnesses the backend suite imports', () => {
+    expect(isGatedSourceFile('apps/backend/src/services/receipts.ts')).toBe(
+      true,
+    );
+    expect(isGatedSourceFile('apps/mobile/src/pages/Receipts.tsx')).toBe(true);
+    expect(isGatedSourceFile('packages/shared/src/utils/money.ts')).toBe(true);
+    // A harness under scripts/testing/ is imported by the backend unit suite,
+    // so bun records it in apps/backend's lcov and it is gated with it. Before
+    // this, a slice could rewrite the whole receipt golden runner and the
+    // "every new line is tested" leg would report green about it.
+    expect(
+      isGatedSourceFile(
+        'scripts/testing/receipt-golden/run-golden-receipts.ts',
+      ),
+    ).toBe(true);
+    expect(
+      isGatedSourceFile('scripts/testing/ai-model-benchmarks/run.ts'),
+    ).toBe(true);
+  });
+
+  it('does not gate tests, generated files, or code no coverage run loads', () => {
+    expect(
+      isGatedSourceFile('apps/backend/src/services/__tests__/receipts.test.ts'),
+    ).toBe(false);
+    expect(isGatedSourceFile('apps/backend/src/db/types.generated.ts')).toBe(
+      false,
+    );
+    expect(isGatedSourceFile('packages/shared/src/index.d.ts')).toBe(false);
+    expect(
+      isGatedSourceFile('scripts/testing/receipt-golden/harness.test.ts'),
+    ).toBe(false);
+    // The known blind spots. Gating them would mean "no coverage record" on
+    // every edit, because no workspace test run loads them: this gate's own
+    // tooling (self-tested by this file) and the app-local script libraries.
+    expect(isGatedSourceFile('scripts/dev/diff-coverage-check.ts')).toBe(false);
+    expect(isGatedSourceFile('apps/backend/scripts/lib/live-parse.ts')).toBe(
+      false,
+    );
+    expect(isGatedSourceFile('apps/backend/migrations/133_x.sql')).toBe(false);
+  });
+});
 
 describe('coverageExemptLines', () => {
   it('exempts the close + trailing return + brace of an EXECUTED multi-line tagged template', () => {

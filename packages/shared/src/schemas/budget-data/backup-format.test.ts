@@ -147,6 +147,46 @@ describe('receiptsFirst in backup files (receipt plan 2026-08-06 D2)', () => {
   });
 });
 
+describe('receipt line product code on restore (scan accuracy D1, migration 132)', () => {
+  const withReceiptLine = (lineOver: Record<string, unknown>) => ({
+    ...backupBase,
+    flows: [flow()],
+    receipts: [
+      {
+        mer: 'Walmart',
+        dt: '2026-08-09',
+        tot: 482,
+        lines: [{ line: 1, raw: 'SBR 8OZ PN', tot: 348, ...lineOver }],
+      },
+    ],
+  });
+
+  it('restores a printed code, and a line that prints none', () => {
+    const parsed = strictBudgetDataSchema.parse(
+      withReceiptLine({ upc: '040822346130' }),
+    );
+    expect(parsed.receipts?.[0].lines?.[0].upc).toBe('040822346130');
+    const bare = strictBudgetDataSchema.parse(withReceiptLine({}));
+    expect(bare.receipts?.[0].lines?.[0].upc).toBeUndefined();
+  });
+
+  it('refuses a hand-edited backup that puts junk in the code', () => {
+    // A backup file is user-editable text. The column is product identity, so
+    // restore applies the same contract the editor save does instead of taking
+    // whatever the file says.
+    for (const upc of ['not-a-code', '', '1499', '08092026']) {
+      expect(
+        strictBudgetDataSchema.safeParse(withReceiptLine({ upc })).success,
+      ).toBe(false);
+    }
+    expect(
+      strictBudgetDataSchema.safeParse(
+        withReceiptLine({ upc: '3499', tot: 3499 }),
+      ).success,
+    ).toBe(false);
+  });
+});
+
 describe('legacyItemsKeyToFlows', () => {
   it('maps items -> flows only when flows is absent', () => {
     expect(legacyItemsKeyToFlows({ items: [1] })).toEqual({ flows: [1] });

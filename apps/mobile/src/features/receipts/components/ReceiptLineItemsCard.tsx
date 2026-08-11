@@ -167,6 +167,25 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     lines.filter((l) => l.ded && !l.disc).map((l) => l.id),
   );
 
+  // Lines whose name is the one THIS budget gave the product, carried over
+  // from an earlier correction rather than read off this receipt (S8). Shown
+  // so a remembered name is never mistaken for a fresh identification. The
+  // server resolves it on the printed product code where a store prints one
+  // and on the store's own printed wording where it does not (I.4), so the
+  // mark is not limited to lines that carry a code.
+  const rememberedLineIds = new Set(
+    lines.filter((l) => l.rem).map((l) => l.id),
+  );
+  const rememberedMark = (ids: readonly string[]) =>
+    ids.some((id) => rememberedLineIds.has(id)) ? (
+      <span
+        className="receipt-line-items__remembered"
+        title="You named this product on an earlier receipt, so this scan used your name."
+      >
+        Your name
+      </span>
+    ) : null;
+
   // The collapse helper types `group.lines` as the mapping-only `ProposedLine`;
   // the card's edit controls need the full detail row (its `line` number, raw
   // text, and `ded` flag), so resolve members from the display lines by id.
@@ -276,7 +295,10 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         {d.showMembers &&
           d.entries.map((e) => (
             <div key={e.key} className="receipt-line-items__viewline">
-              <span className="receipt-line-items__subname">{e.nm}</span>
+              <span className="receipt-line-items__subname">
+                {e.nm}
+                {rememberedMark(e.ids)}
+              </span>
               <span className="receipt-line-items__amt">
                 {memberAmount(e, cur)}
               </span>
@@ -304,16 +326,19 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     };
     return (
       <div key={m.key} className="receipt-line-items__editline">
-        <IonInput
-          className="receipt-line-items__name-input"
-          aria-label={`Item name line ${lineNo}`}
-          value={nameValue}
-          onIonInput={(e) => {
-            const v = e.detail.value ?? '';
-            setNameBuffers((prev) => ({ ...prev, [m.key]: v }));
-            fanOut({ nm: v });
-          }}
-        />
+        <span className="receipt-line-items__name-cell">
+          {rememberedMark(m.ids)}
+          <IonInput
+            className="receipt-line-items__name-input"
+            aria-label={`Item name line ${lineNo}`}
+            value={nameValue}
+            onIonInput={(e) => {
+              const v = e.detail.value ?? '';
+              setNameBuffers((prev) => ({ ...prev, [m.key]: v }));
+              fanOut({ nm: v });
+            }}
+          />
+        </span>
         <div className="receipt-line-items__price">
           <IonInput
             aria-label={`Price line ${lineNo}`}

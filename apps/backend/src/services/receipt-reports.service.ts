@@ -29,6 +29,10 @@ import { sql as defaultSql } from '../db/config';
 import type postgres from 'postgres';
 import { merchantRuleKey, merchantDisplayName } from './receipt-merchant-key';
 import {
+  displayNameResolver,
+  fetchRememberedNamesByMerchant,
+} from './receipt-display-names';
+import {
   buildPricedProducts,
   computeOverview,
   computeSpending,
@@ -102,6 +106,12 @@ interface LineRow {
   unit_price: number | string | null;
   total_price: number | string;
   is_discount: boolean;
+  /** The line's identity, for re-deriving its display name (I.5): the printed
+   * product code, the printed line the label key comes from, and the merchant
+   * that key is only ever matched inside (I7). */
+  upc: string | null;
+  raw_text: string | null;
+  receipt_merchant: string | null;
 }
 
 function isoDate(d: Date): string {
@@ -146,7 +156,8 @@ export async function fetchReportFacts(
   const lineRows = await sql<LineRow[]>`
     SELECT rli.id, rli.receipt_id, rli.product_canonical, rli.name_normalized,
            rli.quantity, rli.unit, rli.unit_price, rli.total_price,
-           rli.is_discount
+           rli.is_discount, rli.upc, rli.raw_text,
+           r.merchant_normalized AS receipt_merchant
     FROM receipt_line_items rli
     INNER JOIN receipts r ON r.id = rli.receipt_id
     INNER JOIN budget_access ba ON ba.budget_id = rli.budget_id
@@ -166,11 +177,24 @@ export async function fetchReportFacts(
     ORDER BY r.receipt_date DESC, rli.line_no
     LIMIT ${MAX_REPORT_LINES}
   `;
+  // The LABEL a report shows is re-derived through this budget's name memory
+  // (I.5, I9), so correcting a product makes its label converge on the name the
+  // user chose instead of a mix of the parser's reads. It cannot move a FIGURE:
+  // `receipt-reports.compute.ts` groups on `prod` (`product_canonical`) and
+  // prices from quantity/unit/price, and the name is only the display label the
+  // group picks by `mostCommon`.
+  const resolveName = displayNameResolver(
+    await fetchRememberedNamesByMerchant(pgUserId, budgetId, sql),
+  );
   const lines: ReportLine[] = lineRows.map((row) => ({
     id: row.id,
     rcptId: row.receipt_id,
     prod: row.product_canonical,
-    name: row.name_normalized,
+    name: resolveName(row.receipt_merchant, {
+      upc: row.upc,
+      name: row.name_normalized,
+      rawText: row.raw_text,
+    }),
     qty: row.quantity == null ? null : Number(row.quantity),
     unit: row.unit,
     unitPriceCents: row.unit_price == null ? null : Number(row.unit_price),

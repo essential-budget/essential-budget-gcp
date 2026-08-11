@@ -983,3 +983,139 @@ describe('sync apply route (S5)', () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// The line-items editor save is a WRITE PATH for the printed product code
+// (scan accuracy D1, migration 132). The column is product identity - the
+// per-budget name memory is keyed on it - so the route applies the same shape
+// contract the parse layer does instead of accepting any string that fits the
+// column. Without this, a client could store "not-a-code" verbatim, or an
+// empty string that reads back as "no code" while still occupying the row.
+// ---------------------------------------------------------------------------
+describe('line-items save rejects a product code that is not one', () => {
+  const putLines = (line: Record<string, unknown>) =>
+    receiptsApp.request('/budgets/b1/receipts/r1/lines', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ver: 3, lines: [{ line: 1, ...line }] }),
+    });
+
+  it('400s a non-digit code, an empty string, and a price in the code field', async () => {
+    for (const upc of ['not-a-code', '', '1499', '303-555-0134', '08092026']) {
+      const res = await putLines({ raw: 'X', tot: 100, upc });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: string;
+        details: Array<{ path: Array<string | number> }>;
+      };
+      expect(body.error).toBe('Invalid input');
+      expect(body.details.some((d) => d.path.includes('upc'))).toBe(true);
+    }
+  });
+
+  it("400s a code that is this line's own price, inside the PLU band", async () => {
+    // 3499 is a shape-valid 4-digit PLU; only the line's money separates it
+    // from $34.99 printed beside it.
+    expect((await putLines({ raw: 'X', tot: 3499, upc: '3499' })).status).toBe(
+      400,
+    );
+    expect(
+      (await putLines({ raw: 'X', tot: 700, unitPrice: 3499, upc: '3499' }))
+        .status,
+    ).toBe(400);
+  });
+
+  it('lets a real printed code through to the handler', async () => {
+    const spy = spyOn(
+      ReceiptRepository.prototype,
+      'replaceLineItems',
+    ).mockImplementation(async () => null);
+    try {
+      const res = await putLines({
+        raw: 'SBR 8OZ PN',
+        tot: 348,
+        upc: '040822346130',
+      });
+      // Past validation and into the handler (the stubbed repo finds nothing).
+      expect(res.status).toBe(404);
+      expect(spy).toHaveBeenCalledTimes(1);
+      // A line that prints no code is equally valid.
+      const bare = await putLines({ raw: 'DELI COUNTER', tot: 134 });
+      expect(bare.status).toBe(404);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The line-items editor reads names that were RESOLVED through the per-budget
+// name memory (I.5) and sends every line back on save, so the payload is only
+// interpretable against the answers it was drawn from. The read hands those out
+// as an opaque token and the save presents it back beside the receipt version;
+// a token that has moved is refused by the repository (decision D-I5-c). The
+// route is the wire for both halves, and dropping either end silently restores
+// the bug.
+// ---------------------------------------------------------------------------
+describe('the line-items round trip carries the name-memory token', () => {
+  const RECEIPT_ID = '33333333-3333-4333-8333-333333333333';
+
+  it('the detail read returns the token beside the lines', async () => {
+    const found = spyOn(
+      ReceiptRepository.prototype,
+      'findById',
+    ).mockImplementation(async () => ({ id: RECEIPT_ID }) as never);
+    const view = spyOn(
+      ReceiptRepository.prototype,
+      'getLineItemsView',
+    ).mockImplementation(
+      async () =>
+        ({
+          lines: [{ id: 'l1', line: 1 }],
+          nameToken: 'the-answers-this-read-resolved', // pragma: allowlist secret
+        }) as never,
+    );
+    try {
+      const res = await receiptsApp.request(
+        `/budgets/b1/receipts/${RECEIPT_ID}`,
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        receipt: { id: RECEIPT_ID },
+        lines: [{ id: 'l1', line: 1 }],
+        nameToken: 'the-answers-this-read-resolved', // pragma: allowlist secret
+      });
+    } finally {
+      found.mockRestore();
+      view.mockRestore();
+    }
+  });
+
+  it('the save hands the token it was given to the repository', async () => {
+    const spy = spyOn(
+      ReceiptRepository.prototype,
+      'replaceLineItems',
+    ).mockImplementation(async () => null);
+    const put = (body: Record<string, unknown>) =>
+      receiptsApp.request('/budgets/b1/receipts/r1/lines', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          lines: [{ line: 1, raw: 'X', tot: 100 }],
+          ...body,
+        }),
+      });
+    try {
+      await put({ ver: 3, nameToken: 'the-answers-this-read-resolved' }); // pragma: allowlist secret
+      expect(spy.mock.calls[0]![4]).toBe(3);
+      expect(spy.mock.calls[0]![5]).toBe('the-answers-this-read-resolved');
+
+      // Omitted, it is simply not enforced - the same contract `ver` has, so a
+      // caller that presents neither is unchanged by I.5.
+      await put({});
+      expect(spy.mock.calls[1]![5]).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

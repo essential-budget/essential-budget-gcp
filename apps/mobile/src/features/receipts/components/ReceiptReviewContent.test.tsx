@@ -685,6 +685,51 @@ it('line drafts ride the toolbar save: lines first, then fields, version chained
   await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
 });
 
+it('a name correction keeps the scanned product code on the line', async () => {
+  // The save REPLACES every line, so a payload that dropped the scanned code
+  // would erase it from the whole receipt the first time someone fixes a name.
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 2 },
+    lines: [
+      {
+        id: 'l1',
+        line: 1,
+        raw: 'SBR 8OZ PN 040822346130',
+        upc: '040822346130',
+        nm: "Sweet Baby Ray's Barbecue Sauce",
+        tot: 348,
+      },
+      { id: 'l2', line: 2, raw: 'DELI COUNTER', tot: 134 },
+    ],
+  });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+
+  act(() =>
+    ref.current!.patchLine('l1', { nm: 'Sabra Roasted Pine Nut Hummus' }),
+  );
+  await act(async () => {
+    await ref.current!.save();
+  });
+
+  const [, , savedLines] = mockReplaceLines.mock.calls[0];
+  expect(savedLines[0]).toMatchObject({
+    upc: '040822346130',
+    nm: 'Sabra Roasted Pine Nut Hummus',
+  });
+  // A line that printed no code still sends none.
+  expect(savedLines[1].upc).toBeUndefined();
+});
+
 it('revert() also drops a pending line draft', async () => {
   mockGetDetail.mockResolvedValue({
     receipt: { ...cleanReceipt, lineCount: 1 },
@@ -861,5 +906,99 @@ it('a line-item edit that stays un-summable also keeps the flag (no mark-reviewe
   expect(mockMarkReviewed).not.toHaveBeenCalled();
   await waitFor(() =>
     expect(onNeedsReviewChange).toHaveBeenLastCalledWith(true),
+  );
+});
+
+it('sends a CLEARED name as no name, so the server sees the clear', async () => {
+  // The card renders the budget's OWN name for a product where it has one, so
+  // emptying that input is the user deleting the name in front of them. The
+  // payload has to carry that as an absent name: a blank string sent as a name
+  // would be a rename to nothing, and the server tells a clear from an untouched
+  // line by the row it was read from.
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 2 },
+    lines: [
+      {
+        id: 'l1',
+        line: 1,
+        raw: 'GW ORG WHL MILK',
+        nm: 'Greenwise Milk',
+        tot: 279,
+      },
+      { id: 'l2', line: 2, raw: 'FARM FRESH EGGS', nm: 'Eggs', tot: 349 },
+    ],
+  });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+
+  act(() => ref.current!.patchLine('l1', { nm: '' }));
+  await act(async () => {
+    await ref.current!.save();
+  });
+
+  const sent = mockReplaceLines.mock.calls[0]![2] as Array<
+    Record<string, unknown>
+  >;
+  expect(sent[0]!.nm).toBeUndefined();
+  // The line beside it still carries its name, so the save is one clear rather
+  // than a payload that lost every name.
+  expect(sent[1]!.nm).toBe('Eggs');
+});
+
+it('sends back the name token the read handed it, and then the refreshed one', async () => {
+  // The card shows the budget's OWN name for a product where it has one, and
+  // the save sends every line back - so the server has to know WHICH answers
+  // this payload was drawn from, or a line nobody touched arrives looking like
+  // a rename. The token is opaque: the client is handed it by the read and only
+  // ever echoes it, so it is the authority on nothing.
+  mockGetDetail
+    .mockReset()
+    .mockResolvedValueOnce({
+      receipt: { ...cleanReceipt, lineCount: 1 },
+      lines: [{ id: 'l1', line: 1, raw: 'RAW 1', nm: 'Aple', tot: 200 }],
+      nameToken: 'answers-at-read', // pragma: allowlist secret
+    })
+    .mockResolvedValue({
+      receipt: { ...cleanReceipt, lineCount: 1 },
+      lines: [{ id: 'l1', line: 1, raw: 'RAW 1', nm: 'Apple', tot: 200 }],
+      nameToken: 'answers-after-the-correction', // pragma: allowlist secret
+    });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+
+  act(() => ref.current!.patchLine('l1', { nm: 'Apple' }));
+  await act(async () => {
+    await ref.current!.save();
+  });
+  expect(mockReplaceLines.mock.calls[0]![4]).toBe('answers-at-read');
+
+  // The save recorded a correction, so the answers moved. The refetch that
+  // brings the regenerated rows back has to bring the new token with them, or
+  // the next save would present the one it already superseded.
+  await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
+  act(() => ref.current!.patchLine('l1', { nm: 'Apple, Honeycrisp' }));
+  await act(async () => {
+    await ref.current!.save();
+  });
+  expect(mockReplaceLines.mock.calls[1]![4]).toBe(
+    'answers-after-the-correction',
   );
 });

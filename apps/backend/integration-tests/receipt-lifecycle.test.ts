@@ -311,6 +311,80 @@ describe('receipt repository CRUD + RLS', () => {
   });
 });
 
+describe('a category needs a product that was identified (S5/D6)', () => {
+  // The one line field that LEAVES the budget: `receipt-contribution.job.ts`
+  // aggregates on `product_canonical`. S5 withdraws it from a line the parse
+  // could not identify, because the only thing left to classify was the
+  // printed abbreviation - the D-073 failure. That rule lived in the parse
+  // repair seam alone, while `LineItemInputSchema` takes `prod` and `nm`
+  // independently, so the editor save and backup restore reached the column
+  // without it. These drive the shared writer, which is where all three meet.
+  let seed: SeededBudget;
+
+  beforeEach(async () => {
+    seed = await seedBudget('s5canonical');
+  });
+  afterEach(async () => {
+    await cleanupBudget(seed);
+  });
+
+  const storedLine = async (receiptId: string) => {
+    const [row] = await sql<
+      Array<{
+        name_normalized: string | null;
+        product_canonical: string | null;
+      }>
+    >`
+      SELECT name_normalized, product_canonical
+      FROM receipt_line_items WHERE receipt_id = ${receiptId}
+    `;
+    return row;
+  };
+
+  test('drops a category saved with no name, and keeps one saved with a name', async () => {
+    const receiptRepo = createReceiptRepository(repoOptions(seed));
+    const receipt = await seedReceipt(seed);
+
+    await receiptRepo.insertLineItems(seed.userId, seed.budgetId, receipt.id, [
+      {
+        line: 1,
+        raw: 'KG SLTD STX 767707002140 F 4.96 N',
+        prod: 'butter',
+        tot: 496,
+      },
+    ]);
+    const nameless = await storedLine(receipt.id);
+    expect(nameless!.name_normalized).toBeNull();
+    expect(nameless!.product_canonical).toBeNull();
+
+    // Control: the identical line WITH a name keeps its category, so the null
+    // above is the missing name and not a writer that drops every category.
+    const named = await seedReceipt(seed);
+    await receiptRepo.insertLineItems(seed.userId, seed.budgetId, named.id, [
+      {
+        line: 1,
+        raw: 'KG SLTD STX 767707002140 F 4.96 N',
+        nm: 'Kerrygold Salted Irish Butter',
+        prod: 'butter',
+        tot: 496,
+      },
+    ]);
+    const withName = await storedLine(named.id);
+    expect(withName!.product_canonical).toBe('butter');
+  });
+
+  test('treats a blank name as no name', async () => {
+    const receiptRepo = createReceiptRepository(repoOptions(seed));
+    const receipt = await seedReceipt(seed);
+    await receiptRepo.insertLineItems(seed.userId, seed.budgetId, receipt.id, [
+      { line: 1, raw: 'MYSTERY 4.96', nm: '   ', prod: 'butter', tot: 496 },
+    ]);
+    const row = await storedLine(receipt.id);
+    expect(row!.name_normalized).toBeNull();
+    expect(row!.product_canonical).toBeNull();
+  });
+});
+
 describe('hook: schedule timing edit detaches receipts (smart cascade)', () => {
   let seed: SeededBudget;
 

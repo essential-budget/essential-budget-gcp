@@ -83,6 +83,47 @@ async function setSharing(uId: string, enabled: boolean): Promise<void> {
   `;
 }
 
+/**
+ * Every fixture here that gives a line a canonical product intends that line
+ * to be POOLABLE - it is the input the eligibility rule under test is supposed
+ * to accept or reject. Since S5/D6 the writer WITHDRAWS `product_canonical`
+ * from a line carrying no usable name (`insertLineItems`), and the
+ * contribution job only reads lines whose `product_canonical IS NOT NULL`. So
+ * a fixture that seeds `prod` without `nm` contributes nothing no matter what
+ * the rule says, and its test passes for a reason unrelated to what it
+ * asserts. That is precisely how the refund/adjustment guard below went
+ * vacuous: deleting the `adjusts_receipt_id` clause from the job left the
+ * suite green.
+ *
+ * Assert the STORED row rather than restating the naming rule, so a future
+ * write-time withdrawal on any other column is caught the same way, at seed
+ * time, with a message that names the fixture instead of a silent green.
+ */
+async function assertSeededLinesAreIdentified(
+  receiptId: string,
+  lines: ReadonlyArray<{ line: number; prod?: string }>,
+): Promise<void> {
+  const intended = lines.filter((l) => l.prod != null && l.prod !== '');
+  if (intended.length === 0) return;
+  const stored = (await sql`
+    SELECT line_no, product_canonical FROM receipt_line_items
+    WHERE receipt_id = ${receiptId}::uuid
+  `) as Array<{ line_no: number; product_canonical: string | null }>;
+  const canonicalByLine = new Map(
+    stored.map((row) => [Number(row.line_no), row.product_canonical]),
+  );
+  for (const line of intended) {
+    if (canonicalByLine.get(line.line) == null) {
+      throw new Error(
+        `seedReceipt: line ${line.line} was seeded with prod='${line.prod}' but ` +
+          `stored product_canonical is NULL, so it can never reach the pool and ` +
+          `every assertion about its contribution is vacuous. A line keeps its ` +
+          `canonical product only when it also carries a non-empty nm (S5/D6).`,
+      );
+    }
+  }
+}
+
 /** Seed a completed receipt + its line items, scanned by `scannerId`. */
 async function seedReceipt(
   bId: string,
@@ -107,7 +148,10 @@ async function seedReceipt(
     fp: `fp-${randomUUID().slice(0, 8)}`,
     ...data,
   });
-  if (lines.length) await repo.insertLineItems(scannerId, bId, r!.id, lines);
+  if (lines.length) {
+    await repo.insertLineItems(scannerId, bId, r!.id, lines);
+    await assertSeededLinesAreIdentified(r!.id, lines);
+  }
   return r!.id;
 }
 
@@ -241,8 +285,20 @@ describe('Community price contribution job (incremental)', () => {
 
   test('normalizes the store state to its 2-letter USPS code', async () => {
     await setSharing(sharerId, true);
+    // The line needs a NAME as well as a canonical product: `insertLineItems`
+    // withdraws `product_canonical` from a line it could not identify (S5/D6),
+    // and an unclassified line never pools, which would empty this fixture for
+    // a reason that has nothing to do with the geography under test.
     await seedReceipt(budgetId, sharerId, { state: 'California' }, [
-      { line: 1, raw: 'MILK', prod: 'milk', qty: 1, unit: 'gal', tot: 300 },
+      {
+        line: 1,
+        raw: 'MILK',
+        nm: 'Milk',
+        prod: 'milk',
+        qty: 1,
+        unit: 'gal',
+        tot: 300,
+      },
     ]);
     await run();
     const key = contributorKey(sharerId, TEST_SECRET);
@@ -259,7 +315,18 @@ describe('Community price contribution job (incremental)', () => {
       budgetId,
       sharerId,
       { city: 'SACRAMENTO', postal: '95814-1234', state: 'CA' },
-      [{ line: 1, raw: 'MILK', prod: 'milk', qty: 1, unit: 'gal', tot: 300 }],
+      // Named for the same reason as the test above (S5/D6).
+      [
+        {
+          line: 1,
+          raw: 'MILK',
+          nm: 'Milk',
+          prod: 'milk',
+          qty: 1,
+          unit: 'gal',
+          tot: 300,
+        },
+      ],
     );
     await run();
     const key = contributorKey(sharerId, TEST_SECRET);
@@ -272,9 +339,35 @@ describe('Community price contribution job (incremental)', () => {
     await setSharing(sharerId, true);
     const originalId = await seedReceipt(budgetId, sharerId, {}, MILK_EGGS);
     await run();
-    const refundId = await seedReceipt(budgetId, sharerId, { tot: 300 }, [
-      { line: 1, raw: 'MILK RET', prod: 'milk', qty: 1, unit: 'gal', tot: 300 },
-    ]);
+
+    // The returned line and its CONTROL are byte-identical; the only
+    // difference between the two receipts is the adjusts_receipt_id link. The
+    // control's fact is what proves this line pools on its own merits, so the
+    // refund's silence can only be the eligibility rule - not a line that
+    // could never have contributed anyway.
+    const RETURNED_MILK = [
+      {
+        line: 1,
+        raw: 'MILK RET',
+        nm: 'Milk',
+        prod: 'milk',
+        qty: 1,
+        unit: 'gal',
+        tot: 300,
+      },
+    ];
+    const controlId = await seedReceipt(
+      budgetId,
+      sharerId,
+      { tot: 300 },
+      RETURNED_MILK,
+    );
+    const refundId = await seedReceipt(
+      budgetId,
+      sharerId,
+      { tot: 300 },
+      RETURNED_MILK,
+    );
     await sql`
       UPDATE receipts SET adjusts_receipt_id = ${originalId}::uuid
       WHERE id = ${refundId}::uuid
@@ -283,8 +376,33 @@ describe('Community price contribution job (incremental)', () => {
     await run();
     const key = contributorKey(sharerId, TEST_SECRET);
     const facts = (await factsForKey(key)) as Array<Record<string, unknown>>;
-    // Only the original's two facts; the refund contributed nothing.
-    expect(facts.length).toBe(2);
+    const factsFrom = (id: string) =>
+      facts.filter((f) => f.receipt_key === receiptKey(id, TEST_SECRET));
+
+    expect(factsFrom(refundId)).toEqual([]); // the refund contributed nothing
+    expect(factsFrom(controlId).length).toBe(1); // the same line, unlinked, pools
+    expect(factsFrom(originalId).length).toBe(2);
+    expect(facts.length).toBe(3);
+  });
+
+  test('the fixture guard rejects a line that could never have pooled', async () => {
+    // The guard in `seedReceipt` is what keeps the eligibility fixtures above
+    // honest, so it is tested like any other rule: the exact shape that made
+    // the refund guard vacuous (a canonical product with no name) must fail
+    // loudly at seed time rather than pass silently.
+    await setSharing(sharerId, true);
+    await expect(
+      seedReceipt(budgetId, sharerId, {}, [
+        {
+          line: 1,
+          raw: 'MILK RET',
+          prod: 'milk',
+          qty: 1,
+          unit: 'gal',
+          tot: 300,
+        },
+      ]),
+    ).rejects.toThrow(/stored product_canonical is NULL/);
   });
 
   test('re-processing the same receipt is idempotent (delete-by-receipt-key then re-insert)', async () => {
@@ -339,11 +457,24 @@ describe('Community price contribution job (incremental)', () => {
     // Opt out (raw: does not enqueue anything). Existing facts must remain.
     await setSharing(sharerId, false);
     // A new receipt while opted out does not enqueue (trigger gated on sharing).
+    // The line is deliberately poolable - named, with a measure-basis unit -
+    // so "no new fact" below is the opt-out working and not a line the job
+    // would have skipped anyway.
     const newReceiptId = await seedReceipt(
       budgetId,
       sharerId,
       { fp: `frozen-${randomUUID().slice(0, 8)}` },
-      [{ line: 1, raw: 'BREAD', prod: 'bread', unitPrice: 200, tot: 200 }],
+      [
+        {
+          line: 1,
+          raw: 'BREAD',
+          nm: 'Bread',
+          prod: 'bread',
+          qty: 20,
+          unit: 'oz',
+          tot: 200,
+        },
+      ],
     );
     expect((await queueForReceipt(newReceiptId)).length).toBe(0);
 
@@ -507,7 +638,14 @@ describe('Community price contribution job (incremental)', () => {
   test('account-deletion image collection covers sole-owned budgets only', async () => {
     // Sole-owned budget receipt: image + thumbnail + a second segment.
     const soleId = await seedReceipt(budgetId, sharerId, {}, [
-      { line: 1, raw: 'MILK', prod: 'milk', unitPrice: 300, tot: 300 },
+      {
+        line: 1,
+        raw: 'MILK',
+        nm: 'Milk',
+        prod: 'milk',
+        unitPrice: 300,
+        tot: 300,
+      },
     ]);
     await sql`
       UPDATE receipts SET
@@ -524,7 +662,14 @@ describe('Community price contribution job (incremental)', () => {
     await grant(sharedBudget, sharerId, 'owner');
     await grant(sharedBudget, otherOwner, 'owner');
     const sharedId = await seedReceipt(sharedBudget, sharerId, {}, [
-      { line: 1, raw: 'EGGS', prod: 'eggs', unitPrice: 250, tot: 250 },
+      {
+        line: 1,
+        raw: 'EGGS',
+        nm: 'Eggs',
+        prod: 'eggs',
+        unitPrice: 250,
+        tot: 250,
+      },
     ]);
     await sql`
       UPDATE receipts SET image_path = ${`receipts/${sharedBudget}/${sharedId}.jpg`}

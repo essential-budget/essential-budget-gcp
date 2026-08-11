@@ -150,6 +150,9 @@ function toLinePayload(l: ReceiptLineItem): Record<string, unknown> {
   return {
     line: l.line,
     raw: l.raw,
+    // The save REPLACES every line, so the scanned product code has to ride
+    // along or editing one name would erase the codes on the whole receipt.
+    upc: l.upc,
     nm: l.nm || undefined,
     brand: l.brand,
     prod: l.prod,
@@ -195,6 +198,12 @@ const ReceiptReviewContent = forwardRef<
     const [draftLines, setDraftLines] = useState<ReceiptLineItem[] | null>(
       null,
     );
+    // The name answers the rows above were RESOLVED through (I.5). The card
+    // renders the budget's own name for a product where it has one, so the save
+    // has to say which answers it was showing: the server refuses a save whose
+    // token has moved (someone corrected that product meanwhile) instead of
+    // letting an untouched line's displayed name land as a rename.
+    const [nameToken, setNameToken] = useState<string | undefined>(undefined);
     // One object URL per image segment (index 0 = the primary photo). A long
     // receipt captured as several overlapping photos has more than one; the
     // viewer renders a single image or a swipeable carousel accordingly.
@@ -236,6 +245,7 @@ const ReceiptReviewContent = forwardRef<
       setReceipt(cachedReceipt);
       setLines([]);
       setDraftLines(null);
+      setNameToken(undefined);
       setImageUrls([]);
       if (cachedReceipt) {
         seedFields(cachedReceipt);
@@ -253,6 +263,7 @@ const ReceiptReviewContent = forwardRef<
         if (cancelled) return;
         setReceipt(detail.receipt);
         setLines(detail.lines);
+        setNameToken(detail.nameToken);
         seedFields(detail.receipt);
         // A failed parse has nothing to read; tell the host so it can auto-enter
         // edit mode (filling the fields by hand is not an extra tap away).
@@ -401,6 +412,7 @@ const ReceiptReviewContent = forwardRef<
               receiptId,
               draftLines.map(toLinePayload),
               current.ver,
+              nameToken,
               opts,
             ),
           {
@@ -417,7 +429,12 @@ const ReceiptReviewContent = forwardRef<
           // background (display-only, nothing downstream awaits it).
           void receiptApiService
             .getDetail(budgetId, receiptId)
-            .then((d) => setLines(d.lines))
+            .then((d) => {
+              setLines(d.lines);
+              // The save may have recorded a correction, which moves the
+              // answers - so the token has to move with the rows it came with.
+              setNameToken(d.nameToken);
+            })
             .catch(() => {});
         }
       }
@@ -479,6 +496,7 @@ const ReceiptReviewContent = forwardRef<
       receipt,
       linesDirty,
       draftLines,
+      nameToken,
       isDirty,
       budgetId,
       receiptId,

@@ -71,6 +71,7 @@ interface ReceiptLineBackupRow {
   receipt_id: string;
   line_no: number;
   raw_text: string;
+  upc: string | null;
   name_normalized: string | null;
   brand: string | null;
   product_canonical: string | null;
@@ -403,6 +404,9 @@ export class BackupRepository extends BaseRepository<unknown> {
             .map((l) => ({
               line: l.line_no,
               raw: l.raw_text,
+              // The printed product code travels with the line: a restored
+              // receipt keeps the identity its scan captured (migration 132).
+              upc: l.upc ?? undefined,
               nm: l.name_normalized ?? undefined,
               brand: l.brand ?? undefined,
               prod: l.product_canonical ?? undefined,

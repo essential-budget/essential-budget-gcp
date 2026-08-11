@@ -11,6 +11,7 @@ import {
 } from '../../services/receipt-parse.schema';
 import type { ParseSource } from '../../services/receipt-parse.service';
 import { recipeScanResultSchema } from '../../services/shopping/recipe-scan.core';
+import { receiptIdentityExpectationSchema } from '../../../../../scripts/testing/receipt-golden/run-golden-receipts';
 import { FixtureProvenanceSchema } from './fixture';
 import { renderSyntheticDocument } from './synthetic-document-renderer';
 
@@ -31,6 +32,16 @@ const receiptGoldenExpectedSchema = receiptParseResultSchema
           .strict(),
       )
       .optional(),
+    // Identity accuracy is scored by the live golden suite, not by this
+    // benchmark, but both read the SAME expectation files, so the block is
+    // accepted here under the suite's own schema rather than being a strict
+    // schema failure the day a fixture carrying one joins the benchmark.
+    identity: receiptIdentityExpectationSchema.optional(),
+    // Same reason as `identity`: the live suite scores intra-receipt brand
+    // self-consistency (S4), the benchmark does not, but both read the SAME
+    // expectation files, so the key is accepted rather than being a strict
+    // schema failure the day such a fixture joins the benchmark.
+    brandConsistent: z.boolean().optional(),
   })
   .strict();
 

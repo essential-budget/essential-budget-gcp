@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  printedProductCodeSchema,
+  refineReceiptLineProductCode,
+} from '../../utils/receiptProductCode';
 
 /**
  * Receipt schemas - receipt plan 1 section 5 (API layer, abbreviated names).
@@ -89,7 +93,21 @@ export type ReceiptBase = z.infer<typeof ReceiptBaseSchema>;
 export const ReceiptLineItemBaseSchema = z.object({
   line: z.number().int(), // line_no
   raw: z.string(), // raw_text, exactly as printed
-  nm: z.string().optional(), // name_normalized
+  // Printed product code (UPC/EAN/GTIN/PLU), digits exactly as printed; absent
+  // when the line prints none (restaurants, PDF invoices, weighed produce).
+  // The shape is the shared contract, not free text: this column is identity
+  // (see utils/receiptProductCode).
+  upc: printedProductCodeSchema.optional(),
+  // name_normalized. On a READ this is the name to SHOW: the budget's own name
+  // for the product where it has one, resolved on the way out of the database
+  // (I.5), and the stored column where it does not. It is also the field the
+  // line-items editor sends back, so the save inverts that resolution before it
+  // touches the record (`withoutDisplayNameEcho`) - an untouched line's stored
+  // name survives a save of the line beside it. ABSENT on a save means the user
+  // CLEARED the name: the record takes the blank and the memory's answer for
+  // that line is withdrawn with it, so the next read cannot re-derive the name
+  // that was just deleted (I9).
+  nm: z.string().optional(),
   brand: z.string().optional(),
   prod: z.string().optional(), // product_canonical (D9 taxonomy key)
   qty: z.number().optional(), // quantity
@@ -108,7 +126,20 @@ export const ReceiptLineItemSchema = ReceiptLineItemBaseSchema.extend({
   rcptId: z.string(), // receipt_id
   bgt: z.string(), // budget_id (denormalized for RLS)
   cre: isoDate,
-});
+  /**
+   * This name is the one THIS BUDGET gave the product on this line, not the
+   * parser's read (scan accuracy S8). Derived on read by comparing the stored
+   * name with the budget's remembered name (`receipt_product_names`), so a
+   * remembered name is never mistaken for a fresh identification. The product
+   * is identified the same way the next scan identifies it (I1): by the printed
+   * code `upc` where the register printed one, and by the merchant plus the
+   * line's printed wording where it did not - so the flag reaches the five
+   * sampled chains in six that print no code. Read-only: it is never sent back
+   * on a save, and it says nothing about any other budget - the memory is per
+   * budget by construction (D2).
+   */
+  rem: z.boolean().optional(),
+}).superRefine(refineReceiptLineProductCode);
 
 export type ReceiptLineItem = z.infer<typeof ReceiptLineItemSchema>;
 export type ReceiptLineItemBase = z.infer<typeof ReceiptLineItemBaseSchema>;

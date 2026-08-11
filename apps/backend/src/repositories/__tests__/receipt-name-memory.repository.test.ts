@@ -1,0 +1,1211 @@
+/**
+ * Unit coverage for the per-budget product name memory's WRITE path (receipt
+ * scan accuracy S7a; receipt identity I.2, decisions D1/D2/D3 and I1/I2/I5): a
+ * line-items save must record the names the user CHANGED, under every key the
+ * receipt printed for them, and `rememberProductNames` must bind them under the
+ * atomic budget_access check.
+ *
+ * The database behaviour - the two upserts, the RLS denial, the budget
+ * boundary, the constraint that makes a label key belong to one product at a
+ * time - is proven against a real database in
+ * integration-tests/receipt-name-memory.test.ts. This drives the real
+ * repository over the shared dispatching `sql` stub
+ * (`support/receipt-edit-sql-stub.ts`, a `transactionClient` binds
+ * `this.sqlClient`), so the same code is exercised by the unit suite that
+ * diff-coverage reads, and the stub captures the statements actually issued and
+ * the values actually bound, so the assertions are about the real query rather
+ * than a canned response.
+ *
+ * The save's OTHER decision - whether it changed anything that reaches shared
+ * data, which sets `user_corrected` (I8/OD-1) - is covered by
+ * `receipt-edit-corrected-flag.test.ts`. Nothing here asserts that flag, so the
+ * stub answers the before and after line reads with the same rows.
+ */
+
+import { describe, it, expect } from 'bun:test';
+import type postgres from 'postgres';
+import { createReceiptRepository } from '../receipt.repository';
+import { isVersionConflictError } from '../../errors/version-conflict.error';
+import { rememberedNamesToken } from '../../services/receipt-name-memory';
+import {
+  BUDGET,
+  PG_USER,
+  RECEIPT,
+  makeReceiptRow,
+  stubbedReceiptRepo,
+  type StubConfig,
+  type StubStoredLine,
+} from './support/receipt-edit-sql-stub';
+
+const SABRA = '040822346130';
+const PAPER_TOWELS = '194346066780';
+
+/** Printed lines, and the identity key each one normalizes to (I2). */
+const SABRA_RAW = 'SBR 8OZ PN 040822346130 F 2.97 N';
+const SABRA_LABEL = 'SBR 8OZ PN 040822346130 F';
+const TOWELS_RAW = 'GV PREM 6M 194346066780 8.97 X';
+/** Publix: no printed code at all, a multi-buy offer, a trailing tax mark. */
+const BEANS_RAW = 'GW ORG LS BLK BNS 1 @ 10 FOR 10.00 1.00 F';
+const BEANS_LABEL = 'GW ORG LS BLK BNS';
+/** Publix again: a product name that ENDS in a one-letter word. */
+const VEGGIE_LABEL = 'VEGGIE COMBO BRW R';
+const WALMART = 'WALMART';
+const PUBLIX = 'PUBLIX';
+
+/** A line the receipt held BEFORE the save. `raw` is required: a fixture whose
+ * stored printed line does not match the payload would silently switch the
+ * label key off and leave every assertion below passing for the wrong reason. */
+interface PreviousStoredLine {
+  upc: string | null;
+  name: string | null;
+  raw: string;
+}
+
+/** The lines the receipt held BEFORE the save, as stored rows. */
+function storedLines(previous: PreviousStoredLine[]): StubStoredLine[] {
+  return previous.map((line, index) => ({
+    id: `li-${index + 1}`,
+    receipt_id: RECEIPT,
+    budget_id: BUDGET,
+    line_no: index + 1,
+    raw_text: line.raw,
+    upc: line.upc,
+    name_normalized: line.name,
+    brand: null,
+    product_canonical: null,
+    quantity: null,
+    unit: null,
+    unit_price: null,
+    total_price: 297,
+    is_discount: false,
+    category_hint: null,
+    is_taxable: null,
+    is_tax_deductible: false,
+    taxonomy_version: 1,
+    created_at: new Date('2026-08-09T12:00:00.000Z'),
+  }));
+}
+
+function repo(
+  previous: PreviousStoredLine[],
+  merchantNormalized: string | null = WALMART,
+  /** What this budget already calls these products, as the save's memory read
+   * returns it (I.5). Default: a budget that has named nothing. */
+  rememberedRows: StubConfig['rememberedRows'] = [],
+) {
+  const lines = storedLines(previous);
+  return stubbedReceiptRepo({
+    rememberedRows,
+    // A receipt whose printed money matches the fixture lines below.
+    current: makeReceiptRow({
+      merchant_normalized: merchantNormalized,
+      subtotal_amount: 1194,
+      tax_amount: 0,
+      tip_amount: null,
+      total_amount: 1194,
+      needs_review: false,
+    }),
+    lineRows: [],
+    previousLines: lines,
+    nextLines: lines,
+  });
+}
+
+describe('product name memory write path (S7a)', () => {
+  it('records the name the save CHANGED, and only that one', async () => {
+    const { receipts, memoryWrites } = repo([
+      { upc: SABRA, name: "Sweet Baby Ray's Barbecue Sauce", raw: SABRA_RAW },
+      { upc: PAPER_TOWELS, name: 'Great Value Paper Towels', raw: TOWELS_RAW },
+    ]);
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      {
+        line: 1,
+        raw: SABRA_RAW,
+        upc: SABRA,
+        nm: 'Sabra Roasted Pine Nut Hummus',
+        tot: 297,
+      },
+      {
+        line: 2,
+        raw: TOWELS_RAW,
+        upc: PAPER_TOWELS,
+        nm: 'Great Value Paper Towels',
+        tot: 897,
+      },
+    ]);
+
+    const writes = memoryWrites();
+    expect(writes).toHaveLength(1);
+    // budget, code, name, merchant, label - and nothing else the row could
+    // carry (D3) - then the budget and user of the atomic permission check.
+    expect(writes[0]).toEqual([
+      BUDGET,
+      SABRA,
+      'Sabra Roasted Pine Nut Hummus',
+      WALMART,
+      SABRA_LABEL,
+      BUDGET,
+      PG_USER,
+    ]);
+  });
+
+  it('writes nothing when the save changed no name', async () => {
+    const { receipts, memoryWrites } = repo([
+      { upc: SABRA, name: 'Sabra Hummus', raw: SABRA_RAW },
+    ]);
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: SABRA_RAW, upc: SABRA, nm: 'Sabra Hummus', tot: 299 },
+    ]);
+
+    expect(memoryWrites()).toEqual([]);
+  });
+
+  it('scopes the write to the budget the correction was made in (D2)', async () => {
+    // The permission check is embedded in the INSERT itself, so the budget and
+    // the user are bound INTO the statement rather than checked before it.
+    const { receipts, memoryWrites } = repo([]);
+
+    await receipts.rememberProductNames(PG_USER, BUDGET, [
+      { upc: SABRA, name: 'Sabra Hummus' },
+    ]);
+    const [values] = memoryWrites();
+    expect(values![0]).toBe(BUDGET);
+    expect(values).toContain(PG_USER);
+  });
+
+  it('never writes a key that is not a printed product code (D1)', async () => {
+    const { receipts, memoryWrites } = repo([]);
+
+    await receipts.rememberProductNames(PG_USER, BUDGET, [
+      { upc: 'not-a-code', name: 'Junk key' },
+      { upc: '1234', name: 'Outside the PLU band' },
+      { upc: '', name: 'Nothing at all' },
+      { upc: null, name: 'No key of any kind' },
+    ]);
+    expect(memoryWrites()).toEqual([]);
+  });
+
+  it('a denied write is silent: no row, no throw, the save stands', async () => {
+    // The atomic EXISTS check fails by writing nothing, which must not turn
+    // into an error that fails the line-items save the correction came from.
+    const denied = (() => {
+      const fn = () => Promise.resolve([]);
+      return createReceiptRepository({
+        transactionClient: fn as unknown as postgres.TransactionSql,
+        firebaseUid: 'fb-uid',
+        eventQueue: [],
+      });
+    })();
+
+    expect(
+      await denied.rememberProductNames(PG_USER, BUDGET, [
+        { upc: SABRA, name: 'Sabra Hummus' },
+      ]),
+    ).toBeUndefined();
+  });
+});
+
+/**
+ * The second key on the write path (I.2): the merchant plus the label the
+ * register printed.
+ *
+ * Five of six sampled chains print no usable product code, so before this key
+ * existed those corrections were recorded against nothing at all.
+ */
+describe('product name memory write path: the merchant + label key (I.2)', () => {
+  it('a coded line writes ONE row carrying both keys', async () => {
+    const { receipts, memoryInserts } = repo([
+      { upc: SABRA, name: 'Wrong', raw: SABRA_RAW },
+    ]);
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: SABRA_RAW, upc: SABRA, nm: 'Sabra Hummus', tot: 297 },
+    ]);
+
+    const inserts = memoryInserts();
+    expect(inserts).toHaveLength(1);
+    // The code is the stronger identity, so it is the conflict target; the
+    // label rides along on the same row rather than starting a second one.
+    expect(inserts[0]!.text).toContain('ON CONFLICT (budget_id, upc)');
+    expect(inserts[0]!.values).toEqual([
+      BUDGET,
+      SABRA,
+      'Sabra Hummus',
+      WALMART,
+      SABRA_LABEL,
+      BUDGET,
+      PG_USER,
+    ]);
+  });
+
+  it('an uncoded line writes a row keyed on the label alone', async () => {
+    const { receipts, memoryInserts } = repo(
+      [{ upc: null, name: 'Green Beans', raw: BEANS_RAW }],
+      PUBLIX,
+    );
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      {
+        line: 1,
+        raw: BEANS_RAW,
+        nm: 'Greenwise Organic Low-Sodium Black Beans',
+        tot: 100,
+      },
+    ]);
+
+    const inserts = memoryInserts();
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]!.text).toContain(
+      'ON CONFLICT (budget_id, merchant_normalized, abbreviation)',
+    );
+    // No `upc` column at all: there is no code to write, and a NULL one would
+    // be indistinguishable from a code the line failed to yield.
+    expect(inserts[0]!.text).toContain(
+      '(budget_id, name, merchant_normalized, abbreviation)',
+    );
+    // And the upsert refuses to touch a CODED row. The release that runs first
+    // clears the coded holders this transaction can SEE, but a concurrent coded
+    // claim can commit between the two statements, and this upsert conflicts on
+    // the label itself - Postgres resolves that onto the winner's row down the
+    // `DO UPDATE` path rather than raising. The guard is what keeps a
+    // correction with no code from renaming the product a code is remembered
+    // by; without it the invariant rests on the ORDER of two statements.
+    expect(inserts[0]!.text).toContain(
+      'DO UPDATE SET name = EXCLUDED.name WHERE receipt_product_names.upc IS NULL',
+    );
+    expect(inserts[0]!.values).toEqual([
+      BUDGET,
+      'Greenwise Organic Low-Sodium Black Beans',
+      PUBLIX,
+      BEANS_LABEL,
+      BUDGET,
+      PG_USER,
+    ]);
+  });
+
+  it('a receipt that named no merchant writes the code key alone (I5)', async () => {
+    const { receipts, memoryInserts } = repo(
+      [{ upc: SABRA, name: 'Wrong', raw: SABRA_RAW }],
+      null,
+    );
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: SABRA_RAW, upc: SABRA, nm: 'Sabra Hummus', tot: 297 },
+    ]);
+
+    const inserts = memoryInserts();
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]!.values).toEqual([
+      BUDGET,
+      SABRA,
+      'Sabra Hummus',
+      null,
+      null,
+      BUDGET,
+      PG_USER,
+    ]);
+  });
+
+  it('an unnamed merchant on an uncoded line writes nothing at all (I5)', async () => {
+    // No code and no merchant to scope the label by: there is no identity to
+    // attach the name to, and a shared "unnamed merchant" namespace would put
+    // every store's abbreviations in one bucket.
+    const { receipts, memoryInserts } = repo(
+      [{ upc: null, name: 'Green Beans', raw: BEANS_RAW }],
+      null,
+    );
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: BEANS_RAW, nm: 'Black Beans', tot: 100 },
+    ]);
+
+    expect(memoryInserts()).toEqual([]);
+  });
+
+  it('half a two-part key is not a key', async () => {
+    // The schema states this as a CHECK; the write path must meet it by
+    // skipping the label rather than by raising a constraint error inside the
+    // transaction that carries the user's save.
+    const { receipts, memoryInserts } = repo([]);
+
+    await receipts.rememberProductNames(PG_USER, BUDGET, [
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: null,
+        name: 'Merchant only',
+      },
+      {
+        upc: SABRA,
+        merchant: null,
+        abbreviation: SABRA_LABEL,
+        name: 'Label only',
+      },
+      {
+        upc: SABRA,
+        merchant: '  ',
+        abbreviation: SABRA_LABEL,
+        name: 'Blank merchant',
+      },
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: '  ',
+        name: 'Blank label',
+      },
+      {
+        upc: null,
+        merchant: WALMART,
+        abbreviation: null,
+        name: 'Nothing usable',
+      },
+    ]);
+
+    const inserts = memoryInserts();
+    // Four coded entries still write their code key; the keyless one writes
+    // nothing. None of the five carries a half-formed label key.
+    expect(inserts).toHaveLength(4);
+    for (const insert of inserts) {
+      expect(insert.text).toContain('ON CONFLICT (budget_id, upc)');
+      expect(insert.values.slice(3, 5)).toEqual([null, null]);
+    }
+  });
+
+  it('a CODED correction releases the label key, then claims it', async () => {
+    const { receipts, memoryReleases } = repo([
+      { upc: SABRA, name: 'Wrong', raw: SABRA_RAW },
+    ]);
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: SABRA_RAW, upc: SABRA, nm: 'Sabra Hummus', tot: 297 },
+    ]);
+
+    const releases = memoryReleases();
+    expect(releases).toHaveLength(2);
+    // A row that also holds a code keeps its code and its name: the code is the
+    // stronger identity, so surrendering the label costs it nothing. The
+    // claiming code is excluded, because the upsert below updates that row.
+    expect(releases[0]!.text).toContain('UPDATE receipt_product_names');
+    expect(releases[0]!.text).toContain(
+      'SET merchant_normalized = NULL, abbreviation = NULL',
+    );
+    expect(releases[0]!.text).toContain('rpn.upc IS NOT NULL');
+    expect(releases[0]!.text).toContain('rpn.upc IS DISTINCT FROM');
+    expect(releases[0]!.values).toEqual([
+      BUDGET,
+      WALMART,
+      SABRA_LABEL,
+      SABRA,
+      BUDGET,
+      PG_USER,
+    ]);
+    // A row with no code has nothing left to be found by, and the schema
+    // refuses a keyless row, so it goes.
+    expect(releases[1]!.text).toContain('DELETE FROM receipt_product_names');
+    expect(releases[1]!.text).toContain('rpn.upc IS NULL');
+    expect(releases[1]!.values).toEqual([
+      BUDGET,
+      WALMART,
+      SABRA_LABEL,
+      BUDGET,
+      PG_USER,
+    ]);
+    // Both releases carry the same atomic permission check as the write.
+    for (const release of releases) {
+      expect(release.text).toContain('FROM budget_access ba');
+      expect(release.values).toContain(PG_USER);
+    }
+  });
+
+  it('an UNCODED correction releases the label from a coded row, and keeps that row', async () => {
+    // The other direction, and the one the label upsert cannot survive on its
+    // own: its conflict target IS the label, so a coded row holding it would be
+    // renamed to this product in place - keeping its code, losing its name.
+    const { receipts, memoryReleases } = repo(
+      [{ upc: null, name: 'Wrong', raw: BEANS_RAW }],
+      PUBLIX,
+    );
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: BEANS_RAW, nm: 'Organic Black Beans', tot: 100 },
+    ]);
+
+    const releases = memoryReleases();
+    // ONE statement: the coded holder gives the label up, and the row with no
+    // code is the conflict target the upsert renames in place, so deleting it
+    // would throw away the row the write is aiming at.
+    expect(releases).toHaveLength(1);
+    expect(releases[0]!.text).toContain('UPDATE receipt_product_names');
+    expect(releases[0]!.text).toContain(
+      'SET merchant_normalized = NULL, abbreviation = NULL',
+    );
+    expect(releases[0]!.text).toContain('rpn.upc IS NOT NULL');
+    // No code of its own, so no coded row is spared: `IS DISTINCT FROM NULL`
+    // holds for every one of them, where `<> NULL` would hold for none.
+    expect(releases[0]!.text).toContain('rpn.upc IS DISTINCT FROM');
+    expect(releases[0]!.values).toEqual([
+      BUDGET,
+      PUBLIX,
+      BEANS_LABEL,
+      null,
+      BUDGET,
+      PG_USER,
+    ]);
+    expect(releases[0]!.text).toContain('FROM budget_access ba');
+  });
+
+  it('a code-only correction displaces nothing', async () => {
+    // It claims no label, so nothing can be holding one it wants and the
+    // release statements must not run at all.
+    const { receipts, memoryReleases, memoryInserts } = repo([]);
+
+    await receipts.rememberProductNames(PG_USER, BUDGET, [
+      { upc: SABRA, name: 'Code only' },
+    ]);
+
+    expect(memoryReleases()).toEqual([]);
+    expect(memoryInserts()).toHaveLength(1);
+  });
+
+  it('a code-only correction never erases a label key already recorded', async () => {
+    // The same product corrected again from a receipt whose merchant did not
+    // parse must not cost the budget the label key an earlier receipt gave it.
+    const { receipts, memoryInserts } = repo([]);
+
+    await receipts.rememberProductNames(PG_USER, BUDGET, [
+      { upc: SABRA, name: 'Sabra Hummus' },
+    ]);
+
+    const [insert] = memoryInserts();
+    expect(insert!.text).toContain(
+      'merchant_normalized = COALESCE( EXCLUDED.merchant_normalized, receipt_product_names.merchant_normalized )',
+    );
+    expect(insert!.text).toContain(
+      'abbreviation = COALESCE( EXCLUDED.abbreviation, receipt_product_names.abbreviation )',
+    );
+  });
+});
+
+/**
+ * The write path's other direction: a name the user CLEARED (I.5, I9).
+ *
+ * The memory holds a name and the column is NOT NULL, so "this budget has no
+ * name for this product" is the row not being there. A clear that wrote nothing
+ * left the read re-deriving the deleted name straight back onto the screen -
+ * the record lost the name, the receipt left the community pool, and the user
+ * saw the same card they started with.
+ */
+describe('product name memory write path: a name CLEARED (I.5, I9)', () => {
+  it('deletes the row the CODE identifies, and writes nothing', async () => {
+    const { receipts, memoryReleases, memoryInserts } = repo(
+      [{ upc: SABRA, name: 'Sbr 8oz Pn', raw: SABRA_RAW }],
+      WALMART,
+      [
+        {
+          upc: SABRA,
+          merchant: WALMART,
+          abbreviation: SABRA_LABEL,
+          name: 'Sabra Hummus 8oz',
+        },
+      ],
+    );
+
+    // The payload the editor sends for a line whose name input was emptied.
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: SABRA_RAW, upc: SABRA, tot: 297 },
+    ]);
+
+    const releases = memoryReleases();
+    expect(releases).toHaveLength(1);
+    expect(releases[0]!.text).toContain('DELETE FROM receipt_product_names');
+    expect(releases[0]!.text).toContain('rpn.upc = ');
+    // The row that row carries its label with it, so the line stops resolving
+    // on either key at once - and the permission check is embedded in the
+    // statement, exactly as it is in the write.
+    expect(releases[0]!.values).toEqual([BUDGET, SABRA, BUDGET, PG_USER]);
+    expect(releases[0]!.text).toContain('FROM budget_access ba');
+    expect(memoryInserts()).toEqual([]);
+  });
+
+  it('withdraws the LABEL, sparing the NAME a coded row holds', async () => {
+    // Five chains in six print no code, so this is the ordinary clear. The row
+    // whose only identity is the label goes; a row that also carries a code is
+    // a product remembered by that code, and only surrenders the label.
+    const { receipts, memoryReleases, memoryInserts } = repo(
+      [{ upc: null, name: 'Green Beans', raw: BEANS_RAW }],
+      PUBLIX,
+      [
+        {
+          upc: null,
+          merchant: PUBLIX,
+          abbreviation: BEANS_LABEL,
+          name: 'Greenwise Organic Black Beans',
+        },
+      ],
+    );
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: BEANS_RAW, tot: 100 },
+    ]);
+
+    const releases = memoryReleases();
+    expect(releases).toHaveLength(2);
+    expect(releases[0]!.text).toContain('UPDATE receipt_product_names');
+    expect(releases[0]!.text).toContain(
+      'SET merchant_normalized = NULL, abbreviation = NULL',
+    );
+    expect(releases[0]!.text).toContain('rpn.upc IS NOT NULL');
+    // No code of its own, so every coded holder gives the label up: the clear
+    // has to reach the row that was ANSWERING for this line.
+    expect(releases[0]!.values).toEqual([
+      BUDGET,
+      PUBLIX,
+      BEANS_LABEL,
+      null,
+      BUDGET,
+      PG_USER,
+    ]);
+    expect(releases[1]!.text).toContain('DELETE FROM receipt_product_names');
+    expect(releases[1]!.text).toContain('rpn.upc IS NULL');
+    expect(releases[1]!.values).toEqual([
+      BUDGET,
+      PUBLIX,
+      BEANS_LABEL,
+      BUDGET,
+      PG_USER,
+    ]);
+    expect(memoryInserts()).toEqual([]);
+  });
+
+  it('touches nothing when the memory never named the line', async () => {
+    // The screen was showing the row's own stored name, so the record taking
+    // the blank is the whole edit. A delete here would be aimed at a key
+    // nobody ever corrected.
+    const { receipts, memoryReleases, memoryInserts } = repo(
+      [{ upc: null, name: 'Green Beans', raw: BEANS_RAW }],
+      PUBLIX,
+    );
+
+    await receipts.replaceLineItems(PG_USER, BUDGET, RECEIPT, [
+      { line: 1, raw: BEANS_RAW, tot: 100 },
+    ]);
+
+    expect(memoryReleases()).toEqual([]);
+    expect(memoryInserts()).toEqual([]);
+  });
+});
+
+describe('product name memory read path (S7b/S8/I.3)', () => {
+  /** One remembered row as the read's SELECT returns it. `merchant` is the
+   * row's own `merchant_normalized`: the code arm of the query is deliberately
+   * not merchant-scoped, so a returned row can belong to another store (I7). */
+  interface MemoryRow {
+    upc: string | null;
+    merchant: string | null;
+    abbreviation: string | null;
+    name: string;
+  }
+
+  /** A repository whose memory read answers with `rows`, capturing the query
+   * text and the values it bound. */
+  function readingRepo(rows: MemoryRow[]) {
+    const reads: Array<{ text: string; values: unknown[] }> = [];
+    const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const q = strings.join(' ');
+      if (/FROM receipt_product_names rpn/.test(q)) {
+        reads.push({ text: q.replace(/\s+/g, ' ').trim(), values });
+        return Promise.resolve(rows);
+      }
+      return Promise.resolve([]);
+    };
+    return {
+      reads,
+      receipts: createReceiptRepository({
+        transactionClient: fn as unknown as postgres.TransactionSql,
+        firebaseUid: 'fb-uid',
+        eventQueue: [],
+      }),
+    };
+  }
+
+  it('asks about both keys in ONE query, deduped (S7b, I.3)', async () => {
+    const { reads, receipts } = readingRepo([
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: SABRA_LABEL,
+        name: 'Sabra Hummus',
+      },
+      {
+        upc: null,
+        merchant: WALMART,
+        abbreviation: BEANS_LABEL,
+        name: 'Greenwise Black Beans',
+      },
+    ]);
+
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [
+        { upc: SABRA, name: null, rawText: SABRA_RAW },
+        { upc: SABRA, name: null, rawText: SABRA_RAW }, // printed twice
+        { upc: 'not-a-code', name: null, rawText: BEANS_RAW },
+        { upc: null, name: null, rawText: BEANS_RAW },
+      ],
+      WALMART,
+    );
+
+    expect(found.byCode.get(SABRA)).toBe('Sabra Hummus');
+    expect(found.byLabel.get(BEANS_LABEL)).toBe('Greenwise Black Beans');
+    // One query, not one per key and not one per line.
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.values).toContain(BUDGET);
+    expect(reads[0]!.values).toContain(PG_USER);
+    expect(reads[0]!.values).toContainEqual([SABRA]);
+    expect(reads[0]!.values).toContainEqual([SABRA_LABEL, BEANS_LABEL]);
+  });
+
+  it("reads each row's OWN merchant, not just its keys (I7)", async () => {
+    // The column that makes the merchant comparison below possible at all: a
+    // SELECT that returned the two keys and the name could not tell a label
+    // recorded here from one recorded at another store.
+    const { reads, receipts } = readingRepo([]);
+    await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [{ upc: SABRA, name: null, rawText: SABRA_RAW }],
+      WALMART,
+    );
+    expect(reads[0]!.text).toContain('rpn.merchant_normalized AS merchant');
+  });
+
+  it('scopes the label arm to the merchant IN THE QUERY (I7)', async () => {
+    // The label ARM never even fetches another store's row: the merchant is
+    // bound, and the predicate that uses it is in the statement. (The CODE arm
+    // is unscoped on purpose, which is why the merchant is also compared when
+    // the rows are indexed - the two tests below.)
+    const { reads, receipts } = readingRepo([]);
+    await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [{ upc: null, name: null, rawText: BEANS_RAW }],
+      PUBLIX,
+    );
+    expect(reads[0]!.text).toContain('rpn.merchant_normalized =');
+    expect(reads[0]!.values).toContain(PUBLIX);
+  });
+
+  it('indexes a row only under the key it was ASKED about', async () => {
+    // A row matched on its code also carries the label the coded line printed
+    // when it was corrected. This receipt never printed that label, so putting
+    // it in the label map would let a line resolve on a key the receipt did not
+    // derive - a lookup nothing asked for.
+    const { receipts } = readingRepo([
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: VEGGIE_LABEL,
+        name: 'Sabra Hummus',
+      },
+    ]);
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [{ upc: SABRA, name: null, rawText: SABRA_RAW }],
+      WALMART,
+    );
+    expect(found.byCode.get(SABRA)).toBe('Sabra Hummus');
+    expect(found.byLabel.size).toBe(0);
+  });
+
+  it("a row pulled in by its CODE never lends another store's label (I7)", async () => {
+    // The row the SHIPPED query really returns: the code arm is not
+    // merchant-scoped, so a Publix correction carrying BOTH keys comes back for
+    // this Walmart receipt's coded line. Its Publix label must not then answer
+    // for the uncoded Walmart line that prints the same abbreviation - that
+    // line was never named at this store.
+    const { receipts } = readingRepo([
+      {
+        upc: SABRA,
+        merchant: PUBLIX,
+        abbreviation: BEANS_LABEL,
+        name: 'Named at Publix',
+      },
+    ]);
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [
+        { upc: SABRA, name: null, rawText: SABRA_RAW },
+        { upc: null, name: null, rawText: BEANS_RAW },
+      ],
+      WALMART,
+    );
+    // The code still resolves: a printed code is the same product anywhere.
+    expect(found.byCode.get(SABRA)).toBe('Named at Publix');
+    expect([...found.byLabel]).toEqual([]);
+  });
+
+  it("a row pulled in by its CODE DOES lend this store's label", async () => {
+    // The control: the same row, the same call, only the merchant it was
+    // recorded at changed. The silence above is the merchant comparison, not a
+    // label that never matched.
+    const { receipts } = readingRepo([
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: BEANS_LABEL,
+        name: 'Named at Walmart',
+      },
+    ]);
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [
+        { upc: SABRA, name: null, rawText: SABRA_RAW },
+        { upc: null, name: null, rawText: BEANS_RAW },
+      ],
+      WALMART,
+    );
+    expect(found.byLabel.get(BEANS_LABEL)).toBe('Named at Walmart');
+  });
+
+  it('a receipt with neither key costs no query at all', async () => {
+    let queries = 0;
+    const fn = () => {
+      queries += 1;
+      return Promise.resolve([]);
+    };
+    const receipts = createReceiptRepository({
+      transactionClient: fn as unknown as postgres.TransactionSql,
+      firebaseUid: 'fb-uid',
+      eventQueue: [],
+    });
+
+    // No usable code, and no merchant to scope a label by (I5).
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [
+        { upc: '', name: null, rawText: BEANS_RAW },
+        { upc: 'x', name: null, rawText: BEANS_RAW },
+      ],
+      null,
+    );
+    expect(found.byCode.size).toBe(0);
+    expect(found.byLabel.size).toBe(0);
+    expect(queries).toBe(0);
+  });
+
+  /**
+   * A repository whose LINE read answers with `lines` and whose MEMORY read
+   * answers with `memory`, capturing what the memory read was asked.
+   *
+   * The capture is the point: since I.4 the flag is resolved in TypeScript over
+   * `findRememberedProductNames`, so what the line read hands it - each line's
+   * printed text and the RECEIPT's merchant - is what decides whether the label
+   * key can be asked about at all. A wiring that dropped either would leave the
+   * flag silently code-only again, which is the state this slice ends.
+   */
+  function lineReadingRepo(
+    lines: Array<Record<string, unknown>>,
+    memory: MemoryRow[],
+  ) {
+    const asked: Array<{ values: unknown[] }> = [];
+    const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const q = strings.join(' ');
+      if (/FROM receipt_line_items rli/.test(q)) return Promise.resolve(lines);
+      if (/FROM receipt_product_names rpn/.test(q)) {
+        asked.push({ values });
+        return Promise.resolve(memory);
+      }
+      return Promise.resolve([]);
+    };
+    return {
+      asked,
+      receipts: createReceiptRepository({
+        transactionClient: fn as unknown as postgres.TransactionSql,
+        firebaseUid: 'fb-uid',
+        eventQueue: [],
+      }),
+    };
+  }
+
+  /** One stored line as the receipt's line read returns it. */
+  const storedLine = (
+    over: Partial<Record<string, unknown>> & { id: string; line_no: number },
+  ): Record<string, unknown> => ({
+    receipt_id: RECEIPT,
+    budget_id: BUDGET,
+    raw_text: SABRA_RAW,
+    upc: null,
+    name_normalized: null,
+    total_price: 297,
+    is_discount: false,
+    is_tax_deductible: false,
+    taxonomy_version: 1,
+    created_at: new Date('2026-08-09T12:00:00.000Z'),
+    receipt_merchant: WALMART,
+    ...over,
+  });
+
+  it('flags the lines whose name this budget gave them, on EITHER key (S8, I.4)', async () => {
+    // The flag is derived by resolving each stored line through the memory -
+    // code first, then this receipt's merchant plus the printed label - and
+    // comparing the answer with the name the line stores.
+    const { receipts } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: SABRA_RAW,
+          upc: SABRA,
+          name_normalized: 'Sabra Roasted Pine Nut Hummus',
+        }),
+        storedLine({
+          id: 'li-2',
+          line_no: 2,
+          raw_text: BEANS_RAW,
+          upc: null,
+          name_normalized: 'Greenwise Organic Black Beans',
+        }),
+        storedLine({
+          id: 'li-3',
+          line_no: 3,
+          raw_text: TOWELS_RAW,
+          upc: PAPER_TOWELS,
+          name_normalized: 'Great Value Paper Towels',
+        }),
+      ],
+      [
+        {
+          upc: SABRA,
+          merchant: null,
+          abbreviation: null,
+          name: 'Sabra Roasted Pine Nut Hummus',
+        },
+        {
+          upc: null,
+          merchant: WALMART,
+          abbreviation: BEANS_LABEL,
+          name: 'Greenwise Organic Black Beans',
+        },
+      ],
+    );
+
+    const lines = await receipts.getLineItems(PG_USER, BUDGET, RECEIPT);
+    expect(lines[0]!.rem).toBe(true);
+    // The line that prints NO code: unreachable by the code-only join this
+    // slice replaces, and the case at five of the six sampled chains.
+    expect(lines[1]!.rem).toBe(true);
+    // Absent, not false: the flag marks the exception, and the wire row stays
+    // the same shape it was for every line the parser named.
+    expect('rem' in lines[2]!).toBe(false);
+  });
+
+  it("asks the memory with the STORED lines' keys and the RECEIPT's merchant", async () => {
+    const { asked, receipts } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: SABRA_RAW,
+          upc: SABRA,
+          name_normalized: 'Sabra Hummus',
+        }),
+        storedLine({
+          id: 'li-2',
+          line_no: 2,
+          raw_text: BEANS_RAW,
+          name_normalized: 'Greenwise Black Beans',
+        }),
+      ],
+      [],
+    );
+
+    await receipts.getLineItems(PG_USER, BUDGET, RECEIPT);
+
+    // One read for the whole receipt, not one per line, and it carries both
+    // key sets plus the merchant that scopes the label one (I5/I7).
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.values).toContain(BUDGET);
+    expect(asked[0]!.values).toContain(PG_USER);
+    expect(asked[0]!.values).toContain(WALMART);
+    expect(asked[0]!.values).toContainEqual([SABRA]);
+    expect(asked[0]!.values).toContainEqual([SABRA_LABEL, BEANS_LABEL]);
+  });
+
+  it('a receipt whose merchant did not parse asks about its codes alone (I5)', async () => {
+    // Without a merchant there is no label scope, and one shared namespace
+    // would collapse every store's abbreviations together.
+    const { asked, receipts } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: SABRA_RAW,
+          upc: SABRA,
+          name_normalized: 'Sabra Hummus',
+        }),
+      ],
+      [],
+    );
+    const noMerchant = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: SABRA_RAW,
+          upc: SABRA,
+          name_normalized: 'Sabra Hummus',
+          receipt_merchant: null,
+        }),
+      ],
+      [],
+    );
+
+    await receipts.getLineItems(PG_USER, BUDGET, RECEIPT);
+    await noMerchant.receipts.getLineItems(PG_USER, BUDGET, RECEIPT);
+
+    expect(asked[0]!.values).toContainEqual([SABRA_LABEL]);
+    expect(noMerchant.asked[0]!.values).toContainEqual([]);
+    expect(noMerchant.asked[0]!.values).not.toContain(WALMART);
+  });
+
+  it('a receipt with no lines costs no memory read at all', async () => {
+    const { asked, receipts } = lineReadingRepo([], []);
+    expect(await receipts.getLineItems(PG_USER, BUDGET, RECEIPT)).toEqual([]);
+    expect(asked).toHaveLength(0);
+  });
+
+  it('hands the editor a token for the ANSWERS it resolved (I.5, D-I5-c)', async () => {
+    // The card renders resolved names and sends every line back, so the save
+    // can only tell an untouched line's echo from a typed name against the same
+    // answers. The read pins them here; the save presents the token back.
+    const { receipts } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: BEANS_RAW,
+          upc: null,
+          name_normalized: 'Green Beans',
+        }),
+      ],
+      [
+        {
+          upc: null,
+          merchant: WALMART,
+          abbreviation: BEANS_LABEL,
+          name: 'Greenwise Organic Black Beans',
+        },
+      ],
+    );
+
+    const view = await receipts.getLineItemsView(PG_USER, BUDGET, RECEIPT);
+    expect(view.lines[0]!.nm).toBe('Greenwise Organic Black Beans');
+    expect(view.nameToken).toBe(
+      rememberedNamesToken({
+        byCode: new Map(),
+        byLabel: new Map([[BEANS_LABEL, 'Greenwise Organic Black Beans']]),
+      }),
+    );
+
+    // A budget that has named nothing is pinned too, and to something ELSE: a
+    // read taken before its first correction must not pass as one taken after.
+    const { receipts: unnamed } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: BEANS_RAW,
+          upc: null,
+          name_normalized: 'Green Beans',
+        }),
+      ],
+      [],
+    );
+    const before = await unnamed.getLineItemsView(PG_USER, BUDGET, RECEIPT);
+    expect(before.lines[0]!.nm).toBe('Green Beans');
+    expect(before.nameToken).not.toBe(view.nameToken);
+
+    // `getLineItems` is the same read for a caller that never saves them back.
+    expect(await receipts.getLineItems(PG_USER, BUDGET, RECEIPT)).toEqual(
+      view.lines,
+    );
+  });
+});
+
+/**
+ * The save is only readable against the memory its payload was DRAWN from
+ * (I.5, decision D-I5-c).
+ *
+ * The line-items card shows this budget's own name for a product where it has
+ * one, and the editor sends every line back, so both of the save's judgments -
+ * is this name the screen's own answer, and did the user change it - are
+ * questions about what the READ resolved. A correction made elsewhere in the
+ * budget since then moves those answers, and an untouched line would arrive
+ * looking like a rename with nobody having typed anything. So the read hands
+ * out a token for its answers and the save presents it back, exactly as it
+ * presents the receipt version.
+ */
+describe('the save against the memory the read resolved (I.5, D-I5-c)', () => {
+  const BEANS_STORED = 'Green Beans';
+  const BEANS_CORRECTED = 'Greenwise Organic Low-Sodium Black Beans';
+  /** What the budget calls the beans when the editor opens. */
+  const remembered: StubConfig['rememberedRows'] = [
+    {
+      upc: null,
+      merchant: PUBLIX,
+      abbreviation: BEANS_LABEL,
+      name: BEANS_CORRECTED,
+    },
+  ];
+  const tokenFor = (name: string | null) =>
+    rememberedNamesToken({
+      byCode: new Map(),
+      byLabel: name === null ? new Map() : new Map([[BEANS_LABEL, name]]),
+    });
+  /** One receipt line, stored with the scanner's read, displaying the budget's
+   * correction - which is the gap the save has to read across. */
+  const beansReceipt = () =>
+    repo([{ upc: null, name: BEANS_STORED, raw: BEANS_RAW }], PUBLIX, [
+      ...remembered,
+    ]);
+  const beansPayload = (nm: string) => [
+    { line: 1, raw: BEANS_RAW, nm, tot: 100 },
+  ];
+
+  it('records an edit that returns the line to the name the ROW stores', async () => {
+    // The screen showed the correction, so retyping the scanner's read IS a
+    // change, and the memory has to take it. Diffing against `name_normalized`
+    // could never see this one: the typed name matches the stored column, so
+    // nothing was written and the next read put the old correction straight
+    // back on screen - the save reported success and the edit vanished.
+    const { receipts, memoryWrites } = beansReceipt();
+
+    await receipts.replaceLineItems(
+      PG_USER,
+      BUDGET,
+      RECEIPT,
+      beansPayload(BEANS_STORED),
+      undefined,
+      tokenFor(BEANS_CORRECTED),
+    );
+
+    expect(memoryWrites()).toEqual([
+      [BUDGET, BEANS_STORED, PUBLIX, BEANS_LABEL, BUDGET, PG_USER],
+    ]);
+  });
+
+  it('writes nothing for the line that came back exactly as the screen showed it', async () => {
+    const { receipts, memoryWrites, memoryReleases } = beansReceipt();
+
+    await receipts.replaceLineItems(
+      PG_USER,
+      BUDGET,
+      RECEIPT,
+      beansPayload(BEANS_CORRECTED),
+      undefined,
+      tokenFor(BEANS_CORRECTED),
+    );
+
+    expect(memoryWrites()).toEqual([]);
+    // Nothing claimed the printed label either, and a claim DELETES the row
+    // holding it.
+    expect(memoryReleases()).toEqual([]);
+  });
+
+  it('refuses a save whose token is older than the last correction', async () => {
+    // The editor loaded while the beans were still the scanner's read; someone
+    // corrected them from another receipt in between. The untouched line now
+    // carries a name that is neither the stored one nor the resolved one, so
+    // taken at face value it is a rename: it would rewrite the stored name,
+    // claim the printed label (deleting whatever row holds it) and withdraw the
+    // receipt from the community pool.
+    const { receipts, memoryWrites, memoryReleases } = beansReceipt();
+
+    const refused = await receipts
+      .replaceLineItems(
+        PG_USER,
+        BUDGET,
+        RECEIPT,
+        beansPayload(BEANS_STORED),
+        undefined,
+        tokenFor(null),
+      )
+      .catch((e: unknown) => e);
+
+    expect(isVersionConflictError(refused)).toBe(true);
+    expect(memoryWrites()).toEqual([]);
+    expect(memoryReleases()).toEqual([]);
+  });
+
+  it('checks the token BEFORE the receipt is touched', async () => {
+    // A refusal that had already deleted the lines would be worse than the bug
+    // it guards: the save must fail with the receipt exactly as it was. The
+    // replace's bulk DELETE is the first statement that destroys anything.
+    const { receipts, sawLineDelete } = beansReceipt();
+
+    await receipts
+      .replaceLineItems(
+        PG_USER,
+        BUDGET,
+        RECEIPT,
+        beansPayload('Something else'),
+        undefined,
+        tokenFor(null),
+      )
+      .catch(() => undefined);
+
+    expect(sawLineDelete()).toBe(false);
+
+    // Control: the same save with the token the read handed out does reach it,
+    // so the silence above is the guard rather than a statement never issued.
+    const current = beansReceipt();
+    await current.receipts.replaceLineItems(
+      PG_USER,
+      BUDGET,
+      RECEIPT,
+      beansPayload('Something else'),
+      undefined,
+      tokenFor(BEANS_CORRECTED),
+    );
+    expect(current.sawLineDelete()).toBe(true);
+  });
+
+  it('presents the version conflict with the receipt as it stands', async () => {
+    const { receipts } = beansReceipt();
+
+    const refused = (await receipts
+      .replaceLineItems(
+        PG_USER,
+        BUDGET,
+        RECEIPT,
+        beansPayload(BEANS_STORED),
+        undefined,
+        tokenFor(null),
+      )
+      .catch((e: unknown) => e)) as { currentVersion: number };
+
+    expect(refused.currentVersion).toBe(2);
+  });
+
+  it('checks nothing when no token is presented, as with no version', async () => {
+    // Same contract as `expectedVersion`: a caller that presents one gets it
+    // enforced. The line-items editor presents both.
+    const { receipts, memoryWrites } = beansReceipt();
+
+    await receipts.replaceLineItems(
+      PG_USER,
+      BUDGET,
+      RECEIPT,
+      beansPayload(BEANS_STORED),
+    );
+
+    expect(memoryWrites()).toHaveLength(1);
+  });
+});

@@ -39,7 +39,16 @@ VITEST_COV=(
 )
 
 CHANGED="$( { git diff --name-only "$BASE"; git diff --name-only --cached; git ls-files --others --exclude-standard; } 2>/dev/null | sort -u | sed '/^$/d' )"
-changed_src() { echo "$CHANGED" | grep -E "^$1/src/.*\.(ts|tsx)\$" | grep -Ev '(\.test\.(ts|tsx)|\.spec\.ts|__tests__/|\.d\.ts$|types\.generated\.ts)'; }
+not_a_test() { grep -Ev '(\.test\.(ts|tsx)|\.spec\.ts|__tests__/|\.d\.ts$|types\.generated\.ts)'; }
+changed_src() { echo "$CHANGED" | grep -E "^$1/src/.*\.(ts|tsx)\$" | not_a_test; }
+# The evaluation harnesses under scripts/testing/ are plain modules the BACKEND
+# unit suite imports, so bun already records them in apps/backend's lcov - they
+# were simply never selected here, and a slice could rewrite one with the gate
+# staying green (it happened: 543 lines of run-golden-receipts.ts). They are
+# gated with the backend, which is the workspace whose tests cover them.
+# NOTE the remaining blind spots, which no workspace's tests load: scripts/dev/
+# (the loop's own tooling, self-tested by its own *.test.ts) and apps/*/scripts/.
+changed_eval_harness() { echo "$CHANGED" | grep -E '^scripts/testing/.*\.ts$' | not_a_test; }
 
 ENTRIES=()
 RUN_START="$(date +%s)"
@@ -68,7 +77,7 @@ assert_fresh() { # <lcov path>
   fi
 }
 
-if [ -n "$(changed_src apps/backend)" ]; then
+if [ -n "$(changed_src apps/backend)$(changed_eval_harness)" ]; then
   run_cov apps/backend --coverage --coverage-reporter=lcov --coverage-dir=coverage
   assert_fresh apps/backend/coverage/lcov.info
   ENTRIES+=("apps/backend=apps/backend/coverage/lcov.info")

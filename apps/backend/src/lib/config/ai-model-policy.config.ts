@@ -76,6 +76,96 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'this feature (the accepted artifact predates the model); supersede this ' +
       'with a full 4-model acceptance run.',
   },
+  'receipt-parse': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-10 (receipt scan accuracy plan; D8 froze routing ' +
+      'for that run and the owner lifted it on this evidence). Measured on the ' +
+      'grocery identity fixture, same prompt and same fixture for both models: ' +
+      "the selector's choice missed a printed product code in 3 of 8 live runs " +
+      'and a shopping category in 3 of 8, so no floor above 0.90 was both ' +
+      'meaningful and reliably green; gemini-3.6-flash returned 13/13 codes, ' +
+      '6/6 categories and 8/8 quantities in all 9 runs, leaving only the ' +
+      'product name variable on either model (6-8 of 8 on both). Costs about ' +
+      '3x per scan, 1.31c to 3.89c on measured token counts, which the owner ' +
+      'accepted because product identity is what the shopping-list and recipe ' +
+      'features are built on. NOTE the accepted artifact predates the S1-S6 ' +
+      'prompt rewrite, so its receipt-parse evidence is pre-S1 and the ' +
+      'selection this overrides was made on a prompt production no longer ' +
+      'sends; supersede this with a full acceptance run on the shipped prompt.',
+  },
+  // The remaining six flash-tier features, moved with receipt-parse by the
+  // same owner direction (2026-08-10) to standardise the fleet on one flash
+  // model. Their reasons deliberately do NOT borrow receipt-parse's evidence:
+  // that measurement is one fixture on one feature, and nothing here was
+  // measured. Each says so, so a reader cannot mistake a fleet decision for a
+  // per-feature result.
+  'product-flow-map': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
+      'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
+      'measured for product mapping specifically; the accepted artifact still ' +
+      'says the selector chose flash-lite for it, and this override does not ' +
+      'claim otherwise. Costs roughly 3x per call. Supersede with a full ' +
+      'acceptance run, which is the only thing that can confirm or refute it.',
+  },
+  'recipe-scan': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
+      'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
+      'measured for recipe scanning specifically. It is the closest workload ' +
+      'to receipt-parse in the fleet (structured extraction from a photo of ' +
+      'printed text), so the receipt result is suggestive here, but suggestive ' +
+      'is not measured. Costs roughly 3x per call. Supersede with a full ' +
+      'acceptance run.',
+  },
+  'theme-colors': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
+      'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
+      'measured for theme colour generation, and it is the least similar ' +
+      'workload to the one that was measured (open-ended generation, not ' +
+      'extraction), so the receipt result says nothing about it either way. ' +
+      'Costs roughly 3x per call. Supersede with a full acceptance run.',
+  },
+  'icon-metadata-text': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
+      'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
+      'measured for icon metadata. This is a bulk back-office workload, so it ' +
+      'is the entry where a 3x unit cost multiplies hardest against volume. ' +
+      'Supersede with a full acceptance run.',
+  },
+  'icon-metadata-vision': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
+      'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
+      'measured for icon metadata vision. Same bulk back-office cost profile ' +
+      'as its text sibling, with image prompts on top. Supersede with a full ' +
+      'acceptance run.',
+  },
+  'recipe-photo-review': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'gemini-3.5-flash-lite',
+    reason:
+      'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
+      'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
+      'measured for recipe photo moderation. Unlike every other entry here ' +
+      'this one is PLATFORM cost and never draws a user AI budget, so its 3x ' +
+      'lands directly on margin rather than on a user allowance. Supersede ' +
+      'with a full acceptance run.',
+  },
   // A feature registered AHEAD of its first acceptance run: the selector has
   // produced no selection for it yet, recorded as the sentinel 'unbenchmarked'.
   'receipt-budget-build': {
@@ -111,34 +201,34 @@ export const AI_MODEL_POLICY = {
       baselineFallback: false,
     },
     'receipt-parse': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       baselineFallback: false,
     },
     'product-flow-map': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       baselineFallback: false,
     },
     'recipe-scan': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       baselineFallback: false,
     },
     'theme-colors': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       baselineFallback: false,
     },
     'icon-metadata-text': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       baselineFallback: false,
     },
     'icon-metadata-vision': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       baselineFallback: false,
     },
     // Recipe photo moderation. Judges food relevance and appropriateness only;
     // adult, violent and racy imagery is Vision SafeSearch's job and never
     // reaches this model. Platform cost, so it never draws a user's AI budget.
     'recipe-photo-review': {
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.6-flash',
       baselineFallback: false,
     },
     // Sync engine build/sync placement (E1). Pre-acceptance registration via

@@ -120,9 +120,16 @@ function completeReceiptParseResult(
       },
       (_, index) => {
         const line = fixtureCase.expected.lineItems?.[index];
+        // A synthetic "perfect answer" has to be a parse production could
+        // produce, and production withdraws a count the line does not print
+        // (D7/S6). So when the expectation asserts a quantity, the synthetic
+        // line prints it, the way a register would.
+        const printedCount =
+          typeof line?.quantity === 'number' ? `QTY ${line.quantity} ` : '';
         return {
           lineNo: line?.lineNo ?? index + 1,
-          rawText: `Synthetic line ${line?.lineNo ?? index + 1}`,
+          rawText: `${printedCount}Synthetic line ${line?.lineNo ?? index + 1}`,
+          upc: null,
           name: null,
           brand: null,
           canonicalProduct: null,
@@ -131,7 +138,7 @@ function completeReceiptParseResult(
           unitPriceCents: null,
           totalPriceCents: 0,
           isDiscount: false,
-          taxabilityCode: null,
+          isTaxable: null,
           categoryHint: null,
           ...line,
         };

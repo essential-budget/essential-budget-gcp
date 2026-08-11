@@ -72,9 +72,88 @@ const { createBackupRepository } = await import('../backup.repository');
 
 // ---- dispatching sql stub for exportBudget's reads ----
 const FLOW2 = '55555555-5555-4555-8555-555555555555';
-function stubSql(opts: { secondFlow?: boolean; receiptsFirst?: boolean } = {}) {
+const RECEIPT = '66666666-6666-4666-8666-666666666666';
+
+/** One completed receipt with two lines: one carrying a printed product code
+ * (migration 132), one printing none. Only returned when `withReceipt` is set,
+ * so every other test keeps its receipt-less export shape. */
+const receiptRow = {
+  id: RECEIPT,
+  parse_status: 'C',
+  merchant_raw: 'Walmart',
+  merchant_normalized: 'WALMART',
+  store_address_raw: null,
+  store_city: null,
+  store_state: null,
+  store_postal: null,
+  store_country: 'US',
+  receipt_date: new Date('2026-08-09T12:00:00.000Z'),
+  subtotal_amount: 482,
+  tax_amount: 0,
+  tip_amount: null,
+  total_amount: 482,
+  currency: 'USD',
+  image_path: null,
+  thumbnail_path: null,
+  image_phash: null,
+  image_sha256: null,
+  parse_model: 'gemini-3.5-flash-lite',
+  parse_confidence: 0.96,
+  user_corrected: false,
+  fingerprint: 'fp-1',
+};
+const receiptLineRows = [
+  {
+    receipt_id: RECEIPT,
+    line_no: 1,
+    raw_text: 'SBR 8OZ PN 040822346130',
+    upc: '040822346130',
+    name_normalized: 'Sabra Roasted Pine Nut Hummus',
+    brand: 'Sabra',
+    product_canonical: 'hummus',
+    quantity: 1,
+    unit: 'ea',
+    unit_price: 348,
+    total_price: 348,
+    is_discount: false,
+    category_hint: 'Groceries',
+    is_taxable: false,
+    is_tax_deductible: false,
+    taxonomy_version: 1,
+  },
+  {
+    receipt_id: RECEIPT,
+    line_no: 2,
+    raw_text: 'DELI COUNTER',
+    upc: null,
+    name_normalized: null,
+    brand: null,
+    product_canonical: null,
+    quantity: null,
+    unit: null,
+    unit_price: null,
+    total_price: 134,
+    is_discount: false,
+    category_hint: null,
+    is_taxable: null,
+    is_tax_deductible: false,
+    taxonomy_version: 1,
+  },
+];
+
+function stubSql(
+  opts: {
+    secondFlow?: boolean;
+    receiptsFirst?: boolean;
+    withReceipt?: boolean;
+  } = {},
+) {
   const fn = (strings: TemplateStringsArray, ..._values: unknown[]) => {
     const q = strings.join(' ');
+    if (/SELECT \* FROM receipt_line_items/.test(q))
+      return Promise.resolve(opts.withReceipt ? receiptLineRows : []);
+    if (/SELECT \* FROM receipts/.test(q))
+      return Promise.resolve(opts.withReceipt ? [receiptRow] : []);
     if (/FROM budgets b/.test(q))
       return Promise.resolve([
         {
@@ -153,7 +232,11 @@ function stubSql(opts: { secondFlow?: boolean; receiptsFirst?: boolean } = {}) {
 }
 
 function makeRepo(
-  opts: { secondFlow?: boolean; receiptsFirst?: boolean } = {},
+  opts: {
+    secondFlow?: boolean;
+    receiptsFirst?: boolean;
+    withReceipt?: boolean;
+  } = {},
 ) {
   return createBackupRepository({ transactionClient: stubSql(opts) });
 }
@@ -243,6 +326,19 @@ describe('BackupRepository.exportBudget (slice 5.1 wire format)', () => {
   it('omits receiptsFirst for a classic budget (backup file shape unchanged)', async () => {
     const backup = await makeRepo().exportBudget(USER, BUDGET);
     expect(backup!.budget).not.toHaveProperty('receiptsFirst');
+  });
+
+  it("exports a line's printed product code so a restore keeps the identity (migration 132)", async () => {
+    const backup = await makeRepo({ withReceipt: true }).exportBudget(
+      USER,
+      BUDGET,
+    );
+    const lines = backup!.receipts![0].lines!;
+    expect(lines).toHaveLength(2);
+    expect(lines[0].upc).toBe('040822346130');
+    expect(lines[0].nm).toBe('Sabra Roasted Pine Nut Hummus');
+    // A line that printed no code carries none, rather than an empty string.
+    expect(lines[1].upc).toBeUndefined();
   });
 });
 

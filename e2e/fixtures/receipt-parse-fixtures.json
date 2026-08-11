@@ -16,7 +16,8 @@
     "lineItems": [
       {
         "lineNo": 1,
-        "rawText": "GV 2% MLK GAL",
+        "rawText": "GV 2% MLK GAL 007874200011 F 3.48 N",
+        "upc": "007874200011",
         "name": "Great Value 2% Milk",
         "brand": "Great Value",
         "canonicalProduct": "milk",
@@ -25,12 +26,13 @@
         "unitPriceCents": 348,
         "totalPriceCents": 348,
         "isDiscount": false,
-        "taxabilityCode": "F",
+        "isTaxable": false,
         "categoryHint": "Groceries"
       },
       {
         "lineNo": 2,
-        "rawText": "BANANAS",
+        "rawText": "BANANAS 4011 F 1.34 N",
+        "upc": "4011",
         "name": "Bananas",
         "brand": null,
         "canonicalProduct": "bananas",
@@ -39,12 +41,13 @@
         "unitPriceCents": null,
         "totalPriceCents": 134,
         "isDiscount": false,
-        "taxabilityCode": "F",
+        "isTaxable": false,
         "categoryHint": "Groceries"
       },
       {
         "lineNo": 3,
-        "rawText": "HP PRINTER PAPER",
+        "rawText": "HP PRINTER PAPER 8.99 X",
+        "upc": null,
         "name": "HP Printer Paper",
         "brand": "HP",
         "canonicalProduct": "printer paper",
@@ -53,7 +56,7 @@
         "unitPriceCents": 899,
         "totalPriceCents": 899,
         "isDiscount": false,
-        "taxabilityCode": "T",
+        "isTaxable": true,
         "categoryHint": "Office supplies"
       }
     ]
@@ -78,7 +81,8 @@
     "lineItems": [
       {
         "lineNo": 1,
-        "rawText": "DRIP COFFEE",
+        "rawText": "DRIP COFFEE 4.00 N",
+        "upc": null,
         "name": "Drip Coffee",
         "brand": null,
         "canonicalProduct": "coffee",
@@ -87,7 +91,7 @@
         "unitPriceCents": 400,
         "totalPriceCents": 400,
         "isDiscount": false,
-        "taxabilityCode": "T",
+        "isTaxable": false,
         "categoryHint": "Dining out"
       }
     ]
