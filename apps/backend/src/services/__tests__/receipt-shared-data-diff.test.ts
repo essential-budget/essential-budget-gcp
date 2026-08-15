@@ -39,6 +39,9 @@ function storedLine(over: Partial<StoredReceiptLine> = {}): StoredReceiptLine {
     taxonomy_version: 1,
     search_vector: "'8oz':2 'pn':3 'sbr':1",
     created_at: new Date('2026-08-09T12:00:00.000Z'),
+    // Migration 140: where this line's measure came from, and therefore whether
+    // it may normalize a community fact at all (R14, B10).
+    size_provenance: 'model_guessed',
     ...over,
   };
 }
@@ -227,5 +230,42 @@ describe('lineSaveChangesSharedData: fail-safe by default', () => {
         ],
       ),
     ).toBe(true);
+  });
+});
+
+/**
+ * The column that decides whether the line contributes at all (barcode identity
+ * C.4, migration 140, R14 / decision B10).
+ *
+ * `size_provenance` is never named in the exemption list, so it participates by
+ * construction. That is asserted rather than assumed here, because the whole
+ * value of the exemption-list design is that a column added later is protected
+ * with nobody having remembered to protect it - and an untested "by
+ * construction" is how that quietly stops being true.
+ */
+describe('size_provenance reaches shared data (C.4)', () => {
+  it('is not exempt', () => {
+    expect(NON_SHARED_LINE_COLUMNS.has('size_provenance')).toBe(false);
+  });
+
+  it('a save that changes only the size provenance is a shared-data change', () => {
+    // Same measure, different claim about where it came from: a line whose size
+    // a person typed prices identically to one a camera read, and only one of
+    // them may leave the budget. The pool must re-evaluate the receipt.
+    expect(
+      lineSaveChangesSharedData(
+        [storedLine({ size_provenance: 'model_guessed' })],
+        [storedLine({ id: 'new-a', size_provenance: 'typed' })],
+      ),
+    ).toBe(true);
+  });
+
+  it('an unchanged size provenance is not a change', () => {
+    expect(
+      lineSaveChangesSharedData(
+        [storedLine({ size_provenance: 'camera_read' })],
+        [storedLine({ id: 'new-a', size_provenance: 'camera_read' })],
+      ),
+    ).toBe(false);
   });
 });

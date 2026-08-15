@@ -32,6 +32,13 @@
  *     refund/adjustment receipts (`adjusts_receipt_id`), restored/imported
  *     receipts (`contribution_exempt`), and anything not completed, reviewed,
  *     dated, geo-placeable, canonical, or priced. Attribution is the SCANNER.
+ *   - NEW (barcode identity C.4, R14/B10): a line may contribute only when its
+ *     `size_provenance` says a MACHINE read its measure. See
+ *     `CONTRIBUTABLE_SIZE_PROVENANCES` below.
+ *   - No photograph reaches the pool by construction: this job selects no image
+ *     column, `receipt_line_items` holds none, `receipt_product_records` (which
+ *     holds the photo path) is not joined here, and `shared_price_facts` has no
+ *     column that could hold one (B7).
  *
  * Opt-out does NOT delete a user's facts (they freeze); erasure happens at
  * account deletion and via the weekly backstop sweep.
@@ -39,12 +46,47 @@
 
 import { sql as defaultSql } from '../db/config';
 import type { Sql } from 'postgres';
+import type { receipt_fact_provenance } from '../db/types.generated';
 import {
   contributorKey,
   receiptKey,
   resolveContributorSecret,
 } from '../services/community-contributor-key';
 import { priceReceiptLine } from '@my-eb-app/shared';
+
+/**
+ * The only origins of a line's measure that may normalize a shared fact
+ * (migration 140, R14, decision B10).
+ *
+ * The size is what NORMALIZES a contribution: since migration 108 a fact's
+ * price is the rate per canonical unit, derived by `priceReceiptLine` from the
+ * line's `quantity` and `unit`. So the size is the one private input that can
+ * silently rescale a published number, and B10 says only a value a machine read
+ * may ever leave a budget.
+ *
+ *   - `camera_read` - read off the product's own packaging. B10's positive case.
+ *   - `model_guessed` - read off the photograph of the RECEIPT, which is what
+ *     every line in the pool is made of today and what the product-provenance
+ *     view already calls it in as many words ("Read off the receipt photo").
+ *
+ * And what is refused, each for its own reason:
+ *
+ *   - `typed` - a person entered it. R14 in one word.
+ *   - `remembered` - carried over from a record that already held it, so its
+ *     real origin is whatever that record's was. A remembered value laundered
+ *     from a typed one is the case this list exists to stop, and the memory
+ *     cannot be interrogated from here.
+ *   - `decoder_verified` - a decoder reads a KEY, never a package size (B1);
+ *     migration 140 refuses it in a CHECK constraint as well.
+ *
+ * An ALLOW list rather than a deny list, deliberately and in the same direction
+ * as `NON_SHARED_LINE_COLUMNS` in `receipt-shared-data-diff.ts`: a sixth origin
+ * added to `receipt_fact_provenance` later contributes NOTHING until somebody
+ * argues it onto this list. The wrong answer costs a line its contribution; it
+ * never publishes a value nobody vouched for.
+ */
+export const CONTRIBUTABLE_SIZE_PROVENANCES: readonly receipt_fact_provenance[] =
+  ['camera_read', 'model_guessed'];
 
 const BATCH_SIZE = 200;
 /** Wall-clock budget; the run reports hasMore=true when exceeded. */
@@ -170,6 +212,12 @@ async function processUpsert(
     let inserted = 0;
     if (r?.created_by_user_id) {
       // row-security-ignore: Cron job - this scanner's eligible lines only.
+      //
+      // The size predicate is the line-local half of B10, and it is applied
+      // HERE rather than after the read so an ineligible measure never enters
+      // this process at all. It only ever narrows: `receipts.user_corrected`
+      // still withdraws a whole receipt whose save touched anything the pool
+      // reads, and nothing below sources a size from anywhere but the line.
       const lines = await tx<EligibleLineRow[]>`
         SELECT product_canonical, taxonomy_version, quantity, unit,
                unit_price, total_price
@@ -178,6 +226,9 @@ async function processUpsert(
           AND product_canonical IS NOT NULL
           AND product_canonical <> 'other'
           AND is_discount = false
+          AND size_provenance = ANY(${[
+            ...CONTRIBUTABLE_SIZE_PROVENANCES,
+          ]}::receipt_fact_provenance[])
       `;
       const ck = contributorKey(r.created_by_user_id, secret);
       const city = normalizeCityForPool(r.city);

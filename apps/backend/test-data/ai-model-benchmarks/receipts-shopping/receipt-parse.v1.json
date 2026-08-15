@@ -4,13 +4,13 @@
   "expected_version": "receipt-golden-subset-1.0.0",
   "feature_id": "receipt-parse",
   "benchmark_id": "attributed-receipt-golden-fidelity",
-  "schema_hash": "7fd4aea7b4899406d94306c98ac962e83f8f5a426a62426548a3b2d0e22c3c9a",
+  "schema_hash": "176d2d9fe886bbfa2a961096e1913a38ea270e5d250da0ab407f890406db322e",
   "cases": [
     {
       "case_id": "burger-modifier-sublines",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "d32286d7722cffc2eacb5b803350844db4c4f15ee8837f5768770de703483e2d",
+      "prompt_hash": "79cbdba48d4f8a86d09eb27e5f96bb761151d3bb787ca7b0750e761164f70098",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -22,7 +22,7 @@
       "case_id": "diner-simple",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "b5412004397f9b6583f03563af1f42c0e8407a444b6aa98b0bc3048b15059b6c",
+      "prompt_hash": "c32f09a0f683aa44ed25a5453c94fccfc9a5dd1706ab6d0df0208f674e72a8aa",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -34,7 +34,7 @@
       "case_id": "dining-no-merchant",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "a75a9190953a7aefeeb22c8b77c5db9a3bcf09afa38acc5b32d7bfdee04f9bf9",
+      "prompt_hash": "44fd30fc2c0ed4b2a73b8b27ef414414a13d135bdebbef973b2a1e6299fb9d67",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -46,7 +46,7 @@
       "case_id": "discount-service-charge",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "b77cba524ffbbb497e6a0d6526f7683deebbad5572b0991b4e2bba4139ec5d33",
+      "prompt_hash": "0922289edeaf615f0c49730c2dec6893b7d57c222845a3df7f26af0d86c1f868",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -58,7 +58,7 @@
       "case_id": "faded-nameless-lines",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "d9a68e497a09fe04620ccb010fb954b506c08de2926cad47f7e315c232d479ed",
+      "prompt_hash": "f1446b87c8794372e35a3b6dbf3e5a3f491e9e0916ab4c216eacb87846d9e004",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -70,7 +70,7 @@
       "case_id": "fastfood-zero-modifiers",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "d879408bdbd9cb59eece1541c6711436f57d438b228a7c85aa21514313f9d561",
+      "prompt_hash": "a0023eae4b8b263a9e3909e60a00b06858aea4aea6040e3744d3ba35e28d15bf",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -82,7 +82,7 @@
       "case_id": "gratuity-printed",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "1c88cd6342ac5ef889132ba3213ebfef8738b695c453961618a2b4046afd37d3",
+      "prompt_hash": "20cbe7c1a58effc0b2936884a8793690709ce0eb46dd958f0bddfe94252e025b",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -94,7 +94,7 @@
       "case_id": "italian-euro",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "ba395ec69cf1ca8f751d7ae7602d4721978d1f152fb3208d86a4d4e14707a058",
+      "prompt_hash": "ccd1c2fce50cd76b3f6d08db3ba5b34c9bbf2dabbe1084128d2a25cc0307700a",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -106,7 +106,7 @@
       "case_id": "long-receipt-merge",
       "format": "image",
       "segment_count": 3,
-      "prompt_hash": "42edf754be689f705fee87730476515ab3b6c6cbe19e149bdd2dafb752e089a4",
+      "prompt_hash": "cd97183a8c510fe7a5161b2da765ab392b39634fc882eb1a71623a42c2edb056",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -118,7 +118,7 @@
       "case_id": "no-date-qty-lines",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "db91754b89ab5c3f632dd6abf6c9a14908be7623bfa6ec8984cf0fa091adddbd",
+      "prompt_hash": "fa363d9b2b266f03f05007d0527ceb5bd7db6b0d3aac0047c3d4f58cf12136bd",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -130,7 +130,7 @@
       "case_id": "qty-unit-prices",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "94744332c53071c5adae9103f92bba0176e52b8c1c8c6e206ef3ff038d26564d",
+      "prompt_hash": "45acd7dc1ec053609ff91372abfe570230b96cb02da1f7a451b7ba12cf59a735",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -142,7 +142,7 @@
       "case_id": "restaurant-discount-qty",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "86d5571f219c5dbf298414741b20f704dfd862833eb6d354f3d9f2944d57b7d3",
+      "prompt_hash": "d11389bccfde5d2c712a70357148359b5cd17a0cb729bf60b7d98ed212603c18",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -154,7 +154,7 @@
       "case_id": "restaurant-service-fee",
       "format": "image",
       "segment_count": 1,
-      "prompt_hash": "6aaeb56cda595656a21055f6b192532ea665961c7b9465be5365726a03f21c2c",
+      "prompt_hash": "81733f17070aa42a641f5a7464b4dad12766cb238d76c6befbc653082c91d839",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -166,7 +166,7 @@
       "case_id": "pdf-emailed-invoice-usd",
       "format": "pdf",
       "segment_count": 1,
-      "prompt_hash": "978bc880e677375841ed1844b1dad0dc27240a0454b9ee77bf997823ad5924f8",
+      "prompt_hash": "acbae499af8f68ed37c42c8bacafe2256b7d61d94ed18dbd65d905947a7ff549",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -178,7 +178,7 @@
       "case_id": "pdf-online-order-multiline-eur",
       "format": "pdf",
       "segment_count": 1,
-      "prompt_hash": "6835008e5ed1861a87b07a4ac191c2502db2bbbe1e9cd90f9a7a3f4c40d20215",
+      "prompt_hash": "0042c7caca55abcb4ade41dfa7589916cbb5fced8146604a2b2ad57c9c0a8fff",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,
@@ -190,7 +190,7 @@
       "case_id": "pdf-payment-receipt-inr",
       "format": "pdf",
       "segment_count": 1,
-      "prompt_hash": "f9c4bea9daa243ad51c5aebbc4c5effd0485c2421e3010a92e557b796cfe2f4c",
+      "prompt_hash": "04c69a5dcb73f078cc4ff8d098f0e3387231caf6643a7c9e87348e0bc6236aae",
       "provenance": {
         "kind": "public_attributed",
         "public_safe": true,

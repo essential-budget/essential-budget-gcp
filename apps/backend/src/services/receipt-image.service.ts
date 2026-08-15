@@ -12,7 +12,14 @@
 
 import sharp from 'sharp';
 import crypto from 'crypto';
+import { toVerifiedGtin } from '@my-eb-app/shared';
+import type { ReceiptPhotoProvenance } from '@my-eb-app/shared/schemas/budget-tracker';
 import '../lib/firebase-admin'; // ensures the admin app is initialized
+import type { RepositoryOptions } from '../repositories/base.repository';
+import {
+  createReceiptProductRecordRepository,
+  type StoredProductPhoto,
+} from '../repositories/receipt-product-record.repository';
 
 /** Longest edge of the stored image; receipts stay legible well below this. */
 const MAX_IMAGE_DIMENSION = 2000;
@@ -80,11 +87,22 @@ export function dHashDistance(a: string, b: string): number {
 /** Two receipt images this close are treated as the same physical receipt. */
 export const PHASH_DUPLICATE_DISTANCE = 6;
 
-export async function processReceiptImage(
+/**
+ * The pixel half of every upload: re-encode to JPEG, and derive the thumbnail
+ * from the re-encoded bytes rather than from the raw ones.
+ *
+ * Factored out because a product photo (C.2) needs exactly this and NOT the two
+ * hashes beside it: `sha256` and the dHash exist for receipt dedup (D8), which
+ * a front-of-package photo has no equivalent of - its identity is the barcode,
+ * and the object path already carries it. Copying the sharp pipeline into a
+ * second function would have split the EXIF strip, the dimension cap and the
+ * quality settings across two places that later diverge; calling
+ * `processReceiptImage` and discarding the hashes would have paid for a
+ * perceptual hash nothing reads.
+ */
+async function normalizeToJpegPair(
   rawUpload: Buffer,
-): Promise<ProcessedReceiptImage> {
-  const sha256 = crypto.createHash('sha256').update(rawUpload).digest('hex');
-
+): Promise<{ imageBuffer: Buffer; thumbnailBuffer: Buffer }> {
   // rotate() applies EXIF orientation, then EXIF is dropped by re-encode
   const imageBuffer = await sharp(rawUpload)
     .rotate()
@@ -102,6 +120,14 @@ export async function processReceiptImage(
     .jpeg({ quality: THUMBNAIL_JPEG_QUALITY })
     .toBuffer();
 
+  return { imageBuffer, thumbnailBuffer };
+}
+
+export async function processReceiptImage(
+  rawUpload: Buffer,
+): Promise<ProcessedReceiptImage> {
+  const sha256 = crypto.createHash('sha256').update(rawUpload).digest('hex');
+  const { imageBuffer, thumbnailBuffer } = await normalizeToJpegPair(rawUpload);
   const phash = await computeImageDHash(imageBuffer);
 
   return {
@@ -285,4 +311,188 @@ export async function listReceiptObjectPaths(
   prefix = 'receipts/',
 ): Promise<string[]> {
   return listObjectPaths(prefix);
+}
+
+// ===========================================================================
+// The front-of-package photo (barcode identity milestone, slice C.2; R13, B6)
+// ===========================================================================
+
+/**
+ * ONE PHOTO PER BARCODE PER OWNER, NEVER ONE PER PURCHASE (R13).
+ *
+ * The rule is enforced by the SHAPE of the path rather than by remembering to
+ * check something. A front-of-package photograph is a picture of a trade item,
+ * not a picture of a shopping trip: buying the same hummus every week produces
+ * one package, photographed once. So the path is derived from the two things
+ * that identify it - who took it, and which trade item it is - and from nothing
+ * about the receipt, the line or the date. A second purchase of the same
+ * product cannot address a second object, because there is no second address to
+ * compute.
+ *
+ * WHO, THEN, IS THE OWNER OF THE OBJECT? The PERSON (B6). A photo belongs to
+ * whoever took it and follows them into every budget they open; members of a
+ * budget it was taken in see it because that budget's record row points at the
+ * SAME path, not because a copy was made for them. Scoping the object to a
+ * budget would force a fresh photo per budget, which is the flaw that killed
+ * the first version of this rule, and it would also make "delete this person's
+ * photos" (R15) a query rather than a prefix.
+ *
+ * A SEPARATE PREFIX, DELIBERATELY. `receipts/`, `recipes/` and `published/`
+ * each have an orphan sweep that deletes anything under them failing that
+ * tree's pattern (`receipt-maintenance.job.ts`), so a product photo filed under
+ * `receipts/` would be deleted by the receipt sweep on its next run. `products/`
+ * has no sweep pass yet: nothing deletes an object here except the account
+ * deletion path, which is slice C.3's, and a sweep pass for this tree belongs
+ * with it.
+ */
+const PRODUCT_PHOTO_PREFIX = 'products';
+
+/**
+ * The Storage object paths for one owner's photo of one trade item.
+ *
+ * THE GTIN IS VERIFIED HERE, not assumed. This is the only place in the app
+ * that puts a value carried in a request payload into an object path, and a
+ * path segment is the one context where a bad value stops being a wrong answer
+ * and becomes a way to address somebody else's object. `toVerifiedGtin` leaves
+ * only 14 digits, so nothing that reaches the filesystem or the bucket can
+ * contain a separator, a traversal, or a spelling of another user's id. It also
+ * settles the second, quieter failure: `049000028911` and `00049000028911` are
+ * the same trade item, and deriving a path from the unpadded form would store a
+ * second photo of the package already photographed.
+ */
+export function productPhotoPaths(
+  pgUserId: string,
+  gtin: string,
+): { imagePath: string; thumbnailPath: string } {
+  const verified = toVerifiedGtin(gtin);
+  if (verified === null) {
+    throw new Error(
+      'A product photo path is derived from a check-digit-verified canonical GTIN',
+    );
+  }
+  return {
+    imagePath: `${PRODUCT_PHOTO_PREFIX}/${pgUserId}/${verified}.jpg`,
+    thumbnailPath: `${PRODUCT_PHOTO_PREFIX}/${pgUserId}/${verified}_thumb.jpg`,
+  };
+}
+
+/** Every object path holding this person's product photos (R15, for C.3). */
+export function productPhotoPrefixForUser(pgUserId: string): string {
+  return `${PRODUCT_PHOTO_PREFIX}/${pgUserId}/`;
+}
+
+/** What a scan has to hand before a photo can be filed against a trade item. */
+export interface FrontOfPackagePhotoJob {
+  /** The PostgreSQL user id. Never a Firebase UID. */
+  pgUserId: string;
+  /** The budget the scan was made in; decides what may be reused (B6). */
+  budgetId: string;
+  /** The GTIN a decoder read off the package (B1). */
+  gtin: string;
+  /** The captured photograph, absent when the client sent none (R11, B8). */
+  rawUpload?: Buffer;
+  /** Carries `firebaseUid` / `correlationId` to the repository read. */
+  options?: RepositoryOptions;
+}
+
+/** The photo fact a scan should record, and whether this call wrote bytes. */
+export interface StoredFrontOfPackagePhoto {
+  /** Object path, to store in `receipt_product_records.photo_object_path`. */
+  photo: string;
+  /** Where the photo came from, for the row that is about to hold it (R1). */
+  photoSrc: ReceiptPhotoProvenance;
+  /**
+   * True only when THIS call wrote bytes to storage. It is R13's counter: the
+   * same product bought twice must produce exactly one `true`, and a caller
+   * that never looks at it still cannot produce a second object, because the
+   * path would be the same one.
+   */
+  uploaded: boolean;
+}
+
+/** The two collaborators this decision needs, and nothing else. */
+export interface FrontOfPackagePhotoDeps {
+  productRecords: (options?: RepositoryOptions) => {
+    findStoredPhoto: (
+      pgUserId: string,
+      budgetId: string,
+      gtin: string,
+    ) => Promise<StoredProductPhoto | null>;
+  };
+  uploadPair: typeof uploadObjectPair;
+}
+
+/**
+ * Injected so a test reaches every outcome without `mock.module`, which Bun
+ * applies process-wide and which has leaked into later files in this suite
+ * twice.
+ *
+ * BOTH DEFAULTS ARE BARE REFERENCES, never wrappers, which is why the
+ * repository FACTORY is the collaborator rather than a composed lookup: a
+ * wrapper here would be a line of real behaviour that no test with an injected
+ * double ever executes, and it would be the line that decides where the answer
+ * comes from. The composition lives in the function below instead, where the
+ * tests drive it.
+ *
+ * The import direction was checked rather than assumed: the repositories reach
+ * this module for its path helpers, and nothing this repository imports reaches
+ * back here, so this is not a cycle.
+ */
+export const frontOfPackagePhotoDeps: FrontOfPackagePhotoDeps = {
+  productRecords: createReceiptProductRecordRepository,
+  uploadPair: uploadObjectPair,
+};
+
+/**
+ * File the front-of-package photograph for a scanned trade item (R13).
+ *
+ * THE EXISTING PHOTO IS LOOKED UP BEFORE ANY BYTES MOVE, and the lookup is what
+ * makes the promise a user can feel: the second purchase of a product re-uploads
+ * nothing, so a shopper on a phone in a shop pays no data for a photograph that
+ * already exists. The path alone would make the STORED result identical either
+ * way, which is exactly why the lookup has to be tested by counting writes and
+ * not only by counting objects.
+ *
+ * WHOSE ROW ANSWERED DECIDES THE PROVENANCE, and only that:
+ *
+ *   - The caller's OWN row already holds it: its origin is returned unchanged.
+ *     Re-recording a photo the person took must not relabel it as inherited.
+ *   - Only the BUDGET's row holds it: this person inherits it, `remembered` -
+ *     which is precisely the origin migration 136 admits beside `camera_read`.
+ *   - Nobody holds it and the client captured one: `camera_read`.
+ *
+ * Returns null when there is nothing to record: no stored photo, and no
+ * photograph in hand. That is the ordinary state of a scan made with no camera
+ * (B8: a photo is the price of contributing, never a condition of using), and
+ * the caller writes the record's other facts without touching the photo
+ * columns.
+ *
+ * ORDER FOR THE CALLER: store, then record. The path is derived rather than
+ * generated, so both orders are possible, and this one fails in the safer
+ * direction - a failed record write leaves an unreferenced object under the
+ * person's own prefix, while the reverse leaves a record pointing at a
+ * photograph that does not exist.
+ */
+export async function storeFrontOfPackagePhoto(
+  job: FrontOfPackagePhotoJob,
+  deps: FrontOfPackagePhotoDeps = frontOfPackagePhotoDeps,
+): Promise<StoredFrontOfPackagePhoto | null> {
+  const existing = await deps
+    .productRecords(job.options)
+    .findStoredPhoto(job.pgUserId, job.budgetId, job.gtin);
+  if (existing !== null) {
+    return {
+      photo: existing.path,
+      photoSrc: existing.mine ? existing.provenance : 'remembered',
+      uploaded: false,
+    };
+  }
+  if (job.rawUpload === undefined) return null;
+
+  const paths = productPhotoPaths(job.pgUserId, job.gtin);
+  const { imageBuffer, thumbnailBuffer } = await normalizeToJpegPair(
+    job.rawUpload,
+  );
+  await deps.uploadPair(paths, imageBuffer, thumbnailBuffer);
+  return { photo: paths.imagePath, photoSrc: 'camera_read', uploaded: true };
 }

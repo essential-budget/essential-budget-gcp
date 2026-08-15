@@ -1,9 +1,21 @@
 /**
- * Unit coverage for the per-budget product name memory's WRITE path (receipt
- * scan accuracy S7a; receipt identity I.2, decisions D1/D2/D3 and I1/I2/I5): a
- * line-items save must record the names the user CHANGED, under every key the
- * receipt printed for them, and `rememberProductNames` must bind them under the
- * atomic budget_access check.
+ * Unit coverage for the product name memory's WRITE path (receipt scan accuracy
+ * S7a; receipt identity I.2, decisions D1/D3 and I1/I2/I5; barcode identity R2,
+ * decisions B4/B5): a line-items save must record the names the user CHANGED,
+ * under every key the receipt printed for them, for EACH owner the correction
+ * belongs to, and `rememberProductNames` must bind them under the atomic
+ * budget_access check.
+ *
+ * TWO OWNERS, AND THE ORDER IS THE CONTRACT (R2). A correction always writes
+ * the person's row and, inside a shared budget, the budget's as well; the two
+ * statements differ only in an owner column, an id and a conflict target, which
+ * the repository composes as SQL fragments because Postgres takes no parameter
+ * for either. The stub tags those fragments, so `owner` on a captured statement
+ * is read off the column the statement was BUILT with rather than guessed from
+ * its position. WHICH of the two actually writes is a property of the shared
+ * test inside the statement, and no stub can evaluate SQL: that count - one row
+ * in a private budget, two in a shared one - is proven against a real database
+ * in `integration-tests/receipt-name-memory.test.ts`.
  *
  * The database behaviour - the two upserts, the RLS denial, the budget
  * boundary, the constraint that makes a label key belong to one product at a
@@ -113,7 +125,7 @@ function repo(
 
 describe('product name memory write path (S7a)', () => {
   it('records the name the save CHANGED, and only that one', async () => {
-    const { receipts, memoryWrites } = repo([
+    const { receipts, memoryWrites, memoryInserts } = repo([
       { upc: SABRA, name: "Sweet Baby Ray's Barbecue Sauce", raw: SABRA_RAW },
       { upc: PAPER_TOWELS, name: 'Great Value Paper Towels', raw: TOWELS_RAW },
     ]);
@@ -136,18 +148,23 @@ describe('product name memory write path (S7a)', () => {
     ]);
 
     const writes = memoryWrites();
-    expect(writes).toHaveLength(1);
-    // budget, code, name, merchant, label - and nothing else the row could
-    // carry (D3) - then the budget and user of the atomic permission check.
-    expect(writes[0]).toEqual([
-      BUDGET,
-      SABRA,
-      'Sabra Roasted Pine Nut Hummus',
-      WALMART,
-      SABRA_LABEL,
-      BUDGET,
-      PG_USER,
-    ]);
+    // ONE correction, TWO owners: the person's row and the budget's, in that
+    // order (R2). Only the first value differs - the owner the row is keyed on.
+    expect(writes).toHaveLength(2);
+    expect(memoryInserts().map((i) => i.owner)).toEqual(['user', 'budget']);
+    for (const [index, owner] of [PG_USER, BUDGET].entries()) {
+      // owner, code, name, merchant, label - and nothing else the row could
+      // carry (D3) - then the budget and user of the atomic permission check.
+      expect(writes[index]).toEqual([
+        owner,
+        SABRA,
+        'Sabra Roasted Pine Nut Hummus',
+        WALMART,
+        SABRA_LABEL,
+        BUDGET,
+        PG_USER,
+      ]);
+    }
   });
 
   it('writes nothing when the save changed no name', async () => {
@@ -162,17 +179,28 @@ describe('product name memory write path (S7a)', () => {
     expect(memoryWrites()).toEqual([]);
   });
 
-  it('scopes the write to the budget the correction was made in (D2)', async () => {
+  it("binds the permission check into every owner's statement (R5)", async () => {
     // The permission check is embedded in the INSERT itself, so the budget and
-    // the user are bound INTO the statement rather than checked before it.
-    const { receipts, memoryWrites } = repo([]);
+    // the user are bound INTO the statement rather than checked before it -
+    // for the person's row as much as the budget's, because the authority to
+    // record a correction is edit access on the budget it was made in.
+    const { receipts, memoryInserts } = repo([]);
 
     await receipts.rememberProductNames(PG_USER, BUDGET, [
       { upc: SABRA, name: 'Sabra Hummus' },
     ]);
-    const [values] = memoryWrites();
-    expect(values![0]).toBe(BUDGET);
-    expect(values).toContain(PG_USER);
+    const inserts = memoryInserts();
+    expect(inserts.map((i) => i.owner)).toEqual(['user', 'budget']);
+    expect(inserts[0]!.values[0]).toBe(PG_USER);
+    expect(inserts[1]!.values[0]).toBe(BUDGET);
+    for (const insert of inserts) {
+      expect(insert.text).toContain('FROM budget_access ba');
+      expect(insert.text).toContain(
+        "ba.permission IN ('edit', 'owner')".replace(/\s+/g, ' '),
+      );
+      expect(insert.values).toContain(PG_USER);
+      expect(insert.values).toContain(BUDGET);
+    }
   });
 
   it('never writes a key that is not a printed product code (D1)', async () => {
@@ -215,7 +243,7 @@ describe('product name memory write path (S7a)', () => {
  * existed those corrections were recorded against nothing at all.
  */
 describe('product name memory write path: the merchant + label key (I.2)', () => {
-  it('a coded line writes ONE row carrying both keys', async () => {
+  it('a coded line writes ONE row per owner carrying both keys', async () => {
     const { receipts, memoryInserts } = repo([
       { upc: SABRA, name: 'Wrong', raw: SABRA_RAW },
     ]);
@@ -225,19 +253,23 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     ]);
 
     const inserts = memoryInserts();
-    expect(inserts).toHaveLength(1);
+    // One row PER OWNER, each carrying both keys (R2).
+    expect(inserts).toHaveLength(2);
     // The code is the stronger identity, so it is the conflict target; the
     // label rides along on the same row rather than starting a second one.
-    expect(inserts[0]!.text).toContain('ON CONFLICT (budget_id, upc)');
-    expect(inserts[0]!.values).toEqual([
-      BUDGET,
-      SABRA,
-      'Sabra Hummus',
-      WALMART,
-      SABRA_LABEL,
-      BUDGET,
-      PG_USER,
-    ]);
+    expect(inserts[0]!.fragments).toContain('(owner_user_id, upc)');
+    expect(inserts[1]!.fragments).toContain('(owner_budget_id, upc)');
+    for (const [index, owner] of [PG_USER, BUDGET].entries()) {
+      expect(inserts[index]!.values).toEqual([
+        owner,
+        SABRA,
+        'Sabra Hummus',
+        WALMART,
+        SABRA_LABEL,
+        BUDGET,
+        PG_USER,
+      ]);
+    }
   });
 
   it('an uncoded line writes a row keyed on the label alone', async () => {
@@ -256,14 +288,19 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     ]);
 
     const inserts = memoryInserts();
-    expect(inserts).toHaveLength(1);
-    expect(inserts[0]!.text).toContain(
-      'ON CONFLICT (budget_id, merchant_normalized, abbreviation)',
+    expect(inserts).toHaveLength(2);
+    expect(inserts[0]!.fragments).toContain(
+      '(owner_user_id, merchant_normalized, abbreviation)',
+    );
+    expect(inserts[1]!.fragments).toContain(
+      '(owner_budget_id, merchant_normalized, abbreviation)',
     );
     // No `upc` column at all: there is no code to write, and a NULL one would
-    // be indistinguishable from a code the line failed to yield.
+    // be indistinguishable from a code the line failed to yield. The owner
+    // column is the fragment; the rest of the list is the statement's own text.
+    expect(inserts[0]!.fragments).toContain('owner_user_id');
     expect(inserts[0]!.text).toContain(
-      '(budget_id, name, merchant_normalized, abbreviation)',
+      ', name, merchant_normalized, abbreviation)',
     );
     // And the upsert refuses to touch a CODED row. The release that runs first
     // clears the coded holders this transaction can SEE, but a concurrent coded
@@ -275,14 +312,16 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     expect(inserts[0]!.text).toContain(
       'DO UPDATE SET name = EXCLUDED.name WHERE receipt_product_names.upc IS NULL',
     );
-    expect(inserts[0]!.values).toEqual([
-      BUDGET,
-      'Greenwise Organic Low-Sodium Black Beans',
-      PUBLIX,
-      BEANS_LABEL,
-      BUDGET,
-      PG_USER,
-    ]);
+    for (const [index, owner] of [PG_USER, BUDGET].entries()) {
+      expect(inserts[index]!.values).toEqual([
+        owner,
+        'Greenwise Organic Low-Sodium Black Beans',
+        PUBLIX,
+        BEANS_LABEL,
+        BUDGET,
+        PG_USER,
+      ]);
+    }
   });
 
   it('a receipt that named no merchant writes the code key alone (I5)', async () => {
@@ -296,16 +335,18 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     ]);
 
     const inserts = memoryInserts();
-    expect(inserts).toHaveLength(1);
-    expect(inserts[0]!.values).toEqual([
-      BUDGET,
-      SABRA,
-      'Sabra Hummus',
-      null,
-      null,
-      BUDGET,
-      PG_USER,
-    ]);
+    expect(inserts).toHaveLength(2);
+    for (const [index, owner] of [PG_USER, BUDGET].entries()) {
+      expect(inserts[index]!.values).toEqual([
+        owner,
+        SABRA,
+        'Sabra Hummus',
+        null,
+        null,
+        BUDGET,
+        PG_USER,
+      ]);
+    }
   });
 
   it('an unnamed merchant on an uncoded line writes nothing at all (I5)', async () => {
@@ -364,11 +405,15 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     ]);
 
     const inserts = memoryInserts();
-    // Four coded entries still write their code key; the keyless one writes
-    // nothing. None of the five carries a half-formed label key.
-    expect(inserts).toHaveLength(4);
+    // Four coded entries still write their code key, once per owner; the
+    // keyless one writes nothing. None of the five carries a half-formed label.
+    expect(inserts).toHaveLength(8);
     for (const insert of inserts) {
-      expect(insert.text).toContain('ON CONFLICT (budget_id, upc)');
+      expect(insert.fragments).toContain(
+        insert.owner === 'user'
+          ? '(owner_user_id, upc)'
+          : '(owner_budget_id, upc)',
+      );
       expect(insert.values.slice(3, 5)).toEqual([null, null]);
     }
   });
@@ -383,36 +428,43 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     ]);
 
     const releases = memoryReleases();
-    expect(releases).toHaveLength(2);
-    // A row that also holds a code keeps its code and its name: the code is the
-    // stronger identity, so surrendering the label costs it nothing. The
-    // claiming code is excluded, because the upsert below updates that row.
-    expect(releases[0]!.text).toContain('UPDATE receipt_product_names');
-    expect(releases[0]!.text).toContain(
-      'SET merchant_normalized = NULL, abbreviation = NULL',
-    );
-    expect(releases[0]!.text).toContain('rpn.upc IS NOT NULL');
-    expect(releases[0]!.text).toContain('rpn.upc IS DISTINCT FROM');
-    expect(releases[0]!.values).toEqual([
-      BUDGET,
-      WALMART,
-      SABRA_LABEL,
-      SABRA,
-      BUDGET,
-      PG_USER,
+    // Two statements per owner: a label belongs to one product at a time WITHIN
+    // one owner's rows, so the person's rows and the budget's are released
+    // separately (R2).
+    expect(releases).toHaveLength(4);
+    expect(releases.map((r) => r.owner)).toEqual([
+      'user',
+      'user',
+      'budget',
+      'budget',
     ]);
-    // A row with no code has nothing left to be found by, and the schema
-    // refuses a keyless row, so it goes.
-    expect(releases[1]!.text).toContain('DELETE FROM receipt_product_names');
-    expect(releases[1]!.text).toContain('rpn.upc IS NULL');
-    expect(releases[1]!.values).toEqual([
-      BUDGET,
-      WALMART,
-      SABRA_LABEL,
-      BUDGET,
-      PG_USER,
-    ]);
-    // Both releases carry the same atomic permission check as the write.
+    for (const [update, remove] of [
+      [releases[0]!, releases[1]!],
+      [releases[2]!, releases[3]!],
+    ]) {
+      // A row that also holds a code keeps its code and its name: the code is
+      // the stronger identity, so surrendering the label costs it nothing. The
+      // claiming code is excluded, because the upsert below updates that row.
+      expect(update.text).toContain('UPDATE receipt_product_names');
+      expect(update.text).toContain(
+        'SET merchant_normalized = NULL, abbreviation = NULL',
+      );
+      expect(update.text).toContain('rpn.upc IS NOT NULL');
+      expect(update.text).toContain('rpn.upc IS DISTINCT FROM');
+      expect(update.values).toEqual([
+        WALMART,
+        SABRA_LABEL,
+        SABRA,
+        BUDGET,
+        PG_USER,
+      ]);
+      // A row with no code has nothing left to be found by, and the schema
+      // refuses a keyless row, so it goes.
+      expect(remove.text).toContain('DELETE FROM receipt_product_names');
+      expect(remove.text).toContain('rpn.upc IS NULL');
+      expect(remove.values).toEqual([WALMART, SABRA_LABEL, BUDGET, PG_USER]);
+    }
+    // Every release carries the same atomic permission check as the write.
     for (const release of releases) {
       expect(release.text).toContain('FROM budget_access ba');
       expect(release.values).toContain(PG_USER);
@@ -433,27 +485,29 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     ]);
 
     const releases = memoryReleases();
-    // ONE statement: the coded holder gives the label up, and the row with no
-    // code is the conflict target the upsert renames in place, so deleting it
-    // would throw away the row the write is aiming at.
-    expect(releases).toHaveLength(1);
-    expect(releases[0]!.text).toContain('UPDATE receipt_product_names');
-    expect(releases[0]!.text).toContain(
-      'SET merchant_normalized = NULL, abbreviation = NULL',
-    );
-    expect(releases[0]!.text).toContain('rpn.upc IS NOT NULL');
-    // No code of its own, so no coded row is spared: `IS DISTINCT FROM NULL`
-    // holds for every one of them, where `<> NULL` would hold for none.
-    expect(releases[0]!.text).toContain('rpn.upc IS DISTINCT FROM');
-    expect(releases[0]!.values).toEqual([
-      BUDGET,
-      PUBLIX,
-      BEANS_LABEL,
-      null,
-      BUDGET,
-      PG_USER,
-    ]);
-    expect(releases[0]!.text).toContain('FROM budget_access ba');
+    // ONE statement per owner: the coded holder gives the label up, and the row
+    // with no code is the conflict target the upsert renames in place, so
+    // deleting it would throw away the row the write is aiming at.
+    expect(releases).toHaveLength(2);
+    expect(releases.map((r) => r.owner)).toEqual(['user', 'budget']);
+    for (const release of releases) {
+      expect(release.text).toContain('UPDATE receipt_product_names');
+      expect(release.text).toContain(
+        'SET merchant_normalized = NULL, abbreviation = NULL',
+      );
+      expect(release.text).toContain('rpn.upc IS NOT NULL');
+      // No code of its own, so no coded row is spared: `IS DISTINCT FROM NULL`
+      // holds for every one of them, where `<> NULL` would hold for none.
+      expect(release.text).toContain('rpn.upc IS DISTINCT FROM');
+      expect(release.values).toEqual([
+        PUBLIX,
+        BEANS_LABEL,
+        null,
+        BUDGET,
+        PG_USER,
+      ]);
+      expect(release.text).toContain('FROM budget_access ba');
+    }
   });
 
   it('a code-only correction displaces nothing', async () => {
@@ -466,7 +520,7 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
     ]);
 
     expect(memoryReleases()).toEqual([]);
-    expect(memoryInserts()).toHaveLength(1);
+    expect(memoryInserts()).toHaveLength(2);
   });
 
   it('a code-only correction never erases a label key already recorded', async () => {
@@ -478,13 +532,14 @@ describe('product name memory write path: the merchant + label key (I.2)', () =>
       { upc: SABRA, name: 'Sabra Hummus' },
     ]);
 
-    const [insert] = memoryInserts();
-    expect(insert!.text).toContain(
-      'merchant_normalized = COALESCE( EXCLUDED.merchant_normalized, receipt_product_names.merchant_normalized )',
-    );
-    expect(insert!.text).toContain(
-      'abbreviation = COALESCE( EXCLUDED.abbreviation, receipt_product_names.abbreviation )',
-    );
+    for (const insert of memoryInserts()) {
+      expect(insert.text).toContain(
+        'merchant_normalized = COALESCE( EXCLUDED.merchant_normalized, receipt_product_names.merchant_normalized )',
+      );
+      expect(insert.text).toContain(
+        'abbreviation = COALESCE( EXCLUDED.abbreviation, receipt_product_names.abbreviation )',
+      );
+    }
   });
 });
 
@@ -518,14 +573,19 @@ describe('product name memory write path: a name CLEARED (I.5, I9)', () => {
     ]);
 
     const releases = memoryReleases();
-    expect(releases).toHaveLength(1);
-    expect(releases[0]!.text).toContain('DELETE FROM receipt_product_names');
-    expect(releases[0]!.text).toContain('rpn.upc = ');
-    // The row that row carries its label with it, so the line stops resolving
-    // on either key at once - and the permission check is embedded in the
-    // statement, exactly as it is in the write.
-    expect(releases[0]!.values).toEqual([BUDGET, SABRA, BUDGET, PG_USER]);
-    expect(releases[0]!.text).toContain('FROM budget_access ba');
+    // A clear withdraws BOTH owners' answers: leaving the budget's row standing
+    // would put the name the person just deleted straight back on the next read.
+    expect(releases).toHaveLength(2);
+    expect(releases.map((r) => r.owner)).toEqual(['user', 'budget']);
+    for (const release of releases) {
+      expect(release.text).toContain('DELETE FROM receipt_product_names');
+      expect(release.text).toContain('rpn.upc = ');
+      // That row carries its label with it, so the line stops resolving on
+      // either key at once - and the permission check is embedded in the
+      // statement, exactly as it is in the write.
+      expect(release.values).toEqual([SABRA, BUDGET, PG_USER]);
+      expect(release.text).toContain('FROM budget_access ba');
+    }
     expect(memoryInserts()).toEqual([]);
   });
 
@@ -551,31 +611,35 @@ describe('product name memory write path: a name CLEARED (I.5, I9)', () => {
     ]);
 
     const releases = memoryReleases();
-    expect(releases).toHaveLength(2);
-    expect(releases[0]!.text).toContain('UPDATE receipt_product_names');
-    expect(releases[0]!.text).toContain(
-      'SET merchant_normalized = NULL, abbreviation = NULL',
-    );
-    expect(releases[0]!.text).toContain('rpn.upc IS NOT NULL');
-    // No code of its own, so every coded holder gives the label up: the clear
-    // has to reach the row that was ANSWERING for this line.
-    expect(releases[0]!.values).toEqual([
-      BUDGET,
-      PUBLIX,
-      BEANS_LABEL,
-      null,
-      BUDGET,
-      PG_USER,
+    expect(releases).toHaveLength(4);
+    expect(releases.map((r) => r.owner)).toEqual([
+      'user',
+      'user',
+      'budget',
+      'budget',
     ]);
-    expect(releases[1]!.text).toContain('DELETE FROM receipt_product_names');
-    expect(releases[1]!.text).toContain('rpn.upc IS NULL');
-    expect(releases[1]!.values).toEqual([
-      BUDGET,
-      PUBLIX,
-      BEANS_LABEL,
-      BUDGET,
-      PG_USER,
-    ]);
+    for (const [update, remove] of [
+      [releases[0]!, releases[1]!],
+      [releases[2]!, releases[3]!],
+    ]) {
+      expect(update.text).toContain('UPDATE receipt_product_names');
+      expect(update.text).toContain(
+        'SET merchant_normalized = NULL, abbreviation = NULL',
+      );
+      expect(update.text).toContain('rpn.upc IS NOT NULL');
+      // No code of its own, so every coded holder gives the label up: the clear
+      // has to reach the row that was ANSWERING for this line.
+      expect(update.values).toEqual([
+        PUBLIX,
+        BEANS_LABEL,
+        null,
+        BUDGET,
+        PG_USER,
+      ]);
+      expect(remove.text).toContain('DELETE FROM receipt_product_names');
+      expect(remove.text).toContain('rpn.upc IS NULL');
+      expect(remove.values).toEqual([PUBLIX, BEANS_LABEL, BUDGET, PG_USER]);
+    }
     expect(memoryInserts()).toEqual([]);
   });
 
@@ -606,6 +670,8 @@ describe('product name memory read path (S7b/S8/I.3)', () => {
     merchant: string | null;
     abbreviation: string | null;
     name: string;
+    /** True on the person's own row, false on the budget's (R2 precedence). */
+    mine?: boolean;
   }
 
   /** A repository whose memory read answers with `rows`, capturing the query
@@ -666,6 +732,128 @@ describe('product name memory read path (S7b/S8/I.3)', () => {
     expect(reads[0]!.values).toContain(PG_USER);
     expect(reads[0]!.values).toContainEqual([SABRA]);
     expect(reads[0]!.values).toContainEqual([SABRA_LABEL, BEANS_LABEL]);
+  });
+
+  it("reads BOTH owners, and the person's answer wins (R2, B4/B5)", async () => {
+    // The same product named twice: once by this person, once by the budget
+    // they share. The person corrected it, so the person's name is what they
+    // see - in this budget and in every other one they open (B4). The budget's
+    // row is what the OTHER members get, and what this person falls back to for
+    // a product they have never named themselves.
+    const { reads, receipts } = readingRepo([
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: null,
+        name: "The household's name",
+        mine: false,
+      },
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: null,
+        name: 'My own name',
+        mine: true,
+      },
+      {
+        upc: null,
+        merchant: WALMART,
+        abbreviation: BEANS_LABEL,
+        name: "The household's beans",
+        mine: false,
+      },
+    ]);
+
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [
+        { upc: SABRA, name: null, rawText: SABRA_RAW },
+        { upc: null, name: null, rawText: BEANS_RAW },
+      ],
+      WALMART,
+    );
+
+    expect(found.byCode.get(SABRA)).toBe('My own name');
+    // Per KEY, not per row: the budget still answers the label this person
+    // never corrected.
+    expect(found.byLabel.get(BEANS_LABEL)).toBe("The household's beans");
+    // Still ONE query, and it selects both owners under one membership check.
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.text).toContain('rpn.owner_user_id =');
+    expect(reads[0]!.text).toContain('rpn.owner_budget_id =');
+    expect(reads[0]!.text).toContain('(rpn.owner_user_id IS NOT NULL) AS mine');
+    expect(reads[0]!.text).toContain('FROM budget_access ba');
+  });
+
+  it("keeps the BUDGET'S own answers reachable apart from the merge (B5)", async () => {
+    // The merge above is what a person SEES. What may be WRITTEN into a row the
+    // whole household reads is narrower: only a correction made in THIS budget.
+    // So the read hands back both, and a caller that persists a resolved name
+    // (the parse worker, into `name_normalized`) takes this arm - without it,
+    // the person's private name is indistinguishable from the budget's once the
+    // two are merged, and the parse would store it for every member to read.
+    const { receipts } = readingRepo([
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: null,
+        name: "The household's name",
+        mine: false,
+      },
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: null,
+        name: 'My own name',
+        mine: true,
+      },
+      {
+        upc: null,
+        merchant: WALMART,
+        abbreviation: BEANS_LABEL,
+        name: 'My own beans',
+        mine: true,
+      },
+    ]);
+
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [
+        { upc: SABRA, name: null, rawText: SABRA_RAW },
+        { upc: null, name: null, rawText: BEANS_RAW },
+      ],
+      WALMART,
+    );
+
+    expect(found.byCode.get(SABRA)).toBe('My own name');
+    expect(found.budgetOwned.byCode.get(SABRA)).toBe("The household's name");
+    // A key only the PERSON has named is absent from the budget's arm entirely,
+    // rather than falling back to their answer.
+    expect(found.byLabel.get(BEANS_LABEL)).toBe('My own beans');
+    expect(found.budgetOwned.byLabel.get(BEANS_LABEL)).toBeUndefined();
+  });
+
+  it('falls back to the budget when the person has named nothing', async () => {
+    // Falsifies the test above: with no row of their own the person reads the
+    // budget's, so precedence is a preference and never a filter.
+    const { receipts } = readingRepo([
+      {
+        upc: SABRA,
+        merchant: WALMART,
+        abbreviation: null,
+        name: "The household's name",
+        mine: false,
+      },
+    ]);
+    const found = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [{ upc: SABRA, name: null, rawText: SABRA_RAW }],
+      WALMART,
+    );
+    expect(found.byCode.get(SABRA)).toBe("The household's name");
   });
 
   it("reads each row's OWN merchant, not just its keys (I7)", async () => {
@@ -1097,6 +1285,7 @@ describe('the save against the memory the read resolved (I.5, D-I5-c)', () => {
     );
 
     expect(memoryWrites()).toEqual([
+      [PG_USER, BEANS_STORED, PUBLIX, BEANS_LABEL, BUDGET, PG_USER],
       [BUDGET, BEANS_STORED, PUBLIX, BEANS_LABEL, BUDGET, PG_USER],
     ]);
   });
@@ -1206,6 +1395,6 @@ describe('the save against the memory the read resolved (I.5, D-I5-c)', () => {
       beansPayload(BEANS_STORED),
     );
 
-    expect(memoryWrites()).toHaveLength(1);
+    expect(memoryWrites()).toHaveLength(2);
   });
 });

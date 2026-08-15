@@ -31,6 +31,31 @@ export PATH="$HOME/.bun/bin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 2
 
+# ---- one gate run at a time ----
+# Two overlapping gate runs corrupt each other: the infra legs need the dev
+# Postgres and the emulator on one fixed port, and even a fast leg's build
+# competes for the same CPU and ports as a running e2e suite. One lock covers
+# BOTH classes deliberately, so a worker's fast gate cannot start while a wave's
+# --full gate is running.
+#
+# The gate re-executes itself under the wrapper rather than taking the lock
+# inline, so callers need no change and there is exactly ONE implementation of
+# the lock. NO --lock argument: it must use the wrapper's DEFAULT path, which is
+# the repository's common git directory, or this gate and an orchestrator-wrapped
+# gate would hold two different locks and never exclude each other. When the
+# orchestrator wraps this script, GATE_LOCK_ACTIVE is already set and the block
+# below is skipped (.claude/skills/build-parallel/files/gate-lock.mjs, installed from
+# ../parallel-slices). Proven by scripts/dev/gate-lock.test.mjs.
+# Do NOT export GATE_LOCK_ACTIVE here. The wrapper sets it for the command it
+# runs, which is what stops the re-exec below from recursing. Exporting it first
+# tells the wrapper it is already inside a lock, so it skips acquiring and this
+# gate runs unlocked: it did, silently, until a test looked for the lock file.
+if [ -z "${GATE_LOCK_ACTIVE:-}" ]; then
+  exec node "$ROOT/.claude/skills/build-parallel/files/gate-lock.mjs" \
+    --label "loop-gate ${*:-}" \
+    -- bash "$0" "$@"
+fi
+
 FULL=0
 BASE="HEAD"
 while [ $# -gt 0 ]; do
@@ -40,6 +65,16 @@ while [ $# -gt 0 ]; do
     *) echo "unknown arg: $1"; exit 2 ;;
   esac
 done
+
+# The mobile version bump belongs to what SHIPS, not to every build that happens.
+# In a parallel run each worker builds in its own worktree, so an automatic bump
+# per build has every worker editing one file and every wave colliding on it.
+#
+# NO gate run bumps, not even --full: a migration slice must run --full IN THE
+# WORKER, so keying the skip on --full still had every migration worker bumping.
+# apps/mobile/package.json moved five patches during one wave that way. The bump
+# is wave-close.sh's alone, and it does it explicitly before calling this.
+export SKIP_VERSION_INCREMENT=1
 
 FAILED=0
 fail() { echo "❌ $1"; FAILED=1; }
@@ -140,6 +175,34 @@ else
   fail "secret scan - credential in slice diff (STOP: rotate + remove, or allowlist a true false-positive)"
 fi
 bash "$ROOT/scripts/dev/dep-audit.sh" "$BASE" || true   # warn-only: never fails the gate
+
+# ---- G8  slice-plan graph: parallel-safety of any plan this slice changed ----
+# Cheap (tens of milliseconds) and it refuses the one mistake that makes a
+# parallel wave unsafe: two slices in one wave touching the same path. Self-tests
+# first, on the same principle as diff-coverage: a checker nobody falsified might
+# approve anything.
+hr "G8  slice-plan graph"
+PLAN_CHECK=".claude/skills/compile-slice-plan/files/plan-check.mjs"
+PLANS_CHANGED="$(echo "$CHANGED" | grep -E '^docs/plans/.*\.md$' || true)"
+if [ -z "$PLANS_CHANGED" ]; then
+  pass "no slice plan changed"
+else
+  if ! node --test "$ROOT/scripts/dev/plan-check.test.mjs" >/dev/null 2>&1; then
+    fail "plan-check self-test failed (scripts/dev/plan-check.test.mjs)"
+  else
+    G8_BAD=0
+    for planfile in $PLANS_CHANGED; do
+      grep -q '```json plan-graph' "$planfile" 2>/dev/null || continue
+      MS="$(grep -oE 'docs/plans/[0-9a-zA-Z.-]*milestone\.md' "$planfile" | head -1 || true)"
+      if [ -n "$MS" ] && [ -f "$MS" ]; then
+        node "$ROOT/$PLAN_CHECK" "$planfile" --milestone "$MS" || G8_BAD=1
+      else
+        node "$ROOT/$PLAN_CHECK" "$planfile" || G8_BAD=1
+      fi
+    done
+    [ "$G8_BAD" = "0" ] && pass "slice-plan graph" || fail "slice-plan graph"
+  fi
+fi
 
 # ---- G3 / G4  infra legs (only with --full) ----
 if [ "$FULL" = "1" ]; then

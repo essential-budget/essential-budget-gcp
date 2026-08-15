@@ -16,13 +16,17 @@ import {
   computeReceiptFingerprint,
   normalizeReceiptParseOutput,
   normalizeUpcDigits,
-  readPrintedTaxability,
+  readPrintedTaxMarks,
+  corroborateTaxability,
+  type ReceiptPrintedTaxBlock,
   stripCodeFromName,
   receiptParseResultSchema,
   stripBoundsForGemini,
   PARSE_CONFIDENCE_THRESHOLD,
+  receiptParseLineSchema,
   type ReceiptParseResult,
 } from '../receipt-parse.schema';
+import { RECEIPT_RAW_TEXT_MAX_LENGTH } from '../receipt-line-wrap';
 import { STUB_PARSE_DEFAULT } from '../receipt-parse.stub';
 import { assessBrandConsistency } from '../receipt-product-identity';
 import { normalizeCanonicalProduct, priceReceiptLine } from '@my-eb-app/shared';
@@ -48,12 +52,16 @@ const receiptParseUpdateUsageErrorMock = mock(
   async (..._args: unknown[]) => {},
 );
 const receiptParseFindDuplicateMock = mock(async (..._args: unknown[]) => null);
-/** The per-budget name memory read (S7b/I.3). Empty under both keys by
- * default: these tests are about the parse itself, and the memory's own
- * behaviour is covered in receipt-name-memory tests. */
+/** The per-budget name memory read (S7b/I.3). Empty under both keys and both
+ * owners by default: these tests are about the parse itself, and the memory's
+ * own behaviour is covered in receipt-name-memory tests. */
 const receiptParseRememberedNamesMock = mock(async (..._args: unknown[]) => ({
   byCode: new Map<string, string>(),
   byLabel: new Map<string, string>(),
+  budgetOwned: {
+    byCode: new Map<string, string>(),
+    byLabel: new Map<string, string>(),
+  },
 }));
 const receiptParseCompleteMock = mock(async (..._args: unknown[]) => ({
   schId: null,
@@ -1153,152 +1161,636 @@ describe('refusing to guess a pack count (D7, S6)', () => {
   });
 });
 
-describe('per-line taxability (D-072)', () => {
-  // A Walmart line prints TWO independent marks: a food / SNAP flag between the
-  // code and the price, and the real tax code after the price. The prompt used
-  // to define taxability as "T = taxable, F = not", so the model read the food
-  // column - which agrees with taxability only in a state that does not tax
-  // groceries, and disagrees on every food line in one that does.
-  const PRINTED: Array<[string, boolean | null, string]> = [
-    // The receipt that opened the defect, verbatim.
-    ['DISPSTORBAGS 194346136460 2.96 X', true, 'no food flag, taxed'],
-    ['SBR 8OZ PN 040822346130 F 2.97 N', false, 'food flag then tax code'],
-    ['PINEAPPLE 744300887036 F 1.89 O', false, 'zero-rated food'],
-    ['CASCADE GEL 037000338400 6.94 X', true, 'non-grocery, taxed'],
-    ['2.34 lb @ 0.58 /lb 1.36 O', false, 'weighed line continuation'],
-    // The classic two-letter notation the old prompt described.
-    ['COKE 3.50 T', true, 'T/F pair, taxed'],
-    ['MILK 3.48 F', false, 'T/F pair, not taxed'],
-    ['SOAP 2.96X', true, 'code printed against the price'],
-    ['SOAP 2.96 x', true, 'lower-cased code'],
-    ['PANE 12,50 T', true, 'comma decimal separator'],
-    // Nothing that is not a tax code may read as one.
-    ['SODA 1.99 A', null, 'rate-class letter is not evidence'],
-    ['BURGER 18.00', null, 'no code printed'],
-    ['CHIPS 2.99 EA', null, 'a unit suffix is not a code'],
-    ['KLX FCL TISS 4X', null, 'a pack size is not a code'],
-    ['BANANAS 000000004011 F', null, 'the food flag alone is not a tax code'],
-    ['TOTAL 60.01', null, 'a total is not a line'],
-  ];
+describe("taxability corroborated by the receipt's own tax arithmetic (E.1, D-072)", () => {
+  // Every amount, mark and tax figure below is copied from the transcriptions
+  // in `docs/plans/2026-08-11-receipt-fixture-ground-truth.md`, which is the
+  // committed record of what these receipts print. Nothing here is re-read from
+  // a photograph, reconstructed from a parse, or rounded.
 
-  for (const [rawText, expected, why] of PRINTED) {
-    it(`reads "${rawText}" as ${String(expected)} (${why})`, () => {
-      expect(readPrintedTaxability(rawText)).toBe(expected);
-    });
+  interface PrintedLine {
+    text: string;
+    cents: number;
+    taxable: boolean | null;
+    discount?: boolean;
   }
 
-  it('reads nothing from a non-string rawText', () => {
-    expect(readPrintedTaxability(null)).toBeNull();
-    expect(readPrintedTaxability(42)).toBeNull();
-    expect(readPrintedTaxability(undefined)).toBeNull();
-  });
-
-  const parseTaxability = (
-    over: Record<string, unknown>,
-  ): boolean | null | undefined => {
-    const normalized = normalizeReceiptParseOutput({
-      ...STUB_PARSE_DEFAULT,
-      lineItems: [{ ...STUB_PARSE_DEFAULT.lineItems[0], ...over }],
+  const corroborate = (
+    lines: PrintedLine[],
+    taxCents: number | null,
+    printedTaxBlocks: ReceiptPrintedTaxBlock[] = [],
+  ) =>
+    corroborateTaxability({
+      taxCents,
+      printedTaxBlocks,
+      lineItems: lines.map((line) => ({
+        rawText: line.text,
+        totalPriceCents: line.cents,
+        isDiscount: line.discount === true,
+        isTaxable: line.taxable,
+      })),
     });
-    const parsed = receiptParseResultSchema.safeParse(normalized);
-    expect(parsed.success).toBe(true);
-    return parsed.success ? parsed.data.lineItems[0].isTaxable : undefined;
-  };
 
-  it('withdraws a taxability the printed line contradicts', () => {
-    // The defect, in a state that taxes groceries: the model reads the `F`
-    // before the price and reports "not taxed" on a line the register taxed.
-    // The answer cannot be trusted, so the line records nothing rather than a
-    // wrong value the tax report would total up.
-    expect(
-      parseTaxability({
-        rawText: 'GV 2% MLK GAL 078742021126 F 3.18 X',
-        isTaxable: false,
-      }),
-    ).toBeNull();
-    expect(
-      parseTaxability({ rawText: 'CASCADE GEL 6.94 N', isTaxable: true }),
-    ).toBeNull();
-  });
+  describe('reads the printed marks as opaque tokens', () => {
+    const MARKS: Array<[string, string[] | null, string]> = [
+      ['COKE 3.50 T', ['T'], 'the classic single mark'],
+      [
+        'HONEST KIDS STRWBY 4.49 T F',
+        ['F', 'T'],
+        'Publix prints TWO marks after one price; the old reader required exactly one and went inert',
+      ],
+      [
+        '#000773173 ARMY-STAR-SL 19.99 P',
+        ['P'],
+        'AutoZone prints a letter no table knew, and a token needs no dictionary',
+      ],
+      [
+        'SBR 8OZ PN 040822346130 F 2.97 N',
+        ['N'],
+        'D-072: the food / SNAP flag prints BEFORE the price and is not the mark',
+      ],
+      [
+        '$10  Off Order 10.00-T',
+        ['T'],
+        "Fry's order-level reduction: the trailing minus belongs to the amount",
+      ],
+      ['SOAP 2.96X', ['X'], 'printed against the price'],
+      ['GLAC ZERO SNE WTER 1.99 B', ['B'], "Fry's non-taxable mark"],
+      ['EMP REWARDS NP 0.00 F', ['F'], 'a mid-column code is not the mark'],
+      ['RECYCLED PAPER TOWEL 12.99 M', ['M'], "Sprouts' taxable mark"],
+      ['PANE 12,50 T', ['T'], 'comma decimal separator'],
+      [
+        'T WRAP ORG SOUTHWEST CHICK $5.99',
+        null,
+        "Trader Joe's prints its mark to the LEFT of the description",
+      ],
+      [
+        '017021939 MSC PEASANT T $19.99',
+        null,
+        'Target prints its mark between the description and the price',
+      ],
+      ['CHIPS 2.99 EA', null, 'a unit is not a mark'],
+      ['KLX FCL TISS 4X', null, 'a pack size is not a mark'],
+      ['BURGER DELUXE 18.00', null, 'nothing printed after the price'],
+      ['BANANAS 000000004011 F', null, 'the food flag alone, with no price'],
+      ['TOTAL 60.01', null, 'a total is not a line'],
+    ];
 
-  it('keeps a taxability the printed line agrees with', () => {
-    expect(
-      parseTaxability({
-        rawText: 'SBR 8OZ PN 040822346130 F 2.97 N',
-        isTaxable: false,
-      }),
-    ).toBe(false);
-    expect(
-      parseTaxability({
-        rawText: 'DISPSTORBAGS 194346136460 2.96 X',
-        isTaxable: true,
-      }),
-    ).toBe(true);
-  });
+    for (const [rawText, expected, why] of MARKS) {
+      it(`reads "${rawText}" as ${JSON.stringify(expected)} (${why})`, () => {
+        expect(readPrintedTaxMarks(rawText)).toEqual(expected);
+      });
+    }
 
-  it('keeps the model answer when the line prints no code it can read', () => {
-    // Most receipts print no per-line tax code at all, and an unrecognized
-    // letter is not evidence either. Neither is a reason to discard a read.
-    expect(
-      parseTaxability({ rawText: 'BURGER DELUXE 18.00', isTaxable: true }),
-    ).toBe(true);
-    expect(parseTaxability({ rawText: 'SODA 1.99 A', isTaxable: false })).toBe(
-      false,
-    );
-  });
-
-  it('never supplies a taxability the model did not report', () => {
-    // Detection only: the notation table exists to contradict an answer, not to
-    // author one. Reading `X` as "taxed" for every register would be the
-    // merchant-specific mapping this contract deliberately does not make.
-    expect(
-      parseTaxability({ rawText: 'DISPSTORBAGS 2.96 X', isTaxable: null }),
-    ).toBeNull();
-  });
-
-  it('rejects a transcribed code instead of storing it as a truthy value', () => {
-    const codeInsteadOfBoolean = normalizeReceiptParseOutput({
-      ...STUB_PARSE_DEFAULT,
-      lineItems: [{ ...STUB_PARSE_DEFAULT.lineItems[0], isTaxable: 'X' }],
+    it('reads nothing from a non-string rawText', () => {
+      expect(readPrintedTaxMarks(null)).toBeNull();
+      expect(readPrintedTaxMarks(42)).toBeNull();
+      expect(readPrintedTaxMarks(undefined)).toBeNull();
     });
-    expect(
-      receiptParseResultSchema.safeParse(codeInsteadOfBoolean).success,
-    ).toBe(false);
   });
 
-  it('writes the interpreted taxability onto every stored line', async () => {
-    receiptParseCompleteMock.mockClear();
-    await receiptParseService.runReceiptParse({
-      receiptId: '11111111-1111-4111-8111-111111111111',
-      budgetId: '22222222-2222-4222-8222-222222222222',
-      pgUserId: '33333333-3333-4333-8333-333333333333',
-      firebaseUid: 'firebase-user',
-      correlationId: 'receipt-correlation',
-      imagePath: 'unused.jpg',
-      imageSha256: 'fixture-sha',
-      imageBase64: 'fixture-image',
+  describe('prefers the base and rate the receipt prints (rule 1)', () => {
+    // Trader Joe's, Glendale AZ. Two printed tax blocks, each naming its own
+    // base and rate, and the two bases partition the basket exactly: 114.58 +
+    // 5.99 is the 120.57 the 21 lines sum to. So EVERY line was taxed, most of
+    // them at 2.5%, and the lone `T` mark says which rate applied - not whether
+    // tax applied. It prints that mark to the LEFT of the description, where
+    // nothing this code reads can see it, which is the point: the money settles
+    // the receipt on its own.
+    const TRADER_JOES: Array<[string, number]> = [
+      ['CALAMARI CRISPY BATTERED $6.49', 649],
+      ['CHICKEN CHOW MEIN $5.49', 549],
+      ['BREADED FISH STICKS $5.99', 599],
+      ['PIZZA BIANCA $4.99', 499],
+      ['SPAGHETTI WITH MEAT SAUC $4.49', 449],
+      ['SPINACH & ARTICHOKE DIP $3.79', 379],
+      ['FRENCH ONION SOUP $10.98', 1098],
+      ['BEEF TAMALES $4.49', 449],
+      ['CHEESEBURGERS MINI $4.49', 449],
+      ['T WRAP ORG SOUTHWEST CHICK $5.99', 599],
+      ['SIDE PEANUT UDON NOODLE $4.99', 499],
+      ['SIDE LEMON BASIL PASTA S $9.98', 998],
+      ['PEPPERONI PIZZA MAC & CH $3.49', 349],
+      ['SUSHI VEGETARIAN ROLL $5.99', 599],
+      ['MEAL GARLIC NOODLES & SA $2.49', 249],
+      ['MEAL RED CURRY NOODLES & $2.49', 249],
+      ['MEAL PEANUT SATAY NOODLE $2.49', 249],
+      ['FTO WAKE UP BLEND COFFEE $18.99', 1899],
+      ['PEANUT BUTTER CUPS DARK $5.99', 599],
+      ['TARTAR SAUCE SQUEEZE $3.49', 349],
+      ['TORTILLA ROLLED CHILI LI $2.99', 299],
+    ];
+    const TRADER_JOES_BLOCKS: ReceiptPrintedTaxBlock[] = [
+      { baseCents: 11458, ratePercent: 2.5, taxCents: 286 },
+      { baseCents: 599, ratePercent: 9.2, taxCents: 55 },
+    ];
+    const traderJoes = (taxable: (cents: number) => boolean): PrintedLine[] =>
+      TRADER_JOES.map(([text, cents]) => ({
+        text,
+        cents,
+        taxable: taxable(cents),
+      }));
+
+    it('two printed blocks partition the basket, so every line is taxed', () => {
+      const lines = traderJoes(() => true);
+      expect(lines.reduce((sum, line) => sum + line.cents, 0)).toBe(12057);
+
+      const { taxability, reasons } = corroborate(
+        lines,
+        341,
+        TRADER_JOES_BLOCKS,
+      );
+      expect(reasons).toEqual([]);
+      expect(taxability).toEqual(lines.map(() => true));
     });
-    const lines = (
-      receiptParseCompleteMock.mock.calls[0] as unknown[]
-    )[4] as Array<{ taxable: boolean | null }>;
-    expect(lines.map((stored) => stored.taxable)).toEqual(
-      STUB_PARSE_DEFAULT.lineItems.map((line) => line.isTaxable),
-    );
-    expect(lines.map((stored) => stored.taxable)).toEqual([false, false, true]);
+
+    it('the naive reading - only the marked line - is withheld against the printed bases', () => {
+      // 5.99 is a real printed base on this receipt, but it is only one of the
+      // two, and the other one is 114.58 of taxed groceries. Reading the mark
+      // as "taxable / not taxable" throws that away.
+      const { taxability, reasons } = corroborate(
+        traderJoes((cents) => cents === 599),
+        341,
+        TRADER_JOES_BLOCKS,
+      );
+      expect(reasons).toEqual(['printed-base']);
+      expect(taxability.every((value) => value === null)).toBe(true);
+    });
+
+    it('one base printed once per jurisdiction is one base, not three (Sprouts, Phoenix)', () => {
+      // The Tax Report prints 30.97 three times, for state, county and city,
+      // and the three `M` lines are 12.99 + 1.99 + 15.99 = 30.97 exactly.
+      // Adding the three printed bases together would look for 92.91 and
+      // withdraw a receipt that reconciles to the cent.
+      const lines: PrintedLine[] = [
+        ['ORG LIME SQUEEZE 1.29', 129],
+        ['ORGANIC BANANAS 1.84', 184],
+        ['ALPINE SPRING WATER 6.99', 699],
+        ['APL & BLUBRY BABY FD 2.79', 279],
+        ['APL & BLUBRY BABY FD 2.79', 279],
+        ['APL & BLUBRY BABY FD 2.79', 279],
+        ['APL & BLUBRY BABY FD 2.79', 279],
+        ['PEPPERMINT MINTS 3.29', 329],
+        ['PEPPERMINT MINTS 3.29', 329],
+        ['DR GOODWIN TONIC 2.00', 200],
+        ['DR GOODWIN TONIC 2.00', 200],
+        ['DR GOODWIN TONIC 2.00', 200],
+        ['ORGANIC WHOLE MILK 6.99', 699],
+        ['SWT CRM COCO CREAMER 6.99', 699],
+        ['MACARONI SALAD 6.99', 699],
+        ['SMKD MZZARELLA PASTA 6.44', 644],
+        ['SPICY TUNA ROLL 6.00', 600],
+        ['STRAWBERRY MOCHI 3.95', 395],
+        ['VEGGIE ROLL 5.00', 500],
+        ['CRNCHY PEANUT BUTTER 3.99', 399],
+        ['RECYCLED PAPER TOWEL 12.99 M', 1299],
+        ['PEPPERONI QUESADILLA 3.99', 399],
+        ['SWT & SAVORY NOODLES 5.99', 599],
+        ['STRWBRRY ECOPOUF 1.99 M', 199],
+        ['VANILLA BODY WASH 15.99 M', 1599],
+      ].map(([text, cents]) => ({
+        text: text as string,
+        cents: cents as number,
+        taxable: (text as string).endsWith(' M'),
+      }));
+      expect(lines.reduce((sum, line) => sum + line.cents, 0)).toBe(12116);
+
+      const blocks: ReceiptPrintedTaxBlock[] = [
+        { baseCents: 3097, ratePercent: null, taxCents: 173 },
+        { baseCents: 3097, ratePercent: null, taxCents: 22 },
+        { baseCents: 3097, ratePercent: null, taxCents: 87 },
+      ];
+      const { taxability, reasons } = corroborate(lines, 282, blocks);
+      expect(reasons).toEqual([]);
+      expect(taxability.filter((value) => value === true)).toHaveLength(3);
+    });
+  });
+
+  describe('what a reduction does to the base (rules 2 and 3)', () => {
+    // Fry's, Phoenix AZ. The printed line amounts are ALREADY net of the `SC`
+    // savings ledger printed beneath them: they sum to 158.21, and 158.21 +
+    // 3.30 is the printed 161.51 with nothing subtracted. The three `T` lines
+    // are 36.31, and 36.31 at the 9.1% the Sprouts receipt prints one day
+    // later for the same metropolitan area is 3.3042, printed 3.30.
+    const FRYS_PHOENIX: PrintedLine[] = [
+      { text: 'YELLOWSTONE MAC CH 6.74 B', cents: 674, taxable: false },
+      { text: 'YELLOWSTONE PASTA 6.29 B', cents: 629, taxable: false },
+      { text: 'YELLOWSTONE PASTA 4.94 B', cents: 494, taxable: false },
+      { text: 'DEVOUR BIG BOWL 4.99 B', cents: 499, taxable: false },
+      { text: 'REDS BURRITO V 2.20 B', cents: 220, taxable: false },
+      { text: 'REDS BURRITO V 2.20 B', cents: 220, taxable: false },
+      { text: 'REDS BURRITO V 2.20 B', cents: 220, taxable: false },
+      { text: 'TUCSON TAMALE 3.49 B', cents: 349, taxable: false },
+      { text: 'TUCSON TAMALE 3.49 B', cents: 349, taxable: false },
+      { text: 'REDS BURRITO V 2.20 B', cents: 220, taxable: false },
+      { text: 'REDS BURRITO V 2.20 B', cents: 220, taxable: false },
+      { text: 'CHEDDARS GIFT CARD 50.00', cents: 5000, taxable: false },
+      { text: 'CONVENTIONAL 11.21 T', cents: 1121, taxable: true },
+      { text: 'OLIPOP VINTAGE 8.99 B', cents: 899, taxable: false },
+      { text: 'OLIPOP VINTAGE 8.99 B', cents: 899, taxable: false },
+      { text: 'OLIPOP  ROOT BEER 8.99 B', cents: 899, taxable: false },
+      { text: 'MR BBQ BAMBOO SKWR V 2.62 T', cents: 262, taxable: true },
+      { text: 'GLAC ZERO SNE WTER 1.99 B', cents: 199, taxable: false },
+      { text: 'THERMOS FOOD JAR 22.48 T', cents: 2248, taxable: true },
+      { text: 'OLIPOP ROOT BEER V 2.00 B', cents: 200, taxable: false },
+      { text: 'EMP REWARDS NP 0.00 F', cents: 0, taxable: false },
+    ];
+    /** The `SC` ledger printed under the three taxed lines, as the model would
+     * emit it if it mistook an informational line for a reduction. */
+    const FRYS_LEDGER: PrintedLine[] = [
+      {
+        text: 'EMPLOYEE 15% HOME   2.24',
+        cents: 224,
+        taxable: null,
+        discount: true,
+      },
+      {
+        text: 'EMPLOYEE BONUS HM   1.50',
+        cents: 150,
+        taxable: null,
+        discount: true,
+      },
+      {
+        text: 'YOUR SAVINGS        1.50',
+        cents: 150,
+        taxable: null,
+        discount: true,
+      },
+      {
+        text: 'EMPLOYEE BONUS HM   0.35',
+        cents: 35,
+        taxable: null,
+        discount: true,
+      },
+      {
+        text: 'EMPLOYEE 15% HOME   0.52',
+        cents: 52,
+        taxable: null,
+        discount: true,
+      },
+      {
+        text: 'EMPLOYEE BONUS HM   3.01',
+        cents: 301,
+        taxable: null,
+        discount: true,
+      },
+      {
+        text: 'EMPLOYEE 15% HOME   4.50',
+        cents: 450,
+        taxable: null,
+        discount: true,
+      },
+    ];
+
+    it('a per-line savings ledger is not subtracted from the base again', () => {
+      expect(FRYS_PHOENIX.reduce((sum, line) => sum + line.cents, 0)).toBe(
+        15821,
+      );
+      const { taxability, reasons } = corroborate(
+        [...FRYS_PHOENIX, ...FRYS_LEDGER],
+        330,
+        [{ baseCents: null, ratePercent: null, taxCents: 330 }],
+      );
+      expect(reasons).toEqual([]);
+      expect(taxability.filter((value) => value === true)).toHaveLength(3);
+    });
+
+    it('subtracting it a second time implies a rate no register charges', () => {
+      // The reading this slice reversed: the base becomes 22.69 against a
+      // printed 3.30, which is 14.5%. The receipt is not anomalous; the
+      // subtraction was.
+      const { taxability, reasons } = corroborate(
+        [
+          ...FRYS_PHOENIX,
+          ...FRYS_LEDGER.map((line) => ({ ...line, taxable: true })),
+        ],
+        330,
+        [{ baseCents: null, ratePercent: null, taxCents: 330 }],
+      );
+      expect(reasons).toEqual(['implausible-rate']);
+      expect(taxability.every((value) => value === null)).toBe(true);
+    });
+
+    // Fry's, Anthem AZ: the same register format, a different jurisdiction, and
+    // an ORDER-LEVEL reduction that carries a tax mark. 53.61 - 10.00 = 43.61
+    // at 6.3% is the printed 2.75; the undiscounted 53.61 would be 3.38.
+    const FRYS_ANTHEM = (discountTaxable: boolean | null): PrintedLine[] => [
+      { text: 'ST CUTLERY 3.29 T', cents: 329, taxable: true },
+      { text: 'ST BOWLS 5.79 T', cents: 579, taxable: true },
+      { text: 'KRO PLST CUP 5.99 T', cents: 599, taxable: true },
+      { text: 'BLOOM RT BR FLOAT V 2.00 B', cents: 200, taxable: false },
+      { text: 'BLOOM RT BR FLOAT V 2.00 B', cents: 200, taxable: false },
+      { text: 'ST BOWLS 5.79 T', cents: 579, taxable: true },
+      { text: 'ST DSSRT APPTZR PL 4.99 T', cents: 499, taxable: true },
+      { text: 'ST 10INCH DINNER 4.99 T', cents: 499, taxable: true },
+      { text: 'ST 10INCH DINNER 4.99 T', cents: 499, taxable: true },
+      { text: 'ST PLATTERS 5.79 T', cents: 579, taxable: true },
+      { text: 'KRO CLEAR CUTLERY 11.99 T', cents: 1199, taxable: true },
+      {
+        text: '$10  Off Order 10.00-T',
+        cents: 1000,
+        taxable: discountTaxable,
+        discount: true,
+      },
+    ];
+
+    it('an order-level reduction carrying a tax mark moves the base', () => {
+      const lines = FRYS_ANTHEM(true);
+      const { taxability, reasons } = corroborate(lines, 275, [
+        { baseCents: null, ratePercent: null, taxCents: 275 },
+      ]);
+      expect(reasons).toEqual([]);
+      expect(taxability[11]).toBe(true);
+      // 43.61 and not 53.61. Had this register printed its rate the way
+      // AutoZone and Walmart print theirs, the undiscounted basket would be
+      // refused outright: 53.61 at 6.3% is 3.38, and 2.75 is what the paper
+      // says. (`taxable: null` on the reduction, so this measures the base and
+      // not the mark check, which the next test covers.)
+      const undiscounted = corroborate(FRYS_ANTHEM(null), 275, [
+        { baseCents: null, ratePercent: 6.3, taxCents: 275 },
+      ]);
+      expect(undiscounted.reasons).toEqual(['printed-rate']);
+    });
+
+    it('leaving that reduction untaxed contradicts the mark it prints', () => {
+      const { reasons, taxability } = corroborate(FRYS_ANTHEM(false), 275, []);
+      expect(reasons[0]).toBe('printed-marks-contradict');
+      expect(taxability.every((value) => value === null)).toBe(true);
+    });
+
+    it('a reduction on an all-taxable basket moves the base (AutoZone)', () => {
+      // AutoZone prints no mark on its discount, and taxes a DISCOUNTED
+      // SUBTOTAL: 19.99 - 2.00 = 17.99 at the 7.000% it prints is 1.2593.
+      // There is nothing else on the receipt the 2.00 could have reduced.
+      const lines: PrintedLine[] = [
+        {
+          text: '#000773173 ARMY-STAR-SL 19.99 P',
+          cents: 1999,
+          taxable: true,
+        },
+        {
+          text: 'Courtesy DISCOUNT: 10.00a DISCOUNT AMOUNT -$2.00',
+          cents: 200,
+          taxable: null,
+          discount: true,
+        },
+      ];
+      const { reasons } = corroborate(lines, 126, [
+        { baseCents: null, ratePercent: 7, taxCents: 126 },
+      ]);
+      expect(reasons).toEqual([]);
+      // Taxing the undiscounted 19.99 would print 1.40, and does not.
+      expect(Math.round((1999 * 7) / 100)).toBe(140);
+    });
+  });
+
+  describe('withholds rather than asserts (rule 5)', () => {
+    it("withdraws the D-072 food-flag reading against the receipt's printed rate", () => {
+      // The Walmart golden fixture, in a state that taxes groceries: the model
+      // reads the `F` printed before the price and calls every food line
+      // untaxed. The receipt prints its own rate, and 38.56 at 7.000% is 2.70,
+      // not the 4.01 a fully taxed 57.31 basket printed.
+      const lines: PrintedLine[] = [
+        { text: 'DISPSTORBAGS 194346136460 2.96 X', cents: 296, taxable: true },
+        {
+          text: 'SBR 8OZ PN 040822346130 F 2.97 N',
+          cents: 297,
+          taxable: false,
+        },
+        { text: 'CASCADE GEL 037000338400 6.94 X', cents: 694, taxable: true },
+        {
+          text: 'GV WHT BREAD 078742370712 F 1.42 O',
+          cents: 142,
+          taxable: false,
+        },
+      ];
+      const { taxability, reasons } = corroborate(lines, 149, [
+        { baseCents: null, ratePercent: 7, taxCents: 149 },
+      ]);
+      expect(reasons).toEqual(['printed-rate']);
+      expect(taxability).toEqual([null, null, null, null]);
+    });
+
+    it('never authors a taxability the model did not report', () => {
+      // Detection only. The arithmetic exists to contradict an answer, never to
+      // supply one: a receipt whose every line reads null stays null, however
+      // well the money would have fitted.
+      const { taxability, reasons } = corroborate(
+        [
+          { text: 'DISPSTORBAGS 2.96 X', cents: 296, taxable: null },
+          { text: 'MILK 3.48 F', cents: 348, taxable: null },
+        ],
+        21,
+        [],
+      );
+      expect(taxability).toEqual([null, null]);
+      expect(reasons).toEqual(['no-taxable-base']);
+    });
+
+    it('withdraws when the receipt charged tax and the claim taxes nothing', () => {
+      const { taxability, reasons } = corroborate(
+        [
+          { text: 'DISPSTORBAGS 2.96 X', cents: 296, taxable: false },
+          { text: 'MILK 3.48 F', cents: 348, taxable: false },
+        ],
+        21,
+        [],
+      );
+      expect(reasons).toEqual(['no-taxable-base']);
+      expect(taxability).toEqual([null, null]);
+    });
+
+    it('withdraws when the claim taxes lines on a receipt that printed no tax', () => {
+      const { taxability, reasons } = corroborate(
+        [{ text: 'DRIP COFFEE 4.00 N', cents: 400, taxable: true }],
+        0,
+        [],
+      );
+      expect(reasons).toEqual(['no-printed-tax']);
+      expect(taxability).toEqual([null]);
+    });
+
+    it('leaves a tax-free receipt alone', () => {
+      const { taxability, reasons } = corroborate(
+        [{ text: 'DRIP COFFEE 4.00 N', cents: 400, taxable: false }],
+        0,
+        [],
+      );
+      expect(reasons).toEqual([]);
+      expect(taxability).toEqual([false]);
+    });
+  });
+
+  describe('the parse seam applies it', () => {
+    const parseTaxability = (
+      lines: Array<Record<string, unknown>>,
+      over: Record<string, unknown> = {},
+    ): Array<boolean | null | undefined> => {
+      const normalized = normalizeReceiptParseOutput({
+        ...STUB_PARSE_DEFAULT,
+        ...over,
+        lineItems: lines.map((line, index) => ({
+          ...STUB_PARSE_DEFAULT.lineItems[0],
+          lineNo: index + 1,
+          ...line,
+        })),
+      });
+      const parsed = receiptParseResultSchema.safeParse(normalized);
+      expect(parsed.success).toBe(true);
+      return parsed.success
+        ? parsed.data.lineItems.map((line) => line.isTaxable)
+        : [];
+    };
+
+    it('withdraws through the seam the live path uses', () => {
+      expect(
+        parseTaxability(
+          [
+            {
+              rawText: 'DISPSTORBAGS 194346136460 2.96 X',
+              totalPriceCents: 296,
+              isTaxable: true,
+            },
+            {
+              rawText: 'GV WHT BREAD 078742370712 F 1.42 X',
+              totalPriceCents: 142,
+              isTaxable: false,
+            },
+          ],
+          {
+            taxCents: 31,
+            printedTaxBlocks: [
+              { baseCents: null, ratePercent: 7, taxCents: 31 },
+            ],
+          },
+        ),
+      ).toEqual([null, null]);
+    });
+
+    it('keeps a claim the receipt supports', () => {
+      expect(
+        parseTaxability(
+          [
+            {
+              rawText: 'DISPSTORBAGS 194346136460 2.96 X',
+              totalPriceCents: 296,
+              isTaxable: true,
+            },
+            {
+              rawText: 'GV WHT BREAD 078742370712 F 1.42 O',
+              totalPriceCents: 142,
+              isTaxable: false,
+            },
+          ],
+          {
+            taxCents: 21,
+            printedTaxBlocks: [
+              { baseCents: 296, ratePercent: 7, taxCents: 21 },
+            ],
+          },
+        ),
+      ).toEqual([true, false]);
+    });
+
+    it('reads past a malformed printed tax block instead of throwing', () => {
+      // The repair seam runs BEFORE validation, so `printedTaxBlocks` can hold
+      // anything at all. A junk entry is skipped and the readable block still
+      // speaks: 2.96 at the 7% it prints is 0.2072, which is the 0.21 the
+      // receipt charged, so the line keeps its taxability. Zod then rejects the
+      // parse on its own, which is the division of labour everywhere in here.
+      const normalized = normalizeReceiptParseOutput({
+        ...STUB_PARSE_DEFAULT,
+        taxCents: 21,
+        printedTaxBlocks: [
+          null,
+          'TAX 0.21',
+          { baseCents: '296', ratePercent: 7, taxCents: 21 },
+        ],
+        lineItems: [
+          {
+            ...STUB_PARSE_DEFAULT.lineItems[0],
+            rawText: 'DISPSTORBAGS 194346136460 2.96 X',
+            totalPriceCents: 296,
+            isTaxable: true,
+          },
+        ],
+      }) as Record<string, unknown>;
+      const lines = normalized['lineItems'] as Array<Record<string, unknown>>;
+      expect(lines[0]!['isTaxable']).toBe(true);
+      expect(receiptParseResultSchema.safeParse(normalized).success).toBe(
+        false,
+      );
+    });
+
+    it('rejects a transcribed code instead of storing it as a truthy value', () => {
+      const codeInsteadOfBoolean = normalizeReceiptParseOutput({
+        ...STUB_PARSE_DEFAULT,
+        lineItems: [{ ...STUB_PARSE_DEFAULT.lineItems[0], isTaxable: 'X' }],
+      });
+      expect(
+        receiptParseResultSchema.safeParse(codeInsteadOfBoolean).success,
+      ).toBe(false);
+    });
+
+    it('writes the interpreted taxability onto every stored line', async () => {
+      receiptParseCompleteMock.mockClear();
+      await receiptParseService.runReceiptParse({
+        receiptId: '11111111-1111-4111-8111-111111111111',
+        budgetId: '22222222-2222-4222-8222-222222222222',
+        pgUserId: '33333333-3333-4333-8333-333333333333',
+        firebaseUid: 'firebase-user',
+        correlationId: 'receipt-correlation',
+        imagePath: 'unused.jpg',
+        imageSha256: 'fixture-sha',
+        imageBase64: 'fixture-image',
+      });
+      const lines = (
+        receiptParseCompleteMock.mock.calls[0] as unknown[]
+      )[4] as Array<{ taxable: boolean | null }>;
+      expect(lines.map((stored) => stored.taxable)).toEqual(
+        STUB_PARSE_DEFAULT.lineItems.map((line) => line.isTaxable),
+      );
+      expect(lines.map((stored) => stored.taxable)).toEqual([
+        false,
+        false,
+        true,
+      ]);
+    });
   });
 });
 
 describe('the name memory reaches the stored line (S7b, I.3)', () => {
-  /** Run the worker over the default fixture with `remembered` in the memory. */
+  /**
+   * Run the worker over the default fixture with `remembered` in the memory.
+   *
+   * `byCode` / `byLabel` are what THIS BUDGET remembers - a correction made
+   * here. `personal` is what the SCANNER remembers from their own budgets,
+   * which the read merges on top for display (B4) and which may never be
+   * persisted into this budget's rows (B5). The mock reproduces both halves of
+   * the real read's answer, merge included, so a test can tell the two apart.
+   */
   async function parseWith(remembered: {
     byCode?: Map<string, string>;
     byLabel?: Map<string, string>;
+    personal?: {
+      byCode?: Map<string, string>;
+      byLabel?: Map<string, string>;
+    };
   }) {
     receiptParseCompleteMock.mockClear();
     receiptParseRememberedNamesMock.mockClear();
-    receiptParseRememberedNamesMock.mockImplementationOnce(async () => ({
+    const budgetOwned = {
       byCode: remembered.byCode ?? new Map<string, string>(),
       byLabel: remembered.byLabel ?? new Map<string, string>(),
+    };
+    const personal = {
+      byCode: remembered.personal?.byCode ?? new Map<string, string>(),
+      byLabel: remembered.personal?.byLabel ?? new Map<string, string>(),
+    };
+    receiptParseRememberedNamesMock.mockImplementationOnce(async () => ({
+      // The merged view, the person's answer winning per key (R2).
+      byCode: new Map([...budgetOwned.byCode, ...personal.byCode]),
+      byLabel: new Map([...budgetOwned.byLabel, ...personal.byLabel]),
+      budgetOwned,
     }));
 
     await receiptParseService.runReceiptParse({
@@ -1363,6 +1855,26 @@ describe('the name memory reaches the stored line (S7b, I.3)', () => {
     expect(lines[2]!.unit).toBe('ea');
     // The printed line is the KEY, so the substitution must not rewrite it.
     expect(lines[2]!.raw).toBe('HP PRINTER PAPER');
+  });
+
+  it("stores nothing resolved from the SCANNER'S OWN memory (B5)", async () => {
+    // The leak this closes. Since migration 135 the read answers with the
+    // person's rows from EVERY budget they have corrected in (B4), and this
+    // worker writes what it resolves into `name_normalized` - a stored column
+    // every member of a shared budget reads. Persisting the merged answer
+    // therefore publishes one member's private name to the household, under a
+    // row that looks exactly like a name the scanner read. Only a correction
+    // made in THIS budget may be stored; the person's own name still reaches
+    // them, resolved at read time in whatever budget they open.
+    const lines = await parseWith({
+      personal: { byCode: new Map([['007874200011', 'My own private name']]) },
+      byLabel: new Map([['HP PRINTER PAPER', 'The household name']]),
+    });
+
+    expect(lines[0]!.nm).toBe('Great Value 2% Milk');
+    // ...and the budget's own correction, read in the same answer, still lands:
+    // this refuses the person's row, it does not stop persisting altogether.
+    expect(lines[2]!.nm).toBe('The household name');
   });
 });
 
@@ -1470,5 +1982,169 @@ describe('Gemini wire schema (stripBoundsForGemini)', () => {
     expect(receiptParseResultSchema.safeParse(tooManyLines).success).toBe(
       false,
     );
+  });
+});
+
+describe('a wrapped printed description is ONE line item (R21)', () => {
+  // The repair seam's half of R21. The prompt asks the model to fold a wrap;
+  // this is what happens when it does not, and the point is CONVERGENCE - the
+  // stored line is the same either way, so an identity key built from rawText
+  // does not move between two visits because one response split what the other
+  // joined.
+  //
+  // The printed text here is deliberately generic. The committed auto-parts
+  // fixture's own wrap is asserted against its own expectation file, in
+  // `receipt-golden-runner.test.ts`; repeating it here would test the fixture
+  // twice and the mechanism once.
+  const parseOf = (lines: Array<Record<string, unknown>>): unknown =>
+    normalizeReceiptParseOutput({
+      merchant: 'Test Store',
+      taxCents: null,
+      lineItems: lines,
+    });
+
+  const linesOf = (parsed: unknown): Array<Record<string, unknown>> =>
+    (parsed as { lineItems: Array<Record<string, unknown>> }).lineItems;
+
+  const pricedLine = (
+    overrides: Record<string, unknown> = {},
+  ): Record<string, unknown> => ({
+    lineNo: 1,
+    rawText: 'HANDLE ASSEMBLY REAR',
+    upc: null,
+    name: 'Rear Handle Assembly',
+    brand: null,
+    canonicalProduct: null,
+    quantity: 1,
+    unit: null,
+    unitPriceCents: null,
+    totalPriceCents: 1999,
+    isDiscount: false,
+    isTaxable: null,
+    categoryHint: null,
+    ...overrides,
+  });
+
+  /** A tail the register printed with no number on it at all. */
+  const continuationLine = (
+    lineNo: number,
+    rawText: string,
+  ): Record<string, unknown> => ({
+    ...pricedLine(),
+    lineNo,
+    rawText,
+    name: null,
+    quantity: null,
+    totalPriceCents: 0,
+  });
+
+  it('folds the tails into the priced line, keeps its money, and renumbers what survives', () => {
+    const lines = linesOf(
+      parseOf([
+        pricedLine(),
+        continuationLine(2, 'STAINLESS'),
+        continuationLine(3, 'DRIVER SIDE, EACH'),
+        {
+          ...pricedLine(),
+          lineNo: 4,
+          rawText: 'COURTESY REDUCTION -$2.00',
+          name: null,
+          totalPriceCents: 200,
+          isDiscount: true,
+        },
+      ]),
+    );
+
+    // ONE item for the wrap, and the reduction still its own line.
+    expect(lines).toHaveLength(2);
+    // The money is the priced line's, untouched by the fold.
+    expect(lines[0]!['totalPriceCents']).toBe(1999);
+    expect(lines[1]!['totalPriceCents']).toBe(200);
+    expect(lines[1]!['isDiscount']).toBe(true);
+    // Every printed line of the wrap survives, in printed order, on the one
+    // item - the words the first line ran out of room for are exactly what the
+    // identity layer needs.
+    expect(lines[0]!['rawText']).toBe(
+      'HANDLE ASSEMBLY REAR STAINLESS DRIVER SIDE, EACH',
+    );
+    // The printed positions stay contiguous, so a fixture (and every reader
+    // that walks lineNo) still finds the reduction where the receipt put it.
+    expect(lines.map((line) => line['lineNo'])).toEqual([1, 2]);
+  });
+
+  it('refuses every line the register printed a number on', () => {
+    // A line carrying a digit is the register stating something it worked out:
+    // a count, a rate, an amount, a code, a points multiplier. None of them is
+    // a description tail, and folding one would move a printed value into
+    // another product's text. Drawn from the shapes the ground truth records.
+    const STATES_A_NUMBER = [
+      '2 @ 3.97',
+      '2.34 LB @ 0.58 /LB',
+      '1 @ 2 FOR 3.00',
+      'EMP REWARDS NP 0.00 F',
+      'SC eCpn 4X Points',
+      'SBR 8OZ PN 040822346130',
+    ];
+    for (const printed of STATES_A_NUMBER) {
+      const lines = linesOf(
+        parseOf([pricedLine(), continuationLine(2, printed)]),
+      );
+      expect({ printed, kept: lines.length }).toEqual({ printed, kept: 2 });
+      expect(lines[0]!['rawText']).toBe('HANDLE ASSEMBLY REAR');
+    }
+    // The control: strip the numbers off one of them and it folds, so the
+    // refusals above are the digit and not the words around it.
+    expect(
+      linesOf(parseOf([pricedLine(), continuationLine(2, 'SC eCpn Points')])),
+    ).toHaveLength(1);
+  });
+
+  it('folds onto a priced line only, and never onto nothing', () => {
+    // Nothing above it: the tail is the first thing the parse returned, so
+    // there is no item it could belong to.
+    expect(
+      linesOf(parseOf([continuationLine(1, 'STAINLESS'), pricedLine()])),
+    ).toHaveLength(2);
+    // Nothing priced above it: a run of moneyless lines must not accumulate
+    // onto something that was never an item either.
+    expect(
+      linesOf(
+        parseOf([
+          { ...pricedLine(), totalPriceCents: 0, name: null },
+          continuationLine(2, 'STAINLESS'),
+        ]),
+      ),
+    ).toHaveLength(2);
+    // And a tail is never joined to the line BELOW it: a receipt prints the
+    // money first and the overflow after, so downwards would take one
+    // product's words onto the next.
+    const belowOnly = linesOf(
+      parseOf([
+        { ...pricedLine(), totalPriceCents: 0, name: null },
+        { ...pricedLine(), lineNo: 2, rawText: 'WIPER BLADE 22IN' },
+      ]),
+    );
+    expect(belowOnly[1]!['rawText']).toBe('WIPER BLADE 22IN');
+  });
+
+  it('builds no rawText the contract would then reject', () => {
+    // The merge is the one place in the pipeline that CONSTRUCTS a rawText
+    // rather than transcribing one, so it is the one place that can build a
+    // line too long for the schema - which would fail the whole billed parse,
+    // not the line.
+    const head = 'WIDE DESCRIPTION THAT FILLS THE COLUMN '
+      .repeat(5)
+      .slice(0, 195);
+    const lines = linesOf(
+      parseOf([
+        pricedLine({ rawText: head }),
+        continuationLine(2, 'CONTINUED ONTO THE NEXT PRINTED LINE'),
+      ]),
+    );
+    expect(lines).toHaveLength(1);
+    expect((lines[0]!['rawText'] as string).length).toBe(
+      RECEIPT_RAW_TEXT_MAX_LENGTH,
+    );
+    expect(receiptParseLineSchema.safeParse(lines[0]).success).toBe(true);
   });
 });

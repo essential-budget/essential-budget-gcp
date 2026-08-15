@@ -196,6 +196,30 @@ export interface ReceiptSettlementCandidate {
   lowConfidence: boolean;
 }
 
+/**
+ * One line's place in the "where is a scan worth taking" ranking, as the
+ * receipt detail read returns it (barcode identity D.5; R16, strategy 6.6).
+ *
+ * The ranking itself is the server's and stays there: it is built from facts
+ * that can be CHECKED (a missing name, a name that is the printed text handed
+ * back, a line nothing remembers, money that does not multiply out, a costly
+ * line) and NEVER from the model's own confidence about the parse. This type is
+ * the wire shape only.
+ *
+ * The list arrives ORDERED, most worth scanning first, and this client hands
+ * the card an unordered SET of line numbers instead. That is deliberate: the
+ * hint guides effort and never gates it, so nothing downstream may reorder,
+ * hide or disable a row by it, and a set is a shape that cannot.
+ */
+export interface ReceiptScanHint {
+  /** The receipt line this ranks, by its printed line number. */
+  lineNo: number;
+  /** Summed signal weights. Ordinal: an ordering, not a probability. */
+  score: number;
+  /** Every signal that fired, strongest first. Never empty. */
+  reasons: string[];
+}
+
 /** Merge a summary event into a cached receipt, version-gated. */
 export function applyReceiptSummary(
   current: Receipt | undefined,
@@ -694,6 +718,11 @@ export class ReceiptApiService {
    * and is only ever echoed back to `replaceLines`, where a token that has moved
    * (someone corrected that product in the meantime) is refused rather than
    * saved over.
+   *
+   * It also carries `scanHints`: which of those lines a barcode scan would pay
+   * for, most worth it first (D.5). They ride THIS read - the server computes
+   * them from the rows it is already holding - so reading them costs no second
+   * request, and a page that shows them starts no fetch of its own.
    */
   async getDetail(
     budgetId: string,
@@ -702,6 +731,7 @@ export class ReceiptApiService {
     receipt: Receipt;
     lines: ReceiptLineItem[];
     nameToken?: string;
+    scanHints?: ReceiptScanHint[];
   }> {
     return this.apiClient.request(
       'GET',
@@ -1372,6 +1402,42 @@ export class ReceiptApiService {
       const url = URL.createObjectURL(await response.blob());
       this.thumbnailUrls.set(key, url);
       return url;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The front-of-package photograph held for one trade item, as a displayable
+   * object URL (C.6; R17, B6).
+   *
+   * ADDRESSED BY TRADE ITEM, never by a location: the bytes live under the
+   * PHOTOGRAPHER's prefix, which is frequently another member of the household,
+   * and no client is ever told where. This asks for a GTIN in a budget and the
+   * server decides whether there is an answer for this caller - so the URL is
+   * built here from ids the caller already holds, exactly as the receipt image
+   * and thumbnail URLs above are.
+   *
+   * NULL RATHER THAN A THROW on every refusal, including 404, which is the
+   * ordinary answer for a trade item this person may not see a photograph of or
+   * that nobody has photographed. A missing thumbnail is a row without a
+   * picture, never a page that fails to load.
+   *
+   * NOT CACHED, deliberately, unlike `getThumbnailUrl`: the caller revokes
+   * these object URLs when it unmounts, and a cache handing a second caller a
+   * revoked URL would render a broken image with no way to recover it.
+   */
+  async getProductPhotoUrl(
+    budgetId: string,
+    gtin: string,
+  ): Promise<string | null> {
+    try {
+      const response = await fetchWithAuth(
+        `/api/budgets/${budgetId}/receipts/product-photos/${gtin}`,
+        { method: 'GET' },
+      );
+      if (!response.ok) return null;
+      return URL.createObjectURL(await response.blob());
     } catch {
       return null;
     }

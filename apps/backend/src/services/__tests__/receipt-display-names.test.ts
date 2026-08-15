@@ -13,6 +13,7 @@
 import { describe, it, expect } from 'bun:test';
 import {
   displayNameResolver,
+  fetchRememberedNamesByMerchant,
   indexRememberedNamesByMerchant,
   rememberedNamesAt,
   NO_REMEMBERED_NAMES_BY_MERCHANT,
@@ -26,6 +27,8 @@ const BEANS_RAW = 'GW ORG LS BLK BNS 1 @ 10 FOR 10.00 1.00 F';
 const BEANS_LABEL = 'GW ORG LS BLK BNS';
 const PUBLIX = 'PUBLIX';
 const WALMART = 'WALMART';
+const PG_USER = '11111111-1111-4111-8111-111111111111';
+const BUDGET = '22222222-2222-4222-8222-222222222222';
 
 const codeRow = (upc: string, name: string): RememberedNameRow => ({
   upc,
@@ -157,5 +160,74 @@ describe('displayNameResolver (I.5)', () => {
     expect(
       resolve(PUBLIX, { upc: null, name: null, rawText: BEANS_RAW }),
     ).toBeNull();
+  });
+});
+
+/**
+ * The whole-budget read itself (barcode identity R2, decisions B4/B5).
+ *
+ * Since migration 135 a correction writes the person's row and, inside a shared
+ * budget, the budget's as well. A report that asked for the budget's rows alone
+ * would show the household's name where the line-items card shows yours - one
+ * product reading two ways, which is the defect this module exists to prevent -
+ * so what is asserted here is the STATEMENT: both owners selected, gated on the
+ * caller's accepted membership, and the precedence resolved per key by
+ * `DISTINCT ON` rather than by an ordering nothing downstream mentions.
+ */
+describe('fetchRememberedNamesByMerchant (R2)', () => {
+  /** A `sql` stub that captures the statement and answers with `rows`. */
+  function readingSql(rows: RememberedNameRow[]) {
+    const seen: string[] = [];
+    const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
+      seen.push(strings.join(' ').replace(/\s+/g, ' ').trim());
+      void values;
+      return Promise.resolve(rows);
+    };
+    return {
+      seen,
+      sql: fn as unknown as Parameters<
+        typeof fetchRememberedNamesByMerchant
+      >[2],
+    };
+  }
+
+  it('selects BOTH owners under one membership check', async () => {
+    const { seen, sql } = readingSql([]);
+    await fetchRememberedNamesByMerchant(PG_USER, BUDGET, sql);
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('rpn.owner_user_id =');
+    expect(seen[0]).toContain('rpn.owner_budget_id =');
+    expect(seen[0]).toContain('FROM budget_access ba');
+    expect(seen[0]).toContain('ba.accepted_at IS NOT NULL');
+  });
+
+  it('resolves each key on its own arm, the person’s row first', async () => {
+    const { seen, sql } = readingSql([]);
+    await fetchRememberedNamesByMerchant(PG_USER, BUDGET, sql);
+
+    // One row per code and one per (merchant, label), the person's winning.
+    expect(seen[0]).toContain('SELECT DISTINCT ON (upc)');
+    expect(seen[0]).toContain('ORDER BY upc, mine DESC');
+    expect(seen[0]).toContain('SELECT DISTINCT ON (merchant, abbreviation)');
+    expect(seen[0]).toContain('ORDER BY merchant, abbreviation, mine DESC');
+    // And each arm returns ONLY the key it resolved: a stored row carries both,
+    // so a budget-owned row pulled in by its CODE would otherwise file its
+    // LABEL over the person's.
+    expect(seen[0]).toContain('NULL::text AS merchant');
+    expect(seen[0]).toContain('NULL::text AS upc');
+  });
+
+  it('indexes what the two arms returned', async () => {
+    const { sql } = readingSql([
+      codeRow(SABRA, 'Sabra Roasted Pine Nut Hummus'),
+      labelRow(PUBLIX, BEANS_LABEL, 'Greenwise Organic Black Beans'),
+    ]);
+    const index = await fetchRememberedNamesByMerchant(PG_USER, BUDGET, sql);
+
+    expect(index.byCode.get(SABRA)).toBe('Sabra Roasted Pine Nut Hummus');
+    expect(index.byMerchant.get(PUBLIX)?.get(BEANS_LABEL)).toBe(
+      'Greenwise Organic Black Beans',
+    );
   });
 });

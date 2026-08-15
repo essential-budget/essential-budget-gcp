@@ -447,6 +447,46 @@
   font-size: $r-text-sub;
 }
 
+// The Product cell of a READ-mode row: the leading product thumbnail beside the
+// name (barcode identity D.2, R17). It is a cell inside the first grid track,
+// not a fourth track, so the Price and Ded columns stay pixel-aligned with the
+// column header and with the edit rows, which carry no thumbnail at all.
+.receipt-line-items__lead {
+  display: flex;
+  // Top-aligned: a head name may wrap onto a second line under its mapping
+  // badge, and the thumbnail belongs beside the FIRST line, not centred over
+  // both.
+  align-items: flex-start;
+  gap: $r-space-2;
+  min-width: 0;
+
+  // The name still fills what is left of the Product track, so every mapping
+  // badge lands at the same right edge whether or not a photo is present.
+  .receipt-line-items__namechip,
+  .receipt-line-items__subname {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+// The thumbnail itself: the front-of-package photo a scan stored for this trade
+// item (C.2). Small on purpose (see $r-line-thumb): the row's height is set by
+// its text, and the picture rides it.
+.receipt-line-items__thumb {
+  width: $r-line-thumb;
+  height: $r-line-thumb;
+  flex-shrink: 0;
+  border-radius: $r-radius-sm;
+  object-fit: cover;
+}
+
+// No photo for this row, or a head that stands for several products: the slot
+// still occupies its space, so every name in the list starts at ONE left edge
+// instead of stepping in and out as photos arrive.
+.receipt-line-items__thumb--empty {
+  background: rgba(var(--ion-color-medium-rgb), 0.12);
+}
+
 // First column of the head: the canonical name with its mapping badge. On a wide
 // enough card the name grows so every badge lands at the same right edge (a tidy
 // column, like the edit-mode Map pickers). Below a card-width breakpoint the
@@ -556,6 +596,20 @@
     color: var(--ion-color-medium);
     background: rgba(var(--ion-color-medium-rgb), 0.12);
     border: 1px solid transparent;
+  }
+
+  // "Worth scanning": where a barcode scan would pay the most (D.5, R16).
+  //
+  // Deliberately the QUIETEST chip on the row, and the same outline treatment
+  // as "Your name" above rather than the filled treatment the status chips
+  // use. Two reasons: it is guidance about effort, not a state of the line, so
+  // it must not read as a warning about the name beside it; and it is the one
+  // chip that can sit next to another (a mapped row can also be worth
+  // scanning), where two filled pills would fight. Medium, because a hint that
+  // shouted would be gating by volume what strategy 6.6 says must only guide.
+  &--hint {
+    color: var(--ion-color-medium);
+    border: 1px solid var(--ion-color-medium);
   }
 }
 

@@ -7,6 +7,13 @@
  * nothing in legibility and cuts vision tokens. A failed downscale falls back
  * to the original bytes; the backend re-encodes everything anyway.
  *
+ * Barcode scanning shares the same web camera: `scanBarcodes` opens ONE scan
+ * session and resolves the verified GTINs read while it stayed open, each with
+ * the front-of-package photograph where the session asked for one. It asks only
+ * where the caller's `needsFrontPhoto` says the trade item is new (R11); a
+ * product the scanner can already see is decode only, and then this mode
+ * captures no photograph at all.
+ *
  * A PDF (an emailed/electronic receipt) is parsed natively by the model for
  * lossless text extraction: prepareReceiptForUpload renders its first page for
  * the display image + dedup and carries the original document. An oversized
@@ -19,6 +26,7 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { useReceiptCamera } from '../components/ReceiptCameraProvider';
 import { decodeBase64Image } from '../utils/analysisFrame';
+import type { ScannedPackage } from '../components/ReceiptCameraModal';
 
 export interface CapturedReceiptImage {
   base64: string;
@@ -465,13 +473,40 @@ export function useReceiptCapture() {
     return fitLongReceiptSegments(stills);
   }, [useWebCamera, camera]);
 
+  /**
+   * The barcode scan session (barcode identity B.3, R9): ONE camera, held open
+   * while the user scans as many packages as they have, resolving every
+   * verified GTIN read in it.
+   *
+   * Web camera only, and that is the whole story on this platform: the
+   * milestone ships no native scanning plugin, so a native build has nothing
+   * to open and gets an empty list rather than a system camera that would
+   * photograph a package it cannot decode. `canScan` is what a caller gates
+   * its Scan action on, so the action is simply absent where the session
+   * cannot run.
+   */
+  const scanBarcodes = useCallback(
+    async (
+      needsFrontPhoto?: (gtin: string) => Promise<boolean>,
+    ): Promise<ScannedPackage[]> => {
+      if (!(useWebCamera && camera)) return [];
+      return (await camera.openScanSession(needsFrontPhoto)) ?? [];
+    },
+    [useWebCamera, camera],
+  );
+
   return {
     captureFromCamera,
     pickFromLibrary,
     pickFiles,
     captureLongReceipt,
     captureLongReceiptSweep,
+    scanBarcodes,
     /** Whether the sweep flow is available (custom web camera present). */
     canSweep: useWebCamera && camera !== null,
+    /** Whether a barcode scan session can run. `useWebCamera` IS that
+     * predicate (not native, and a provider is mounted), so it is read rather
+     * than spelled out a second time. */
+    canScan: useWebCamera,
   };
 }

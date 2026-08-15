@@ -22,6 +22,8 @@ const {
   mockGetDetail,
   mockGetCachedReceipt,
   mockGetImageUrl,
+  mockGetProductPhotoUrl,
+  mockListForReceipt,
   mockUpdateFields,
   mockReplaceLines,
   mockMarkReviewed,
@@ -34,6 +36,8 @@ const {
   mockGetDetail: vi.fn(),
   mockGetCachedReceipt: vi.fn(),
   mockGetImageUrl: vi.fn(),
+  mockGetProductPhotoUrl: vi.fn(),
+  mockListForReceipt: vi.fn(),
   mockUpdateFields: vi.fn(),
   mockReplaceLines: vi.fn(),
   mockMarkReviewed: vi.fn(),
@@ -63,11 +67,15 @@ vi.mock('../services/ReceiptApiService', () => ({
     getDetail: mockGetDetail,
     getCachedReceipt: mockGetCachedReceipt,
     getImageUrl: mockGetImageUrl,
+    getProductPhotoUrl: mockGetProductPhotoUrl,
     updateFields: mockUpdateFields,
     replaceLines: mockReplaceLines,
     markReviewed: mockMarkReviewed,
     retryParse: mockRetryParse,
   },
+}));
+vi.mock('../services/productRecord.service', () => ({
+  productRecordService: { listForReceipt: mockListForReceipt },
 }));
 vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => ({
@@ -161,6 +169,8 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ receipt: cleanReceipt, lines: [] });
   mockGetImageUrl.mockReset().mockResolvedValue(null);
+  mockGetProductPhotoUrl.mockReset().mockResolvedValue(null);
+  mockListForReceipt.mockReset().mockResolvedValue([]);
   mockUpdateFields.mockReset().mockResolvedValue(updatedReceipt);
   mockReplaceLines.mockReset().mockResolvedValue({ ...cleanReceipt, ver: 7 });
   mockRetryParse.mockReset().mockResolvedValue(cleanReceipt);
@@ -324,6 +334,15 @@ it('renders NO line-items UI in any mode; reports the lines up for the unified c
       taxCents: 100,
       cur: 'USD',
       country: 'US',
+      // This detail carried no ranking, so the card is handed an empty set: a
+      // receipt nothing fired on, not a receipt whose hints failed to arrive.
+      scanHintLineNos: new Set(),
+      // And no line resolves to a photographed trade item, which is the same
+      // kind of answer: rows with no pictures, not pictures that failed (C.6).
+      photoUrlByLineId: new Map(),
+      // Nor to a trade item at all: nobody has scanned a package onto this
+      // receipt, so every line reads as remembered or guessed (D.8, R18).
+      productByLineId: new Map(),
     }),
   );
 
@@ -1001,4 +1020,384 @@ it('sends back the name token the read handed it, and then the refreshed one', a
   expect(mockReplaceLines.mock.calls[1]![4]).toBe(
     'answers-after-the-correction',
   );
+});
+
+// ---------------------------------------------------------------------------
+// The scan ranking reaches the card (D.6; D.5, R16, strategy 6.6)
+//
+// The ranking is computed and tested server-side, and D.5 proved the card marks
+// the rows it is given. What was missing between them - and what these cover -
+// is this body carrying `scanHints` off the detail read into the view model the
+// page hands the card, without a second request and without an order.
+// ---------------------------------------------------------------------------
+
+it("lifts the detail read's scan hints to the card as a set of line numbers (D.6)", async () => {
+  const lines = [
+    { id: 'l1', line: 1, nm: 'Great Value 2% Milk', raw: 'GV MLK', tot: 250 },
+    { id: 'l2', line: 2, raw: 'MYSTERY', tot: 899 },
+    { id: 'l3', line: 3, nm: 'Bananas', raw: 'BANANAS', tot: 119 },
+  ];
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 3 },
+    lines,
+    // Ranked, most worth scanning first - and line 1 is not in it.
+    scanHints: [
+      { lineNo: 2, score: 9, reasons: ['name-missing', 'expensive'] },
+      { lineNo: 3, score: 2, reasons: ['never-verified'] },
+    ],
+  });
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLoadedChange={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    expect(view.scanHintLineNos).toEqual(new Set([2, 3]));
+  });
+  const view = onLineItemsViewChange.mock.lastCall![0];
+  // A SET, not the ranked list: there is no order here for a consumer to sort,
+  // hide or disable rows by, which is what keeps the hint guiding and not
+  // gating (strategy 6.6). The unranked line is simply absent.
+  expect(view.scanHintLineNos).toBeInstanceOf(Set);
+  expect(view.scanHintLineNos.has(1)).toBe(false);
+  // And every line is still reported, in the order the read returned them: the
+  // ranking marks rows, it never selects which ones the card may show.
+  expect(view.lines).toEqual(lines);
+
+  // No second request was made for any of it: the hints rode the detail read.
+  expect(mockGetDetail).toHaveBeenCalledTimes(1);
+});
+
+it('re-reads the ranking with the rows a line save regenerates (D.6)', async () => {
+  const before = [{ id: 'l1', line: 1, raw: 'MYSTERY', tot: 899 }];
+  const after = [
+    { id: 'l1', line: 1, raw: 'MYSTERY', nm: 'Skillet', tot: 899 },
+  ];
+  mockGetDetail
+    .mockReset()
+    .mockResolvedValueOnce({
+      receipt: { ...cleanReceipt, lineCount: 1 },
+      lines: before,
+      scanHints: [{ lineNo: 1, score: 9, reasons: ['name-missing'] }],
+    })
+    // The name a person typed is a person confirming that line, so the server
+    // stops ranking it.
+    .mockResolvedValue({
+      receipt: { ...cleanReceipt, lineCount: 1 },
+      lines: after,
+      scanHints: [],
+    });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].scanHintLineNos).toEqual(
+      new Set([1]),
+    ),
+  );
+
+  act(() => ref.current!.patchLine('l1', { nm: 'Skillet' }));
+  await act(async () => {
+    await ref.current!.save();
+  });
+
+  // Refreshing the rows without refreshing the ranking would leave "Worth
+  // scanning" on the line just resolved.
+  await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].scanHintLineNos).toEqual(
+      new Set(),
+    ),
+  );
+});
+
+// ---------------------------------------------------------------------------
+// The product photographs reach the card's slot (C.6; R17, B6)
+//
+// D.2 built the read-mode row's leading thumbnail and proved it renders what it
+// is given. C.6 built the route that serves the bytes. These cover the piece
+// between them: this body resolving each line's photograph and lifting it with
+// the rows, without serializing a page load and without failing one.
+// ---------------------------------------------------------------------------
+
+const COKE = '00049000028911';
+
+it('lifts a photograph per line, keyed by line id (C.6)', async () => {
+  const lines = [
+    { id: 'l1', line: 1, nm: 'Coca-Cola Classic', raw: 'COKE', tot: 749 },
+    { id: 'l2', line: 2, nm: 'Coca-Cola Classic', raw: 'COKE', tot: 749 },
+    { id: 'l3', line: 3, nm: 'Bananas', raw: 'BANANAS', tot: 119 },
+  ];
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 3 },
+    lines,
+  });
+  // Two lines are the same trade item; the third has a record with no
+  // photograph (B8: a photo is the price of contributing, never a condition of
+  // using), so it gets no thumbnail and no request.
+  mockListForReceipt.mockResolvedValue([
+    { line: 1, rec: { id: 'rec-1', gtin: COKE, photoSrc: 'camera_read' } },
+    { line: 2, rec: { id: 'rec-1', gtin: COKE, photoSrc: 'camera_read' } },
+    { line: 3, rec: { id: 'rec-2', gtin: '00040822346131' } },
+  ]);
+  mockGetProductPhotoUrl.mockResolvedValue('blob:coke-front');
+
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    expect(view.photoUrlByLineId).toEqual(
+      new Map([
+        ['l1', 'blob:coke-front'],
+        ['l2', 'blob:coke-front'],
+      ]),
+    );
+  });
+  // ONE fetch for the two rows showing one trade item: a receipt printing the
+  // same product twice holds one photograph, and a second download would be a
+  // second object URL to revoke for the same bytes.
+  expect(mockGetProductPhotoUrl).toHaveBeenCalledTimes(1);
+  expect(mockGetProductPhotoUrl).toHaveBeenCalledWith('b1', COKE);
+});
+
+it('starts the product-record read WITHOUT waiting for the detail read (C.6)', async () => {
+  // The rule this guards is the repository's own: an await is allowed only
+  // where the next request needs the previous one's result, and this one needs
+  // nothing from the detail. Held open on purpose, so "was it started" is
+  // answerable before the detail could possibly have answered.
+  let releaseDetail: (value: unknown) => void = () => {};
+  mockGetDetail.mockReturnValue(
+    new Promise((resolve) => {
+      releaseDetail = resolve;
+    }),
+  );
+  mockListForReceipt.mockResolvedValue([]);
+
+  render(
+    <ReceiptReviewContent budgetId="b1" receiptId="r1" onDone={vi.fn()} />,
+  );
+
+  await waitFor(() =>
+    expect(mockListForReceipt).toHaveBeenCalledWith('b1', 'r1'),
+  );
+  releaseDetail({ receipt: cleanReceipt, lines: [] });
+  await screen.findByTestId('merchant-value');
+});
+
+it('renders the receipt when the product-record read fails (C.6)', async () => {
+  // A thumbnail is decoration on a row that reads perfectly well without one,
+  // so a failed read degrades to no photographs. It must never take the page
+  // down with it, and it must never be mistaken for "this receipt has no
+  // products".
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 1 },
+    lines: [
+      { id: 'l1', line: 1, nm: 'Coca-Cola Classic', raw: 'COKE', tot: 749 },
+    ],
+  });
+  mockListForReceipt.mockRejectedValue(new Error('offline'));
+
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+
+  expect(await screen.findByTestId('merchant-value')).toBeTruthy();
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    expect(view.lines).toHaveLength(1);
+    expect(view.photoUrlByLineId).toEqual(new Map());
+  });
+  expect(mockGetProductPhotoUrl).not.toHaveBeenCalled();
+});
+
+// ---------------------------------------------------------------------------
+// The trade-item records reach the rows (D.8, R18)
+//
+// The photographs above and these records come from the SAME read. The view
+// that names where a value came from needs the record and never the picture, so
+// the records must not wait behind an image download to arrive.
+// ---------------------------------------------------------------------------
+
+it('lifts the trade-item record per line, keyed by line id (D.8)', async () => {
+  const lines = [
+    { id: 'l1', line: 1, nm: 'Coca-Cola Classic', raw: 'COKE', tot: 749 },
+    { id: 'l2', line: 2, nm: 'Bananas', raw: 'BANANAS', tot: 119 },
+  ];
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 2 },
+    lines,
+  });
+  const record = {
+    id: 'rec-1',
+    own: 'budget',
+    gtin: COKE,
+    gtinSrc: 'decoder_verified',
+    nm: 'Coca-Cola Classic',
+    nmSrc: 'camera_read',
+  };
+  // Line 2 has no record at all, and line 9 is not on this receipt: one reads
+  // as "nothing scanned here", the other keys nothing and is dropped.
+  mockListForReceipt.mockResolvedValue([
+    { line: 1, rec: record },
+    { line: 9, rec: { id: 'rec-9', gtin: '00040822346139', gtinSrc: 'typed' } },
+  ]);
+
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    expect(view.productByLineId).toEqual(new Map([['l1', record]]));
+  });
+});
+
+it('does not make the records wait on a product photograph (D.8)', async () => {
+  // The provenance view asks a question about the row already on screen. A
+  // photograph download is decoration on a different question, and holding the
+  // records behind it would be a serialized page load for nothing.
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 1 },
+    lines: [
+      { id: 'l1', line: 1, nm: 'Coca-Cola Classic', raw: 'COKE', tot: 749 },
+    ],
+  });
+  mockListForReceipt.mockResolvedValue([
+    {
+      line: 1,
+      rec: {
+        id: 'rec-1',
+        gtin: COKE,
+        gtinSrc: 'typed',
+        photoSrc: 'camera_read',
+      },
+    },
+  ]);
+  // Held open: the photograph never arrives in this test.
+  mockGetProductPhotoUrl.mockReturnValue(new Promise(() => {}));
+
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    expect(view.productByLineId.get('l1')?.gtinSrc).toBe('typed');
+  });
+  // The photographs are still pending, which is exactly the point.
+  expect(onLineItemsViewChange.mock.lastCall![0].photoUrlByLineId).toEqual(
+    new Map(),
+  );
+});
+
+it('reports no records when the product-record read fails (D.8)', async () => {
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 1 },
+    lines: [
+      { id: 'l1', line: 1, nm: 'Coca-Cola Classic', raw: 'COKE', tot: 749 },
+    ],
+  });
+  mockListForReceipt.mockRejectedValue(new Error('offline'));
+
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    expect(view.lines).toHaveLength(1);
+    expect(view.productByLineId).toEqual(new Map());
+  });
+});
+
+it('revokes every object URL when the receipt is left before they arrive (C.6)', async () => {
+  // A long receipt's segments and its product photographs are both object URLs
+  // this body created, and a user who leaves while they are still resolving
+  // must not leave them behind: nothing else in the app can free them.
+  const revoke = vi.fn();
+  global.URL.revokeObjectURL = revoke;
+  let releaseImage: (url: string | null) => void = () => {};
+  mockGetImageUrl.mockReturnValue(
+    new Promise<string | null>((resolve) => {
+      releaseImage = resolve;
+    }),
+  );
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 1 },
+    lines: [
+      { id: 'l1', line: 1, nm: 'Coca-Cola Classic', raw: 'COKE', tot: 749 },
+    ],
+  });
+  mockListForReceipt.mockResolvedValue([
+    { line: 1, rec: { id: 'rec-1', gtin: COKE, photoSrc: 'camera_read' } },
+  ]);
+  mockGetProductPhotoUrl.mockResolvedValue('blob:coke-front');
+
+  const { unmount } = render(
+    <ReceiptReviewContent budgetId="b1" receiptId="r1" onDone={vi.fn()} />,
+  );
+  await screen.findByTestId('merchant-value');
+
+  unmount();
+  await act(async () => {
+    releaseImage('blob:receipt-segment-1');
+  });
+
+  await waitFor(() => {
+    expect(revoke).toHaveBeenCalledWith('blob:receipt-segment-1');
+    expect(revoke).toHaveBeenCalledWith('blob:coke-front');
+  });
 });

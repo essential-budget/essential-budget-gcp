@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalPassThroughEnv": ["SKIP_VERSION_INCREMENT"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

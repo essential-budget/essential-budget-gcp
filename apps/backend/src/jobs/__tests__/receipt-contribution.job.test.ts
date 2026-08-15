@@ -26,9 +26,11 @@ process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 
 import type { Sql } from 'postgres';
 
-const { runReceiptContributionJob, normalizeCityForPool } = await import(
-  '../receipt-contribution.job'
-);
+const {
+  runReceiptContributionJob,
+  normalizeCityForPool,
+  CONTRIBUTABLE_SIZE_PROVENANCES,
+} = await import('../receipt-contribution.job');
 
 const SECRET = 'contribution-test-secret';
 const NOW = new Date(2026, 7, 1, 4, 0, 0);
@@ -464,5 +466,86 @@ describe('the time budget', () => {
     });
 
     expect(result.hasMore).toBe(true);
+  });
+});
+
+/**
+ * Only a machine-read measure may normalize a shared fact (barcode identity
+ * C.4, R14, decision B10).
+ *
+ * These pin the SHAPE of the rule: that the predicate is in the statement the
+ * job actually issues, and that the allow list is total over the stored
+ * vocabulary rather than a set somebody will forget to extend. Whether Postgres
+ * then keeps a typed line out of `shared_price_facts` is proved against a real
+ * database in `integration-tests/receipt-contribution-size-provenance.test.ts`,
+ * because a fake cannot falsify a WHERE clause.
+ */
+describe('the size a fact is normalized by (R14 / B10)', () => {
+  it('reads only lines whose measure a machine read', async () => {
+    const c = runWith({
+      batches: [[{ receipt_id: 'r1', op: 'U' }], []],
+      factsForReceipt: { r1: 1 },
+    });
+
+    await runReceiptContributionJob({
+      sql: c.sql,
+      secret: SECRET,
+      now: () => new Date(NOW),
+    });
+
+    const lines = c.statements.find((s) =>
+      s.text.includes('FROM receipt_line_items'),
+    );
+    // Bound as an enum array, not interpolated: the allow list is data, and the
+    // one definition of it is the module's own constant.
+    expect(lines?.text).toContain('size_provenance = ANY(');
+    expect(lines?.text).toContain('::receipt_fact_provenance[]');
+    expect(
+      lines?.values.some(
+        (v) =>
+          Array.isArray(v) &&
+          JSON.stringify(v) ===
+            JSON.stringify([...CONTRIBUTABLE_SIZE_PROVENANCES]),
+      ),
+    ).toBe(true);
+  });
+
+  // The list is asserted VALUE BY VALUE against the whole enum rather than by
+  // length, so a sixth origin added to `receipt_fact_provenance` fails here
+  // until someone decides which side of the boundary it belongs on.
+  it.each([
+    ['camera_read', true],
+    ['model_guessed', true],
+    ['typed', false],
+    ['remembered', false],
+    ['decoder_verified', false],
+  ] as const)('%s may contribute: %p', (provenance, allowed) => {
+    expect(
+      (CONTRIBUTABLE_SIZE_PROVENANCES as readonly string[]).includes(
+        provenance,
+      ),
+    ).toBe(allowed);
+  });
+
+  it('reads no column that could carry a photograph (B7)', async () => {
+    const c = runWith({
+      batches: [[{ receipt_id: 'r1', op: 'U' }], []],
+      factsForReceipt: { r1: 1 },
+    });
+
+    await runReceiptContributionJob({
+      sql: c.sql,
+      secret: SECRET,
+      now: () => new Date(NOW),
+    });
+
+    // Photos live on `receipt_product_records.photo_object_path` (migration
+    // 136). The pool never learns the path exists: this job names neither the
+    // table nor the column in any statement it issues.
+    for (const statement of c.statements) {
+      expect(statement.text).not.toContain('receipt_product_records');
+      expect(statement.text).not.toContain('photo');
+      expect(statement.text).not.toContain('object_path');
+    }
   });
 });

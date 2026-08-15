@@ -19,3 +19,13 @@ apps/mobile/ios/App/App/capacitor.config.json
 apps/mobile/ios/App/Pods/
 apps/mobile/android/app/src/main/assets/
 apps/mobile/android/**/build/
+
+# Installed parallel-slices skill bundles. Their canonical source is
+# ../parallel-slices, which formats them with its own config; reformatting them
+# here would make this copy differ from canonical byte for byte, and the whole
+# point of tracking them is that they do not.
+.claude/skills/build-parallel/
+.claude/skills/compile-slice-plan/
+.claude/skills/plan-milestone/
+.claude/skills/review-and-decide/
+.claude/skills/secure-supply-chain/

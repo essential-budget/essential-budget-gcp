@@ -116,8 +116,16 @@ vi.mock('@ionic/react', () => ({
     </span>
   ),
   IonList: ({ children }: any) => <div>{children}</div>,
-  IonItem: ({ children }: any) => <div>{children}</div>,
+  IonItem: ({ children, ...rest }: any) => (
+    <div data-testid={rest['data-testid']}>{children}</div>
+  ),
   IonLabel: ({ children }: any) => <span>{children}</span>,
+  // The two the provenance view reaches through StandardModalLayout. Nothing
+  // else in this column renders a modal (the event picker is stubbed above), so
+  // these are additive: no existing test's tree changes shape.
+  IonModal: ({ children, isOpen }: any) =>
+    isOpen ? <div>{children}</div> : null,
+  IonContent: ({ children }: any) => <div>{children}</div>,
   IonInput: (p: any) => (
     <input
       aria-label={p['aria-label']}
@@ -1964,4 +1972,185 @@ it('"Map all" drafts one rule per UNIQUE unmapped canonical, leaving mapped prod
   );
   // Drafts only: nothing persists until the page's Save.
   expect(mockSetMany).not.toHaveBeenCalled();
+});
+
+// ---------------------------------------------------------------------------
+// The scan hint reaches the rendered row (D.6; D.5, R16, strategy 6.6)
+//
+// This column is the only thing between the lifted view model and the card, so
+// this is where the pass-through either happens or is silently dropped. The
+// card is NOT mocked in this file, so the mark asserted below is the real one.
+// ---------------------------------------------------------------------------
+
+it('marks the lines the detail read ranked, and only those (D.6, R16)', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  const lines = [
+    detailLine({ id: 'l-1', line: 1, nm: 'Milk', raw: 'GV MLK', tot: 399 }),
+    detailLine({ id: 'l-2', line: 2, raw: 'MYSTERY', tot: 899 }),
+  ];
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      editing={false}
+      lineItems={{ ...lineItemsView(lines), scanHintLineNos: new Set([2]) }}
+    />,
+  );
+
+  // Exactly one row is marked, and it is the ranked one.
+  expect(screen.getAllByText('Worth scanning')).toHaveLength(1);
+  expect(screen.getByTestId('line-group-l-2').textContent).toContain(
+    'Worth scanning',
+  );
+  // The unranked row carries nothing. Silence is not a claim that its name is
+  // right; it is a line nothing fired on.
+  expect(screen.getByTestId('line-group-l-1').textContent).not.toContain(
+    'Worth scanning',
+  );
+  // ...and it loses NOTHING for being unmarked: it is still rendered, still in
+  // the list's own order, still with its price and its tap target (strategy
+  // 6.6 - the hint guides effort, it never gates it).
+  const rows = screen
+    .getAllByTestId(/^line-group-/)
+    .map((r) => r.getAttribute('data-testid'));
+  expect(rows).toEqual(['line-group-l-1', 'line-group-l-2']);
+  expect(screen.getByTestId('line-group-l-1').textContent).toContain('$3.99');
+});
+
+// ---------------------------------------------------------------------------
+// The stored photograph reaches the rendered row (D.7; D.2/C.6, R17)
+//
+// D.2 built the slot and C.6 resolved the URLs as far as the lifted view model.
+// This column is the only thing between the two, so this is where the picture
+// either renders or is silently dropped - and it is asserted from HERE, not by
+// handing the card the prop, because the card's own test already proves the
+// card. The card is not mocked in this file, so the image below is the real one.
+// ---------------------------------------------------------------------------
+
+it('shows the photograph the lifted view resolved for a line (D.7, R17)', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  const lines = [
+    detailLine({ id: 'l-1', line: 1, nm: 'Milk', raw: 'GV MLK', tot: 399 }),
+    detailLine({ id: 'l-2', line: 2, raw: 'MYSTERY', tot: 899 }),
+  ];
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      editing={false}
+      lineItems={{
+        ...lineItemsView(lines),
+        photoUrlByLineId: new Map([['l-2', 'blob:mystery-front.jpg']]),
+      }}
+    />,
+  );
+
+  // The line a scan photographed shows its picture...
+  const photo = screen.getByTestId('line-thumb-group-l-2');
+  expect(photo.tagName).toBe('IMG');
+  expect(photo.getAttribute('src')).toBe('blob:mystery-front.jpg');
+  // ...and the line nothing was stored for keeps its empty slot, so both names
+  // still start at one left edge (R17).
+  expect(screen.getByTestId('line-thumb-group-l-1').tagName).not.toBe('IMG');
+  expect(screen.getAllByTestId(/^line-thumb-/)).toHaveLength(2);
+});
+
+// ---------------------------------------------------------------------------
+// The trade-item record reaches the rendered provenance view (D.8; C.5/D.3, R18)
+//
+// D.3 built the view and its vocabulary, and D.8 lifted the records as far as
+// the view model. This column is the only thing between them, which is where a
+// pass-through gets silently dropped - and this is the fourth slice at this
+// seam, so it is asserted from HERE, through the REAL card and the REAL
+// provenance view, on the WORD a shopper reads. Handing the card the prop
+// directly is what the card's own test already does.
+// ---------------------------------------------------------------------------
+
+/** A record a decoder wrote and a camera read: the two origins a line cannot carry. */
+const SCANNED_RECORD = {
+  id: 'rec-1',
+  own: 'budget' as const,
+  gtin: '00040822346139',
+  gtinSrc: 'decoder_verified' as const,
+  nm: 'Milk',
+  nmSrc: 'camera_read' as const,
+};
+
+it('says Scanned for the line the lifted view carried a record for (D.8, R18)', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  const lines = [
+    detailLine({ id: 'l-1', line: 1, nm: 'Milk', raw: 'GV MLK', tot: 399 }),
+    detailLine({ id: 'l-2', line: 2, nm: 'Tuna', raw: 'TUNA', tot: 899 }),
+  ];
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      editing={false}
+      lineItems={{
+        ...lineItemsView(lines),
+        productByLineId: new Map([['l-1', SCANNED_RECORD]]),
+      }}
+    />,
+  );
+
+  // The scanned line: a decoder read the code and a camera read the name, and
+  // both say so in the one word a shopper reads.
+  fireEvent.click(screen.getByRole('button', { name: 'Where Milk came from' }));
+  expect(screen.getByTestId('provenance-origin-name').textContent).toBe(
+    'Scanned',
+  );
+  expect(screen.getByTestId('provenance-origin-code').textContent).toBe(
+    'Scanned',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+  // And the line nothing was scanned on still reads honestly: no record means
+  // the parse's read of a photograph nobody has confirmed.
+  fireEvent.click(screen.getByRole('button', { name: 'Where Tuna came from' }));
+  expect(screen.getByTestId('provenance-origin-name').textContent).toBe(
+    'Guessed',
+  );
+  expect(screen.queryByTestId('provenance-origin-code')).toBeNull();
+});
+
+it('renders every row unmarked when the detail ranked nothing (D.6)', () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      editing={false}
+      lineItems={lineItemsView([
+        detailLine({ id: 'l-1', line: 1, nm: 'Milk', raw: 'GV MLK', tot: 399 }),
+        detailLine({ id: 'l-2', line: 2, raw: 'MYSTERY', tot: 899 }),
+      ])}
+    />,
+  );
+  expect(screen.queryByText('Worth scanning')).toBeNull();
+  expect(screen.getAllByTestId(/^line-group-/)).toHaveLength(2);
 });

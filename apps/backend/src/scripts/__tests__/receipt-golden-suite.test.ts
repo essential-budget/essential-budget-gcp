@@ -9,12 +9,14 @@
  * the corpus directory and the parser are handed in instead.
  */
 import { describe, expect, it } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
   runReceiptGoldenCli,
   type ReceiptGoldenRunOptions,
+  type ReceiptIdentityConvergenceReport,
+  type ReceiptIdentityDiagnoseReport,
   type ReceiptIdentityExpectation,
   type ReceiptParseGoldenReport,
 } from '../../../../../scripts/testing/receipt-golden/run-golden-receipts';
@@ -22,6 +24,7 @@ import {
   fakeReceiptParser,
   fixtureExpectation,
   fixtureParse,
+  sequencedReceiptParser,
   type FakeReceiptParser,
   HUMMUS_LINE,
   TOWELS_LINE,
@@ -68,6 +71,8 @@ const CORPUS: Record<string, string> = {
 type SuiteRun = {
   exitCode: number;
   report: ReceiptParseGoldenReport | undefined;
+  /** The same report before it is read as one shape: `--converge` writes another. */
+  rawReport: unknown;
   errors: string[];
   parser: FakeReceiptParser;
   runnerCalls: Array<{
@@ -101,13 +106,19 @@ async function runSuite(
   argv: string[],
   environment: Record<string, string | undefined> = {},
   parsed: Record<string, unknown> | null = CORPUS_PARSE,
+  parserOverride?: FakeReceiptParser,
+  /** A second corpus directory, standing in for gitignored `golden-local/`. */
+  privateDir?: string,
 ): Promise<SuiteRun> {
-  const parser = fakeReceiptParser(parsed);
+  const parser = parserOverride ?? fakeReceiptParser(parsed);
   const runnerCalls: SuiteRun['runnerCalls'] = [];
   const reports: string[] = [];
   const errors: string[] = [];
   const options: ReceiptGoldenRunOptions = {
-    goldenDirs: [dir, join(dir, 'golden-local-that-does-not-exist')],
+    goldenDirs: [
+      dir,
+      privateDir ?? join(dir, 'golden-local-that-does-not-exist'),
+    ],
     createRunner: async (guard, runnerOptions) => {
       runnerCalls.push({ guard, model: runnerOptions.model });
       return parser;
@@ -126,6 +137,7 @@ async function runSuite(
     report: reports[0]
       ? (JSON.parse(reports[0]) as ReceiptParseGoldenReport)
       : undefined,
+    rawReport: reports[0] ? (JSON.parse(reports[0]) as unknown) : undefined,
     errors,
     parser,
     runnerCalls,
@@ -166,8 +178,10 @@ describe('receipt golden suite run', () => {
       expect(run.report?.identityAccuracy).toEqual({
         upc: { scored: 2, matched: 2, accuracy: 1 },
         name: { scored: 0, matched: 0, accuracy: null },
+        brand: { scored: 0, matched: 0, accuracy: null },
         canonicalProduct: { scored: 0, matched: 0, accuracy: null },
         quantity: { scored: 2, matched: 2, accuracy: 1 },
+        unit: { scored: 0, matched: 0, accuracy: null },
       });
       // One failed fixture fails the run, whatever the identity rate was.
       expect(run.exitCode).toBe(1);
@@ -333,5 +347,314 @@ describe('receipt golden suite run', () => {
         expect(run.parser.calls).toBe(0);
       }
     });
+  });
+});
+
+describe('receipt identity re-measurement run (--converge)', () => {
+  /** The parse alpha gets on run `n`, with run 3 dropping the towels line. */
+  const RUN_SEQUENCE = Array.from({ length: 12 }, (_, index) =>
+    index === 2
+      ? fixtureParse([HUMMUS_LINE])
+      : fixtureParse([HUMMUS_LINE, TOWELS_LINE]),
+  );
+
+  function convergeReport(run: SuiteRun): ReceiptIdentityConvergenceReport {
+    return run.rawReport as ReceiptIdentityConvergenceReport;
+  }
+
+  async function readIdentity(
+    dir: string,
+  ): Promise<ReceiptIdentityExpectation> {
+    return (
+      JSON.parse(
+        await readFile(join(dir, `${ALPHA}.expected.json`), 'utf8'),
+      ) as { identity: ReceiptIdentityExpectation }
+    ).identity;
+  }
+
+  it('runs until the worst case settles, then pins the floors from it once', async () => {
+    await withCorpus(CORPUS, async (dir) => {
+      const run = await runSuite(
+        dir,
+        ['--live', '--converge'],
+        { RECEIPT_PARSE_FILTER: 'alpha' },
+        null,
+        sequencedReceiptParser(RUN_SEQUENCE),
+      );
+
+      const report = convergeReport(run);
+      // Run 1 sets both minima, run 3 sets new ones, and runs 4, 5 and 6 set
+      // none: three flat runs after the last minimum moved, past the floor of
+      // five.
+      expect(report.runCount).toBe(6);
+      expect(report.stopReason).toBe('converged');
+      expect(report.parseCallCount).toBe(6);
+      expect(run.parser.calls).toBe(6);
+      expect(report.recordedFixtureCount).toBe(1);
+      expect(report.refusedFixtureCount).toBe(0);
+      expect(run.exitCode).toBe(0);
+
+      // What was pinned is the WORST run, not the last one and not the best.
+      const recorded = await readIdentity(dir);
+      expect(recorded.thresholds).toEqual({ upc: 0.5, quantity: 0.5 });
+      expect(recorded.measured).toEqual({ upc: 0.5, quantity: 0.5 });
+      expect(recorded.measuredRuns).toBe(6);
+      expect(report.worstCaseAccuracy.upc).toEqual({
+        scored: 2,
+        matched: 1,
+        accuracy: 0.5,
+      });
+      // Both floors came down, from a 1.00 each written by a single draw.
+      expect(report.loweredFloorCount).toBe(2);
+      // And no pass was judged on the way: a re-measurement that failed on the
+      // floors it exists to replace could never run to the end.
+      expect(report.mismatchCounts.identity_threshold).toBe(0);
+      // The run that PINS a floor is also the run that can say what the floor
+      // is made of: 0.5 on both fields is the second expected line, missing in
+      // one run of the six (D-076).
+      expect(report.fixtures).toEqual([
+        {
+          fixture: ALPHA,
+          assertionCount: 4,
+          missed: [
+            { line: 1, field: 'upc', runs: 6, missed: 1 },
+            { line: 1, field: 'quantity', runs: 6, missed: 1 },
+          ],
+        },
+      ]);
+    });
+  });
+
+  it('pays only for the fixtures that carry a floor', async () => {
+    await withCorpus(CORPUS, async (dir) => {
+      const run = await runSuite(
+        dir,
+        ['--live', '--converge'],
+        {},
+        null,
+        sequencedReceiptParser([fixtureParse([HUMMUS_LINE, TOWELS_LINE])]),
+      );
+
+      // Three fixtures in the corpus, one of which asserts identity. The other
+      // two measure money, which carries no floor and takes no part in the
+      // stopping rule, so a run of 5 costs 5 calls and not 15.
+      const report = convergeReport(run);
+      expect(report.fixtureCount).toBe(1);
+      expect(report.runCount).toBe(5);
+      expect(run.parser.calls).toBe(5);
+      expect(report.stopReason).toBe('converged');
+    });
+  });
+
+  it('refuses to pin a floor the runs never measured, and writes nothing', async () => {
+    // A floor on a field the fixture asserts on no line cannot be shown to
+    // have held by any number of runs, so it fails closed: the run reports the
+    // refusal and the recorded floors are left exactly as they were.
+    const orphanFloor = {
+      ...fixtureExpectation({ upc: 1, name: 0.75 }),
+    };
+    await withCorpus(
+      { ...CORPUS, [`${ALPHA}.expected.json`]: JSON.stringify(orphanFloor) },
+      async (dir) => {
+        const run = await runSuite(
+          dir,
+          ['--live', '--converge'],
+          { RECEIPT_PARSE_FILTER: 'alpha' },
+          null,
+          sequencedReceiptParser(RUN_SEQUENCE),
+        );
+
+        const report = convergeReport(run);
+        expect(report.refusedFixtureCount).toBe(1);
+        expect(report.recordedFixtureCount).toBe(0);
+        expect(run.exitCode).toBe(1);
+        const untouched = await readIdentity(dir);
+        expect(untouched.thresholds).toEqual({ upc: 1, name: 0.75 });
+        expect(untouched.measuredRuns).toBeUndefined();
+      },
+    );
+  });
+
+  it('leaves out a fixture whose expectation cannot be read, and pays for none of it', async () => {
+    // A re-measurement multiplies every fixture by every run, so a fixture
+    // nothing can be read from must not be paid for five times over. The
+    // normal run is what reports it as a broken fixture; this one skips it.
+    await withCorpus(
+      {
+        ...CORPUS,
+        'delta-unreadable.jpg': 'delta-image-bytes',
+        'delta-unreadable.expected.json': '{ not json',
+      },
+      async (dir) => {
+        const run = await runSuite(
+          dir,
+          ['--live', '--converge'],
+          {},
+          null,
+          sequencedReceiptParser([fixtureParse([HUMMUS_LINE, TOWELS_LINE])]),
+        );
+
+        const report = convergeReport(run);
+        expect(report.fixtureCount).toBe(1);
+        expect(report.runCount).toBe(5);
+        expect(run.parser.calls).toBe(5);
+        expect(report.mismatchCounts.fixture_definition).toBe(0);
+      },
+    );
+  });
+
+  it('reports a corpus with no floors to re-measure instead of pretending it ran', async () => {
+    await withCorpus(
+      {
+        [`${BETA}.jpg`]: 'beta-image-bytes',
+        [`${BETA}.expected.json`]: JSON.stringify({ merchant: 'Test Store' }),
+      },
+      async (dir) => {
+        const run = await runSuite(dir, ['--live', '--converge']);
+
+        const report = convergeReport(run);
+        expect(report.stopReason).toBe('no_fixtures');
+        expect(report.runCount).toBe(0);
+        expect(report.parseCallCount).toBe(0);
+        expect(run.exitCode).toBe(1);
+        expect(run.parser.calls).toBe(0);
+      },
+    );
+  });
+});
+
+describe('which assertion missed, and how often (--diagnose, D-076)', () => {
+  /** Alpha's parse per run: run 2 of 3 loses the paper-towel line. */
+  const RUN_SEQUENCE = [
+    fixtureParse([HUMMUS_LINE, TOWELS_LINE]),
+    fixtureParse([HUMMUS_LINE]),
+    fixtureParse([HUMMUS_LINE, TOWELS_LINE]),
+  ];
+
+  function diagnoseReport(run: SuiteRun): ReceiptIdentityDiagnoseReport {
+    return run.rawReport as ReceiptIdentityDiagnoseReport;
+  }
+
+  it('runs the identity fixtures the given number of times and names what missed', async () => {
+    await withCorpus(CORPUS, async (dir) => {
+      const run = await runSuite(
+        dir,
+        ['--live', '--diagnose=3'],
+        { RECEIPT_PARSE_FILTER: 'alpha' },
+        null,
+        sequencedReceiptParser(RUN_SEQUENCE),
+      );
+
+      const report = diagnoseReport(run);
+      expect(report.mode).toBe('diagnose');
+      expect(report.runCount).toBe(3);
+      expect(report.fixtureCount).toBe(1);
+      expect(report.parseCallCount).toBe(3);
+      expect(run.parser.calls).toBe(3);
+      // WHICH line, and in how many runs. A floor would have said 0.5 and
+      // named neither.
+      expect(report.fixtures).toEqual([
+        {
+          fixture: ALPHA,
+          assertionCount: 4,
+          missed: [
+            { line: 1, field: 'upc', runs: 3, missed: 1 },
+            { line: 1, field: 'quantity', runs: 3, missed: 1 },
+          ],
+        },
+      ]);
+      // The rate over ALL the runs, which is the number a floor cannot report:
+      // 5 of 6 here, against a worst case of 0.5 that a floor would pin.
+      expect(report.identityAccuracy.upc).toEqual({
+        scored: 6,
+        matched: 5,
+        accuracy: 0.8333,
+      });
+      expect(run.exitCode).toBe(0);
+    });
+  });
+
+  it('judges nothing and records nothing, whatever it measured', async () => {
+    await withCorpus(CORPUS, async (dir) => {
+      const run = await runSuite(
+        dir,
+        ['--live', '--diagnose=3'],
+        { RECEIPT_PARSE_FILTER: 'alpha' },
+        null,
+        sequencedReceiptParser(RUN_SEQUENCE),
+      );
+
+      // Alpha's floors are 1.00 and one run of the three measured 0.5, so a
+      // judging run would have failed and a recording one would have written
+      // the weaker bar. A diagnosis does neither: it is the command an
+      // operator reaches for while a number looks wrong, and it must not be
+      // able to move the bar it looked wrong against.
+      expect(diagnoseReport(run).mismatchCounts.identity_threshold).toBe(0);
+      const untouched = (
+        JSON.parse(
+          await readFile(join(dir, `${ALPHA}.expected.json`), 'utf8'),
+        ) as { identity: ReceiptIdentityExpectation }
+      ).identity;
+      expect(untouched.thresholds).toEqual({ upc: 1, quantity: 1 });
+      expect(untouched.measuredAt).toBe('2026-08-09');
+      expect(untouched.measuredRuns).toBeUndefined();
+    });
+  });
+
+  it('measures a private fixture without ever naming it', async () => {
+    await withCorpus(CORPUS, async (dir) => {
+      // `golden-local/` is gitignored because a personal receipt carries
+      // addresses, account numbers and card digits - and the operator names
+      // those files themselves. So a private fixture is measured and counted,
+      // and never named or detailed.
+      const privateDir = join(dir, 'private-corpus');
+      await mkdir(privateDir);
+      await writeFile(
+        join(privateDir, 'delta-personal.jpg'),
+        'delta-image-bytes',
+      );
+      await writeFile(
+        join(privateDir, 'delta-personal.expected.json'),
+        JSON.stringify(fixtureExpectation({ upc: 1, quantity: 1 })),
+      );
+
+      const run = await runSuite(
+        dir,
+        ['--live', '--diagnose=2'],
+        {},
+        null,
+        sequencedReceiptParser(RUN_SEQUENCE),
+        privateDir,
+      );
+
+      const report = diagnoseReport(run);
+      expect(report.fixtureCount).toBe(2);
+      expect(report.parseCallCount).toBe(4);
+      expect(report.fixtures.map((fixture) => fixture.fixture)).toEqual([
+        ALPHA,
+      ]);
+      expect(JSON.stringify(report.fixtures)).not.toContain('delta');
+      // And it was measured, not skipped: the rate covers both fixtures.
+      expect(report.identityAccuracy.upc.scored).toBe(8);
+    });
+  });
+
+  it('reports a corpus with no identity fixtures instead of pretending it ran', async () => {
+    await withCorpus(
+      {
+        [`${BETA}.jpg`]: 'beta-image-bytes',
+        [`${BETA}.expected.json`]: JSON.stringify({ merchant: 'Test Store' }),
+      },
+      async (dir) => {
+        const run = await runSuite(dir, ['--live', '--diagnose']);
+
+        const report = diagnoseReport(run);
+        expect(report.fixtureCount).toBe(0);
+        expect(report.runCount).toBe(0);
+        expect(report.parseCallCount).toBe(0);
+        expect(run.parser.calls).toBe(0);
+        expect(run.exitCode).toBe(1);
+      },
+    );
   });
 });

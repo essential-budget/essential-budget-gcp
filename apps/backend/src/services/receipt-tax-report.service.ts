@@ -12,6 +12,7 @@
 import { sql as defaultSql } from '../db/config';
 import type postgres from 'postgres';
 import { computeTaxAllocation } from '@my-eb-app/shared';
+import { corroborateTaxability } from './receipt-parse.schema';
 import { downloadReceiptImage } from './receipt-image.service';
 import {
   displayNameResolver,
@@ -32,6 +33,21 @@ import {
 
 export type { TaxReportReceipt, TaxReportRefund, UnlinkedRefundSuggestion };
 
+/**
+ * What the report is entitled to say about how this line's tax was arrived at
+ * (R24, D-074). Three states, because there are three:
+ *
+ * - `checked`: the taxability the allocation used was corroborated against the
+ *   receipt's own printed tax - either when it was parsed (`corroborated`
+ *   receipts) or here, on the stored rows (`unchecked` ones).
+ * - `unverified`: the allocation used per-line taxability that nothing has
+ *   checked. A receipt the user corrected by hand: the values are theirs and
+ *   are left alone, but no arithmetic backs them.
+ * - `estimate`: no line carries a usable taxability, so the printed tax is
+ *   spread across the receipt in proportion (the D12 fallback).
+ */
+export type TaxBasisLabel = 'checked' | 'unverified' | 'estimate';
+
 export interface TaxReportLine {
   receiptId: string;
   merchant: string | null;
@@ -41,6 +57,7 @@ export interface TaxReportLine {
   amountCents: number;
   allocatedTaxCents: number;
   taxIsEstimate: boolean;
+  taxBasis: TaxBasisLabel;
 }
 
 export interface TaxReportGroup {
@@ -89,7 +106,49 @@ export const TAX_REPORT_SCOPE_NOTE =
   '(refunds), and shows the result (net). Net is never less than zero. Refunds ' +
   'you received this year for a purchase deducted in an earlier year are listed ' +
   'separately and are not subtracted here; how to treat them is your or your ' +
-  "CPA's call. This report is generated from your receipts and is not tax advice.";
+  "CPA's call. Sales tax is shared out across the items on each receipt from " +
+  'the tax that receipt printed. An item is marked "checked against receipt ' +
+  'tax" when the receipt\'s own tax confirms which items it was charged on, ' +
+  '"unverified" when the split rests on a reading nothing has confirmed (a ' +
+  'receipt scanned before that check existed, or one you edited by hand), and ' +
+  '"estimate" when nothing identifies the taxed items and the tax is spread ' +
+  'across the receipt in proportion. This report is generated from your ' +
+  'receipts and is not tax advice.';
+
+/**
+ * The label the tax report prints for each basis, in the CSV's Tax Basis column
+ * and beside the PDF's per-line tax (R24).
+ *
+ * NEVER "printed codes", which is what this column said before D-074 was fixed
+ * and was never true of any receipt: no code's MEANING is read anywhere in this
+ * pipeline. `corroborateTaxability` treats the printed marks as OPAQUE tokens
+ * whose only job is to separate the taxed lines from the untaxed ones, and
+ * decides taxability by whether the claimed base reproduces the tax the receipt
+ * printed, at the rate the receipt printed or implies. A letter table was tried
+ * and deleted (E.1): five real receipts print thirteen different marks between
+ * them, two marks after one price, and one mark to the left of the description.
+ */
+export const TAX_BASIS_TEXT: Record<TaxBasisLabel, string> = {
+  checked: 'checked against receipt tax',
+  unverified: 'unverified',
+  estimate: 'estimate',
+};
+
+/** The same three states beside a PDF line, where the row has no column for
+ * them: the checked basis is the unremarkable one and prints nothing. */
+const PDF_BASIS_MARKER: Record<TaxBasisLabel, string> = {
+  checked: '',
+  unverified: ' (unverified)',
+  estimate: ' (est.)',
+};
+
+/**
+ * `receipts.taxability_basis` for a receipt parsed before taxability was ever
+ * corroborated (migration 138). Its stored `is_taxable` values carry whatever
+ * the old prompt read, which on a register printing two marks is the food /
+ * SNAP flag rather than the tax code (D-074).
+ */
+const UNCHECKED_TAXABILITY_BASIS = 'unchecked';
 
 interface ReportReceiptRow {
   id: string;
@@ -101,6 +160,10 @@ interface ReportReceiptRow {
   store_country: string | null;
   thumbnail_path: string | null;
   image_path: string | null;
+  /** Was this receipt's per-line taxability ever checked? (migration 138.) */
+  taxability_basis: string;
+  /** The schema's only record of a human correction (see `decideTaxability`). */
+  user_corrected: boolean;
 }
 
 interface ReportLineRow {
@@ -130,6 +193,88 @@ interface RefundRow {
   original_merchant: string | null;
   original_date: Date | null;
   original_currency: string;
+  taxability_basis: string;
+  user_corrected: boolean;
+}
+
+/** The per-line taxability the allocation should use, and whether anything has
+ * ever checked it. */
+interface TaxabilityDecision {
+  /** Per line, in the order the lines were selected. */
+  taxability: Array<boolean | null>;
+  /** True when the values are used as stored with nothing corroborating them. */
+  unverified: boolean;
+}
+
+/**
+ * Decide what taxability this receipt's allocation may use (R24, D-074).
+ *
+ * A receipt parsed before slice E.1 holds a taxability nothing ever checked,
+ * and on a register that prints a food / SNAP flag before the price that value
+ * is the food flag. Left alone it silently shrinks the allocation base, so the
+ * printed tax is divided across too few lines, every deductible line's share is
+ * inflated, and the report used to call the result "printed codes".
+ *
+ * Those receipts are re-corroborated HERE, through the very function the parse
+ * seam uses, rather than through a rule restated in SQL: D-074's condition is
+ * that this stays ONE rule, because a copy of it drifts. It is handed the
+ * evidence a stored row carries - the printed line text, the line amounts, the
+ * claimed taxability and the receipt's printed tax - and no printed tax blocks,
+ * because those are transcribed at parse time and never persisted. It withdraws
+ * what the receipt's own arithmetic cannot support and leaves the rest, so a
+ * grocery receipt from a state that does not tax food (the two columns agree,
+ * the implied rate is ordinary) keeps its precise allocation, and one from a
+ * state that does (food lines stored untaxed, the implied rate absurd) loses
+ * every claim and falls back to the honest proportional estimate.
+ *
+ * A receipt the user has corrected is exempt, in both directions: its values
+ * are used exactly as stored, and are reported as `unverified` rather than as
+ * checked. `receipts.user_corrected` is the only record this schema keeps of a
+ * human correction; it is per receipt rather than per field, so it cannot say
+ * that TAXABILITY was what they corrected. Since I8 / OD-1 it is set whenever a
+ * save changed a field reaching shared data, and `is_taxable` is one of those
+ * (`receipt-shared-data-diff.ts`), so a hand-corrected taxability always sets
+ * it - together with money and quantity edits that did not touch taxability,
+ * and never for a name-only edit. It is a superset of what is being asked, and
+ * this is the only direction a superset is safe in: some hand-edited receipts
+ * keep an unchecked taxability, and none has a user's answer withdrawn.
+ */
+function decideTaxability(
+  receipt: Pick<
+    ReportReceiptRow,
+    'tax_amount' | 'taxability_basis' | 'user_corrected'
+  >,
+  lines: ReportLineRow[],
+): TaxabilityDecision {
+  const asStored = (): Array<boolean | null> =>
+    lines.map((line) => line.is_taxable);
+
+  if (receipt.user_corrected) {
+    return { taxability: asStored(), unverified: true };
+  }
+  if (receipt.taxability_basis !== UNCHECKED_TAXABILITY_BASIS) {
+    return { taxability: asStored(), unverified: false };
+  }
+  const { taxability } = corroborateTaxability({
+    taxCents: receipt.tax_amount,
+    printedTaxBlocks: [],
+    lineItems: lines.map((line) => ({
+      rawText: line.raw_text,
+      totalPriceCents: Number(line.total_price),
+      isDiscount: line.is_discount,
+      isTaxable: line.is_taxable,
+    })),
+  });
+  return { taxability, unverified: false };
+}
+
+/** What the report may claim about an allocation it just computed. */
+function basisLabelFor(
+  isEstimate: boolean,
+  decision: TaxabilityDecision,
+): TaxBasisLabel {
+  if (isEstimate) return 'estimate';
+  return decision.unverified ? 'unverified' : 'checked';
 }
 
 export async function buildTaxReport(
@@ -151,7 +296,8 @@ export async function buildTaxReport(
   // counted as its own deduction (decision R1) - it only ever subtracts.
   const receipts = await sql<ReportReceiptRow[]>`
     SELECT DISTINCT r.id, r.merchant_raw, r.merchant_normalized, r.receipt_date,
-           r.tax_amount, r.store_country, r.thumbnail_path, r.image_path
+           r.tax_amount, r.store_country, r.thumbnail_path, r.image_path,
+           r.taxability_basis, r.user_corrected
     FROM receipts r
     INNER JOIN budget_access ba ON ba.budget_id = r.budget_id
     INNER JOIN receipt_line_items rli ON rli.receipt_id = r.id
@@ -205,18 +351,21 @@ export async function buildTaxReport(
       ORDER BY rli.line_no
     `;
 
-    // Shared D12 allocation over the WHOLE receipt's lines
+    // Shared D12 allocation over the WHOLE receipt's lines, on the taxability
+    // this receipt can actually support (R24).
+    const decision = decideTaxability(receipt, receiptLines);
     const allocation = computeTaxAllocation({
       taxAmount: receipt.tax_amount ?? undefined,
       storeCountry: receipt.store_country?.trim() ?? undefined,
-      lines: receiptLines.map((line) => ({
+      lines: receiptLines.map((line, index) => ({
         id: line.id,
         tot: Number(line.total_price),
         disc: line.is_discount,
-        taxable: line.is_taxable,
+        taxable: decision.taxability[index] ?? null,
         ded: line.is_tax_deductible,
       })),
     });
+    const taxBasis = basisLabelFor(allocation.isEstimate, decision);
     if (allocation.isEstimate && allocation.deductibleTax > 0) {
       anyEstimated = true;
     }
@@ -244,6 +393,7 @@ export async function buildTaxReport(
         amountCents: Number(line.total_price),
         allocatedTaxCents: taxShare,
         taxIsEstimate: allocation.isEstimate,
+        taxBasis,
       });
 
       const group = groupMap.get(category) ?? {
@@ -264,6 +414,7 @@ export async function buildTaxReport(
   const refundRows = await sql<RefundRow[]>`
     SELECT DISTINCT r.id, r.merchant_raw, r.receipt_date, r.tax_amount,
            r.store_country, r.currency,
+           r.taxability_basis, r.user_corrected,
            r.adjusts_receipt_id AS original_id,
            o.merchant_raw AS original_merchant,
            o.receipt_date AS original_date,
@@ -295,14 +446,17 @@ export async function buildTaxReport(
         AND rli.budget_id = ${budgetId}::uuid
       ORDER BY rli.line_no
     `;
+    // Same rule in the subtract direction (R2): a refund receipt parsed before
+    // the taxability check has the same unchecked values its purchase does.
+    const refundDecision = decideTaxability(refund, refundLines);
     const allocation = computeTaxAllocation({
       taxAmount: refund.tax_amount ?? undefined,
       storeCountry: refund.store_country?.trim() ?? undefined,
-      lines: refundLines.map((line) => ({
+      lines: refundLines.map((line, index) => ({
         id: line.id,
         tot: Number(line.total_price),
         disc: line.is_discount,
-        taxable: line.is_taxable,
+        taxable: refundDecision.taxability[index] ?? null,
         ded: line.is_tax_deductible,
       })),
     });
@@ -379,6 +533,24 @@ function csvEscape(value: string): string {
   return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
+/**
+ * One item row of the PDF: the amount, its allocated tax, and what that tax
+ * rests on (R24).
+ *
+ * The basis travels with the number it qualifies rather than being stated once
+ * for the report, because it varies per receipt: one year's items can mix a
+ * checked allocation, a receipt the user corrected by hand and a proportional
+ * estimate. The marker is abbreviated because it sits at the end of a one-line
+ * PDF row; the scope note spells all three out in the CSV's words.
+ */
+export function taxReportPdfItemLine(line: TaxReportLine): string {
+  return (
+    `${line.receiptDate ?? 'No date'}  ${line.merchant ?? ''}  ` +
+    `${line.lineName}  $${dollars(line.amountCents)} + ` +
+    `$${dollars(line.allocatedTaxCents)}${PDF_BASIS_MARKER[line.taxBasis]} tax`
+  );
+}
+
 /** CSV export for spreadsheet workflows. */
 export function taxReportToCsv(report: TaxReport): string {
   const rows = [
@@ -391,7 +563,7 @@ export function taxReportToCsv(report: TaxReport): string {
         csvEscape(line.categoryHint ?? 'Other'),
         dollars(line.amountCents),
         dollars(line.allocatedTaxCents),
-        line.taxIsEstimate ? 'estimate' : 'printed codes',
+        csvEscape(TAX_BASIS_TEXT[line.taxBasis]),
         dollars(line.amountCents + line.allocatedTaxCents),
       ].join(','),
     ),
@@ -541,9 +713,7 @@ export async function taxReportToPdf(
 
   writeLine('Items', { size: 14, isBold: true });
   for (const line of report.lines) {
-    writeLine(
-      `${line.receiptDate ?? 'No date'}  ${line.merchant ?? ''}  ${line.lineName}  $${dollars(line.amountCents)} + $${dollars(line.allocatedTaxCents)}${line.taxIsEstimate ? ' (est.)' : ''} tax`,
-    );
+    writeLine(taxReportPdfItemLine(line));
   }
   y -= 10;
 

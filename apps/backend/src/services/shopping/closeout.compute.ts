@@ -10,6 +10,12 @@
  *      powers pricing + community);
  *   2. exact normalized-name equality for whatever is still unmatched.
  * Anything ambiguous or low-confidence is left for the user.
+ *
+ * Both names in pass 2 are the user's own words: the caller resolves each
+ * line's DISPLAY name through the budget's product name memory before handing
+ * it over (I.5, I9, D-078), and an item's `nm` is what the user typed onto the
+ * list. Matching stays pure here - this module is handed names and compares
+ * them, and has no opinion on where either came from.
  */
 
 /** Conservative name normalization for the high-confidence name pass. */
@@ -27,7 +33,13 @@ export interface CloseoutLine {
   /** product_canonical, or null for an unkeyed line. */
   prod: string | null;
   taxonomyVer: number;
-  /** name_normalized, for the second-pass name match. */
+  /**
+   * The line's DISPLAY name, for the second-pass name match: the budget's own
+   * word on the product where it has one, else the stored `name_normalized`
+   * (I.5, I9, D-078). Never the raw column: a user who has corrected a product
+   * has told the app what that product is called, and the list item they typed
+   * is in the same terms.
+   */
   name: string | null;
   /** the matched item's actual unit price, cents (effective price of the line). */
   effPrice: number;

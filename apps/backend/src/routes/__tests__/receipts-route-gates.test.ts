@@ -1084,6 +1084,15 @@ describe('the line-items round trip carries the name-memory token', () => {
         receipt: { id: RECEIPT_ID },
         lines: [{ id: 'l1', line: 1 }],
         nameToken: 'the-answers-this-read-resolved', // pragma: allowlist secret
+        // The scan hints ride the same read (D.5); this unnamed line is one
+        // the ranking fires on. Their own contract is the block below.
+        scanHints: [
+          {
+            lineNo: 1,
+            score: 83,
+            reasons: ['name-missing', 'abbreviation-only', 'never-verified'],
+          },
+        ],
       });
     } finally {
       found.mockRestore();
@@ -1117,5 +1126,165 @@ describe('the line-items round trip carries the name-memory token', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Which lines a scan would pay for, on the read that already loads them
+// (barcode identity D.5; requirement R16, strategy 6.5/6.6).
+//
+// `rankScanHints` is unit-tested on its own (D.1). What these assert is the
+// COMPOSITION this route performs and nothing else could: that the stored rows
+// become the facts the ranking is allowed to see, that the pairing memory
+// reaches it (so an already-scanned line is not sent back to the scanner), that
+// a discount never lands on the list, and that the receipt's own self-reported
+// parse confidence changes none of it.
+// ---------------------------------------------------------------------------
+const { ReceiptProductRecordRepository } = await import(
+  '../../repositories/receipt-product-record.repository'
+);
+
+describe('the detail read carries the ranked scan hints (D.5, R16)', () => {
+  const RECEIPT_ID = '44444444-4444-4444-8444-444444444444';
+
+  // One receipt's saved lines, in printed order. The receipt itself carries a
+  // HIGH self-reported confidence, which is the R16 control: the D-073 receipt
+  // cleared that threshold while being wrong on three lines, so a hint that
+  // reads it would go quiet exactly where a scan is worth most.
+  const storedLines = [
+    // The parse handed the print back instead of resolving it.
+    { id: 'l1', line: 1, raw: 'SBR 8OZ PN', nm: 'SBR 8OZ PN', tot: 348 },
+    // Named, coded, and expensive: on the list for payoff, not for doubt.
+    {
+      id: 'l2',
+      line: 2,
+      raw: 'ORG AVOCADO',
+      nm: 'Organic Avocado',
+      upc: '040822346139',
+      qty: 1,
+      unitPrice: 2599,
+      tot: 2599,
+    },
+    // A coupon: no package, no identity, never ranked - even though its name
+    // echoes its printed text, which would otherwise put the store's markdown
+    // near the top of the list of things to go and photograph.
+    { id: 'l3', line: 3, raw: 'COUPON', nm: 'Coupon', tot: 100, disc: true },
+    // Already paired with a trade item: a person has held this package up to a
+    // scanner, so nothing fires and it drops off the list entirely.
+    { id: 'l4', line: 4, raw: 'GV MILK 1GAL', nm: 'Whole Milk', tot: 349 },
+    // Its own money does not multiply out (2 x $9.00 against a $12.50 total).
+    {
+      id: 'l5',
+      line: 5,
+      raw: 'CHKN BRST 2@9.00',
+      nm: 'Chicken Breast',
+      qty: 2,
+      unitPrice: 900,
+      tot: 1250,
+    },
+  ];
+
+  type Hint = { lineNo: number; score: number; reasons: string[] };
+
+  /** Read the detail with a chosen pairing memory behind it. */
+  const readDetail = async (pairedLineNos: number[], pairingFails = false) => {
+    const found = spyOn(
+      ReceiptRepository.prototype,
+      'findById',
+    ).mockImplementation(async () => ({ id: RECEIPT_ID, conf: 0.97 }) as never);
+    const view = spyOn(
+      ReceiptRepository.prototype,
+      'getLineItemsView',
+    ).mockImplementation(
+      async () =>
+        ({
+          lines: storedLines,
+          nameToken: 'answers-at-read', // pragma: allowlist secret
+        }) as never,
+    );
+    const paired = spyOn(
+      ReceiptProductRecordRepository.prototype,
+      'findPairedProductsForReceipt',
+    ).mockImplementation(async () => {
+      if (pairingFails) throw new Error('pairing read failed');
+      return new Map(
+        pairedLineNos.map((lineNo) => [lineNo, { id: 'rec-1' }]),
+      ) as never;
+    });
+    try {
+      const res = await receiptsApp.request(
+        `/budgets/b1/receipts/${RECEIPT_ID}`,
+      );
+      expect(res.status).toBe(200);
+      return (await res.json()) as {
+        lines: Array<{ id: string; line: number }>;
+        scanHints: Hint[];
+      };
+    } finally {
+      found.mockRestore();
+      view.mockRestore();
+      paired.mockRestore();
+    }
+  };
+
+  it('ranks the lines a scan would pay for, most worth it first', async () => {
+    const body = await readDetail([4]);
+
+    // Real ranked output: the echoed name outranks the failed arithmetic,
+    // which outranks the merely expensive line.
+    expect(body.scanHints.map((h) => h.lineNo)).toEqual([1, 5, 2]);
+    expect(body.scanHints[0]).toEqual({
+      lineNo: 1,
+      score: 73,
+      reasons: ['name-echoes-printed', 'abbreviation-only', 'never-verified'],
+    });
+    expect(body.scanHints[1]!.reasons).toEqual([
+      'abbreviation-only',
+      'arithmetic-failed',
+      'never-verified',
+    ]);
+    // Expensive is payoff, not doubt: a correctly named, coded line is still
+    // worth confirming, and it is still on the list.
+    expect(body.scanHints[2]!.reasons).toEqual(['expensive', 'never-verified']);
+  });
+
+  it('never ranks a discount, and drops a line nothing fires on', async () => {
+    const body = await readDetail([4]);
+    const ranked = body.scanHints.map((h) => h.lineNo);
+    expect(ranked).not.toContain(3); // the coupon
+    expect(ranked).not.toContain(4); // already scanned by a person
+  });
+
+  it('reads the pairing memory: an unscanned line is hinted, a scanned one is not', async () => {
+    // The SAME rows with nothing paired. Line 4 appears, which is what proves
+    // the pairing read feeds the ranking rather than being fetched and ignored
+    // (an already-scanned line sent back to the scanner is R4's own failure).
+    const withNothingPaired = await readDetail([]);
+    expect(withNothingPaired.scanHints.map((h) => h.lineNo)).toContain(4);
+    expect(
+      withNothingPaired.scanHints.find((h) => h.lineNo === 4)!.reasons,
+    ).toEqual(['abbreviation-only', 'never-verified']);
+
+    const withLine4Paired = await readDetail([4]);
+    expect(withLine4Paired.scanHints.map((h) => h.lineNo)).not.toContain(4);
+  });
+
+  it('still serves the receipt when the pairing read fails', async () => {
+    // A guide that can 500 a page is not a guide. The memory-fed signals go
+    // quiet - line 4 rejoins the list, because nothing can now say a person has
+    // already scanned it - and the receipt itself is served exactly as before.
+    const body = await readDetail([4], true);
+    expect(body.lines.map((l) => l.id)).toEqual(['l1', 'l2', 'l3', 'l4', 'l5']);
+    expect(body.scanHints.map((h) => h.lineNo)).toEqual([1, 5, 4, 2]);
+  });
+
+  it('guides effort without gating it: every line still comes back, in order', async () => {
+    // Strategy 6.6. The lines are untouched and unreordered beside the ranking,
+    // so nothing a client renders can be hidden or resequenced by a hint, and a
+    // line the ranking omits is one nothing fired on rather than one that is
+    // off limits.
+    const body = await readDetail([4]);
+    expect(body.lines.map((l) => l.line)).toEqual([1, 2, 3, 4, 5]);
+    expect(body.lines.map((l) => l.id)).toEqual(['l1', 'l2', 'l3', 'l4', 'l5']);
   });
 });

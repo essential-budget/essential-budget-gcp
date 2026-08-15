@@ -12,6 +12,8 @@
  */
 
 import { describe, it, expect } from 'bun:test';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   assessBrandConsistency,
   brandsAgree,
@@ -21,9 +23,20 @@ import {
   isBrandPrintedOnLine,
   toGtin13,
   toReceiptIdentityLines,
+  indexPairedProducts,
+  pairedProductsByLine,
+  productPairingQuery,
+  NO_PAIRED_PRODUCTS,
+  rankScanHints,
+  EXPENSIVE_LINE_CENTS,
+  RECURRING_MIN_PRIOR_RECEIPTS,
+  SCAN_HINT_WEIGHTS,
   type BrandConsistency,
+  type PairableLine,
   type ReceiptIdentityLine,
+  type ScanHintLine,
 } from '../receipt-product-identity';
+import type { ReceiptProductRecord } from '@my-eb-app/shared/schemas/budget-tracker';
 
 /** The two Walmart private-label lines from the D-073 receipt. */
 const STORAGE_BAGS: ReceiptIdentityLine = {
@@ -675,5 +688,420 @@ describe('toReceiptIdentityLines (untrusted parse output)', () => {
     expect(
       toReceiptIdentityLines([{ lineNo: 2, upc: 7, brand: false }]),
     ).toEqual([{ lineNo: 2, rawText: '', upc: null, brand: null }]);
+  });
+});
+
+/**
+ * Unit tests: resolving a printed line to a trade item an earlier scan already
+ * paired it with (barcode identity R4, decision B3).
+ *
+ * The pairing is the whole payoff of a scan at the five chains in six that
+ * print no barcode, and it only pays if the key derived on the way IN is the
+ * key derived on the way OUT. Both directions call the same normalizer here,
+ * so what these pin is the three ways the answer can be wrong without anything
+ * throwing: a key derived for a line the receipt never printed, a pairing from
+ * ANOTHER store answering this store's label, and a label that resolves to a
+ * line number nothing was asked about.
+ */
+
+/** Sabra hummus, as a person's own record would come back. */
+const HUMMUS: ReceiptProductRecord = {
+  id: 'rec-hummus',
+  own: 'user',
+  gtin: '00049000028911',
+  gtinSrc: 'decoder_verified',
+  nm: 'Sabra Roasted Pine Nut Hummus',
+  nmSrc: 'camera_read',
+};
+
+/** A second trade item, so a wrong answer is a DIFFERENT record, not silence. */
+const BEANS: ReceiptProductRecord = {
+  id: 'rec-beans',
+  own: 'budget',
+  gtin: '10049000028918',
+  gtinSrc: 'decoder_verified',
+  nm: 'Great Value Organic Low Sodium Black Beans',
+  nmSrc: 'typed',
+};
+
+const HUMMUS_LINE: PairableLine = {
+  lineNo: 1,
+  rawText: 'SBR 8OZ PN 2.97 F',
+};
+const BEANS_LINE: PairableLine = {
+  lineNo: 2,
+  rawText: 'GW ORG L/S BLK BNS 1.99 F',
+};
+
+describe('productPairingQuery', () => {
+  it('asks about each printed label once, scoped to the merchant', () => {
+    expect(
+      productPairingQuery(
+        [HUMMUS_LINE, BEANS_LINE, { lineNo: 3, rawText: 'SBR 8OZ PN 2.97 F' }],
+        'PUBLIX',
+      ),
+    ).toEqual({
+      merchant: 'PUBLIX',
+      labels: ['SBR 8OZ PN', 'GW ORG L/S BLK BNS'],
+    });
+  });
+
+  it('asks nothing when the receipt named no merchant (I5)', () => {
+    // Without a merchant every store would share one namespace of
+    // abbreviations, so the labels are not asked about at all rather than
+    // asked about globally.
+    expect(productPairingQuery([HUMMUS_LINE, BEANS_LINE], null)).toEqual({
+      merchant: null,
+      labels: [],
+    });
+    expect(productPairingQuery([HUMMUS_LINE], '   ')).toEqual({
+      merchant: null,
+      labels: [],
+    });
+  });
+
+  it('spells the merchant ONE way, whatever the row stored (migration 137)', () => {
+    // `receipts.merchant_normalized` carries no CHECK, and a backup restore
+    // writes `merN` from the file verbatim, so the column can hold a spelling
+    // the pairing table's own CHECK refuses. The key is normalized here - the
+    // one place the write and the read both derive it - so a restored receipt
+    // records a pairing instead of failing the scan, and resolves against
+    // pairings recorded from parsed receipts.
+    expect(
+      productPairingQuery([HUMMUS_LINE], 'publix  super  markets '),
+    ).toEqual({
+      merchant: 'PUBLIX SUPER MARKETS',
+      labels: ['SBR 8OZ PN'],
+    });
+    expect(productPairingQuery([HUMMUS_LINE], '\tPublix\n').merchant).toBe(
+      'PUBLIX',
+    );
+  });
+
+  it('asks nothing when no line yields a usable label', () => {
+    // A price-only line and a blank one carry no identity, so a receipt of
+    // them costs no query at all.
+    expect(
+      productPairingQuery(
+        [
+          { lineNo: 1, rawText: '2.97' },
+          { lineNo: 2, rawText: null },
+        ],
+        'PUBLIX',
+      ),
+    ).toEqual({ merchant: null, labels: [] });
+  });
+});
+
+describe('indexPairedProducts', () => {
+  const query = productPairingQuery([HUMMUS_LINE, BEANS_LINE], 'PUBLIX');
+
+  it('indexes a pairing recorded at THIS merchant under its label', () => {
+    const paired = indexPairedProducts(
+      [
+        { merchant: 'PUBLIX', abbreviation: 'SBR 8OZ PN', record: HUMMUS },
+        {
+          merchant: 'PUBLIX',
+          abbreviation: 'GW ORG L/S BLK BNS',
+          record: BEANS,
+        },
+      ],
+      query,
+    );
+    expect(paired.get('SBR 8OZ PN')).toEqual(HUMMUS);
+    expect(paired.get('GW ORG L/S BLK BNS')).toEqual(BEANS);
+  });
+
+  it("never answers this store's label with another store's pairing (I7)", () => {
+    // The read is merchant-scoped in SQL, so this row does not arrive in
+    // ordinary operation - and the key is (merchant, label), so the rule lives
+    // where widening that query cannot silently break it.
+    const paired = indexPairedProducts(
+      [{ merchant: 'TARGET', abbreviation: 'SBR 8OZ PN', record: BEANS }],
+      query,
+    );
+    expect(paired.size).toBe(0);
+  });
+
+  it('ignores a label this receipt never printed', () => {
+    const paired = indexPairedProducts(
+      [{ merchant: 'PUBLIX', abbreviation: 'PAPER TOWELS', record: BEANS }],
+      query,
+    );
+    expect(paired.size).toBe(0);
+  });
+});
+
+describe('pairedProductsByLine', () => {
+  it('resolves each line to its trade item, with no second scan (R4)', () => {
+    const lines = [HUMMUS_LINE, BEANS_LINE];
+    const query = productPairingQuery(lines, 'PUBLIX');
+    const byLine = pairedProductsByLine(
+      indexPairedProducts(
+        [{ merchant: 'PUBLIX', abbreviation: 'SBR 8OZ PN', record: HUMMUS }],
+        query,
+      ),
+      lines,
+    );
+    // Line 1 was paired by an earlier scan; line 2 never was, and its absence
+    // is what tells a caller it is still worth scanning.
+    expect(byLine.get(1)).toEqual(HUMMUS);
+    expect(byLine.has(2)).toBe(false);
+  });
+
+  it('resolves nothing when nothing is paired', () => {
+    expect(pairedProductsByLine(NO_PAIRED_PRODUCTS, [HUMMUS_LINE]).size).toBe(
+      0,
+    );
+  });
+
+  it('skips a line whose printed text yields no label', () => {
+    const lines: PairableLine[] = [HUMMUS_LINE, { lineNo: 9, rawText: '2.97' }];
+    const query = productPairingQuery(lines, 'PUBLIX');
+    const byLine = pairedProductsByLine(
+      indexPairedProducts(
+        [{ merchant: 'PUBLIX', abbreviation: 'SBR 8OZ PN', record: HUMMUS }],
+        query,
+      ),
+      lines,
+    );
+    expect([...byLine.keys()]).toEqual([1]);
+  });
+});
+
+/**
+ * Unit tests: the scan hint ranking (slice D.1, requirement R16).
+ *
+ * The ranking says which lines are worth asking a person to scan, and the one
+ * thing it must never consult is the model's own opinion of its work. The
+ * D-073 receipt cleared `PARSE_CONFIDENCE_THRESHOLD` while being wrong on
+ * three lines, so a self-report ranks the confidently wrong lines LAST - the
+ * exact set a scan exists to fix. Two of the tests below pin that: one shows a
+ * sure parse still hinting, the other shows the module cannot even name the
+ * field.
+ */
+
+/**
+ * One settled line: identified, confirmed by a person, cheap, first purchase,
+ * money that multiplies out, nothing withdrawn. NOTHING fires on it, so every
+ * case below is this line with ONE fact changed, and any hint it produces is
+ * that fact's doing.
+ */
+const settledLine = (
+  over: Partial<ScanHintLine> & { lineNo: number },
+): ScanHintLine => ({
+  rawText: 'SBR 8OZ PN 2.97 F',
+  name: "Sweet Baby Ray's Barbecue Sauce",
+  upc: '00049000028911',
+  totalCents: 297,
+  isDiscount: false,
+  withdrawn: [],
+  arithmeticFailed: false,
+  hasMemoryEntry: true,
+  humanVerified: true,
+  priorReceipts: 0,
+  ...over,
+});
+
+/**
+ * The same line as a caller building from a real parse would hold it: the
+ * model's self-report attached, under the wire name (`conf`), the column name
+ * (`parse_confidence`) and the parse's own (`confidence`).
+ *
+ * `ScanHintLine` has no member for any of them, which is the point - the cast
+ * is how a test reaches past the type to check the RUNTIME behaviour, because
+ * a type alone cannot stop an implementation reading a property that is there.
+ */
+const withModelConfidence = (
+  line: ScanHintLine,
+  confidence: number,
+): ScanHintLine =>
+  ({
+    ...line,
+    conf: confidence,
+    confidence,
+    parse_confidence: confidence,
+  }) as ScanHintLine;
+
+describe('rankScanHints: the model is never asked how sure it was (R16)', () => {
+  it('hints a null name on a parse the model reported as near-certain', () => {
+    // 0.99 clears PARSE_CONFIDENCE_THRESHOLD (0.8) twice over, and says
+    // nothing about this line: the number is one per RECEIPT, and the receipt
+    // that produced D-073 scored above the threshold while naming three lines
+    // wrong. A field that is empty is a fact; a model's fluency is not.
+    const hints = rankScanHints([
+      withModelConfidence(settledLine({ lineNo: 1 }), 0.99),
+      withModelConfidence(
+        settledLine({ lineNo: 2, name: null, humanVerified: false }),
+        0.99,
+      ),
+    ]);
+    expect(hints.map((hint) => hint.lineNo)).toEqual([2]);
+    expect(hints[0]?.reasons).toContain('name-missing');
+  });
+
+  it('never reads the self-reported confidence, by name or by effect', () => {
+    // Two halves, because either alone passes a broken implementation. The
+    // first proves the EXECUTABLE code (comments stripped by the transpiler,
+    // since this module's prose cites the rule) does not so much as name the
+    // field under any of its three spellings. The second proves the ranking
+    // is unmoved when the value is sitting there to be read.
+    const transpiler = new Bun.Transpiler({ loader: 'ts' });
+    const code = transpiler.transformSync(
+      readFileSync(
+        join(import.meta.dir, '..', 'receipt-product-identity.ts'),
+        'utf8',
+      ),
+    );
+    expect(code.match(/parse_confidence|confidence|\bconf\b/i) ?? []).toEqual(
+      [],
+    );
+
+    const lines = [
+      settledLine({ lineNo: 1, name: null, humanVerified: false }),
+      settledLine({
+        lineNo: 2,
+        totalCents: EXPENSIVE_LINE_CENTS,
+        humanVerified: false,
+      }),
+    ];
+    const ranked = rankScanHints(lines);
+    expect(ranked.map((hint) => hint.lineNo)).toEqual([1, 2]);
+    expect(
+      rankScanHints(lines.map((l) => withModelConfidence(l, 0.99))),
+    ).toEqual(ranked);
+    expect(
+      rankScanHints(lines.map((l) => withModelConfidence(l, 0.05))),
+    ).toEqual(ranked);
+  });
+});
+
+describe('rankScanHints: what the ranking is built from (strategy 6.5)', () => {
+  it('puts identification failures above payoff, and ties in receipt order', () => {
+    const hints = rankScanHints([
+      settledLine({ lineNo: 1, humanVerified: false, priorReceipts: 4 }),
+      settledLine({ lineNo: 2, name: null, humanVerified: false }),
+      settledLine({ lineNo: 3, humanVerified: false, priorReceipts: 4 }),
+      settledLine({
+        lineNo: 4,
+        humanVerified: false,
+        totalCents: EXPENSIVE_LINE_CENTS,
+      }),
+    ]);
+    // A line with no name at all outranks a staple, which outranks an
+    // expensive one-off; lines 1 and 3 are the same case, so the receipt's own
+    // order decides between them.
+    expect(hints.map((hint) => hint.lineNo)).toEqual([2, 1, 3, 4]);
+    expect(hints[0]?.score).toBe(
+      SCAN_HINT_WEIGHTS['name-missing'] + SCAN_HINT_WEIGHTS['never-verified'],
+    );
+    expect(hints[0]?.reasons).toEqual(['name-missing', 'never-verified']);
+  });
+
+  it('leaves out a settled line, and never ranks a discount (6.6)', () => {
+    const hints = rankScanHints([
+      settledLine({ lineNo: 1 }),
+      // A coupon has no package to scan, no identity to remember and no name
+      // to correct. Ranked as a product it would fire three signals at once
+      // and head the list of things to go and photograph.
+      settledLine({
+        lineNo: 2,
+        isDiscount: true,
+        rawText: 'COUPON -1.00',
+        name: null,
+        upc: null,
+        hasMemoryEntry: false,
+        humanVerified: false,
+        totalCents: 100,
+      }),
+    ]);
+    expect(hints).toEqual([]);
+  });
+
+  it('flags a name that is the printed line handed back, code and all', () => {
+    const hints = rankScanHints([
+      // D-073's paper-towel line. The register prints its own code inside the
+      // description and the repair seam has already taken that code out of
+      // the name, so the two sides only meet once the digits are dropped.
+      settledLine({
+        lineNo: 1,
+        rawText: 'GV PREM 6M 194346066780 8.97 X',
+        name: 'GV PREM 6M',
+      }),
+      // A real resolution of the same line is not an echo.
+      settledLine({
+        lineNo: 2,
+        rawText: 'GV PREM 6M 194346066780 8.97 X',
+        name: 'Great Value Premium Paper Towels',
+      }),
+      // Case, accents and punctuation are folded before the comparison, so a
+      // model spelling the brand properly still reads as the echo it is.
+      settledLine({
+        lineNo: 3,
+        rawText: 'HAAGEN DAZS VAN 5.49 F',
+        name: 'Häagen-Dazs Van',
+      }),
+      // Nothing printed, so nothing to echo.
+      settledLine({ lineNo: 4, rawText: null, name: 'Sabra Hummus' }),
+      // A name that folds to no words at all compares against nothing.
+      settledLine({ lineNo: 5, name: '---' }),
+    ]);
+    expect(hints.map((hint) => hint.lineNo)).toEqual([1, 3]);
+    expect(hints[0]?.reasons).toEqual(['name-echoes-printed']);
+  });
+
+  it('asks for a scan where only the abbreviation was ever available', () => {
+    const hints = rankScanHints([
+      // Five of the six sampled chains print no code; with nothing remembered
+      // either, a scan is the only thing that can ever bind this line.
+      settledLine({ lineNo: 1, upc: null, hasMemoryEntry: false }),
+      // The register printed a code, so the identity is on the paper.
+      settledLine({ lineNo: 2, hasMemoryEntry: false }),
+      // No code, but an earlier scan already paired this printed label.
+      settledLine({ lineNo: 3, upc: null, hasMemoryEntry: true }),
+    ]);
+    expect(hints.map((hint) => hint.lineNo)).toEqual([1]);
+    expect(hints[0]?.reasons).toEqual(['abbreviation-only']);
+  });
+
+  it('hints on payoff alone, and on nothing but provenance', () => {
+    const hints = rankScanHints([
+      settledLine({ lineNo: 1, priorReceipts: RECURRING_MIN_PRIOR_RECEIPTS }),
+      settledLine({
+        lineNo: 2,
+        priorReceipts: RECURRING_MIN_PRIOR_RECEIPTS - 1,
+      }),
+      settledLine({ lineNo: 3, totalCents: EXPENSIVE_LINE_CENTS }),
+      settledLine({ lineNo: 4, totalCents: EXPENSIVE_LINE_CENTS - 1 }),
+      settledLine({ lineNo: 5, humanVerified: false }),
+    ]);
+    // Neither a staple nor a costly line is in DOUBT: they are where a correct
+    // name is worth the most, which is why the ranking is a payoff ranking.
+    // Provenance alone still puts a line on the list, at the floor.
+    expect(hints.map((hint) => [hint.lineNo, hint.reasons])).toEqual([
+      [1, ['recurring']],
+      [3, ['expensive']],
+      [5, ['never-verified']],
+    ]);
+  });
+
+  it('raises a withdrawn field and money that does not multiply out', () => {
+    const hints = rankScanHints([
+      // The seam refused the pack count `6M` claims and the category chosen
+      // from letters nobody could read. Both are OUR code's judgment about
+      // this line, which is what makes them checkable facts.
+      settledLine({ lineNo: 1, withdrawn: ['category', 'quantity'] }),
+      settledLine({ lineNo: 2, withdrawn: ['quantity'] }),
+      settledLine({ lineNo: 3, arithmeticFailed: true }),
+      settledLine({ lineNo: 4 }),
+    ]);
+    // One withdrawal weighs the same as two: the signal is that our own code
+    // disputed the line, not how many fields it took back.
+    expect(hints.map((hint) => [hint.lineNo, hint.score])).toEqual([
+      [1, SCAN_HINT_WEIGHTS['field-withdrawn']],
+      [2, SCAN_HINT_WEIGHTS['field-withdrawn']],
+      [3, SCAN_HINT_WEIGHTS['arithmetic-failed']],
+    ]);
+    expect(hints[0]?.reasons).toEqual(['field-withdrawn']);
   });
 });

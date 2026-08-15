@@ -65,6 +65,20 @@ let ownerId: string;
 let viewerId: string;
 let outsiderId: string;
 /**
+ * A second member on the two budgets that would otherwise have one, so EVERY
+ * fixture budget here is SHARED.
+ *
+ * Since migration 135 (B5) a correction records the budget's row only where
+ * there is somebody else to read it, and a private budget records the person's
+ * row alone. Every assertion in this file is about the KEY - what a correction
+ * is found by, and what it may not reach - and reads the BUDGET's row to make
+ * it. Leaving two of the three budgets private would have those reads come back
+ * empty for a reason none of these tests is about. Which of the two rows a
+ * correction writes, and when, is R2's own subject and is proved against the
+ * write path in `receipt-product-scan.test.ts`.
+ */
+let housemateId: string;
+/**
  * A SECOND budget belonging to the same owner. Every other "another budget"
  * fixture here pairs its budget with a different USER, so the budget_access
  * predicate isolates them on its own and the budget_id predicate is never the
@@ -73,6 +87,14 @@ let outsiderId: string;
  * fail when the budget column is dropped from a read.
  */
 let ownersSecondBudgetId: string;
+/**
+ * The owner's PRIVATE budget: they are its only member, so a correction made
+ * in it writes their own row and NO budget row (R2). It is the only shape that
+ * can prove B5's promise - "nothing from anyone's private budget ever leaks
+ * in" - because everywhere else in this file a correction writes both rows and
+ * the two are indistinguishable once merged.
+ */
+let ownersPrivateBudgetId: string;
 let budgetId: string;
 let otherBudgetId: string;
 let publishSpy: ReturnType<typeof spyOn>;
@@ -131,7 +153,7 @@ const memoryOf = async (
 ): Promise<Array<{ upc: string; name: string }>> => {
   const rows = await sql<Array<{ upc: string; name: string }>>`
     SELECT upc, name FROM receipt_product_names
-    WHERE budget_id = ${budget}::uuid
+    WHERE owner_budget_id = ${budget}::uuid
     ORDER BY upc
   `;
   return rows.map((row) => ({ upc: row.upc, name: row.name }));
@@ -157,7 +179,30 @@ const keysOf = async (budget: string): Promise<MemoryKeyRow[]> => {
   >`
     SELECT upc, merchant_normalized, abbreviation, name
     FROM receipt_product_names
-    WHERE budget_id = ${budget}::uuid
+    WHERE owner_budget_id = ${budget}::uuid
+    ORDER BY name
+  `;
+  return rows.map((row) => ({
+    upc: row.upc,
+    merchant: row.merchant_normalized,
+    abbreviation: row.abbreviation,
+    name: row.name,
+  }));
+};
+
+/** The same, for the rows a PERSON owns (R2): their half of a correction. */
+const keysOfUser = async (userId: string): Promise<MemoryKeyRow[]> => {
+  const rows = await sql<
+    Array<{
+      upc: string | null;
+      merchant_normalized: string | null;
+      abbreviation: string | null;
+      name: string;
+    }>
+  >`
+    SELECT upc, merchant_normalized, abbreviation, name
+    FROM receipt_product_names
+    WHERE owner_user_id = ${userId}::uuid
     ORDER BY name
   `;
   return rows.map((row) => ({
@@ -175,14 +220,17 @@ beforeAll(async () => {
   ownerId = await makeUser('owner');
   viewerId = await makeUser('viewer');
   outsiderId = await makeUser('outsider'); // no budget_access row at all
+  housemateId = await makeUser('housemate');
   budgetId = randomUUID();
   otherBudgetId = randomUUID();
   ownersSecondBudgetId = randomUUID();
+  ownersPrivateBudgetId = randomUUID();
   await sql`
     INSERT INTO budgets (id, name, currency) VALUES
       (${budgetId}, 'Name memory', 'USD'),
       (${otherBudgetId}, 'Another household', 'USD'),
-      (${ownersSecondBudgetId}, 'Same owner, second budget', 'USD')
+      (${ownersSecondBudgetId}, 'Same owner, second budget', 'USD'),
+      (${ownersPrivateBudgetId}, 'Same owner, private budget', 'USD')
   `;
   await sql`
     INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
@@ -190,21 +238,28 @@ beforeAll(async () => {
       (${budgetId}, ${ownerId}, ${`receipt-name-memory-owner-${RUN_ID}@example.com`}, 'owner', NOW()),
       (${budgetId}, ${viewerId}, ${`receipt-name-memory-viewer-${RUN_ID}@example.com`}, 'view', NOW()),
       (${otherBudgetId}, ${outsiderId}, ${`receipt-name-memory-outsider-${RUN_ID}@example.com`}, 'owner', NOW()),
-      (${ownersSecondBudgetId}, ${ownerId}, ${`receipt-name-memory-owner-${RUN_ID}@example.com`}, 'owner', NOW())
+      (${otherBudgetId}, ${housemateId}, ${`receipt-name-memory-housemate-${RUN_ID}@example.com`}, 'view', NOW()),
+      (${ownersSecondBudgetId}, ${ownerId}, ${`receipt-name-memory-owner-${RUN_ID}@example.com`}, 'owner', NOW()),
+      (${ownersSecondBudgetId}, ${housemateId}, ${`receipt-name-memory-housemate-${RUN_ID}@example.com`}, 'view', NOW()),
+      (${ownersPrivateBudgetId}, ${ownerId}, ${`receipt-name-memory-owner-${RUN_ID}@example.com`}, 'owner', NOW())
   `;
 });
 
 afterAll(async () => {
   delete process.env.E2E_STUB_PARSE;
-  await sql`DELETE FROM budgets WHERE id IN (${budgetId}, ${otherBudgetId}, ${ownersSecondBudgetId})`;
-  await sql`DELETE FROM users WHERE id IN (${ownerId}, ${viewerId}, ${outsiderId})`;
+  await sql`DELETE FROM budgets WHERE id IN (${budgetId}, ${otherBudgetId}, ${ownersSecondBudgetId}, ${ownersPrivateBudgetId})`;
+  await sql`DELETE FROM users WHERE id IN (${ownerId}, ${viewerId}, ${outsiderId}, ${housemateId})`;
 });
 
 beforeEach(async () => {
   publishSpy = spyOn(redisService, 'publish').mockImplementation(
     () => Promise.resolve() as Promise<never>,
   );
-  await sql`DELETE FROM receipt_product_names WHERE budget_id IN (${budgetId}, ${otherBudgetId}, ${ownersSecondBudgetId})`;
+  await sql`
+    DELETE FROM receipt_product_names
+    WHERE owner_budget_id IN (${budgetId}, ${otherBudgetId}, ${ownersSecondBudgetId}, ${ownersPrivateBudgetId})
+       OR owner_user_id IN (${ownerId}, ${viewerId}, ${outsiderId}, ${housemateId})
+  `;
 });
 afterEach(() => {
   publishSpy.mockRestore();
@@ -277,7 +332,7 @@ describe('name memory: what a line-items save records', () => {
     ]);
     const [{ count }] = await sql<Array<{ count: string }>>`
       SELECT COUNT(*)::text AS count FROM receipt_product_names
-      WHERE budget_id = ${budgetId}::uuid AND upc = ${SABRA}
+      WHERE owner_budget_id = ${budgetId}::uuid AND upc = ${SABRA}
     `;
     expect(count).toBe('1');
   });
@@ -785,10 +840,14 @@ describe('name memory: the merchant + label key (I.2)', () => {
    */
   async function waitForALabelIndexWaiter(): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt++) {
+      // An INSERT specifically. Since R2 a correction issues its release and
+      // its upsert once PER OWNER, and matching any statement on this table
+      // would let a release satisfy this wait - a different interleave, and the
+      // test would pass without ever reaching the index conflict it exists for.
       const [row] = await sql<Array<{ waiting: number }>>`
         SELECT count(*)::int AS waiting FROM pg_stat_activity
         WHERE cardinality(pg_blocking_pids(pid)) > 0
-          AND query ILIKE '%receipt_product_names%'
+          AND query ILIKE '%INSERT INTO receipt_product_names%'
       `;
       if ((row?.waiting ?? 0) > 0) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
@@ -857,11 +916,15 @@ describe('name memory: the merchant + label key (I.2)', () => {
     // the save it belongs to down with it.
     await Promise.all([codedSave, uncodedSave]);
 
-    // The coded product keeps BOTH keys AND its own name, and the racing
-    // correction is simply not recorded. A dropped correction costs the user
-    // one re-correction; the rename would cost them every future scan of that
-    // code, showing another product's name badged as their own (D1).
-    expect(await keysOf(budgetId)).toEqual([
+    // THE PERSON'S ROWS ARE WHERE THIS INTERLEAVE LANDS (R2). A correction
+    // writes the person's row first, so the uncoded save's own upsert reaches
+    // the person's label index while the coded claim is still uncommitted -
+    // which is precisely the race - and the coded row is committed by the time
+    // it resolves. The coded product keeps BOTH keys AND its own name, and the
+    // racing correction is simply not recorded. A dropped correction costs the
+    // user one re-correction; the rename would cost them every future scan of
+    // that code, showing another product's name badged as their own (D1).
+    expect(await keysOfUser(ownerId)).toEqual([
       {
         upc: SABRA,
         merchant: 'WALMART',
@@ -869,6 +932,14 @@ describe('name memory: the merchant + label key (I.2)', () => {
         name: 'Sabra Hummus 8oz',
       },
     ]);
+    // And on the budget's side, where the two statements no longer straddle the
+    // commit, the ordinary release-then-claim path runs: the coded row gives
+    // the label up and keeps its own name. Renaming it is the outcome this test
+    // exists to refuse, and neither owner's coded row was renamed.
+    const codedForTheBudget = (await keysOf(budgetId)).find(
+      (row) => row.upc === SABRA,
+    );
+    expect(codedForTheBudget?.name).toBe('Sabra Hummus 8oz');
   }, 30000);
 
   test('a later code-only correction keeps the label key it already had', async () => {
@@ -1044,7 +1115,9 @@ describe('name memory: the budget boundary (D2)', () => {
     await sql`INSERT INTO budgets (id, name, currency) VALUES (${throwaway}, 'Throwaway', 'USD')`;
     await sql`
       INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
-      VALUES (${throwaway}, ${ownerId}, ${`receipt-name-memory-owner-${RUN_ID}@example.com`}, 'owner', NOW())
+      VALUES
+        (${throwaway}, ${ownerId}, ${`receipt-name-memory-owner-${RUN_ID}@example.com`}, 'owner', NOW()),
+        (${throwaway}, ${housemateId}, ${`receipt-name-memory-housemate-${RUN_ID}@example.com`}, 'view', NOW())
     `;
     await repo(ownerId).rememberProductNames(ownerId, throwaway, [
       { upc: SABRA, name: 'Sabra Hummus' },
@@ -1055,6 +1128,48 @@ describe('name memory: the budget boundary (D2)', () => {
 
     await sql`DELETE FROM budgets WHERE id = ${throwaway}`;
     expect(await memoryOf(throwaway)).toEqual([]);
+  });
+
+  test('a correction inside a SHARED budget records BOTH owners (R2)', async () => {
+    // Why every `memoryOf` and `keysOf` read in this file finds anything at
+    // all. Since slice A.5 a correction always writes the person's row and, in
+    // a shared budget, the budget's as well (B4/B5) - so each of the two
+    // corrections below is two rows, on both write branches, the coded upsert
+    // and the label-only one.
+    //
+    // The rest of R2 - that a PRIVATE budget records the person's row alone,
+    // and that a lookup finding both returns the person's - is proved against
+    // the same write path in `receipt-product-scan.test.ts`, where the fixture
+    // budgets are not all shared.
+    await repo(ownerId).rememberProductNames(ownerId, budgetId, [
+      { upc: SABRA, name: 'Sabra Roasted Pine Nut Hummus' },
+      {
+        upc: null,
+        merchant: 'PUBLIX',
+        abbreviation: BEANS_LABEL,
+        name: 'Great Value Organic Low Sodium Black Beans',
+      },
+    ]);
+
+    const owners = await sql<
+      Array<{ owner_budget_id: string | null; owner_user_id: string | null }>
+    >`
+      SELECT owner_budget_id, owner_user_id FROM receipt_product_names
+      WHERE owner_budget_id = ${budgetId}::uuid
+         OR owner_user_id = ${ownerId}::uuid
+      ORDER BY name, owner_user_id NULLS LAST
+    `;
+    expect(owners).toHaveLength(4);
+    // Exactly one owner per row, never both: the CHECK migration 135 added.
+    for (const row of owners) {
+      expect(row.owner_budget_id === null).not.toBe(row.owner_user_id === null);
+    }
+    expect(owners.filter((row) => row.owner_user_id === ownerId)).toHaveLength(
+      2,
+    );
+    expect(
+      owners.filter((row) => row.owner_budget_id === budgetId),
+    ).toHaveLength(2);
   });
 });
 
@@ -1073,11 +1188,15 @@ describe('name memory: the schema is the boundary (D3)', () => {
       // (migration 134, I1). They widen what a correction can be found by, not
       // what it can carry: the name is still the only interpreted field here.
       'abbreviation',
-      'budget_id',
       'created_at',
       'id',
       'merchant_normalized',
       'name',
+      // Exactly one of these two is set on every row (migration 135, B4/B5):
+      // a person's own memory, or one budget's. Neither is an interpreted
+      // field - they say WHO remembered, not WHAT was remembered.
+      'owner_budget_id',
+      'owner_user_id',
       'upc',
       'updated_at',
     ]);
@@ -1176,13 +1295,12 @@ describe('name memory: applying it to the NEXT scan (S7b)', () => {
     expect(remembered!.nm).not.toBe(asParsed!.nm!);
   });
 
-  test("one owner's two budgets do not share a memory (D2, read side)", async () => {
-    // The budget_id predicate in `findRememberedProductNames`, on its own.
-    // Every other isolation case here reads as a DIFFERENT user, so the
-    // budget_access join alone answers them and the budget column could be
-    // deleted with all of them still green. Here one person reads both
-    // budgets, so budget_access matches either way and only the budget
-    // predicate can keep the two apart.
+  test('a correction follows the PERSON into their other budget (B4, read side)', async () => {
+    // THE REVERSAL, on the read side. Until migration 135 this was the case
+    // the budget_id predicate isolated: one person keeping a personal and a
+    // household budget, fixing "the good one" in each of them separately.
+    // Their own row is now read wherever they are, and only ANOTHER person's
+    // rows are out of reach.
     await repo(ownerId).rememberProductNames(ownerId, budgetId, [
       { upc: STUB_UPC, name: 'Whole Milk (the good one)' },
     ]);
@@ -1194,37 +1312,41 @@ describe('name memory: applying it to the NEXT scan (S7b)', () => {
       codedLine,
       STUB_MERCHANT,
     );
-    expect([...inTheOtherBudget.byCode]).toEqual([]);
+    expect(inTheOtherBudget.byCode.get(STUB_UPC)).toBe(
+      'Whole Milk (the good one)',
+    );
 
-    // Control: the SAME call against the budget that recorded it does return
-    // it, so the emptiness above is the budget scope and not a broken lookup.
-    const whereItWasRecorded = await repo(ownerId).findRememberedProductNames(
+    // And the boundary that did NOT move: another person's correction, in
+    // their own budget, reaches neither of this person's.
+    await repo(outsiderId).rememberProductNames(outsiderId, otherBudgetId, [
+      { upc: STUB_UPC, name: "Somebody else's milk" },
+    ]);
+    const theirs = await repo(ownerId).findRememberedProductNames(
       ownerId,
       budgetId,
       codedLine,
       STUB_MERCHANT,
     );
-    expect(whereItWasRecorded.byCode.get(STUB_UPC)).toBe(
-      'Whole Milk (the good one)',
-    );
+    expect(theirs.byCode.get(STUB_UPC)).toBe('Whole Milk (the good one)');
   });
 
-  test("one owner's two budgets do not share a memory (D2, applied to a scan)", async () => {
+  test('a correction follows the PERSON into their other budget (B4, applied to a scan)', async () => {
     await repo(ownerId).rememberProductNames(ownerId, budgetId, [
       { upc: STUB_UPC, name: 'Whole Milk (the good one)' },
     ]);
 
-    // The same person scans the same product into their other budget.
+    // The same person scans the same product into their other budget: the
+    // correction they already made is applied, and badged as their own.
     const second = await scan(ownersSecondBudgetId, ownerId);
     const secondLines = await repo(ownerId).getLineItems(
       ownerId,
       ownersSecondBudgetId,
       second,
     );
-    expect(secondLines[0]!.nm).toBe(STUB_NAME);
-    expect(secondLines[0]).not.toHaveProperty('rem');
+    expect(secondLines[0]!.nm).toBe('Whole Milk (the good one)');
+    expect(secondLines[0]!.rem).toBe(true);
 
-    // Control: the budget that holds the correction still gets it.
+    // Control: the budget that recorded it still gets it too.
     const first = await scan(budgetId, ownerId);
     const firstLines = await repo(ownerId).getLineItems(
       ownerId,
@@ -1232,6 +1354,73 @@ describe('name memory: applying it to the NEXT scan (S7b)', () => {
       first,
     );
     expect(firstLines[0]!.nm).toBe('Whole Milk (the good one)');
+  });
+
+  test("a PRIVATE correction never reaches a shared budget's stored line (B5)", async () => {
+    // B5 in full: a product record follows the PERSON (B4), but "nothing from
+    // anyone's private budget ever leaks in - only corrections actually made in
+    // the shared budget are shared". The parse worker persists the name it
+    // resolves into `name_normalized`, which every member of the budget reads
+    // and which `displayNameFor` falls back to, so resolving it from the
+    // scanner's OWN rows would hand their private name to the household inside
+    // a row that looks exactly like the scanner's read.
+    //
+    // The fixture's premise first: a correction made in a budget nobody else
+    // can reach writes the person's row and no budget row (R2).
+    await repo(ownerId).rememberProductNames(ownerId, ownersPrivateBudgetId, [
+      { upc: STUB_UPC, name: 'My own private name' },
+    ]);
+    expect(await memoryOf(ownersPrivateBudgetId)).toEqual([]);
+    expect(await keysOfUser(ownerId)).toEqual([
+      {
+        upc: STUB_UPC,
+        merchant: null,
+        abbreviation: null,
+        name: 'My own private name',
+      },
+    ]);
+
+    // The same person then scans that product into the budget they SHARE.
+    const receiptId = await scan(budgetId, ownerId);
+
+    // The record is the scanner's read...
+    const [stored] = await sql<Array<{ name_normalized: string | null }>>`
+      SELECT name_normalized FROM receipt_line_items
+      WHERE receipt_id = ${receiptId}::uuid AND line_no = 1
+    `;
+    expect(stored!.name_normalized).toBe(STUB_NAME);
+
+    // ...so the OTHER member of that budget reads the parser's name, not one
+    // word of what the scanner calls it in a budget they cannot see.
+    const theirs = await repo(viewerId).getLineItems(
+      viewerId,
+      budgetId,
+      receiptId,
+    );
+    expect(theirs[0]!.nm).toBe(STUB_NAME);
+
+    // And B4 is untouched, which is the half a blunter fix would have broken:
+    // the person still reads their OWN name on that line, resolved at read time
+    // in every budget they open.
+    const mine = await repo(ownerId).getLineItems(ownerId, budgetId, receiptId);
+    expect(mine[0]!.nm).toBe('My own private name');
+    expect(mine[0]!.rem).toBe(true);
+  });
+
+  test('a correction made IN the shared budget does reach its stored line (B5)', async () => {
+    // The other direction, and the falsification of the test above: this budget
+    // has a member, so the correction writes its row too - and that row IS the
+    // budget's own word, so the parse may store it and every member reads it.
+    await repo(ownerId).rememberProductNames(ownerId, budgetId, [
+      { upc: STUB_UPC, name: 'What this household calls it' },
+    ]);
+    const receiptId = await scan(budgetId, ownerId);
+
+    const [stored] = await sql<Array<{ name_normalized: string | null }>>`
+      SELECT name_normalized FROM receipt_line_items
+      WHERE receipt_id = ${receiptId}::uuid AND line_no = 1
+    `;
+    expect(stored!.name_normalized).toBe('What this household calls it');
   });
 
   test('a line whose code this budget never named keeps the parser name', async () => {
@@ -1608,10 +1797,11 @@ describe('name memory: resolving the next scan on the label key (I.3)', () => {
     expect((await lineOf(budgetId, ownerId, receiptId, 3)).rem).toBe(true);
   });
 
-  test("another budget's LABEL memory never badges this line (D2)", async () => {
-    // The same-owner-two-budgets shape: one person keeping a personal and a
-    // household budget, so only the budget_id predicate can separate them.
-    await repo(ownerId).rememberProductNames(ownerId, ownersSecondBudgetId, [
+  test("another PERSON's LABEL memory never badges this line (B4)", async () => {
+    // What the reversal did NOT widen. The same person's own correction now
+    // follows them between their budgets (the test below); somebody else's
+    // never reaches them, in any budget, however exactly the label matches.
+    await repo(outsiderId).rememberProductNames(outsiderId, otherBudgetId, [
       {
         upc: null,
         merchant: STUB_MERCHANT,
@@ -1739,10 +1929,10 @@ describe('name memory: resolving the next scan on the label key (I.3)', () => {
     expect(asParsed.nm).toBe(UNCODED_NAME);
   });
 
-  test("one owner's two budgets do not share a LABEL memory (D2)", async () => {
-    // The budget_id predicate on the label arm, on its own: one person reads
-    // both budgets, so budget_access matches either way and only the budget
-    // column can keep the two apart.
+  test('a LABEL correction follows the PERSON into their other budget (B4)', async () => {
+    // The reversal on the label arm, which is the key that matters at five of
+    // the six sampled chains: a person who fixed this line once should not
+    // have to fix it again in the next budget they open.
     await repo(ownerId).rememberProductNames(ownerId, budgetId, [
       {
         upc: null,
@@ -1754,10 +1944,10 @@ describe('name memory: resolving the next scan on the label key (I.3)', () => {
 
     const second = await scan(ownersSecondBudgetId, ownerId);
     expect((await lineOf(ownersSecondBudgetId, ownerId, second, 3)).nm).toBe(
-      UNCODED_NAME,
+      'HP Multipurpose Paper',
     );
 
-    // Control: the budget that holds the correction still gets it.
+    // Control: the budget that recorded it still gets it too.
     const first = await scan(budgetId, ownerId);
     expect((await lineOf(budgetId, ownerId, first, 3)).nm).toBe(
       'HP Multipurpose Paper',
@@ -1961,7 +2151,11 @@ describe('name memory: the "your name" flag on the line read (S8)', () => {
     // Control: a memory for a DIFFERENT code leaves the same row on its stored
     // name and unbadged, so the change above is this budget's memory for THIS
     // product and not a read that relabels every row it returns.
-    await sql`DELETE FROM receipt_product_names WHERE budget_id = ${budgetId}::uuid`;
+    await sql`
+      DELETE FROM receipt_product_names
+      WHERE owner_budget_id = ${budgetId}::uuid
+         OR owner_user_id = ${ownerId}::uuid
+    `;
     await repo(ownerId).rememberProductNames(ownerId, budgetId, [
       { upc: PAPER_TOWELS, name: 'Great Value Paper Towels' },
     ]);

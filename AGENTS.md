@@ -540,3 +540,18 @@ After writing code, always ask yourself:
 ---
 
 See `/docs/` for detailed guides: `ARCHITECTURE.md`, `API.md`, `TESTING.md`, `core-platform/development/patterns/modal-patterns.md`, `core-platform/development/patterns/d3-chart-mouse-events.md`, `core-platform/architecture/mutation-pipeline.md`
+
+<!-- parallel-slices skills: start -->
+
+## Agent skills
+
+Installed by parallel-slices. When a task matches one of these, read its
+SKILL.md completely and follow it as the authoritative workflow:
+
+- **build-parallel** (`.claude/skills/build-parallel/SKILL.md`): Execute an approved plan with parallel workers in isolated git worktrees. Shared contracts are written and reviewed first, each workstream gets a fresh agent with an explicit boundary, and integration is serial and atomic. Use when an approved plan declares the parallel tier.
+- **compile-slice-plan** (`.claude/skills/compile-slice-plan/SKILL.md`): Compile approved milestone requirements into a verified execution graph an autonomous run can work through without stopping, finding every slice that can run in parallel. Researches every dependency against live documentation, settles every representation decision, and adversarially verifies the plan before the first slice runs. Use after plan-milestone approval, before any executor starts.
+- **plan-milestone** (`.claude/skills/plan-milestone/SKILL.md`): Plan a development milestone so it can run to completion autonomously. Requirements interview, committed ground-truth references, process sizing, and every authorization collected before work begins. Use before starting any substantial build, port, or migration.
+- **review-and-decide** (`.claude/skills/review-and-decide/SKILL.md`): Run one round of independent review on an integrated change set with fresh agents, then decide every finding on the record. Reviews inform the decision and never hold a veto. Use after integration, before declaring a milestone or substantial change complete.
+- **secure-supply-chain** (`.claude/skills/secure-supply-chain/SKILL.md`): Gate dependency and container-image vulnerabilities with the mechanisms the tools already ship: production-only runtime images, native scanner gating, scans at pull request, deploy, and on a schedule, one scoped suppression list per tool, and platform-native failure alerts. Use when adding vulnerability scanning to a delivery pipeline, when a CVE gate blocks a deploy or release, or when suppression lists across tools disagree.
+
+<!-- parallel-slices skills: end -->

@@ -42,6 +42,9 @@ export const STUB_PARSE_DEFAULT: ReceiptParseResult = {
   receiptDate: '2026-06-08',
   subtotalCents: 1381,
   taxCents: 112,
+  // The one tax line this synthetic receipt prints: an amount, with neither a
+  // base nor a rate beside it, which is the commonest shape on real paper.
+  printedTaxBlocks: [{ baseCents: null, ratePercent: null, taxCents: 112 }],
   tipCents: null,
   totalCents: 1493,
   currency: 'USD',

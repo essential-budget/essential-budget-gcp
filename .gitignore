@@ -79,14 +79,30 @@ scripts/testing/logs/
 scripts/testing/nginx-test.conf
 
 # Claude automation artifacts: ignore all of .claude/ EXCEPT the version-controlled
-# dev-loop skill + workflow (local settings and other skills stay ignored).
+# dev-loop skill + workflow and the parallel-slices process skills (local
+# settings and personal skills stay ignored).
+#
+# The parallel-slices bundles are TRACKED deliberately. They are the development
+# process this repository follows, they carry the scripts the gate itself runs,
+# and an untracked copy means a fresh clone has a gate that cannot start. Their
+# canonical source is ../parallel-slices; refresh them with its installer rather
+# than editing them here.
 .claude/*
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/run-loop/
+!.claude/skills/build-parallel/
+!.claude/skills/compile-slice-plan/
+!.claude/skills/plan-milestone/
+!.claude/skills/review-and-decide/
+!.claude/skills/secure-supply-chain/
 !.claude/workflows/
 .claude/workflows/*
 !.claude/workflows/run-loop.js
+
+# Pointer files for editors this repository does not use.
+.cursor/
+.agents/
 .claude-task-loop.log
 .claude-task-status
 

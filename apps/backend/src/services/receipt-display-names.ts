@@ -168,10 +168,25 @@ export function displayNameResolver(
  * quantity. The tax report reads it ONCE for the year rather than once per
  * receipt in its loop.
  *
- * Scoped through `budget_access` exactly like every other read, so one budget can
- * never see another's corrections (D2), and it returns names only: there is
- * nothing else in the table to return (D3). A caller whose access has lapsed
- * simply gets nothing back and every line keeps its stored name.
+ * BOTH OWNERS, AND THE PERSON'S ANSWER WINS (R2, decisions B4/B5). A correction
+ * writes the person's row and, inside a shared budget, the budget's as well, so
+ * this read has to ask for both or a report would show the household's name
+ * where the line-items card shows yours - one product reading two ways, which
+ * is the whole defect this module exists to prevent.
+ *
+ * THE PRECEDENCE IS RESOLVED IN SQL, PER KEY, AND EACH ARM RETURNS ONLY THE KEY
+ * IT RESOLVED. `DISTINCT ON` picks one row per code and one per (merchant,
+ * label), the person's first; nulling the other key on each arm is what keeps
+ * the two independent, because a stored row carries both and a budget-owned row
+ * pulled in by its CODE would otherwise file its LABEL over the person's. The
+ * alternative - ordering the rows and letting the index's last write win - puts
+ * the rule in an `ORDER BY` that nothing downstream mentions.
+ *
+ * The person's arm needs no `budget_access` term of its own: it selects the
+ * authenticated user's OWN rows, and the whole statement is already gated on
+ * their accepted membership of the budget being reported on. Names only: there
+ * is nothing else in the table to return (D3). A caller whose access has lapsed
+ * gets nothing back and every line keeps its stored name.
  */
 export async function fetchRememberedNamesByMerchant(
   pgUserId: string,
@@ -179,13 +194,35 @@ export async function fetchRememberedNamesByMerchant(
   sql: Sql,
 ): Promise<RememberedNamesByMerchant> {
   const rows = await sql<RememberedNameRow[]>`
-    SELECT rpn.upc, rpn.merchant_normalized AS merchant,
-           rpn.abbreviation, rpn.name
-    FROM receipt_product_names rpn
-    INNER JOIN budget_access ba ON ba.budget_id = rpn.budget_id
-    WHERE rpn.budget_id = ${budgetId}::uuid
-      AND ba.shared_with_user_id = ${pgUserId}::uuid
-      AND ba.accepted_at IS NOT NULL
+    WITH visible AS (
+      SELECT rpn.upc, rpn.merchant_normalized AS merchant,
+             rpn.abbreviation, rpn.name,
+             (rpn.owner_user_id IS NOT NULL) AS mine
+      FROM receipt_product_names rpn
+      WHERE (
+          rpn.owner_user_id = ${pgUserId}::uuid
+          OR rpn.owner_budget_id = ${budgetId}::uuid
+        )
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+        )
+    )
+    (
+      SELECT DISTINCT ON (upc)
+             upc, NULL::text AS merchant, NULL::text AS abbreviation, name
+      FROM visible WHERE upc IS NOT NULL
+      ORDER BY upc, mine DESC
+    )
+    UNION ALL
+    (
+      SELECT DISTINCT ON (merchant, abbreviation)
+             NULL::text AS upc, merchant, abbreviation, name
+      FROM visible WHERE abbreviation IS NOT NULL AND merchant IS NOT NULL
+      ORDER BY merchant, abbreviation, mine DESC
+    )
   `;
   return indexRememberedNamesByMerchant(rows);
 }

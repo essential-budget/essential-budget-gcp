@@ -10,6 +10,16 @@ if (process.env.CI || process.env.GITHUB_ACTIONS) {
   process.exit(0);
 }
 
+// Skip when a caller owns the bump itself. In a parallel run every worker builds
+// in its own worktree, so an automatic bump per build means every worker edits
+// this one file and every wave collides on it at integration. The fast gate sets
+// this and the wave close does the single bump, so the version tracks what
+// actually shipped rather than how many workers happened to build.
+if (process.env.SKIP_VERSION_INCREMENT) {
+  console.log('ℹ️  Skipping version increment (SKIP_VERSION_INCREMENT set)');
+  process.exit(0);
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 

@@ -74,6 +74,7 @@ import {
 import { formatCents } from '../utils/receiptMoney';
 import ReceiptEventPickerDialog from './ReceiptEventPickerDialog';
 import ReceiptLineItemsCard, {
+  type ReceiptLineItemsScan,
   type ReceiptLineItemsView,
   type ReceiptLinePatch,
 } from './ReceiptLineItemsCard';
@@ -108,8 +109,21 @@ interface ReceiptAssociationProps {
    * host page (Track 3 D7). Joined here with the proposal's lineId -> Flow
    * mapping and rendered as the unified `ReceiptLineItemsCard` at the top of
    * this column. Null/absent while the receipt detail loads.
+   *
+   * It also carries `scanHintLineNos`, which arrived on the same detail read as
+   * the lines (D.5/D.6), `photoUrlByLineId`, which the review body resolved
+   * beside that read (C.6), and `productByLineId`, the trade-item records from
+   * that same read (D.8), so nothing in this column fetches or waits for any of
+   * them.
    */
   lineItems?: ReceiptLineItemsView | null;
+  /**
+   * Barcode scanning for the line-items card (barcode identity C.5). Owned by
+   * the host page, which has the camera session and the product-record client;
+   * passed straight through, exactly as `onEditLine` is. Absent leaves the
+   * card's read-mode rows with no scan affordance at all.
+   */
+  scan?: ReceiptLineItemsScan;
   /**
    * Edit ONE line's name/price/deductible from the card's edit controls (Track
    * 3 fold, DF3): the page forwards this to the review body's `patchLine`, so
@@ -199,6 +213,7 @@ const ReceiptAssociation = forwardRef<
       editing = true,
       lineItems,
       onEditLine,
+      scan,
     },
     ref,
   ) => {
@@ -738,6 +753,28 @@ const ReceiptAssociation = forwardRef<
             country={lineItems.country}
             mappedItemByLineId={mappedItemByLineId}
             edit={cardEdit}
+            scan={scan}
+            // Where a scan would pay, from the ranking that came back with
+            // these very lines (D.5, R16). Passed straight through, exactly as
+            // the lines are: this column decides nothing about it, and in
+            // particular it neither reorders the card's rows nor withholds any
+            // control from an unmarked one (strategy 6.6).
+            scanHintLineNos={lineItems.scanHintLineNos}
+            // The front-of-package photograph an earlier scan stored for the
+            // trade item on a line (C.2), resolved by the same body that lifted
+            // these lines (C.6). Passed straight through, exactly as the hint
+            // is: this column resolves nothing, fetches nothing and decides
+            // nothing about which row a picture belongs to (D.7).
+            photoUrlByLineId={lineItems.photoUrlByLineId}
+            // The trade item each line resolves to, from the same read (C.5),
+            // lifted by the same body (D.8). This is what lets the provenance
+            // view say "Scanned" or "Typed": those origins live on the RECORD,
+            // never on the printed line, so a card handed none can only ever
+            // report a line as remembered or guessed. Passed straight through,
+            // exactly as the photograph is - which record belongs to which row
+            // is the card's rule (per line, never per canonical group), and
+            // this column decides nothing about it.
+            productByLineId={lineItems.productByLineId}
           />
         )}
 

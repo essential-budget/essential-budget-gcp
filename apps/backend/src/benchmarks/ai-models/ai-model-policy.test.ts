@@ -78,7 +78,10 @@ const HISTORICAL_CANONICAL_FEATURE_MODELS = {
  * recorded override whose `selectorChose` is the sentinel 'unbenchmarked';
  * the next full acceptance run supersedes the override with real evidence.
  */
-const PRE_ACCEPTANCE_FEATURE_IDS = ['receipt-budget-build'] as const;
+const PRE_ACCEPTANCE_FEATURE_IDS = [
+  'receipt-budget-build',
+  'receipt-front-of-package',
+] as const;
 
 const ARTIFACT_BACKED_FEATURE_IDS = AI_FEATURE_IDS.filter(
   (featureId) =>

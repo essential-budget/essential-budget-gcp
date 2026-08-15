@@ -3,7 +3,8 @@
  * until the split is committable, commits field edits + the split, then STAYS on
  * the page), the save-failure toast branches, the Back discard guard (prompt on
  * unsaved changes; Cancel stays, Discard leaves; no prompt when clean), and the
- * slice-8 URL event-target forwarding.
+ * slice-8 URL event-target forwarding, and the Scan items action (barcode
+ * identity B.3, R9), which must be reachable WITHOUT entering edit mode.
  */
 
 import React from 'react';
@@ -17,6 +18,10 @@ import {
 } from '@testing-library/react';
 
 const {
+  mockScanBarcodes,
+  mockIsPhotographed,
+  mockRecordScan,
+  captureState,
   mockGoBack,
   mockSetConfig,
   mockSave,
@@ -27,6 +32,7 @@ const {
   mockRefresh,
   mockPresentSuccess,
   mockPresentError,
+  mockPresentInfo,
   mockPresentAlert,
   mockDelete,
   locationState,
@@ -46,8 +52,13 @@ const {
   mockRefresh: vi.fn(),
   mockPresentSuccess: vi.fn(),
   mockPresentError: vi.fn(),
+  mockPresentInfo: vi.fn(),
   mockPresentAlert: vi.fn(),
   mockDelete: vi.fn(),
+  mockScanBarcodes: vi.fn(),
+  mockIsPhotographed: vi.fn(),
+  mockRecordScan: vi.fn(),
+  captureState: { canScan: true },
   locationState: { search: '' },
   parseFailedRef: { current: false },
   needsReviewRef: { current: false },
@@ -66,7 +77,7 @@ const {
   fieldsDirtyRef: { current: false },
   // The line-items view the review-content stub reports up (null = loading).
   lineItemsViewRef: {
-    current: null as { lines: Array<{ id: string }> } | null,
+    current: null as { lines: Array<{ id: string; line: number }> } | null,
   },
 }));
 
@@ -81,6 +92,7 @@ vi.mock('@/core/hooks/useAppToast', () => ({
   useAppToast: () => ({
     presentSuccess: mockPresentSuccess,
     presentError: mockPresentError,
+    presentInfo: mockPresentInfo,
   }),
 }));
 vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
@@ -118,11 +130,34 @@ vi.mock('ionicons/icons', () => ({
   saveOutline: 'save',
   chevronBackOutline: 'chevron-back',
   arrowUndoOutline: 'undo',
+  barcodeOutline: 'barcode',
+}));
+vi.mock('../hooks/useReceiptCapture', () => ({
+  useReceiptCapture: () => ({
+    scanBarcodes: mockScanBarcodes,
+    canScan: captureState.canScan,
+  }),
 }));
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({
     requestOrThrow: (fn: any) => fn({ correlationId: 'c' }),
+    request: async (fn: any, opts: any) => {
+      try {
+        await fn({ correlationId: 'c' });
+        if (opts?.successMessage) mockPresentSuccess(opts.successMessage);
+      } catch (e) {
+        mockPresentError(String(e));
+      } finally {
+        opts?.onSettled?.();
+      }
+    },
   }),
+}));
+vi.mock('../services/productRecord.service', () => ({
+  productRecordService: {
+    isFrontOfPackagePhotographed: mockIsPhotographed,
+    recordScannedProduct: mockRecordScan,
+  },
 }));
 vi.mock('../services/ReceiptApiService', () => ({
   receiptApiService: { delete: mockDelete },
@@ -160,6 +195,7 @@ vi.mock('../components/ReceiptAssociation', () => ({
         editing,
         lineItems,
         onEditLine,
+        scan,
       }: any,
       ref: React.Ref<unknown>,
     ) => {
@@ -190,6 +226,21 @@ vi.mock('../components/ReceiptAssociation', () => ({
             onClick={() => onEditLine?.('l1', { ded: true })}
           >
             edit line
+          </button>
+          {/* The card's scan wiring, exposed so the page's half of it can be
+              driven: opening the session, and writing what it resolved. */}
+          <div data-testid="assoc-scan" data-present={String(!!scan)} />
+          <button
+            data-testid="assoc-scan-open"
+            onClick={() => void scan?.onScan()}
+          >
+            scan
+          </button>
+          <button
+            data-testid="assoc-scan-resolved"
+            onClick={() => scan?.onResolved('00049000028911', ['l1', 'l2'])}
+          >
+            resolved
           </button>
         </>
       );
@@ -281,7 +332,12 @@ beforeEach(() => {
   parseFailedRef.current = false;
   mockPresentSuccess.mockReset();
   mockPresentError.mockReset();
+  mockPresentInfo.mockReset();
   mockDelete.mockReset().mockResolvedValue(undefined);
+  mockScanBarcodes.mockReset().mockResolvedValue([]);
+  mockIsPhotographed.mockReset().mockResolvedValue(true);
+  mockRecordScan.mockReset().mockResolvedValue({ id: 'rec-1' });
+  captureState.canScan = true;
   // Default: the discard prompt resolves to "Discard".
   mockPresentAlert.mockReset().mockImplementation((opts: any) => {
     opts.buttons.find((b: any) => b.text === 'Discard')?.handler?.();
@@ -299,7 +355,12 @@ it("hands the review body's reported line items to the association column (D7 li
   unmount();
   // The review body reports its (effective) lines; the page pipes the SAME
   // view object through to the association's unified line-items card.
-  lineItemsViewRef.current = { lines: [{ id: 'l1' }, { id: 'l2' }] };
+  lineItemsViewRef.current = {
+    lines: [
+      { id: 'l1', line: 3 },
+      { id: 'l2', line: 7 },
+    ],
+  };
   render(<ReceiptDetailPage />);
   const fed = await screen.findByTestId('receipt-association-stub');
   await waitFor(() => expect(fed.getAttribute('data-line-count')).toBe('2'));
@@ -818,4 +879,207 @@ it('deletes the receipt but keeps its transactions', async () => {
     expect.objectContaining({ keepTransactions: true }),
   );
   await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
+});
+
+// ---------------------------------------------------------------------------
+// Scan items (barcode identity B.3, R9)
+// ---------------------------------------------------------------------------
+
+const BARCODE_A = {
+  gtin: '00012345000065',
+  format: 'ean_13' as const,
+  rawValue: '0012345000065',
+};
+const BARCODE_B = {
+  gtin: '00087654000037',
+  format: 'upc_a' as const,
+  rawValue: '087654000037',
+};
+
+it('offers Scan items ENABLED on the read-only page, with no edit session (R9)', async () => {
+  render(<ReceiptDetailPage />);
+  const scan = (await screen.findByTestId(
+    'receipt-detail-scan-items',
+  )) as HTMLButtonElement;
+  // The page is read-only: the pencil is still on offer, the children are not
+  // editing, and Scan items is usable anyway. Requiring an edit session to
+  // hold a box up to the camera is the friction R9 removes.
+  expect(screen.getByTestId('receipt-detail-edit')).toBeTruthy();
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('false');
+  expect(scan.disabled).toBe(false);
+});
+
+it('keeps Scan items usable inside an edit session too', async () => {
+  render(<ReceiptDetailPage />);
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-edit'));
+  });
+  expect(
+    screen.getByTestId('review-content').getAttribute('data-editing'),
+  ).toBe('true');
+  expect(
+    (screen.getByTestId('receipt-detail-scan-items') as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+});
+
+it('opens ONE scan session and says what it read AND that nothing was kept', async () => {
+  mockScanBarcodes.mockResolvedValue([BARCODE_A, BARCODE_B]);
+  render(<ReceiptDetailPage />);
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
+  });
+  expect(mockScanBarcodes).toHaveBeenCalledTimes(1);
+  // This session writes nothing, so it must not report like something that
+  // did: a green toast and a bare count read as "that is recorded", and a
+  // shopper who scanned a bag of packages on the strength of it would find
+  // nothing on the receipt. The message names the action that DOES record.
+  expect(mockPresentSuccess).not.toHaveBeenCalled();
+  expect(mockPresentInfo).toHaveBeenCalledWith(
+    'Scanned 2 barcodes. Nothing was attached: use Scan an item on a line to record one.',
+    expect.any(Number),
+  );
+  expect(mockRecordScan).not.toHaveBeenCalled();
+});
+
+it('counts a single read in the singular, and still says nothing was attached', async () => {
+  mockScanBarcodes.mockResolvedValue([BARCODE_A]);
+  render(<ReceiptDetailPage />);
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
+  });
+  expect(mockPresentInfo).toHaveBeenCalledWith(
+    'Scanned 1 barcode. Nothing was attached: use Scan an item on a line to record it.',
+    expect.any(Number),
+  );
+});
+
+it('says nothing when the scan session is cancelled', async () => {
+  mockScanBarcodes.mockResolvedValue([]);
+  render(<ReceiptDetailPage />);
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
+  });
+  expect(mockPresentSuccess).not.toHaveBeenCalled();
+  expect(mockPresentInfo).not.toHaveBeenCalled();
+});
+
+it('hides Scan items where no scan session can run', async () => {
+  captureState.canScan = false;
+  render(<ReceiptDetailPage />);
+  await screen.findByTestId('receipt-detail-edit');
+  // Absent, not disabled: a build with no scanner has no such action.
+  expect(screen.queryByTestId('receipt-detail-scan-items')).toBeNull();
+});
+
+// ---------------------------------------------------------------------------
+// The scan write, and the ask that precedes it (barcode identity C.5, R11)
+// ---------------------------------------------------------------------------
+
+/** A loaded receipt whose two lines are line 3 and line 7 on the paper. */
+function withLines() {
+  lineItemsViewRef.current = {
+    lines: [
+      { id: 'l1', line: 3 },
+      { id: 'l2', line: 7 },
+    ],
+  };
+}
+
+it('offers the card no scan wiring until there are lines to scan against', async () => {
+  render(<ReceiptDetailPage />);
+  const scan = await screen.findByTestId('assoc-scan');
+  expect(scan.getAttribute('data-present')).toBe('false');
+});
+
+it('asks whether each scanned product is new to THIS budget before the camera asks the user (R11)', async () => {
+  withLines();
+  mockScanBarcodes.mockResolvedValue([]);
+  render(<ReceiptDetailPage />);
+
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('assoc-scan-open'));
+  });
+
+  // The session is opened with the question, not with a decision already made:
+  // the page cannot know which barcodes will be read.
+  const needsFrontPhoto = mockScanBarcodes.mock.calls[0][0];
+  expect(typeof needsFrontPhoto).toBe('function');
+
+  // A trade item the scanner can already see needs no photograph, and one
+  // nobody has photographed does. The budget is part of the question, because
+  // it is what makes a household member's photograph count as this member's.
+  mockIsPhotographed.mockResolvedValue(true);
+  expect(await needsFrontPhoto('00049000028911')).toBe(false);
+  expect(mockIsPhotographed).toHaveBeenCalledWith('b1', '00049000028911');
+  mockIsPhotographed.mockResolvedValue(false);
+  expect(await needsFrontPhoto('00049000028911')).toBe(true);
+});
+
+it('writes one product record per line the scan resolved, and sends the photograph once (B15, R13)', async () => {
+  withLines();
+  mockScanBarcodes.mockResolvedValue([
+    {
+      gtin: '00049000028911',
+      format: 'upc_a',
+      rawValue: '049000028911',
+      photo: { base64: 'AAAA', mimeType: 'image/jpeg' },
+    },
+  ]);
+  render(<ReceiptDetailPage />);
+
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('assoc-scan-open'));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('assoc-scan-resolved'));
+  });
+
+  // LINE NUMBERS, not the line ids the card resolves in: the route addresses a
+  // line by the number printed on the paper, and the page is what holds both.
+  await waitFor(() => expect(mockRecordScan).toHaveBeenCalledTimes(2));
+  expect(mockRecordScan.mock.calls[0][2]).toBe(3);
+  expect(mockRecordScan.mock.calls[1][2]).toBe(7);
+  // The same picture of the same trade item for both lines, so it is uploaded
+  // ONCE: the second write inherits the path the first one filed.
+  expect(mockRecordScan.mock.calls[0][3].photoData).toEqual({
+    base64: 'AAAA',
+    mimeType: 'image/jpeg',
+  });
+  expect(mockRecordScan.mock.calls[1][3].photoData).toBeUndefined();
+  // A decoder read it, and that is what the record is told.
+  expect(mockRecordScan.mock.calls[0][3].gtinSrc).toBe('decoder_verified');
+  expect(mockPresentSuccess).toHaveBeenCalledWith(
+    'Barcode attached to 2 lines.',
+  );
+});
+
+it('writes nothing when a scan resolves to lines this receipt does not have', async () => {
+  lineItemsViewRef.current = { lines: [{ id: 'other', line: 1 }] };
+  render(<ReceiptDetailPage />);
+
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('assoc-scan-resolved'));
+  });
+
+  expect(mockRecordScan).not.toHaveBeenCalled();
+});
+
+it('leaves the TOOLBAR session asking for no photograph, because it writes nothing', async () => {
+  withLines();
+  mockScanBarcodes.mockResolvedValue([
+    { gtin: '00049000028911', format: 'upc_a', rawValue: '049000028911' },
+  ]);
+  render(<ReceiptDetailPage />);
+
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
+  });
+
+  // Asking a shopper to photograph a package for a record that is never
+  // written would spend their time for nothing.
+  expect(mockScanBarcodes).toHaveBeenCalledWith();
+  expect(mockRecordScan).not.toHaveBeenCalled();
 });

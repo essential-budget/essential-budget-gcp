@@ -34,6 +34,8 @@ const OUTPUT_TOKEN_ESTIMATES: Record<
   'recipe-photo-review': 120,
   // Integer references plus short names/cadences per residue item.
   'receipt-budget-build': 2500,
+  // A short name, three numbers and one boolean off a single package front.
+  'receipt-front-of-package': 300,
   'theme-colors': 2500,
   'icon-metadata-text': 1000,
   'icon-metadata-vision': 1200,

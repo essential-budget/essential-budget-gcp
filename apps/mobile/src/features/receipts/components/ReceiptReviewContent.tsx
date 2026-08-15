@@ -52,8 +52,16 @@ import { useApiRequest } from '@/core/hooks/useApiRequest';
 import type {
   Receipt,
   ReceiptLineItem,
+  ReceiptProductRecord,
 } from '@my-eb-app/shared/schemas/budget-tracker';
-import { receiptApiService } from '../services/ReceiptApiService';
+import {
+  receiptApiService,
+  type ReceiptScanHint,
+} from '../services/ReceiptApiService';
+import {
+  productRecordService,
+  type ReceiptLineProductRecord,
+} from '../services/productRecord.service';
 import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
 import { formatCents } from '../utils/receiptMoney';
 import type {
@@ -65,6 +73,154 @@ import ReceiptLinkSection from './ReceiptLinkSection';
 import RefundLinkSection from './RefundLinkSection';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import '../receipts.scss';
+
+/**
+ * One shared empty set for "no line is ranked yet". A fresh `new Set()` per
+ * render would be a new reference every time, and the lift effect below reports
+ * the view model to the page on every change of it.
+ */
+const EMPTY_SCAN_HINTS: ReadonlySet<number> = new Set<number>();
+
+/**
+ * The server's RANKED hints, reduced to the set of line numbers that were
+ * ranked at all (D.6; strategy 6.6).
+ *
+ * Dropping the order here, at the one place the wire shape becomes state, is
+ * the point: the hint guides effort and never gates it, so no consumer of this
+ * component's view model is ever handed an order it could sort rows by, hide
+ * rows by, or disable rows by. The score and the reasons are dropped for the
+ * same reason - the card marks a line, it never grades one.
+ */
+function toScanHintLineNos(
+  hints: ReceiptScanHint[] | undefined,
+): ReadonlySet<number> {
+  if (!hints?.length) return EMPTY_SCAN_HINTS;
+  return new Set(hints.map((h) => h.lineNo));
+}
+
+/**
+ * One shared empty map for "no line has a photograph", for the same reason
+ * `EMPTY_SCAN_HINTS` exists: a fresh Map per render is a new reference every
+ * render, and the lift below reports the view model on every change of it.
+ */
+const EMPTY_PHOTO_URLS: ReadonlyMap<string, string> = new Map<string, string>();
+
+/** The same one-reference rule for "no line resolves to a trade item yet". */
+const EMPTY_PRODUCTS: ReadonlyMap<string, ReceiptProductRecord> = new Map<
+  string,
+  ReceiptProductRecord
+>();
+
+/**
+ * lineId -> the trade item that line resolves to, from the SAME read the
+ * photographs come from (C.5).
+ *
+ * Keyed by line ID rather than the line NUMBER the server pairs on, because
+ * everything downstream of here addresses a row by its id. A record for a line
+ * this receipt no longer prints is dropped: it would key nothing, and the
+ * provenance view reads a line's record by that line's id.
+ *
+ * The record's own `photo` object path is already absent by construction
+ * (`ReceiptLineProductRecord`), which is what keeps a storage location out of
+ * a view model that is rendered.
+ */
+export function productRecordsByLineId(
+  records: readonly ReceiptLineProductRecord[],
+  lines: readonly ReceiptLineItem[],
+): ReadonlyMap<string, ReceiptProductRecord> {
+  const idByLineNo = new Map(lines.map((l) => [l.line, l.id]));
+  const byLineId = new Map<string, ReceiptProductRecord>();
+  for (const p of records) {
+    const id = idByLineNo.get(p.line);
+    if (id !== undefined) byLineId.set(id, p.rec);
+  }
+  return byLineId;
+}
+
+/** Every stored image segment of one receipt, as object URLs (missing ones drop). */
+async function imageSegmentUrls(
+  budgetId: string,
+  receiptId: string,
+  segCount: number,
+): Promise<string[]> {
+  const urls = await Promise.all(
+    Array.from({ length: segCount }, (_, i) =>
+      receiptApiService.getImageUrl(budgetId, receiptId, i + 1),
+    ),
+  );
+  return urls.filter((u): u is string => u !== null);
+}
+
+/**
+ * lineId -> the front-of-package photograph held for the trade item that line
+ * resolves to, as a displayable object URL (C.6; R17, B6).
+ *
+ * ADDRESSED BY TRADE ITEM. The record read says WHICH lines have a photograph
+ * (`photoSrc`) and never where it lives - the object sits under the
+ * photographer's prefix, which under B6 is frequently another member of the
+ * household - so each photograph is asked for by GTIN and the server decides
+ * whether this caller has an answer. A refusal comes back as null and simply
+ * leaves that row's slot empty.
+ *
+ * ONE FETCH PER TRADE ITEM, not per row: a receipt printing the same product on
+ * two lines holds ONE photograph, and a second download would be a second
+ * object URL to revoke for the same bytes.
+ *
+ * Takes the records as a PROMISE so the caller can start that read before it
+ * awaits anything else: nothing here depends on the receipt detail except the
+ * line ids, which the caller already has by the time it calls.
+ */
+async function productPhotoUrlsByLineId(
+  budgetId: string,
+  records: Promise<ReceiptLineProductRecord[]>,
+  lines: ReceiptLineItem[],
+): Promise<ReadonlyMap<string, string>> {
+  const resolved = await records;
+  const idByLineNo = new Map(lines.map((l) => [l.line, l.id]));
+  const gtins = [
+    ...new Set(
+      resolved
+        .filter(
+          (p) =>
+            p.rec.photoSrc !== undefined &&
+            p.rec.photoSrc !== null &&
+            idByLineNo.has(p.line),
+        )
+        .map((p) => p.rec.gtin),
+    ),
+  ];
+  const fetched = await Promise.all(
+    gtins.map((gtin) => receiptApiService.getProductPhotoUrl(budgetId, gtin)),
+  );
+  const urlByGtin = new Map<string, string>();
+  gtins.forEach((gtin, i) => {
+    const url = fetched[i];
+    if (url) urlByGtin.set(gtin, url);
+  });
+  const byLineId = new Map<string, string>();
+  for (const p of resolved) {
+    const id = idByLineNo.get(p.line);
+    const url = urlByGtin.get(p.rec.gtin);
+    if (id !== undefined && url !== undefined) byLineId.set(id, url);
+  }
+  return byLineId;
+}
+
+/**
+ * The photographs this body resolved for the rows it is reporting (C.6, R17).
+ *
+ * Declared HERE rather than on `ReceiptLineItemsView` because that interface
+ * belongs to the card, and the card already takes `photoUrlByLineId` as a prop
+ * of its own (D.2). What is still missing between the two is the forwarding:
+ * the association column enumerates the card's props and does not pass this
+ * one, and both of those files are outside this slice's boundary. So the map is
+ * lifted to the host with the rows it belongs to, and the last hop is one prop
+ * on `ReceiptLineItemsView` and one line in `ReceiptAssociation`.
+ */
+export interface ReceiptLineItemsPhotos {
+  /** lineId -> a displayable URL for that line's trade item photograph. */
+  photoUrlByLineId?: ReadonlyMap<string, string>;
+}
 
 export interface ReceiptReviewContentHandle {
   /**
@@ -125,7 +281,9 @@ interface ReceiptReviewContentProps {
    * needs (Track 3 D7 state lift). Null while a receipt is loading, so the
    * card never shows a previous receipt's lines.
    */
-  onLineItemsViewChange?: (view: ReceiptLineItemsView | null) => void;
+  onLineItemsViewChange?: (
+    view: (ReceiptLineItemsView & ReceiptLineItemsPhotos) | null,
+  ) => void;
 }
 
 function centsToDollars(cents: number | undefined): string {
@@ -204,10 +362,31 @@ const ReceiptReviewContent = forwardRef<
     // token has moved (someone corrected that product meanwhile) instead of
     // letting an untouched line's displayed name land as a rename.
     const [nameToken, setNameToken] = useState<string | undefined>(undefined);
+    // Which lines a barcode scan would pay for, from the ranking the SAME detail
+    // read returns (D.5). Held as a SET of line numbers, not the ranked list:
+    // the hint guides effort and never gates it (strategy 6.6), so nothing
+    // downstream is handed an order it could reorder, hide or disable rows by.
+    // Empty until the detail resolves, and empty again for a receipt whose
+    // lines nothing fired on - which is a receipt with no marks, not an error.
+    const [scanHintLineNos, setScanHintLineNos] =
+      useState<ReadonlySet<number>>(EMPTY_SCAN_HINTS);
     // One object URL per image segment (index 0 = the primary photo). A long
     // receipt captured as several overlapping photos has more than one; the
     // viewer renders a single image or a swipeable carousel accordingly.
     const [imageUrls, setImageUrls] = useState<string[]>([]);
+    // lineId -> the front-of-package photograph held for that line's trade item
+    // (C.6, R17). Empty until both reads land, and empty for every receipt whose
+    // products nobody has photographed - which is a list of rows without
+    // pictures, never an error.
+    const [photoUrlByLineId, setPhotoUrlByLineId] =
+      useState<ReadonlyMap<string, string>>(EMPTY_PHOTO_URLS);
+    // lineId -> the trade item that line resolves to (C.5), from the SAME read
+    // the photographs come from. It is what lets the provenance view name a
+    // scanned or a typed origin (R18); empty until the read lands, and empty
+    // for a receipt nobody has scanned a package on, which is a set of lines
+    // that read as remembered or guessed, never an error.
+    const [productByLineId, setProductByLineId] =
+      useState<ReadonlyMap<string, ReceiptProductRecord>>(EMPTY_PRODUCTS);
     // True while an AI re-scan is in flight (shows the pig overlay).
     const [retrying, setRetrying] = useState(false);
 
@@ -246,7 +425,10 @@ const ReceiptReviewContent = forwardRef<
       setLines([]);
       setDraftLines(null);
       setNameToken(undefined);
+      setScanHintLineNos(EMPTY_SCAN_HINTS);
       setImageUrls([]);
+      setPhotoUrlByLineId(EMPTY_PHOTO_URLS);
+      setProductByLineId(EMPTY_PRODUCTS);
       if (cachedReceipt) {
         seedFields(cachedReceipt);
         onParseFailedChange?.(cachedReceipt.pst === 'F');
@@ -258,34 +440,54 @@ const ReceiptReviewContent = forwardRef<
         setTip('');
         setTotal('');
       }
+      // BOTH READS START HERE, before either is awaited. The product records
+      // need only the receipt this component was handed, so nothing about them
+      // depends on the detail read, and an `await` is allowed only where the
+      // next request needs the previous one's result. A failure degrades to no
+      // photographs rather than failing the page: a thumbnail is decoration on
+      // a row that renders perfectly well without one.
+      const detailRead = receiptApiService.getDetail(budgetId, receiptId);
+      const productRead = productRecordService
+        .listForReceipt(budgetId, receiptId)
+        .catch((): ReceiptLineProductRecord[] => []);
       void (async () => {
-        const detail = await receiptApiService.getDetail(budgetId, receiptId);
+        const detail = await detailRead;
         if (cancelled) return;
         setReceipt(detail.receipt);
         setLines(detail.lines);
         setNameToken(detail.nameToken);
+        setScanHintLineNos(toScanHintLineNos(detail.scanHints));
         seedFields(detail.receipt);
         // A failed parse has nothing to read; tell the host so it can auto-enter
         // edit mode (filling the fields by hand is not an extra tap away).
         onParseFailedChange?.(detail.receipt.pst === 'F');
+        // The records themselves reach the rows as soon as they land, on their
+        // own continuation rather than behind the photographs below: the
+        // provenance view needs the record and never the picture, and a slow
+        // image download must not be what decides when a line can say where its
+        // name came from. A failed read is already an empty list (the catch
+        // above), which reads as "nothing has been scanned here".
+        void productRead.then((records) => {
+          if (cancelled) return;
+          setProductByLineId(productRecordsByLineId(records, detail.lines));
+        });
         // Fetch every segment (segment 1 = the primary photo). Long receipts
         // store each captured photo as its own object; a single scan just
         // resolves one URL. Missing/failed segments drop out so the viewer
-        // shows what exists.
-        const segCount = detail.receipt.segs || 1;
-        const urls = (
-          await Promise.all(
-            Array.from({ length: segCount }, (_, i) =>
-              receiptApiService.getImageUrl(budgetId, receiptId, i + 1),
-            ),
-          )
-        ).filter((u): u is string => u !== null);
+        // shows what exists. The product photographs resolve ALONGSIDE them,
+        // not after: neither needs the other's answer.
+        const [urls, photoUrls] = await Promise.all([
+          imageSegmentUrls(budgetId, receiptId, detail.receipt.segs || 1),
+          productPhotoUrlsByLineId(budgetId, productRead, detail.lines),
+        ]);
+        const photoUrlValues = [...new Set(photoUrls.values())];
         if (cancelled) {
-          urls.forEach((u) => URL.revokeObjectURL(u));
+          [...urls, ...photoUrlValues].forEach((u) => URL.revokeObjectURL(u));
           return;
         }
-        createdUrls = urls;
+        createdUrls = [...urls, ...photoUrlValues];
         setImageUrls(urls);
+        setPhotoUrlByLineId(photoUrls);
       })();
       return () => {
         cancelled = true;
@@ -358,9 +560,19 @@ const ReceiptReviewContent = forwardRef<
       [tax, receipt?.country, effectiveLines],
     );
     // Report the effective lines (plus the money fields the card's allocation
-    // math needs) up to the page, which hands them to the unified line-items
-    // card in the association column (D7 state lift). Tracks the edit-session
-    // drafts live, so an editor Ded toggle previews in the card's footer.
+    // math needs, and the scan ranking that came back with them) up to the
+    // page, which hands them to the unified line-items card in the association
+    // column (D7 state lift). Tracks the edit-session drafts live, so an editor
+    // Ded toggle previews in the card's footer.
+    //
+    // The hints ride this same lift rather than a fetch of their own: they are
+    // already in the detail response, so the marks a user sees cost no request
+    // and no page-load ordering (D.6). The product photographs ride it too
+    // (C.6): they DO cost a read, but one started beside the detail read rather
+    // than behind it, and an empty map is the ordinary answer. The RECORDS ride
+    // it as well (D.8), off that same read: the provenance view is answering a
+    // question about the row already on screen, so it must not be the thing
+    // that starts a request.
     useEffect(() => {
       onLineItemsViewChange?.(
         receipt
@@ -369,10 +581,21 @@ const ReceiptReviewContent = forwardRef<
               taxCents: dollarsToCentsOrNull(tax),
               cur: receipt.cur,
               country: receipt.country,
+              scanHintLineNos,
+              photoUrlByLineId,
+              productByLineId,
             }
           : null,
       );
-    }, [receipt, effectiveLines, tax, onLineItemsViewChange]);
+    }, [
+      receipt,
+      effectiveLines,
+      tax,
+      scanHintLineNos,
+      photoUrlByLineId,
+      productByLineId,
+      onLineItemsViewChange,
+    ]);
 
     const handleRetry = async () => {
       setRetrying(true);
@@ -434,6 +657,11 @@ const ReceiptReviewContent = forwardRef<
               // The save may have recorded a correction, which moves the
               // answers - so the token has to move with the rows it came with.
               setNameToken(d.nameToken);
+              // And the ranking moves with them too: a name typed into the
+              // editor is a person confirming that line, so the server stops
+              // ranking it. Re-reading the rows without re-reading the hints
+              // would leave "Worth scanning" on a line just resolved.
+              setScanHintLineNos(toScanHintLineNos(d.scanHints));
             })
             .catch(() => {});
         }

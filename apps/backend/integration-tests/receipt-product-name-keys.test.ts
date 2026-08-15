@@ -46,7 +46,7 @@ interface MemoryRow {
 async function insertMemory(row: MemoryRow): Promise<void> {
   await sql`
     INSERT INTO receipt_product_names
-      (budget_id, upc, merchant_normalized, abbreviation, name)
+      (owner_budget_id, upc, merchant_normalized, abbreviation, name)
     VALUES (
       ${row.budget ?? budgetId}::uuid,
       ${row.upc ?? null},
@@ -84,7 +84,7 @@ afterAll(async () => {
 async function clearMemory(): Promise<void> {
   await sql`
     DELETE FROM receipt_product_names
-    WHERE budget_id IN (${budgetId}, ${otherBudgetId})
+    WHERE owner_budget_id IN (${budgetId}, ${otherBudgetId})
   `;
 }
 
@@ -97,7 +97,7 @@ describe('receipt_product_names: both unique keys hold', () => {
       upc: SABRA,
       name: 'Something else',
     });
-    expect(duplicate).toContain('receipt_product_names_unique');
+    expect(duplicate).toContain('receipt_product_names_budget_upc_unique');
 
     // The same code in ANOTHER budget is a different memory, not a conflict.
     await insertMemory({
@@ -107,7 +107,8 @@ describe('receipt_product_names: both unique keys hold', () => {
     });
     const rows = await sql<Array<{ count: string }>>`
       SELECT COUNT(*)::text AS count FROM receipt_product_names
-      WHERE upc = ${SABRA} AND budget_id IN (${budgetId}, ${otherBudgetId})
+      WHERE upc = ${SABRA}
+        AND owner_budget_id IN (${budgetId}, ${otherBudgetId})
     `;
     expect(rows[0]!.count).toBe('2');
   });
@@ -125,7 +126,7 @@ describe('receipt_product_names: both unique keys hold', () => {
       abbreviation: 'GW ORG LS BLK BNS',
       name: 'Something else',
     });
-    expect(duplicate).toContain('receipt_product_names_abbrev_unique');
+    expect(duplicate).toContain('receipt_product_names_budget_label_unique');
 
     // The SAME abbreviation at a different merchant is a different product
     // (I7: there is no cross-merchant join to make), and in a different budget
@@ -144,7 +145,7 @@ describe('receipt_product_names: both unique keys hold', () => {
     const rows = await sql<Array<{ count: string }>>`
       SELECT COUNT(*)::text AS count FROM receipt_product_names
       WHERE abbreviation = 'GW ORG LS BLK BNS'
-        AND budget_id IN (${budgetId}, ${otherBudgetId})
+        AND owner_budget_id IN (${budgetId}, ${otherBudgetId})
     `;
     expect(rows[0]!.count).toBe('3');
   });
@@ -177,7 +178,7 @@ describe('receipt_product_names: both unique keys hold', () => {
 
     const rows = await sql<Array<{ count: string }>>`
       SELECT COUNT(*)::text AS count FROM receipt_product_names
-      WHERE budget_id = ${budgetId}
+      WHERE owner_budget_id = ${budgetId}
     `;
     expect(rows[0]!.count).toBe('5');
   });
@@ -267,7 +268,7 @@ describe('receipt_product_names: the memory still travels with its budget', () =
 
     const before = await sql<Array<{ count: string }>>`
       SELECT COUNT(*)::text AS count FROM receipt_product_names
-      WHERE budget_id = ${throwaway}
+      WHERE owner_budget_id = ${throwaway}
     `;
     expect(before[0]!.count).toBe('2');
 
@@ -275,7 +276,7 @@ describe('receipt_product_names: the memory still travels with its budget', () =
 
     const after = await sql<Array<{ count: string }>>`
       SELECT COUNT(*)::text AS count FROM receipt_product_names
-      WHERE budget_id = ${throwaway}
+      WHERE owner_budget_id = ${throwaway}
     `;
     expect(after[0]!.count).toBe('0');
   });

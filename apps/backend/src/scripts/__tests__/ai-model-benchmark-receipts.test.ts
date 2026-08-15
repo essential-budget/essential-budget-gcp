@@ -106,6 +106,7 @@ function completeReceiptParseResult(
     receiptDate: null,
     subtotalCents: null,
     taxCents: null,
+    printedTaxBlocks: null,
     tipCents: null,
     totalCents: null,
     currency: null,

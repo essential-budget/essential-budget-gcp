@@ -97,13 +97,69 @@ export interface StubConfig {
     merchant: string | null;
     abbreviation: string | null;
     name: string;
+    /** True on the person's own row, false on the budget's (R2 precedence). */
+    mine?: boolean;
   }>;
+}
+
+/**
+ * A SQL FRAGMENT the repository composed into a statement rather than a
+ * statement of its own.
+ *
+ * Postgres takes no parameter for a column name or a conflict target, so the
+ * name-memory write builds those as `sql` fragments and embeds them (the owner
+ * descriptor, R2). A real postgres.js fragment is inert until its PARENT runs;
+ * this stub is a plain function, so it sees the fragment as a call and has to
+ * hand something back. It hands back a thenable tagged with its own text, which
+ * is what lets a test read the owner column and the conflict target a statement
+ * was built with - the two things that differ between the person's write and
+ * the budget's, and the two things that are otherwise invisible here.
+ */
+const FRAGMENT_TEXT = Symbol('fragment');
+
+type TaggedFragment = Promise<unknown[]> & { [FRAGMENT_TEXT]: string };
+
+function fragmentOf(text: string): TaggedFragment {
+  return Object.assign(Promise.resolve([] as unknown[]), {
+    [FRAGMENT_TEXT]: text,
+  });
+}
+
+function fragmentText(value: unknown): string | null {
+  return typeof value === 'object' && value !== null && FRAGMENT_TEXT in value
+    ? (value as TaggedFragment)[FRAGMENT_TEXT]
+    : null;
 }
 
 /** One captured statement: its text (whitespace-collapsed) and bound values. */
 export interface CapturedStatement {
   text: string;
+  /** The values bound, with the composed fragments removed. */
   values: unknown[];
+  /** The fragments composed into it, in order (owner column, conflict target). */
+  fragments: string[];
+  /** Which owner's row this statement writes (R2): the person's, or the
+   * budget's. Read off the owner-column fragment rather than guessed. */
+  owner: 'user' | 'budget';
+}
+
+/** Split a statement's bound values from the fragments composed into it. */
+function captureStatement(text: string, raw: unknown[]): CapturedStatement {
+  const fragments: string[] = [];
+  const values: unknown[] = [];
+  for (const value of raw) {
+    const tag = fragmentText(value);
+    if (tag === null) values.push(value);
+    else fragments.push(tag);
+  }
+  return {
+    text,
+    values,
+    fragments,
+    owner: fragments.some((f) => f.includes('owner_user_id'))
+      ? 'user'
+      : 'budget',
+  };
 }
 
 export interface EditSqlStub {
@@ -146,13 +202,13 @@ export function stubEditSql(cfg: StubConfig): EditSqlStub {
     // The per-budget name memory's write, captured rather than answered: its
     // bound values are what the D1/D2/D3 assertions are about.
     if (/INSERT INTO receipt_product_names/.test(q)) {
-      memoryInserts.push({ text: collapse(q), values });
+      memoryInserts.push(captureStatement(collapse(q), values));
       return Promise.resolve([{ id: `mem-${memoryInserts.length}` }]);
     }
     // The label key can only belong to one product at a time (I1), so the
     // write path releases it from whatever row holds it before claiming it.
     if (/(UPDATE|DELETE FROM) receipt_product_names/.test(q)) {
-      memoryReleases.push({ text: collapse(q), values });
+      memoryReleases.push(captureStatement(collapse(q), values));
       return Promise.resolve([]);
     }
     // The memory READ the save resolves its before-image through (I.5). Matched
@@ -203,7 +259,9 @@ export function stubEditSql(cfg: StubConfig): EditSqlStub {
     }
     // The initial FOR UPDATE read of the receipt.
     if (/FROM receipts r/.test(q)) return Promise.resolve([cfg.current]);
-    return Promise.resolve([]);
+    // Anything left is a composed fragment, not a statement: tagged so the
+    // parent statement's capture can tell it from a bound value.
+    return fragmentOf(collapse(q));
   };
   return {
     sql: fn as unknown as postgres.TransactionSql,

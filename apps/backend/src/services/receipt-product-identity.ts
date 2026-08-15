@@ -65,7 +65,13 @@
  * Pure and fixture-testable: no I/O, no provider, no database.
  */
 
-import { isPrintedProductCode } from '@my-eb-app/shared';
+import {
+  isPrintedProductCode,
+  normalizeReceiptLineAbbreviation,
+} from '@my-eb-app/shared';
+import type { ReceiptProductRecord } from '@my-eb-app/shared/schemas/budget-tracker';
+import { normalizeMerchantString } from './compare-budget.deterministic';
+import { usableKeyPart } from './receipt-name-memory';
 
 /** One parsed line, reduced to what an identity check reads. */
 export interface ReceiptIdentityLine {
@@ -469,4 +475,421 @@ export function toReceiptIdentityLines(value: unknown): ReceiptIdentityLine[] {
     });
   }
   return lines;
+}
+
+// ===========================================================================
+// Resolving a printed line to a trade item it has ALREADY been paired with
+// (barcode identity milestone, slice A.5; requirement R4, decision B3).
+// ===========================================================================
+//
+// Everything above reads a parse against ITSELF. This section reads it against
+// what earlier scans recorded, and it is where the feature pays off: five of
+// the six sampled chains print no barcode, so a scanned package helps the NEXT
+// receipt only if "at this merchant, `GW ORG L/S BLK BNS` IS trade item
+// 00040822346130" was written down and can be looked up again.
+//
+// THE KEY IS DERIVED HERE, ONCE, exactly as the name memory's is
+// (`receipt-name-memory.ts`). A lookup key computed a second way never matches
+// the key the write recorded, and the failure is silent: the pairing memory
+// looks empty rather than broken. So the abbreviation comes from the one
+// shared normalizer, off the line's own printed text, for both the write and
+// the read.
+//
+// AND IT IS SCOPED BY THE MERCHANT, always. An abbreviation means something
+// only at the register that printed it (D-075 closed cross-merchant matching on
+// printed codes as impossible, not deferred), so a receipt whose merchant did
+// not parse resolves nothing rather than resolving against every store at once.
+//
+// Pure, like the rest of this module: the repository does the I/O.
+
+/** One printed line, reduced to what a pairing lookup reads. */
+export interface PairableLine {
+  lineNo: number;
+  /** The line as the register printed it; the only identity most lines carry. */
+  rawText: string | null;
+}
+
+/** What a receipt asks the pairing memory about. */
+export interface ProductPairingQuery {
+  /** The merchant the labels are scoped by; null when there are none to ask. */
+  merchant: string | null;
+  /** Printed labels, deduped, normalized by the one shared key function. */
+  labels: string[];
+}
+
+/**
+ * What to ASK, derived from the lines a parse produced.
+ *
+ * Deduped because a receipt prints one product on more than one line and the
+ * lookup asks about identities rather than lines. `merchant` is null - and the
+ * labels therefore unusable - when the receipt named no merchant, which is the
+ * same rule I5 states for the name memory and for the same reason: without one,
+ * every store would share a single namespace of abbreviations.
+ *
+ * AND THE MERCHANT IS SPELLED ONE WAY HERE, WHICH IS THE ONE BOUNDARY THAT
+ * NORMALIZES IT. `receipt_product_pairings` states the single spelling as a
+ * CHECK (migration 137, section 4) while `receipts.merchant_normalized` does
+ * not: the two production writers both run `normalizeMerchantString` before
+ * storing it, but a BACKUP RESTORE takes the value from the file verbatim
+ * (`baseReceiptBackupSchema.merN`), so a restored receipt can carry `publix
+ * super markets` in a column whose name promises otherwise. Deriving the key
+ * from it unchanged made the CHECK reject the pairing INSERT, and that insert
+ * runs inside `recordScan`'s transaction, so one restored receipt failed the
+ * whole scan and lost the product record with it.
+ *
+ * It is done here rather than at the restore (which would have to repair rows
+ * already written), or as a second CHECK on `receipts` (which would be
+ * validated against production data this milestone does not own), or twice in
+ * the repository: this function is the ONE place both the write and the read
+ * derive the key, so normalizing it here is also what keeps a restored
+ * receipt's line RESOLVABLE against a pairing recorded from a parsed one. The
+ * label half needs no such step - `normalizeReceiptLineAbbreviation` upper-cases
+ * and single-spaces by construction - and a merchant that normalizes to nothing
+ * is no key at all, which `usableKeyPart` already says.
+ */
+export function productPairingQuery(
+  lines: readonly PairableLine[],
+  merchant: string | null,
+): ProductPairingQuery {
+  const merchantKey = usableKeyPart(normalizeMerchantString(merchant));
+  const labels = new Set<string>();
+  if (merchantKey !== null) {
+    for (const line of lines) {
+      const label = normalizeReceiptLineAbbreviation(line.rawText);
+      if (label !== null) labels.add(label);
+    }
+  }
+  return {
+    merchant: labels.size === 0 ? null : merchantKey,
+    labels: [...labels],
+  };
+}
+
+/** One pairing as the read returns it, already joined to its trade item. */
+export interface PairedProductRow {
+  /** The merchant the pairing was recorded at. */
+  merchant: string;
+  /** The normalized printed label it was recorded against. */
+  abbreviation: string;
+  /** The trade item that label resolves to. */
+  record: ReceiptProductRecord;
+}
+
+/** No pairing answers any label on this receipt. */
+export const NO_PAIRED_PRODUCTS: ReadonlyMap<string, ReceiptProductRecord> =
+  new Map();
+
+/**
+ * The rows a read returned, indexed by the label that was ASKED about.
+ *
+ * BOTH HALVES OF THE KEY ARE CHECKED HERE, not just in SQL. The read is
+ * merchant-scoped, so in ordinary operation no row for another store's label
+ * arrives - but the key is (merchant, label) and a map keyed on the label alone
+ * would put merchant A's pairing in merchant B's answer the first time a caller
+ * widened that query. Comparing the merchant with the label keeps the rule in
+ * the place that cannot be widened by accident.
+ */
+export function indexPairedProducts(
+  rows: readonly PairedProductRow[],
+  query: ProductPairingQuery,
+): ReadonlyMap<string, ReceiptProductRecord> {
+  const asked = new Set(query.labels);
+  const byLabel = new Map<string, ReceiptProductRecord>();
+  for (const row of rows) {
+    if (row.merchant !== query.merchant) continue;
+    if (!asked.has(row.abbreviation)) continue;
+    byLabel.set(row.abbreviation, row.record);
+  }
+  return byLabel;
+}
+
+/**
+ * The trade item each line resolves to, by line number - with NO second scan
+ * (R4).
+ *
+ * A line that has never been paired is simply absent, which is what lets a
+ * caller tell "this line is a known product" from "this line still needs a
+ * scan" without inventing a placeholder record for the second case.
+ */
+export function pairedProductsByLine(
+  paired: ReadonlyMap<string, ReceiptProductRecord>,
+  lines: readonly PairableLine[],
+): Map<number, ReceiptProductRecord> {
+  const byLine = new Map<number, ReceiptProductRecord>();
+  if (paired.size === 0) return byLine;
+  for (const line of lines) {
+    const label = normalizeReceiptLineAbbreviation(line.rawText);
+    if (label === null) continue;
+    const record = paired.get(label);
+    if (record !== undefined) byLine.set(line.lineNo, record);
+  }
+  return byLine;
+}
+
+// ===========================================================================
+// Which lines a scan would PAY for: the hint ranking (barcode identity
+// milestone, slice D.1; requirement R16, strategy 6.5).
+// ===========================================================================
+//
+// Everything above answers "what is this line?". This section answers a
+// different question: WHICH LINES ARE WORTH ASKING A PERSON TO SCAN? Every
+// line is scannable and every line is editable whatever this returns
+// (strategy 6.6), so the ranking guides effort and never gates it. A caller
+// takes the head of the list; the tail is not "trusted", it is only further
+// down.
+//
+// IT NEVER READS THE MODEL'S SELF-REPORTED CONFIDENCE (R16). The parse returns
+// one confidence for the whole receipt, and that number already decides
+// auto-file (`PARSE_CONFIDENCE_THRESHOLD`). The D-073 receipt cleared that
+// threshold while being wrong on three lines: a model that reads `SBR 8OZ PN`
+// as "Sweet Baby Ray's Barbecue Sauce" is not hesitating, it is confident and
+// wrong. A self-report measures the model's fluency, not the receipt, and
+// ranking on it would put the confidently wrong lines LAST - which is exactly
+// the set a scan exists to fix.
+//
+// So there is no field for it on the input, at the line level or the receipt
+// level, and a test transpiles this module and fails if its executable code so
+// much as names one. That is a structural guarantee rather than a promise: a
+// later edit cannot quietly reintroduce the signal and leave the type looking
+// innocent.
+//
+// TWO OF THE SIGNALS ARE NOT ABOUT DOUBT AT ALL. A recurring item and an
+// expensive one are worth verifying even when the parse is probably right,
+// because that is where a correct name is worth the most (strategy 6.5). This
+// is a PAYOFF ranking, which is why it is not called a suspicion score, and why
+// the honest UI reading of it stays the one 6.5 states: every name no human has
+// confirmed is a guess, whether or not it is near the top.
+//
+// Pure, like the rest of this module. Four of the facts are not in the printed
+// line and cannot be recovered from it, so they arrive from the caller that
+// holds them: what the repair seam withdrew, whether any memory answers the
+// line, whether a human ever confirmed it, and how many earlier receipts
+// printed it. The line's arithmetic is a fact for a narrower reason:
+// `findLineMathFailures` lives in `receipt-parse.schema.ts`, which imports THIS
+// module for `assessBrandConsistency`, so computing it here would close an
+// import cycle and re-implementing it would be the same rule written twice.
+
+/** A field the repair seam refused to keep, and therefore did not store. */
+export type WithdrawnLineField = 'category' | 'quantity';
+
+/**
+ * Why one line is worth a scan. Every member is a fact that can be CHECKED:
+ * seven come off the line, the receipt or the budget's own records, and none
+ * asks the model how sure it was.
+ */
+export type ScanHintReason =
+  /** The parse named nothing at all: the field is empty (deterministic). */
+  | 'name-missing'
+  /** The name came back as the printed text: the line was echoed, not read. */
+  | 'name-echoes-printed'
+  /** No printed code and no memory entry: only the abbreviation ever existed. */
+  | 'abbreviation-only'
+  /** Our own repair seam withdrew a category or a count this line claimed. */
+  | 'field-withdrawn'
+  /** Quantity times unit price missed the printed total. */
+  | 'arithmetic-failed'
+  /** The budget has bought this before, so one correction pays many times. */
+  | 'recurring'
+  /** The line carries real money, so a wrong identity costs more. */
+  | 'expensive'
+  /** Nobody has ever confirmed this identity (provenance, not doubt). */
+  | 'never-verified';
+
+/**
+ * What each signal is worth, and why the numbers sit in this order.
+ *
+ * The three heaviest are IDENTIFICATION FAILURES, where the scan does not
+ * improve an answer, it supplies the only one there will ever be: no name at
+ * all, a name that is the print handed back, and a line that printed no code
+ * and that nothing remembers (nothing but a scan can ever bind that one).
+ * Below them sit the signals where SOMETHING WAS READ but our own code or the
+ * receipt's own money disputes it. Below those, the two payoff signals from
+ * strategy 6.5, which are not doubt at all.
+ *
+ * `never-verified` is deliberately the smallest, and that is a structural
+ * requirement rather than a taste: it fires on nearly every line of nearly
+ * every receipt, so any weight large enough to move a line up the list would
+ * flatten the ranking into "everything, in line order". It is the floor that
+ * keeps an unverified line ON the list, and a tie-break between two lines that
+ * otherwise look alike.
+ *
+ * The numbers are ordinal. Nothing outside this module should read a score as a
+ * probability, and nothing does: the only consumer is the sort below.
+ */
+export const SCAN_HINT_WEIGHTS: Readonly<Record<ScanHintReason, number>> = {
+  'name-missing': 50,
+  'name-echoes-printed': 40,
+  'abbreviation-only': 30,
+  'field-withdrawn': 20,
+  'arithmetic-failed': 15,
+  recurring: 12,
+  expensive: 8,
+  'never-verified': 3,
+};
+
+/**
+ * The money at which a line counts as expensive, in integer minor units.
+ *
+ * ABSOLUTE rather than relative to the receipt, because the payoff this ranks
+ * is measured in money: a $20 line is a $20 line whether it sits on a $22
+ * receipt or a $400 one, and a receipt of forty $2 items has no line worth
+ * interrupting anyone about however its own top compares to its own median.
+ * Relative would also make one line's rank depend on the OTHER lines, which is
+ * exactly the property that makes a ranking hard to reason about.
+ */
+export const EXPENSIVE_LINE_CENTS = 2000;
+
+/**
+ * How many EARLIER receipts must have carried this identity for it to recur.
+ *
+ * One is enough: the second purchase is already the proof that a correction
+ * here will be read again, and that is the whole payoff argument. A higher bar
+ * would only delay the hint to the third purchase.
+ */
+export const RECURRING_MIN_PRIOR_RECEIPTS = 1;
+
+/**
+ * One line, reduced to the facts the ranking is allowed to read.
+ *
+ * There is no confidence member and there must never be one (R16). Everything
+ * here is either printed on the paper or recorded by our own code.
+ */
+export interface ScanHintLine extends PairableLine {
+  /** The name that will be SHOWN, null when nothing named this line. */
+  name: string | null;
+  /** The printed product code, null when the register printed none. */
+  upc: string | null;
+  /** This line's own money, integer minor units, as the receipt prints it. */
+  totalCents: number;
+  /** A coupon or markdown rather than a product: nothing to scan. */
+  isDiscount: boolean;
+  /**
+   * What the repair seam withdrew from this line (D6/D7).
+   *
+   * A FACT FROM THE CALLER, because a withdrawal is invisible in the line
+   * afterwards: the seam nulls `canonicalProduct`, `quantity` and `unit` in
+   * place, so a line whose category was refused and a line the model never
+   * categorised look identical to everything downstream. The seam therefore
+   * REPORTS what it took back, and the caller passes it through:
+   * `repairReceiptParseOutput` (`receipt-parse.schema.ts`) returns a
+   * `withdrawn` map keyed by `lineNo`, so this member is
+   * `withdrawn.get(lineNo) ?? []`. A caller holding a parse it did not repair
+   * has nothing to report and passes an empty list; this signal then does not
+   * fire for it, which is a caller that cannot see a withdrawal rather than a
+   * line that had none.
+   */
+  withdrawn: readonly WithdrawnLineField[];
+  /** The line's own quantity times unit price missed its printed total. */
+  arithmeticFailed: boolean;
+  /**
+   * Any memory answers this line: a remembered name (`nameIsRemembered`) or a
+   * recorded barcode pairing (`pairedProductsByLine`). Either one means the
+   * identity has been established once already.
+   */
+  hasMemoryEntry: boolean;
+  /**
+   * A person confirmed this identity, by correcting the name or by scanning
+   * the package. Provenance, and the one signal that can only ever be earned.
+   */
+  humanVerified: boolean;
+  /** How many EARLIER receipts in this budget carried the same identity. */
+  priorReceipts: number;
+}
+
+/** One line's place in the ranking. */
+export interface ScanHint {
+  lineNo: number;
+  /** The summed weights of `reasons`. Ordinal: an ordering, not a probability. */
+  score: number;
+  /** Every signal that fired, strongest first. Never empty. */
+  reasons: ScanHintReason[];
+}
+
+/**
+ * Did the parse hand the printed text back instead of resolving it?
+ *
+ * The comparison is between the line's printed LABEL - the same one the pairing
+ * memory is keyed on, from the same shared normalizer, so a label the memory
+ * would store is the label an echo is judged against - and the name, both
+ * folded to identity words (case, accents and punctuation gone).
+ *
+ * DIGIT-ONLY TOKENS ARE DROPPED FROM THE PRINTED SIDE, and only from it. The
+ * label keeps the product code the register printed in the middle of the
+ * description (`GV PREM 6M 194346066780`), while the seam has already stripped
+ * that code out of the name (`stripCodeFromName`), so without this the echo on
+ * every coded line would compare `GV PREM 6M` against `GV PREM 6M
+ * 194346066780` and miss. The name's own digits stay: `12` in "Charmin Ultra 12
+ * Rolls" is part of what the product is called.
+ *
+ * Equality rather than containment, deliberately. A name that is a FRAGMENT of
+ * the print ("Milk" off `MILK 2% GAL`) is not flagged here, which is a known
+ * miss: containment also flags the ordinary case where a register prints a full
+ * product name and the model correctly returns it, and a hint that fires on
+ * every readable line ranks nothing.
+ */
+function nameEchoesPrintedLine(name: string, rawText: string | null): boolean {
+  const label = normalizeReceiptLineAbbreviation(rawText);
+  if (label === null) return false;
+  const printed = identityWords(label).filter((word) => !/^\d+$/.test(word));
+  const named = identityWords(name);
+  if (named.length === 0) return false;
+  return named.join(' ') === printed.join(' ');
+}
+
+/**
+ * Every signal this line fires, strongest first.
+ *
+ * The order is the order of `SCAN_HINT_WEIGHTS`, so the reasons a caller
+ * renders read in the same order as the weights that ranked them.
+ */
+function scanHintReasonsFor(line: ScanHintLine): ScanHintReason[] {
+  const reasons: ScanHintReason[] = [];
+  if (line.name === null) reasons.push('name-missing');
+  else if (nameEchoesPrintedLine(line.name, line.rawText)) {
+    reasons.push('name-echoes-printed');
+  }
+  if (line.upc === null && !line.hasMemoryEntry)
+    reasons.push('abbreviation-only');
+  if (line.withdrawn.length > 0) reasons.push('field-withdrawn');
+  if (line.arithmeticFailed) reasons.push('arithmetic-failed');
+  if (line.priorReceipts >= RECURRING_MIN_PRIOR_RECEIPTS) {
+    reasons.push('recurring');
+  }
+  if (line.totalCents >= EXPENSIVE_LINE_CENTS) reasons.push('expensive');
+  if (!line.humanVerified) reasons.push('never-verified');
+  return reasons;
+}
+
+/**
+ * The lines worth a scan, most worth it first (R16).
+ *
+ * A line drops out entirely when NOTHING fires, which is the one shape that
+ * cannot happen by accident: a human has confirmed it, its identity is
+ * recorded, its money reconciles, nothing was withdrawn, and it is neither
+ * expensive nor bought before. Everything else is on the list somewhere, in
+ * keeping with 6.6 - the ranking says where effort pays, never what is off
+ * limits.
+ *
+ * A DISCOUNT LINE IS NEVER RANKED. A coupon is not a product: it has no
+ * package to scan, no identity to remember and no name to correct, and its
+ * `null` name would otherwise put the store's markdown at the very top of the
+ * list of things to go and photograph.
+ *
+ * Ties break on line number, so the order is the receipt's own wherever the
+ * score cannot separate two lines, and the result is a pure function of its
+ * input: the same parse ranks the same way on every machine and every run.
+ */
+export function rankScanHints(lines: readonly ScanHintLine[]): ScanHint[] {
+  const hints: ScanHint[] = [];
+  for (const line of lines) {
+    if (line.isDiscount) continue;
+    const reasons = scanHintReasonsFor(line);
+    if (reasons.length === 0) continue;
+    const score = reasons.reduce(
+      (total, reason) => total + SCAN_HINT_WEIGHTS[reason],
+      0,
+    );
+    hints.push({ lineNo: line.lineNo, score, reasons });
+  }
+  return hints.sort((a, b) => b.score - a.score || a.lineNo - b.lineNo);
 }

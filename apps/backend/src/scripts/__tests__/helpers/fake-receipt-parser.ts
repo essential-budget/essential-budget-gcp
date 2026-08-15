@@ -51,6 +51,44 @@ export function fakeReceiptParser(
 }
 
 /**
+ * A parser whose answer CHANGES from call to call, cycling through `parses`.
+ *
+ * One fixed answer can never exercise a re-measurement: the stopping rule is
+ * about a rate that moves between runs, and a parser that says the same thing
+ * every time makes every run identical by construction. Cycling per call means
+ * a corpus of one fixture gets answer `n` on run `n`, which is how a run is
+ * scripted to find a new minimum exactly when the test needs one.
+ */
+export function sequencedReceiptParser(
+  parses: ReadonlyArray<Record<string, unknown> | null>,
+): FakeReceiptParser {
+  if (parses.length === 0) throw new Error('a sequence needs an answer');
+  const telemetry = {
+    provider: 'gemini',
+    model: FAKE_RECEIPT_PARSE_MODEL,
+    latencyMs: 1,
+    tokens: { prompt: 0, completion: 0, thinking: 0, total: 0 },
+  };
+  const parser: FakeReceiptParser = {
+    provider: 'gemini',
+    model: FAKE_RECEIPT_PARSE_MODEL,
+    calls: 0,
+    inputs: [],
+    parse: async (input) => {
+      const parsed = parses[parser.calls % parses.length] ?? null;
+      parser.calls++;
+      parser.inputs.push(input);
+      return (
+        parsed === null
+          ? { succeeded: false, telemetry }
+          : { succeeded: true, parsed, telemetry }
+      ) as LiveReceiptParseAttempt;
+    },
+  };
+  return parser;
+}
+
+/**
  * The two line shapes that matter to a fixture: a printed product code, and
  * D7's line that must carry NO quantity (an invented one is the defect).
  */

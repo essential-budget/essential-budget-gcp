@@ -152,6 +152,17 @@ export default defineConfig(({ mode }) => {
               return;
             }
 
+            // Barcode decoder: exempt from the vendor catch-all so Rollup
+            // keeps it in the dynamic-import chunk that reaches it
+            // (loadWasmBarcodeDecoder). Named here, it would join vendor,
+            // which the boot path imports statically, and a user who never
+            // scans a package would download the zxing glue on every load
+            // (R8). The 1 MB .wasm rides along as an emitted asset, fetched
+            // by the first decode.
+            if (id.includes('barcode-detector') || id.includes('zxing-wasm')) {
+              return;
+            }
+
             // AG Grid - separate chunk (grid library)
             if (
               id.includes('ag-grid-community') ||

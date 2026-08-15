@@ -424,3 +424,103 @@ export async function loadRecipePhotoReviewFixture(): Promise<RecipePhotoReviewF
     await Bun.file(new URL('recipe-photo-review.v1.json', FIXTURE_ROOT)).json(),
   );
 }
+
+// --- Front-of-package read (barcode identity C.1) --------------------------
+
+/**
+ * The package fronts the front-of-package read is measured on.
+ *
+ * The art is DRAWN, not photographed, for the same reason the recipe photo
+ * fixtures are: a real package front is somebody's brand photography, and a
+ * benchmark that could not be published is a benchmark nobody can check. What
+ * it must still carry is what the read actually depends on - a brand line, a
+ * product line, and the printed net contents or item count - because the whole
+ * question is whether a model separates the NAME from the SIZE (B2) off one
+ * image.
+ *
+ * Every case states its expectation in STORED terms (`floz`, not `fl oz`),
+ * because that is what the scoring compares: what production would write, not
+ * what the package spells.
+ */
+const FrontOfPackageCaseSchema = z
+  .object({
+    case_id: caseIdSchema,
+    feature_id: z.literal('receipt-front-of-package'),
+    benchmark_id: z.string().min(1),
+    provenance: FixtureProvenanceSchema,
+    input: z.object({
+      /** The receipt line the package is checked against, as printed. */
+      raw_text: z.string().min(1),
+      /** The trade item the decoder read; stated to the model, never asked. */
+      gtin: z.string().min(1),
+    }),
+    art: z.object({
+      generator: z.literal('sharp-svg-png-v1'),
+      svg: z.string().min(1),
+      svg_sha256: sha256Schema,
+      png_sha256: sha256Schema,
+    }),
+    expected: z.object({
+      name: z.string().nullable(),
+      size_quantity: z.number().nullable(),
+      size_unit: z.string().nullable(),
+      pack_count: z.number().int().nullable(),
+      matches_receipt_line: z.boolean(),
+      note: z.string().min(1),
+    }),
+  })
+  .strict();
+
+const FrontOfPackageFixtureSchema = z
+  .object({
+    suite_version: z.string().min(1),
+    dataset_version: z.string().min(1),
+    expected_version: z.string().min(1),
+    schema_hash: sha256Schema,
+    cases: z.array(FrontOfPackageCaseSchema).min(1),
+  })
+  .strict();
+
+export type FrontOfPackageFixtureCase = z.infer<
+  typeof FrontOfPackageCaseSchema
+>;
+export type FrontOfPackageFixture = z.infer<typeof FrontOfPackageFixtureSchema>;
+
+/**
+ * Render a fixture's SVG to the PNG the model actually sees.
+ *
+ * Both hashes are verified, exactly as the recipe photo fixtures verify
+ * theirs: the SVG hash catches an edited fixture everywhere, and the pixel pin
+ * catches the RENDERER drifting on the platform its hashes were produced on
+ * (`PIXEL_PINS_ENFORCED`).
+ */
+export async function renderFrontOfPackageArt(
+  fixtureCase: FrontOfPackageFixtureCase,
+): Promise<{ imageBase64: string; imageSha256: string }> {
+  const svgHash = createHash('sha256')
+    .update(fixtureCase.art.svg)
+    .digest('hex');
+  if (svgHash !== fixtureCase.art.svg_sha256) {
+    throw new Error(
+      `Front-of-package SVG provenance drifted for ${fixtureCase.case_id}`,
+    );
+  }
+  const png = await sharp(Buffer.from(fixtureCase.art.svg))
+    .png({ compressionLevel: 9, palette: false })
+    .toBuffer();
+  const imageSha256 = createHash('sha256').update(png).digest('hex');
+  if (PIXEL_PINS_ENFORCED && imageSha256 !== fixtureCase.art.png_sha256) {
+    throw new Error(
+      `Front-of-package pixels drifted for ${fixtureCase.case_id}`,
+    );
+  }
+  return { imageBase64: png.toString('base64'), imageSha256 };
+}
+
+export async function loadFrontOfPackageFixture(): Promise<FrontOfPackageFixture> {
+  return FrontOfPackageFixtureSchema.parse(
+    await Bun.file(
+      new URL('receipt-front-of-package.v1.json', FIXTURE_ROOT),
+    ).json(),
+  );
+}

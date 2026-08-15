@@ -1,4 +1,6 @@
+import type postgres from 'postgres';
 import { BaseRepository, RepositoryOptions } from './base.repository';
+import { budgetIsSharedWithOthers } from './budget-sharing';
 import {
   createReceiptEvent,
   createReceiptBulkEvents,
@@ -38,10 +40,10 @@ import {
   rememberedNamesToken,
   usableKeyPart,
   withoutDisplayNameEcho,
-  NO_REMEMBERED_NAMES,
+  NO_REMEMBERED_NAMES_BY_OWNER,
   type NameableLine,
   type RememberedNameRow,
-  type RememberedNames,
+  type RememberedNamesByOwner,
   type RememberedProductName,
   type StoredLineName,
 } from '../services/receipt-name-memory';
@@ -293,6 +295,43 @@ export interface ScannerQuotaGuard extends ReceiptQuotaGuard {
 export interface BatchScannerGuard {
   scannerPgUserId: string;
   quota: ReceiptQuotaGuard | null;
+}
+
+/**
+ * The two owners a remembered product name can have (R2, decisions B4/B5), as
+ * the SQL every name-memory statement differs by.
+ *
+ * WHY A DESCRIPTOR AND NOT TWO COPIES OF EACH STATEMENT. Migration 135 gave
+ * `receipt_product_names` a second possible owner, so the four statements that
+ * maintain it - release a label from a coded row, drop a keyless one, upsert on
+ * the code key, upsert on the label key - each now run twice. Written out per
+ * owner they would be eight near-identical blocks whose ONLY differences are a
+ * column name, a value, and a unique constraint, which is exactly the shape a
+ * later fix lands on one of and not the other. Postgres will not take a
+ * parameter for a column or a conflict target, so the parts that cannot be
+ * parameterized are SQL fragments and everything else stays one statement.
+ *
+ * `onlyWhen` is the write shape itself: `TRUE` for the person, whose row is
+ * always written, and the shared-budget test for the budget, whose row exists
+ * only where somebody else can read it. Composing it into the writing statement
+ * is what keeps "is this budget shared" from being a check-then-act on the
+ * ownership boundary.
+ */
+interface NameMemoryOwner {
+  /** Which owner this is, for the tests and the docstrings. */
+  kind: 'user' | 'budget';
+  /** The owner column an INSERT names. */
+  column: postgres.PendingQuery<postgres.Row[]>;
+  /** The id that goes in it. */
+  value: string;
+  /** The predicate an UPDATE or DELETE selects this owner's rows by. */
+  match: postgres.PendingQuery<postgres.Row[]>;
+  /** The unique constraint the code-keyed upsert conflicts against. */
+  upcConflict: postgres.PendingQuery<postgres.Row[]>;
+  /** The unique constraint the label-keyed upsert conflicts against. */
+  labelConflict: postgres.PendingQuery<postgres.Row[]>;
+  /** The extra condition this owner's row is written under (R2). */
+  onlyWhen: postgres.PendingQuery<postgres.Row[]>;
 }
 
 export class ReceiptRepository extends BaseRepository<Receipt> {
@@ -2126,10 +2165,10 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * block it. What each direction does then differs, and neither renames a
    * product:
    *
-   *   - a CODED claim conflicts on `(budget_id, upc)`, so the label collision
-   *     falls on a NON-arbiter index and Postgres raises a unique violation:
-   *     the losing save fails, loudly, in front of the user. That is the
-   *     behaviour the code key has had since migration 133.
+   *   - a CODED claim conflicts on `(owner_budget_id, upc)`, so the label
+   *     collision falls on a NON-arbiter index and Postgres raises a unique
+   *     violation: the losing save fails, loudly, in front of the user. That
+   *     is the behaviour the code key has had since migration 133.
    *   - an UNCODED claim conflicts on the label ITSELF, so Postgres does not
    *     raise - it waits, then resolves onto the winner's row down the
    *     `DO UPDATE` path. That is why the uncoded upsert carries
@@ -2140,9 +2179,46 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * A save is the user's own action on one receipt at a time, so neither
    * outcome is worth a lock the ordinary path would pay for.
    */
+  /**
+   * The owners a correction writes, in order: the person, then the budget.
+   *
+   * Built per call rather than once, because `this.sqlClient` is the
+   * TRANSACTION client inside `executeInTransaction` and a fragment built
+   * against the wrong one would be composed into a statement it never ran with.
+   * A fragment is inert until a parent query is executed, so constructing two
+   * of them issues nothing.
+   */
+  private nameMemoryOwners(
+    pgUserId: string,
+    budgetId: string,
+  ): NameMemoryOwner[] {
+    const sql = this.sqlClient;
+    return [
+      {
+        kind: 'user',
+        column: sql`owner_user_id`,
+        value: pgUserId,
+        match: sql`rpn.owner_user_id = ${pgUserId}::uuid`,
+        upcConflict: sql`(owner_user_id, upc)`,
+        labelConflict: sql`(owner_user_id, merchant_normalized, abbreviation)`,
+        onlyWhen: sql`TRUE`,
+      },
+      {
+        kind: 'budget',
+        column: sql`owner_budget_id`,
+        value: budgetId,
+        match: sql`rpn.owner_budget_id = ${budgetId}::uuid`,
+        upcConflict: sql`(owner_budget_id, upc)`,
+        labelConflict: sql`(owner_budget_id, merchant_normalized, abbreviation)`,
+        onlyWhen: budgetIsSharedWithOthers(sql, budgetId, pgUserId),
+      },
+    ];
+  }
+
   private async releaseLabelKey(
     pgUserId: string,
     budgetId: string,
+    owner: NameMemoryOwner,
     merchant: string,
     abbreviation: string,
     { keepUpc, dropKeyless }: { keepUpc: string | null; dropKeyless: boolean },
@@ -2153,7 +2229,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     await this.sqlClient`
       UPDATE receipt_product_names rpn
       SET merchant_normalized = NULL, abbreviation = NULL
-      WHERE rpn.budget_id = ${budgetId}::uuid
+      WHERE ${owner.match}
         AND rpn.merchant_normalized = ${merchant}
         AND rpn.abbreviation = ${abbreviation}
         AND rpn.upc IS NOT NULL
@@ -2170,7 +2246,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     // toctou-ignore: DELETE with the atomic EXISTS check embedded
     await this.sqlClient`
       DELETE FROM receipt_product_names rpn
-      WHERE rpn.budget_id = ${budgetId}::uuid
+      WHERE ${owner.match}
         AND rpn.merchant_normalized = ${merchant}
         AND rpn.abbreviation = ${abbreviation}
         AND rpn.upc IS NULL
@@ -2218,6 +2294,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
   private async forgetProductName(
     pgUserId: string,
     budgetId: string,
+    owner: NameMemoryOwner,
     upc: string | null,
     label: { merchant: string; abbreviation: string } | null,
   ): Promise<void> {
@@ -2225,7 +2302,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       // toctou-ignore: DELETE with the atomic EXISTS check embedded
       await this.sqlClient`
         DELETE FROM receipt_product_names rpn
-        WHERE rpn.budget_id = ${budgetId}::uuid
+        WHERE ${owner.match}
           AND rpn.upc = ${upc}
           AND EXISTS (
             SELECT 1 FROM budget_access ba
@@ -2240,21 +2317,40 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     // An entry with neither key is dropped before it reaches here, so a clear
     // with no code always carries the label it was answered by.
     const { merchant, abbreviation } = label!;
-    await this.releaseLabelKey(pgUserId, budgetId, merchant, abbreviation, {
-      keepUpc: null,
-      dropKeyless: true,
-    });
+    await this.releaseLabelKey(
+      pgUserId,
+      budgetId,
+      owner,
+      merchant,
+      abbreviation,
+      { keepUpc: null, dropKeyless: true },
+    );
   }
 
   /**
    * Make the memory agree with the name changes a save carried (S7a/I.2,
    * decisions D1-D4, I1-I5, I9).
    *
-   * Per-budget memory of a user's name correction, under the printed product
-   * code, under the merchant plus the printed label, or under both. A line that
-   * carries both keys writes ONE row holding both, so the same correction is
+   * Memory of a user's name correction, under the printed product code, under
+   * the merchant plus the printed label, or under both. A line that carries
+   * both keys writes ONE row per owner holding both, so the same correction is
    * found either way and the two can never drift apart; the code is checked
    * first on the read side because it is the stronger identity (I1).
+   *
+   * TWO OWNERS, AND THE COUNT IS THE CONTRACT (R2, decisions B4/B5). A
+   * correction ALWAYS writes the person's row, because a person who fixes "SBR
+   * 8OZ PN" once expects it fixed in every budget they open - the boundary B4
+   * reverses. A correction made INSIDE a shared budget ALSO writes that
+   * budget's row, so the other members' next scan gets it. A correction in a
+   * PRIVATE budget writes ONE row, the person's: a budget row there would say
+   * nothing the person's row does not already say, since they read their own
+   * row everywhere. Two rows, one per owner, never one row wearing both - the
+   * CHECK migration 135 added refuses that.
+   *
+   * WHAT THAT DOES NOT LEAK. No OTHER person ever reads your row, and a
+   * budget's row - the one every member reads - is written only by a correction
+   * actually made in that budget. So nothing corrected in a private budget can
+   * reach another member of a shared one.
    *
    * AN ENTRY WITH NO NAME IS A CLEAR, and it deletes rather than writes
    * (`forgetProductName`). Every name edit has to reach the memory or I9 is
@@ -2263,9 +2359,8 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * row. Skipping it left the read re-deriving the deleted name over the user's
    * own edit, with nothing visible on screen to show for it.
    *
-   * Every row is scoped to ONE budget and reachable only through
-   * `budget_access`, so a correction cannot travel to another budget (D2), and
-   * the table holds a display name and nothing else, so it cannot carry
+   * Every budget-owned row is reachable only through `budget_access`, and the
+   * table holds a display name and nothing else, so a correction cannot carry
    * `product_canonical`, `quantity` or `unit` back into shared data (D3).
    *
    * A correction that carries a label always releases that label first, in
@@ -2278,9 +2373,12 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * Atomic RLS: the permission check is embedded in every statement itself
    * (`INSERT ... SELECT ... WHERE EXISTS`, and the same EXISTS on the release
    * statements), never a read followed by a write, so a permission revoked
-   * between the two cannot be raced. The upsert makes a later correction of the
-   * same product REPLACE the earlier one rather than accumulate rows, which is
-   * what "what this budget calls it" means.
+   * between the two cannot be raced - and that is why the SHARED test is a
+   * fragment composed into the writing statement rather than a query of its
+   * own: on the ownership boundary, asking and then acting is the one shape
+   * that cannot be made safe. The upsert makes a later correction of the same
+   * product REPLACE the earlier one rather than accumulate rows, which is what
+   * "what this is called" means.
    *
    * Nothing is returned: a caller cannot act on a denial (the route already
    * gated the request, and a correction the memory could not record must not
@@ -2291,6 +2389,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     budgetId: string,
     entries: readonly RememberedProductName[],
   ): Promise<void> {
+    const owners = this.nameMemoryOwners(pgUserId, budgetId);
     for (const entry of entries) {
       // The identity key is held to the same shared contract as the column it
       // mirrors (D1): a junk code would remember a name for the wrong product.
@@ -2309,38 +2408,92 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       const abbreviation = label?.abbreviation ?? null;
       if (upc === null && label === null) continue;
 
-      // A cleared name is the one change that cannot be a row (I9): the column
-      // is NOT NULL, so "this budget has no name for it" is the row's absence.
-      if (entry.name === null) {
-        await this.forgetProductName(pgUserId, budgetId, upc, label);
-        continue;
-      }
+      // ONCE PER OWNER, same statements, same order (R2). The person's row is
+      // always written; the budget's carries `onlyWhen`, which is the shared
+      // test, so a private budget records the person's row alone.
+      for (const owner of owners) {
+        // A cleared name is the one change that cannot be a row (I9): the
+        // column is NOT NULL, so "there is no name for it" is the row's
+        // absence. A clear withdraws BOTH owners' answers: the person cleared
+        // the name they were shown, and leaving the budget's row standing would
+        // put it straight back on the next read.
+        if (entry.name === null) {
+          await this.forgetProductName(pgUserId, budgetId, owner, upc, label);
+          continue;
+        }
 
-      if (label !== null) {
-        // This correction has just claimed the label, so whatever holds it must
-        // let it go first - in BOTH directions, because a coded claim would be
-        // rejected by the second unique constraint while an uncoded one would
-        // silently rename the coded row instead.
-        await this.releaseLabelKey(
-          pgUserId,
-          budgetId,
-          label.merchant,
-          label.abbreviation,
-          { keepUpc: upc, dropKeyless: upc !== null },
-        );
-      }
+        if (label !== null) {
+          // This correction has just claimed the label, so whatever holds it
+          // must let it go first - in BOTH directions, because a coded claim
+          // would be rejected by the second unique constraint while an uncoded
+          // one would silently rename the coded row instead. Per owner, because
+          // a label belongs to one product at a time WITHIN one owner's rows.
+          await this.releaseLabelKey(
+            pgUserId,
+            budgetId,
+            owner,
+            label.merchant,
+            label.abbreviation,
+            { keepUpc: upc, dropKeyless: upc !== null },
+          );
+        }
 
-      if (upc !== null) {
-        // Keyed on the code, carrying the label when this line printed one.
-        // COALESCE rather than assignment on the label columns: a later
-        // correction of the same product from a receipt whose merchant did not
-        // parse must not erase the label key an earlier one recorded.
+        if (upc !== null) {
+          // Keyed on the code, carrying the label when this line printed one.
+          // COALESCE rather than assignment on the label columns: a later
+          // correction of the same product from a receipt whose merchant did
+          // not parse must not erase the label key an earlier one recorded.
+          // toctou-ignore: INSERT...SELECT with the atomic EXISTS check embedded
+          await this.sqlClient`
+            INSERT INTO receipt_product_names
+              (${owner.column}, upc, name, merchant_normalized, abbreviation)
+            SELECT ${owner.value}::uuid, ${upc}, ${entry.name},
+                   ${merchant}, ${abbreviation}
+            WHERE EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = ${budgetId}::uuid
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
+            AND ${owner.onlyWhen}
+            ON CONFLICT ${owner.upcConflict}
+            DO UPDATE SET
+              name = EXCLUDED.name,
+              merchant_normalized = COALESCE(
+                EXCLUDED.merchant_normalized,
+                receipt_product_names.merchant_normalized
+              ),
+              abbreviation = COALESCE(
+                EXCLUDED.abbreviation,
+                receipt_product_names.abbreviation
+              )
+          `;
+          continue;
+        }
+
+        // No code at all - the case at five of six sampled chains. The label
+        // key is the only identity this line has, so it is the conflict target,
+        // and the row it lands on may be a CODED one: the constraint from
+        // migration 134 is plain, not partial. The release above clears the
+        // coded holders this transaction can SEE, but ordering two statements
+        // is not what makes the rule true - under READ COMMITTED a coded claim
+        // in another transaction can be invisible to the release and committed
+        // by the time this statement reaches the index, and `DO UPDATE` would
+        // then rename it rather than raise (the concurrent conflict resolves
+        // onto the winner's row). So the rule lives in the statement that would
+        // do the damage: this upsert only ever touches a KEYLESS row - the same
+        // product corrected again, which is what `DO UPDATE SET name` is for.
+        // When the row it meets carries a code, the guard matches nothing and
+        // this correction is simply not recorded; a dropped correction is
+        // recoverable by correcting the line again, and a coded product
+        // silently wearing another product's name is not (D1).
         // toctou-ignore: INSERT...SELECT with the atomic EXISTS check embedded
         await this.sqlClient`
           INSERT INTO receipt_product_names
-            (budget_id, upc, name, merchant_normalized, abbreviation)
-          SELECT ${budgetId}::uuid, ${upc}, ${entry.name},
-                 ${merchant}, ${abbreviation}
+            (${owner.column}, name, merchant_normalized, abbreviation)
+          SELECT ${owner.value}::uuid, ${entry.name}, ${merchant},
+                 ${abbreviation}
           WHERE EXISTS (
             SELECT 1 FROM budget_access ba
             WHERE ba.budget_id = ${budgetId}::uuid
@@ -2348,58 +2501,17 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
               AND ba.accepted_at IS NOT NULL
               AND ba.permission IN ('edit', 'owner')
           )
-          ON CONFLICT (budget_id, upc)
-          DO UPDATE SET
-            name = EXCLUDED.name,
-            merchant_normalized = COALESCE(
-              EXCLUDED.merchant_normalized,
-              receipt_product_names.merchant_normalized
-            ),
-            abbreviation = COALESCE(
-              EXCLUDED.abbreviation,
-              receipt_product_names.abbreviation
-            )
+          AND ${owner.onlyWhen}
+          ON CONFLICT ${owner.labelConflict}
+          DO UPDATE SET name = EXCLUDED.name
+          WHERE receipt_product_names.upc IS NULL
         `;
-        continue;
       }
-
-      // No code at all - the case at five of six sampled chains. The label key
-      // is the only identity this line has, so it is the conflict target, and
-      // the row it lands on may be a CODED one: the constraint from migration
-      // 134 is plain, not partial. The release above clears the coded holders
-      // this transaction can SEE, but ordering two statements is not what makes
-      // the rule true - under READ COMMITTED a coded claim in another
-      // transaction can be invisible to the release and committed by the time
-      // this statement reaches the index, and `DO UPDATE` would then rename it
-      // rather than raise (the concurrent conflict resolves onto the winner's
-      // row). So the rule lives in the statement that would do the damage: this
-      // upsert only ever touches a KEYLESS row - the same product corrected
-      // again, which is what `DO UPDATE SET name` is for. When the row it meets
-      // carries a code, the guard matches nothing and this correction is simply
-      // not recorded; a dropped correction is recoverable by correcting the
-      // line again, and a coded product silently wearing another product's name
-      // is not (D1).
-      // toctou-ignore: INSERT...SELECT with the atomic EXISTS check embedded
-      await this.sqlClient`
-        INSERT INTO receipt_product_names
-          (budget_id, name, merchant_normalized, abbreviation)
-        SELECT ${budgetId}::uuid, ${entry.name}, ${merchant}, ${abbreviation}
-        WHERE EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = ${budgetId}::uuid
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-        ON CONFLICT (budget_id, merchant_normalized, abbreviation)
-        DO UPDATE SET name = EXCLUDED.name
-        WHERE receipt_product_names.upc IS NULL
-      `;
     }
   }
 
   /**
-   * What this budget calls the products on these lines (S7b, I.3, D2/D3).
+   * What the products on these lines are called (S7b, I.3, R2, D3).
    *
    * The read side of the name memory, under BOTH keys (I1). It takes the LINES
    * rather than a list of codes, because at five of the six sampled chains a
@@ -2415,9 +2527,22 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * reason it is the stronger key. That asymmetry is why the SELECT returns
    * `merchant_normalized` - a row pulled in by its CODE can carry another
    * store's label, and `indexRememberedNames` compares the merchant before it
-   * will index any label. Scoped through `budget_access` like every other read,
-   * so one budget can never see another's corrections, and it returns NAMES
-   * only: there is nothing else in the table to return (D3).
+   * will index any label. It returns NAMES only: there is nothing else in the
+   * table to return (D3).
+   *
+   * BOTH OWNERS ARE READ, AND THE PERSON'S ANSWER WINS (R2). The person's own
+   * rows follow them into every budget (B4); this budget's rows are the ones
+   * every member shares (B5). The whole statement is gated on the caller's
+   * accepted membership of this budget, and the budget arm can select no other
+   * budget's rows, so no correction of anybody else's ever arrives here.
+   *
+   * AND THE TWO ARE RETURNED BOTH MERGED AND APART (`RememberedNamesByOwner`).
+   * The merged view is what a person may SEE. The `budgetOwned` view is what may
+   * be PERSISTED into a row every member of this budget reads: a name resolved
+   * from the person's own row is theirs and not this budget's, and writing it to
+   * `receipt_line_items.name_normalized` would publish a private correction to
+   * the household, which is precisely what B5 forbids. Callers that store a
+   * resolved name take that arm; callers that display one take the merge.
    *
    * Interpreting the rows is `indexRememberedNames`, in the pure module beside
    * the key derivation, so this method is the I/O and nothing else. It confines
@@ -2434,18 +2559,29 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     budgetId: string,
     lines: readonly NameableLine[],
     merchant: string | null,
-  ): Promise<RememberedNames> {
+  ): Promise<RememberedNamesByOwner> {
     const query = rememberedNameQuery(lines, merchant);
     const { codes, merchant: merchantKey, labels } = query;
-    if (codes.length === 0 && labels.length === 0) return NO_REMEMBERED_NAMES;
-    const rows = await this.sqlClient<RememberedNameRow[]>`
+    if (codes.length === 0 && labels.length === 0) {
+      return NO_REMEMBERED_NAMES_BY_OWNER;
+    }
+    const rows = await this.sqlClient<
+      Array<RememberedNameRow & { mine: boolean }>
+    >`
       SELECT rpn.upc, rpn.merchant_normalized AS merchant,
-             rpn.abbreviation, rpn.name
+             rpn.abbreviation, rpn.name,
+             (rpn.owner_user_id IS NOT NULL) AS mine
       FROM receipt_product_names rpn
-      INNER JOIN budget_access ba ON ba.budget_id = rpn.budget_id
-      WHERE rpn.budget_id = ${budgetId}::uuid
-        AND ba.shared_with_user_id = ${pgUserId}::uuid
-        AND ba.accepted_at IS NOT NULL
+      WHERE (
+          rpn.owner_user_id = ${pgUserId}::uuid
+          OR rpn.owner_budget_id = ${budgetId}::uuid
+        )
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+        )
         AND (
           rpn.upc = ANY(${codes}::text[])
           OR (
@@ -2454,7 +2590,38 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
           )
         )
     `;
-    return indexRememberedNames(rows, query);
+    // PRECEDENCE, PER KEY, AND STATED RATHER THAN ORDERED (R2). The two owners
+    // are indexed separately by the same pure function, then merged with the
+    // person's on top: a product this user has named themselves reads THEIR
+    // name in every budget they open, and the budget's row is what the other
+    // members - and this user, where they have no row of their own - fall back
+    // to. Merging by key rather than by row is what makes the rule hold when
+    // one row carries two keys: the person's CODE answer can win while the
+    // budget's LABEL answer still stands for a label the person never
+    // corrected.
+    //
+    // `indexRememberedNames` is run twice rather than taught about owners
+    // because the confinement it performs - each row to the key it was asked
+    // about, whole, with the merchant compared beside the label - is identical
+    // for both, and a second rule inside it would be one more thing to get
+    // right in the module that has no idea who is asking.
+    const mine = indexRememberedNames(
+      rows.filter((row) => row.mine),
+      query,
+    );
+    const budgets = indexRememberedNames(
+      rows.filter((row) => !row.mine),
+      query,
+    );
+    return {
+      byCode: new Map([...budgets.byCode, ...mine.byCode]),
+      byLabel: new Map([...budgets.byLabel, ...mine.byLabel]),
+      // AND THE BUDGET'S OWN HALF STAYS REACHABLE ON ITS OWN (B5). The merged
+      // view above is what a person SEES; it is not what may be written into a
+      // row the whole household reads. A caller that PERSISTS a resolved name
+      // takes this arm - see `RememberedNamesByOwner`.
+      budgetOwned: budgets,
+    };
   }
 
   /**

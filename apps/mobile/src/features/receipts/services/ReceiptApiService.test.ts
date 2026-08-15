@@ -30,6 +30,8 @@ vi.mock('@/services/api/fetchWithAuth', () => ({
   fetchWithAuth: vi.fn(),
 }));
 
+import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+
 import {
   RECEIPT_LIST_MAX_ATTEMPTS,
   RECEIPT_LIST_TIMEOUT_MS,
@@ -1044,5 +1046,55 @@ describe('receipt-sync SSE relay (S7)', () => {
         blocked: 'credits',
       },
     ]);
+  });
+});
+
+describe('getProductPhotoUrl: the front of a package, by trade item (C.6)', () => {
+  let service: ReceiptApiService;
+  const COKE = '00049000028911';
+
+  beforeEach(() => {
+    ReceiptApiService._resetForTesting();
+    service = ReceiptApiService.getInstance();
+    vi.mocked(fetchWithAuth).mockReset();
+    vi.spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:front-of-package')
+      .mockClear();
+  });
+
+  it('asks for the photograph by GTIN, never by a location', async () => {
+    // The bytes live under the PHOTOGRAPHER's prefix, which under B6 is
+    // frequently another member of the household, and no client is ever told
+    // where. The URL is built from ids this caller already holds, exactly as
+    // the receipt image and thumbnail URLs are.
+    vi.mocked(fetchWithAuth).mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(['jpeg']),
+    } as unknown as Response);
+
+    expect(await service.getProductPhotoUrl('b1', COKE)).toBe(
+      'blob:front-of-package',
+    );
+    expect(fetchWithAuth).toHaveBeenCalledWith(
+      `/api/budgets/b1/receipts/product-photos/${COKE}`,
+      { method: 'GET' },
+    );
+  });
+
+  it('answers null on a refusal rather than throwing', async () => {
+    // 404 is the ORDINARY answer here: a trade item nobody photographed, or
+    // one this person may not see a photograph of. A missing thumbnail is a
+    // row without a picture, never a page that fails to load.
+    vi.mocked(fetchWithAuth).mockResolvedValue({
+      ok: false,
+      status: 404,
+    } as unknown as Response);
+    expect(await service.getProductPhotoUrl('b1', COKE)).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('answers null when the request never completes', async () => {
+    vi.mocked(fetchWithAuth).mockRejectedValue(new Error('offline'));
+    expect(await service.getProductPhotoUrl('b1', COKE)).toBeNull();
   });
 });

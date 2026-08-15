@@ -129,12 +129,38 @@ mock.module('../../repositories', () => ({
 mock.module('../../services/shopping/list-pricing.service', () => ({
   enrichShoppingListItems: enrich,
 }));
+// Capture-then-delegate for the same reason as the forecast mock below: these
+// two modules are read for real by
+// `services/shopping/__tests__/corrected-name-propagation.test.ts`, which sorts
+// AFTER this file and would otherwise be handed these stubs and see no rows at
+// all (D-034/D-035, D-078's tests found it).
+const realAutocomplete = await import(
+  '../../services/shopping/autocomplete.service'
+);
+const realGetAddItemSuggestions = realAutocomplete.getAddItemSuggestions;
 mock.module('../../services/shopping/autocomplete.service', () => ({
-  getAddItemSuggestions: suggest,
-  AUTOCOMPLETE_DEFAULT_LIMIT: 8,
+  ...realAutocomplete,
+  getAddItemSuggestions: (
+    ...args: Parameters<typeof realGetAddItemSuggestions>
+  ) =>
+    shoppingRouteMockActive
+      ? (suggest as unknown as typeof realGetAddItemSuggestions)(...args)
+      : realGetAddItemSuggestions(...args),
 }));
+const realStoreComparison = await import(
+  '../../services/shopping/store-comparison.service'
+);
+const realGetListStoreComparison = realStoreComparison.getListStoreComparison;
 mock.module('../../services/shopping/store-comparison.service', () => ({
-  getListStoreComparison: storeComparison,
+  ...realStoreComparison,
+  getListStoreComparison: (
+    ...args: Parameters<typeof realGetListStoreComparison>
+  ) =>
+    shoppingRouteMockActive
+      ? (storeComparison as unknown as typeof realGetListStoreComparison)(
+          ...args,
+        )
+      : realGetListStoreComparison(...args),
 }));
 // Capture-then-delegate (see changes-route.test.ts): bun's mock.module is
 // process-global, so a bare permanent mock would shadow the real module for

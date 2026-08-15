@@ -54,6 +54,10 @@ import { createBackupRepository } from '../src/repositories/backup.repository';
 import { buildPricesReport } from '../src/services/receipt-reports.service';
 import { buildTaxReport } from '../src/services/receipt-tax-report.service';
 import { detectAndNotifyReceiptLow } from '../src/services/receipt-price-watch.service';
+import { getAddItemSuggestions } from '../src/services/shopping/autocomplete.service';
+import { getListStoreComparison } from '../src/services/shopping/store-comparison.service';
+import { closeoutShoppingListForReceipt } from '../src/services/shopping/closeout.service';
+import { createShoppingListRepository } from '../src/repositories/shopping-list.repository';
 import { redisService } from '../src/services/redis';
 
 const RUN_ID = randomUUID().slice(0, 8);
@@ -89,6 +93,15 @@ const HUMMUS_8OZ = 'Sabra Hummus 8oz';
 
 let ownerId: string;
 let outsiderId: string;
+/**
+ * A second member on every budget here, so each one is SHARED.
+ *
+ * Since migration 135 (B5) a correction records the budget's row only where
+ * somebody else can read it, and every re-derivation assertion below reads
+ * through the budget's row. Which of the two rows a correction writes, and
+ * when, is R2's subject and is proved in `receipt-product-scan.test.ts`.
+ */
+let housemateId: string;
 let budgetId: string;
 /**
  * A SECOND budget of the SAME owner. Pairing "another budget" with another USER
@@ -116,7 +129,9 @@ async function makeBudget(name: string, userId: string): Promise<string> {
   await sql`INSERT INTO budgets (id, name, currency) VALUES (${id}, ${name}, 'USD')`;
   await sql`
     INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
-    VALUES (${id}, ${userId}, ${`receipt-rederive-${userId}@example.com`}, 'owner', NOW())
+    VALUES
+      (${id}, ${userId}, ${`receipt-rederive-${userId}@example.com`}, 'owner', NOW()),
+      (${id}, ${housemateId}, ${`receipt-rederive-${housemateId}@example.com`}, 'view', NOW())
   `;
   return id;
 }
@@ -333,7 +348,7 @@ async function rememberedRows(budget: string) {
     }>
   >`
     SELECT upc, merchant_normalized, abbreviation, name
-    FROM receipt_product_names WHERE budget_id = ${budget}::uuid
+    FROM receipt_product_names WHERE owner_budget_id = ${budget}::uuid
     ORDER BY name
   `;
 }
@@ -341,6 +356,7 @@ async function rememberedRows(budget: string) {
 beforeAll(async () => {
   ownerId = await makeUser('owner');
   outsiderId = await makeUser('outsider');
+  housemateId = await makeUser('housemate');
   budgetId = await makeBudget('Re-derive Test', ownerId);
   ownersSecondBudgetId = await makeBudget('Re-derive Second', ownerId);
   otherBudgetId = await makeBudget('Re-derive Other', outsiderId);
@@ -348,7 +364,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await sql`DELETE FROM budgets WHERE id IN (${budgetId}::uuid, ${ownersSecondBudgetId}::uuid, ${otherBudgetId}::uuid)`;
-  await sql`DELETE FROM users WHERE id IN (${ownerId}::uuid, ${outsiderId}::uuid)`;
+  await sql`DELETE FROM users WHERE id IN (${ownerId}::uuid, ${outsiderId}::uuid, ${housemateId}::uuid)`;
 });
 
 beforeEach(async () => {
@@ -356,9 +372,15 @@ beforeEach(async () => {
     () => Promise.resolve() as Promise<never>,
   );
   for (const budget of [budgetId, ownersSecondBudgetId, otherBudgetId]) {
-    await sql`DELETE FROM receipt_product_names WHERE budget_id = ${budget}::uuid`;
+    await sql`DELETE FROM receipt_product_names WHERE owner_budget_id = ${budget}::uuid`;
     await sql`DELETE FROM receipts WHERE budget_id = ${budget}::uuid`;
   }
+  // Both owners: since R2 a correction also writes the person's row, and one
+  // left behind would re-derive the next test's receipt (B4).
+  await sql`
+    DELETE FROM receipt_product_names
+    WHERE owner_user_id IN (${ownerId}::uuid, ${outsiderId}::uuid, ${housemateId}::uuid)
+  `;
   await sql`DELETE FROM transactions WHERE budget_id = ${budgetId}::uuid`;
 });
 
@@ -436,7 +458,7 @@ describe('re-derivation: the line read (I.5)', () => {
     expect(await storedState(filed)).toEqual(before);
   });
 
-  test("a correction in the owner's OTHER budget never re-derives here (D2)", async () => {
+  test("a correction in the owner's OTHER budget re-derives here too (B4)", async () => {
     const filed = await seedReceipt(budgetId, ownerId, {
       date: '2026-05-10',
       lines: publixLines(),
@@ -452,23 +474,32 @@ describe('re-derivation: the line read (I.5)', () => {
       MILK_CORRECTED,
     );
 
-    // One person, both budgets, so `budget_access` matches either way: only the
-    // budget_id predicate can keep the two apart.
+    // The reversal, seen from the screen: one person keeping a personal and a
+    // household budget used to have to fix the same product twice. Their own
+    // row now re-derives every receipt they open, in either budget, badged as
+    // theirs.
     const [milk] = await repo(ownerId).getLineItems(ownerId, budgetId, filed);
-    expect(milk!.nm).toBe(MILK_PARSED);
-    expect(milk).not.toHaveProperty('rem');
+    expect(milk!.nm).toBe(MILK_CORRECTED);
+    expect(milk!.rem).toBe(true);
 
-    // Control: the same correction made in THIS budget does re-derive the same
-    // stored row, so the silence above is the budget scope and not a lookup
-    // that never matched.
-    const here = await seedReceipt(budgetId, ownerId, {
-      date: '2026-06-10',
+    // And the boundary that did NOT move: another PERSON's correction, in
+    // their own budget, re-derives nothing here.
+    const theirs = await seedReceipt(otherBudgetId, outsiderId, {
+      date: '2026-05-12',
       lines: publixLines(),
     });
-    await correctThroughTheEditor(budgetId, ownerId, here, MILK_CORRECTED);
-    const [own] = await repo(ownerId).getLineItems(ownerId, budgetId, filed);
-    expect(own!.nm).toBe(MILK_CORRECTED);
-    expect(own!.rem).toBe(true);
+    await correctThroughTheEditor(
+      otherBudgetId,
+      outsiderId,
+      theirs,
+      "Somebody else's milk",
+    );
+    const [unchanged] = await repo(ownerId).getLineItems(
+      ownerId,
+      budgetId,
+      filed,
+    );
+    expect(unchanged!.nm).toBe(MILK_CORRECTED);
   });
 
   test('a correction made at ANOTHER store never re-derives this line (I7)', async () => {
@@ -551,11 +582,17 @@ describe('re-derivation: the reports (I.5)', () => {
     );
   });
 
-  test("neither another budget's nor another store's correction relabels it", async () => {
+  test("the person's own correction relabels here; another STORE's never does", async () => {
     // The reports read the memory across MANY merchants at once, so their
-    // scoping is its own read and gets its own proof. Both boundaries at once:
-    // a correction in the owner's OTHER budget (D2) and one made at another
-    // store in THIS budget (I7).
+    // scoping is its own read and gets its own proof - and since R2 that read
+    // asks BOTH owners, so the two boundaries it has to keep apart are no
+    // longer the same boundary:
+    //   - the owner's OTHER budget is no longer a boundary at all (B4): their
+    //     own correction follows them, and a report that showed the household's
+    //     name where the line-items card showed theirs would be one product
+    //     reading two ways;
+    //   - another STORE is still a boundary (I7), because a printed label means
+    //     something only at the register that printed it.
     await seedReceipt(budgetId, ownerId, {
       date: '2026-05-10',
       lines: publixLines(),
@@ -585,19 +622,18 @@ describe('re-derivation: the reports (I.5)', () => {
 
     const report = await buildPricesReport(ownerId, budgetId, sql);
     const milk = report.products.find((p) => p.prod === 'milk')!;
-    // Two purchases, two labels: the Walmart line carries the name corrected at
-    // Walmart, and the PUBLIX line still reads the parser's - so neither the
-    // other store's correction nor the other budget's reached it. A Walmart
-    // correction that leaked would collapse both variants into one, and the
-    // other budget's name never appears at all.
+    // Two purchases, two labels: the Walmart line carries the name corrected AT
+    // Walmart, and the Publix line carries the one this person made in their
+    // other budget at Publix. A Walmart correction that leaked would collapse
+    // both variants into one.
     expect(milk.names.map((n) => n.name).sort()).toEqual([
+      'Another Budget Milk',
       'Another Store Milk',
-      MILK_PARSED,
     ]);
 
-    // Control: the same correction recorded in THIS budget at THIS store does
-    // relabel the Publix purchases, so the two silences above are the scope and
-    // not a report that never reads the memory.
+    // Control: a correction recorded in THIS budget at THIS store takes over
+    // the Publix purchases, so the Walmart silence above is the merchant scope
+    // and not a report that never reads the memory.
     const here = await seedReceipt(budgetId, ownerId, {
       date: '2026-06-10',
       lines: publixLines(),
@@ -606,6 +642,36 @@ describe('re-derivation: the reports (I.5)', () => {
     const after = await buildPricesReport(ownerId, budgetId, sql);
     expect(after.products.find((p) => p.prod === 'milk')!.name).toBe(
       MILK_CORRECTED,
+    );
+  });
+
+  test("another PERSON's correction never relabels this budget's report", async () => {
+    // The boundary the reversal did NOT widen, on the report read: no other
+    // person's row is ever visible here, however exactly the label matches.
+    // Two purchases, because the prices report is about a product bought more
+    // than once.
+    await seedReceipt(budgetId, ownerId, {
+      date: '2026-05-10',
+      lines: publixLines(),
+    });
+    await seedReceipt(budgetId, ownerId, {
+      date: '2026-05-24',
+      lines: publixLines(),
+    });
+    const theirs = await seedReceipt(otherBudgetId, outsiderId, {
+      date: '2026-05-11',
+      lines: publixLines(),
+    });
+    await correctThroughTheEditor(
+      otherBudgetId,
+      outsiderId,
+      theirs,
+      "Somebody else's milk",
+    );
+
+    const report = await buildPricesReport(ownerId, budgetId, sql);
+    expect(report.products.find((p) => p.prod === 'milk')!.name).toBe(
+      MILK_PARSED,
     );
   });
 });
@@ -701,6 +767,155 @@ describe('re-derivation: the price-low push (I.5)', () => {
     // what the budget calls the product.
     expect(pushed!.data.productName).toBe(MILK_CORRECTED);
     expect(pushed!.data.priceCents).toBe(199);
+  });
+});
+
+/**
+ * The three SHOPPING read paths (D-078, R25).
+ *
+ * I.5 covered the four paths its plan enumerated and stopped there. These three
+ * were not on that list and kept reading `name_normalized` out of the table, so
+ * one product read two ways in one app: the receipt card and the reports called
+ * it what the user called it while the add-item bar, the trip plan and the
+ * close-out matcher still called it what the scanner read.
+ *
+ * Each case is driven BEFORE and AFTER the same correction, through the same
+ * editor the app uses, so a passing assertion cannot be the fixture already
+ * saying the corrected name. The trip plan additionally pins its figures across
+ * the correction, and the add-item bar pins the control product nothing ever
+ * named. The date arithmetic is relative to today because the store comparison
+ * only reads the last year: a fixed date would pass until it quietly aged out.
+ */
+describe('re-derivation: the shopping surfaces (I.5, D-078, R25)', () => {
+  /** `YYYY-MM-DD`, `n` days back, so these never age out of the window. */
+  const daysAgo = (n: number): string => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  test('the add-item bar suggests the name this budget gave the product', async () => {
+    const filed = await seedReceipt(budgetId, ownerId, {
+      date: daysAgo(30),
+      lines: publixLines(),
+    });
+
+    const before = await getAddItemSuggestions(ownerId, budgetId, '', 8, sql);
+    expect(before.find((s) => s.prod === 'milk')?.nm).toBe(MILK_PARSED);
+
+    await correctThroughTheEditor(budgetId, ownerId, filed, MILK_CORRECTED);
+
+    // A LATER scan of the same product, which nobody has touched: the bar
+    // aggregates the newest line per product, so this row is the one it reads.
+    // Correcting the receipt the bar already reads proves nothing - that save
+    // rewrites its own stored name - and the defect was always about the
+    // receipts filed AROUND the one the user fixed.
+    const fresh = await seedReceipt(budgetId, ownerId, {
+      date: daysAgo(2),
+      lines: publixLines(),
+    });
+    expect(await storedNames(fresh)).toEqual([MILK_PARSED, EGGS_PARSED]);
+
+    const after = await getAddItemSuggestions(ownerId, budgetId, '', 8, sql);
+    const milk = after.find((s) => s.prod === 'milk');
+    expect(milk?.nm).toBe(MILK_CORRECTED);
+    // Only the LABEL moves: the canonical every price and match keys on stands,
+    // and the control product nobody named reads exactly as it did.
+    expect(milk?.prod).toBe('milk');
+    expect(after.find((s) => s.prod === 'eggs')?.nm).toBe(EGGS_PARSED);
+  });
+
+  test("the trip plan labels the product this budget's way, and moves no figure", async () => {
+    // A store prices a product only once it has bought it enough times.
+    const first = await seedReceipt(budgetId, ownerId, {
+      date: daysAgo(40),
+      lines: publixLines(),
+    });
+    await seedReceipt(budgetId, ownerId, {
+      date: daysAgo(20),
+      lines: publixLines(),
+    });
+    const basket = [{ prod: 'milk', qty: 1 }];
+
+    const before = await getListStoreComparison(ownerId, budgetId, basket, sql);
+    expect(before.perItem).toHaveLength(1);
+    expect(before.perItem[0].name).toBe(MILK_PARSED);
+
+    // Correcting ONE of the two receipts is enough: the memory is keyed on the
+    // printed label at this merchant, which both receipts print.
+    await correctThroughTheEditor(budgetId, ownerId, first, MILK_CORRECTED);
+
+    const after = await getListStoreComparison(ownerId, budgetId, basket, sql);
+    expect(after.perItem[0].name).toBe(MILK_CORRECTED);
+    // The plan keys on the canonical and prices, never on the name.
+    expect(after.perItem[0].prod).toBe(before.perItem[0].prod);
+    expect(after.perItem[0].price).toBe(before.perItem[0].price);
+    expect(after.splitTotal).toBe(before.splitTotal);
+    expect(after.cheapestStoreTotal).toBe(before.cheapestStoreTotal);
+  });
+
+  test('the close-out matches the open item the user typed, once the product is named their way', async () => {
+    const lists = createShoppingListRepository({
+      firebaseUid: FIREBASE_UID(ownerId),
+    });
+    const list = await lists.createList(ownerId, budgetId, {
+      nm: `Close-out ${RUN_ID}`,
+    });
+    // What the user calls the product, typed onto their list.
+    await lists.addItem(ownerId, budgetId, list!.id, { nm: MILK_CORRECTED });
+
+    // The receipt just scanned, holding the printed read. No canonical on the
+    // line, so ONLY the name pass can match it.
+    const shopped = await seedReceipt(budgetId, ownerId, {
+      date: daysAgo(1),
+      lines: [
+        { line: 1, raw: MILK_RAW, nm: MILK_PARSED, unitPrice: 279, tot: 279 },
+      ],
+    });
+
+    try {
+      const before = await closeoutShoppingListForReceipt({
+        pgUserId: ownerId,
+        budgetId,
+        receiptId: shopped,
+      });
+      expect(before.matchedCount).toBe(0);
+
+      // The user names the product on a DIFFERENT receipt - the one they
+      // happened to open. Correcting the receipt being closed out would prove
+      // nothing: that save rewrites its own stored name, so the match would
+      // land whether or not anything re-derives.
+      const opened = await seedReceipt(budgetId, ownerId, {
+        date: daysAgo(60),
+        lines: [
+          { line: 1, raw: MILK_RAW, nm: MILK_PARSED, unitPrice: 279, tot: 279 },
+        ],
+      });
+      await correctThroughTheEditor(budgetId, ownerId, opened, MILK_CORRECTED);
+      expect(await storedNames(shopped)).toEqual([MILK_PARSED]);
+
+      const after = await closeoutShoppingListForReceipt({
+        pgUserId: ownerId,
+        budgetId,
+        receiptId: shopped,
+      });
+      expect(after.matchedCount).toBe(1);
+      expect(after.listId).toBe(list!.id);
+
+      // The item is checked, and it records what was actually paid.
+      const [item] = await sql<
+        Array<{ is_checked: boolean; actual_unit_price: number | null }>
+      >`
+        SELECT is_checked, actual_unit_price FROM shopping_list_items
+        WHERE list_id = ${list!.id}::uuid
+      `;
+      expect(item!.is_checked).toBe(true);
+      expect(Number(item!.actual_unit_price)).toBe(279);
+    } finally {
+      // Nothing else here creates a list, and the close-out only acts on a
+      // budget with exactly one.
+      await sql`DELETE FROM shopping_lists WHERE budget_id = ${budgetId}::uuid`;
+    }
   });
 });
 

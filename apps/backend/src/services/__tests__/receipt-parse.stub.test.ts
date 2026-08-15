@@ -25,8 +25,8 @@ import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { getStubParseResult, STUB_PARSE_DEFAULT } from '../receipt-parse.stub';
 import {
+  corroborateTaxability,
   normalizeReceiptParseOutput,
-  readPrintedTaxability,
   reconcileReceiptTotals,
 } from '../receipt-parse.schema';
 import { isPrintedProductCode } from '@my-eb-app/shared';
@@ -206,20 +206,20 @@ describe('the committed e2e fixtures file', () => {
       // reconcile, so the fixture is a receipt a real parse could produce.
       expect(reconcileReceiptTotals(loaded)).toBe(true);
 
-      // Taxability read back off the printed line (D-072): the fixture states
-      // the same thing its own rawText prints after each price. A fixture that
-      // says F where the line prints N is not a receipt.
+      // Taxability the receipt's own tax arithmetic supports (D-072, E.1): the
+      // marks the fixture's rawText prints must separate the lines it calls
+      // taxed, and those lines must reproduce the tax it prints. This subsumes
+      // "a receipt that printed tax has something taxed on it, and one that
+      // printed none has nothing" - both are refusals the corroboration makes -
+      // so a fixture that says F where the line prints N, or taxes nothing on a
+      // receipt with tax, is not a receipt and cannot be pinned here.
       expect(
-        loaded.lineItems.map((line) => [
-          line.lineNo,
-          readPrintedTaxability(line.rawText),
-        ]),
-      ).toEqual(loaded.lineItems.map((line) => [line.lineNo, line.isTaxable]));
-
-      // A receipt that printed tax has something taxed on it; one that printed
-      // none has nothing - otherwise the tax report allocates over a fiction.
-      const taxed = loaded.lineItems.some((line) => line.isTaxable === true);
-      expect(taxed).toBe((loaded.taxCents ?? 0) > 0);
+        corroborateTaxability({
+          taxCents: loaded.taxCents,
+          printedTaxBlocks: loaded.printedTaxBlocks ?? [],
+          lineItems: loaded.lineItems,
+        }).reasons,
+      ).toEqual([]);
 
       // Nothing the live path would REPAIR may be pinned in a fixture. The
       // stub returns its entry without `normalizeReceiptParseOutput`, so a

@@ -443,6 +443,41 @@ export const NO_REMEMBERED_NAMES: RememberedNames = {
   byLabel: new Map(),
 };
 
+/**
+ * The same answers, with the BUDGET'S OWN half kept separately (R2, B5).
+ *
+ * The read merges both owners because that is what a person should SEE: their
+ * own correction follows them into every budget they open (B4), and the
+ * budget's row is what they and every other member fall back to. But the two
+ * halves are not interchangeable at a WRITE. A name resolved from the person's
+ * own row is theirs; a name resolved from this budget's row is a correction
+ * somebody actually made HERE, and B5 draws the line exactly there: "nothing
+ * from anyone's private budget ever leaks in - only corrections actually made
+ * in the shared budget are shared".
+ *
+ * So the merged view is for display and the `budgetOwned` view is for anything
+ * that PERSISTS a name into a row every member of the budget reads
+ * (`receipt_line_items.name_normalized`, which `displayNameFor` falls back to).
+ * A caller that persisted the merged answer would publish one member's private
+ * name to the whole household - silently, because the stored row then looks
+ * exactly like a name the scanner read.
+ *
+ * The split is carried on the read rather than recomputed by callers for the
+ * ordinary reason: it is known for free where the rows are (each row says which
+ * owner it came from), it costs no second query, and a caller re-deriving it
+ * would have to ask the same question the merge already answered.
+ */
+export interface RememberedNamesByOwner extends RememberedNames {
+  /** Only what THIS budget recorded: the corrections made inside it. */
+  budgetOwned: RememberedNames;
+}
+
+/** Nothing remembered under either owner. */
+export const NO_REMEMBERED_NAMES_BY_OWNER: RememberedNamesByOwner = {
+  ...NO_REMEMBERED_NAMES,
+  budgetOwned: NO_REMEMBERED_NAMES,
+};
+
 /** The two key sets a scan asks the memory about, plus the merchant scoping
  * the second one. */
 export interface RememberedNameQuery {

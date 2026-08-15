@@ -99,6 +99,48 @@
         var REFRESH_KEY = 'chunk_refresh_timestamp';
         var COOLDOWN_MS = 30000; // 30 second cooldown to prevent infinite loops
 
+        // Chunk recovery claims.
+        //
+        // A refresh is the right answer for a chunk NOBODY is prepared to lose:
+        // the bundle is stale, the file is gone, and only a reload can name a
+        // chunk that exists. It is the wrong answer for a lazy import that
+        // already handles its own failure - it tears down whatever the user was
+        // in the middle of, and the importer's retry and error state never run.
+        //
+        // So an importer that owns recovery for its chunk registers a claim
+        // while the import is in flight, and this handler leaves that chunk's
+        // failure to it. Note what "leave it" means: NOT preventDefault either.
+        // Vite rethrows a preload error only when the event is left uncancelled
+        // (its preload helper: `if (!e.defaultPrevented) throw err`), and that
+        // throw is the only thing the importer can catch. Cancelling the event
+        // resolves the import with `undefined` instead.
+        //
+        // Generic on purpose: no feature is named here, and any lazy import can
+        // claim its chunk the same way (see the module-side helper
+        // `chunkRecoveryClaim.ts`). Unclaimed chunks keep the stale-deployment
+        // rescue below, unchanged.
+        var claims = Object.create(null);
+        window.__chunkRecoveryClaims = {
+          claim: function (chunkName) {
+            claims[chunkName] = (claims[chunkName] || 0) + 1;
+          },
+          release: function (chunkName) {
+            if (!claims[chunkName]) return;
+            claims[chunkName] -= 1;
+            if (!claims[chunkName]) delete claims[chunkName];
+          },
+          // `subject` is the failed request's URL, or the error text that
+          // carries it. A claim matches when its chunk name appears there,
+          // which is how the emitted `assets/<name>.<hash>.js` is recognized.
+          isClaimed: function (subject) {
+            var text = String(subject || '');
+            for (var chunkName in claims) {
+              if (text.indexOf(chunkName) !== -1) return true;
+            }
+            return false;
+          },
+        };
+
         function shouldRefresh() {
           try {
             var lastRefresh = sessionStorage.getItem(REFRESH_KEY);
@@ -129,12 +171,16 @@
           window.location.reload();
         }
 
-        function isChunkLoadError(error) {
-          var msg =
+        function errorText(error) {
+          var text =
             (error &&
               (error.message || error.reason?.message || String(error))) ||
             '';
-          msg = msg.toLowerCase();
+          return String(text);
+        }
+
+        function isChunkLoadError(error) {
+          var msg = errorText(error).toLowerCase();
           return (
             msg.includes('failed to fetch dynamically imported module') ||
             msg.includes('importing a module script failed') ||
@@ -147,6 +193,15 @@
 
         // Vite-specific: fires when preloaded chunks fail (most reliable)
         window.addEventListener('vite:preloadError', function (event) {
+          if (
+            window.__chunkRecoveryClaims.isClaimed(errorText(event.payload))
+          ) {
+            console.warn(
+              '[ChunkErrorHandler] Claimed chunk failed - leaving recovery to its importer:',
+              event.payload,
+            );
+            return;
+          }
           console.warn(
             '[ChunkErrorHandler] vite:preloadError detected:',
             event,
@@ -160,6 +215,11 @@
         // Fallback: catch unhandled promise rejections from dynamic imports
         window.addEventListener('unhandledrejection', function (event) {
           if (isChunkLoadError(event.reason)) {
+            if (
+              window.__chunkRecoveryClaims.isClaimed(errorText(event.reason))
+            ) {
+              return;
+            }
             console.warn(
               '[ChunkErrorHandler] Chunk load error in promise:',
               event.reason,
@@ -180,7 +240,7 @@
             if (event.target && event.target.tagName === 'SCRIPT') {
               var src = event.target.src || '';
               var isOwnScript = !src || src.startsWith(window.location.origin);
-              if (isOwnScript) {
+              if (isOwnScript && !window.__chunkRecoveryClaims.isClaimed(src)) {
                 console.warn('[ChunkErrorHandler] Script load error:', event);
                 if (shouldRefresh()) {
                   performRefresh();

@@ -12,6 +12,16 @@
  * controls (checkboxes, map/move pickers, AI suggest, event re-targeting);
  * the toolbar undo arrow cancels (reverting un-saved edits and un-posted
  * split state).
+ * Scan items sits in the same toolbar and is deliberately NOT gated on edit
+ * mode (R9): reading a package barcode changes nothing on the receipt until
+ * the user acts on it, and making a shopper enter an edit session to hold a
+ * box up to the camera is the friction the barcode milestone exists to
+ * remove. It opens ONE camera that stays open across every scan
+ * (`useReceiptCapture.scanBarcodes`), and is offered only where that session
+ * can actually run (the web camera; a native build ships no scanner). It is a
+ * READ-ONLY check and says so: it writes nothing, attaches nothing, and reports
+ * what it read in an informational toast that names the card's "Scan an item"
+ * as the action that does record a barcode against a line.
  * Delete sits last in the toolbar, usable from the read-only view and
  * disabled while editing (deleting never competes with an edit session); the
  * single toolbar Save persists the field edits, any drafted line-item edits
@@ -46,6 +56,7 @@ import {
 } from '@ionic/react';
 import {
   arrowUndoOutline,
+  barcodeOutline,
   chevronBackOutline,
   saveOutline,
 } from 'ionicons/icons';
@@ -65,16 +76,27 @@ import ReceiptAssociation, {
 import {
   type ReceiptLineItemsView,
   type ReceiptLinePatch,
+  type ReceiptLineItemsScan,
 } from '../components/ReceiptLineItemsCard';
 import ReceiptDeleteDialog from '../components/ReceiptDeleteDialog';
+import { useReceiptCapture } from '../hooks/useReceiptCapture';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { receiptApiService } from '../services/ReceiptApiService';
+import { productRecordService } from '../services/productRecord.service';
+import type { CapturedStill } from '../utils/cameraCapture';
 import '../receipts.scss';
 
 interface RouteParams {
   budgetId: string;
   receiptId: string;
 }
+
+/**
+ * How long the toolbar scan session's report stays up. Longer than the toast
+ * default, because the message has a second sentence and that sentence is the
+ * part that stops a shopper believing the scan was recorded.
+ */
+const SCAN_ITEMS_TOAST_MS = 5000;
 
 const INITIAL_ASSOC: AssociationCommitState = {
   itemized: false,
@@ -92,9 +114,10 @@ const ReceiptDetailPage: React.FC = () => {
   const { search } = useLocation();
   const { goBack } = useNavigation();
   const setConfig = useSetAppHeaderConfig();
-  const { presentSuccess, presentError } = useAppToast();
-  const { requestOrThrow } = useApiRequest();
+  const { presentSuccess, presentError, presentInfo } = useAppToast();
+  const { request, requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
+  const { scanBarcodes, canScan } = useReceiptCapture();
 
   // Slice 8 (D5): when opened from inside an event, the event rides the URL as
   // ?evSch=&evPos= so the association pre-selects it as the target for the
@@ -128,6 +151,12 @@ const ReceiptDetailPage: React.FC = () => {
   // the flag (and the Receipts page's yellow review chip) via the save.
   const [needsReview, setNeedsReview] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
+  // True only while a scan session is on screen, so the toolbar cannot open a
+  // second camera behind the first one.
+  const [scanning, setScanning] = useState(false);
+  // True while the writes a resolved scan triggers are in flight, so the card
+  // disarms rather than taking a second scan on top of an unfinished one.
+  const [scanWriting, setScanWriting] = useState(false);
   // The effective line items the review body reports up (Track 3 D7 state
   // lift), handed to the association column's unified line-items card so it
   // can join them with the proposal's mapping state.
@@ -267,6 +296,156 @@ const ReceiptDetailPage: React.FC = () => {
     setEditing(false);
   }, [confirmDiscard]);
 
+  /**
+   * Is this trade item still new to the scanner (barcode identity C.5, R11)?
+   *
+   * ASKED BEFORE THE CAMERA SHOWS ANYTHING, and that order is the requirement
+   * rather than a preference: both server-side lookups resolve this person's
+   * own record row BEFORE their budget's, so the moment a second household
+   * member records a decode-only scan, their own photo-less row outranks the
+   * budget's photographed one and a product that was visible would read as new.
+   * Asking first is what makes the second member's scan decode only.
+   */
+  const needsFrontPhoto = useCallback(
+    async (gtin: string) =>
+      !(await productRecordService.isFrontOfPackagePhotographed(
+        budgetId,
+        gtin,
+      )),
+    [budgetId],
+  );
+
+  /**
+   * The photographs the last scan session captured, by GTIN.
+   *
+   * A ref rather than state because nothing renders from it and both ends of
+   * its life are inside ONE user gesture: the session that fills it is awaited
+   * by the card, which hands the resolved barcode straight back to the write
+   * below. Rendering from it would only invite a re-render mid-session.
+   */
+  const scanPhotosRef = useRef<Map<string, CapturedStill>>(new Map());
+
+  /**
+   * The card's scan session (B.4's `onScan`): open ONE camera, ask for the
+   * front of anything new, and hand back the verified GTINs. Which LINES those
+   * resolve to is the card's, through `resolveScan`.
+   */
+  const handleScan = useCallback(async (): Promise<readonly string[]> => {
+    setScanning(true);
+    try {
+      const packages = await scanBarcodes(needsFrontPhoto);
+      scanPhotosRef.current = new Map(
+        packages
+          .filter((p): p is typeof p & { photo: CapturedStill } => !!p.photo)
+          .map((p) => [p.gtin, p.photo]),
+      );
+      return packages.map((p) => p.gtin);
+    } finally {
+      setScanning(false);
+    }
+  }, [scanBarcodes, needsFrontPhoto]);
+
+  /**
+   * Write what the scan resolved: one product record per line the collapsed
+   * entry stands for (B15).
+   *
+   * SEQUENTIALLY, AND THE PHOTOGRAPH RIDES ONLY THE FIRST. The bytes are the
+   * same picture of the same trade item for every line in the group, and the
+   * server files one object per barcode per owner however many times it is
+   * sent (R13); sending it once is the difference between a shopper on a phone
+   * uploading a photograph and uploading it four times. The second write finds
+   * the row the first one made and inherits the path from it, which is the same
+   * mechanism that lets a household member inherit a photograph they never
+   * took.
+   *
+   * No `awaitSSEConfirmation`: a product record broadcasts no SSE event, and
+   * asking for a confirmation that cannot arrive would spend the timeout on
+   * every scan.
+   */
+  const handleScanResolved = useCallback(
+    (gtin: string, lineIds: readonly string[]) => {
+      const byId = new Map((lineItems?.lines ?? []).map((l) => [l.id, l]));
+      const lineNos = lineIds
+        .map((id) => byId.get(id)?.line)
+        .filter((no): no is number => no !== undefined);
+      if (lineNos.length === 0) return;
+      const photo = scanPhotosRef.current.get(gtin);
+      scanPhotosRef.current.delete(gtin);
+      setScanWriting(true);
+      void request(
+        async (opts) => {
+          for (const [index, lineNo] of lineNos.entries()) {
+            await productRecordService.recordScannedProduct(
+              budgetId,
+              receiptId,
+              lineNo,
+              {
+                gtin,
+                gtinSrc: 'decoder_verified',
+                ...(index === 0 && photo ? { photoData: photo } : {}),
+              },
+              opts,
+            );
+          }
+        },
+        {
+          context: 'record the scanned product',
+          successMessage:
+            lineNos.length === 1
+              ? 'Barcode attached to this line.'
+              : `Barcode attached to ${lineNos.length} lines.`,
+          onSettled: () => setScanWriting(false),
+        },
+      );
+    },
+    [budgetId, receiptId, lineItems, request],
+  );
+
+  /**
+   * Handed to the association column, which passes it to the line-items card.
+   * Absent while the receipt is still loading, so the card renders exactly as
+   * it did before there was anything to scan against.
+   */
+  const scan = useMemo<ReceiptLineItemsScan | undefined>(
+    () =>
+      canScan && lineItems
+        ? {
+            onScan: handleScan,
+            onResolved: handleScanResolved,
+            busy: scanning || scanWriting,
+          }
+        : undefined,
+    [canScan, lineItems, handleScan, handleScanResolved, scanning, scanWriting],
+  );
+
+  // Open the scan session from the TOOLBAR. It is a READ-ONLY check - "does
+  // this package scan at all" - and nothing else: attaching a barcode to a line
+  // is the card's arm-then-tap flow above, which is the only place a scan knows
+  // WHICH line it belongs to. Deliberately asks for no photograph, because this
+  // session writes nothing and asking a shopper to photograph a package for a
+  // record that is never written would spend their time for nothing.
+  //
+  // SO IT SAYS SO, IN AN INFORMATIONAL TOAST RATHER THAN A GREEN ONE. A success
+  // colour and a bare count read as "that is recorded", which is the one thing
+  // this session did not do; a shopper who scanned a bag of packages on the
+  // strength of it would find nothing on the receipt afterwards. The message
+  // names the action that DOES record, in the words the card's own button uses.
+  const handleScanItems = useCallback(async () => {
+    setScanning(true);
+    try {
+      const barcodes = await scanBarcodes();
+      if (barcodes.length === 0) return;
+      presentInfo(
+        barcodes.length === 1
+          ? 'Scanned 1 barcode. Nothing was attached: use Scan an item on a line to record it.'
+          : `Scanned ${barcodes.length} barcodes. Nothing was attached: use Scan an item on a line to record one.`,
+        SCAN_ITEMS_TOAST_MS,
+      );
+    } finally {
+      setScanning(false);
+    }
+  }, [scanBarcodes, presentInfo]);
+
   const handleBack = useCallback(async () => {
     if (saving) return;
     if (!(await confirmDiscard())) return;
@@ -352,6 +531,22 @@ const ReceiptDetailPage: React.FC = () => {
                   disabled: !canSave,
                   onClick: () => void handleSave(),
                 },
+            // Scan items: reachable from the READ-ONLY view (R9). It is not
+            // disabled by `editing` either - a barcode read is not an edit,
+            // and it is equally useful while the fields are open. Absent
+            // where no scan session can run (native, or no camera provider).
+            ...(canScan
+              ? [
+                  {
+                    id: 'scan-items',
+                    icon: barcodeOutline,
+                    label: 'Scan items',
+                    testId: 'receipt-detail-scan-items',
+                    disabled: saving || scanning,
+                    onClick: () => void handleScanItems(),
+                  },
+                ]
+              : []),
             // Delete sits LAST (far right), always visible: usable from the
             // read-only view (deleting needs no edit mode), disabled while
             // editing so the destructive action never competes with an
@@ -367,7 +562,17 @@ const ReceiptDetailPage: React.FC = () => {
             },
           ]
         : [],
-    [loaded, canSave, saving, editing, handleCancelEdit, handleSave],
+    [
+      loaded,
+      canSave,
+      saving,
+      editing,
+      canScan,
+      scanning,
+      handleCancelEdit,
+      handleSave,
+      handleScanItems,
+    ],
   );
 
   return (
@@ -412,6 +617,7 @@ const ReceiptDetailPage: React.FC = () => {
             onStateChange={setAssoc}
             lineItems={lineItems}
             onEditLine={handleEditLine}
+            scan={scan}
           />
         </div>
         {/* One centered spinner for the whole page while the receipt loads (the

@@ -339,7 +339,7 @@ function createCombinationManifest(): CompletedRunCombinationManifest {
       deterministic_run_rows: 0,
       metric_rows: 2,
       summary_rows: 10,
-      selection_rows: 10,
+      selection_rows: 11,
       calculated_cost_microusd: 20,
       contract_invalid_rows: 1,
       selections: baselineSelectionExpectations(),
@@ -382,15 +382,16 @@ describe('AI benchmark CLI and matrix planning', () => {
 
   it('plans every registered workload and labels deterministic cases non-paid', async () => {
     const estimate = await estimateCompleteBenchmarkMatrix({ repetitions: 1 });
-    // 50 paid cases across 4 models. Theme colors contributes 4 of those
+    // 54 paid cases across 4 models. Theme colors contributes 4 of those
     // cases; recipe photo review contributes 12; the multi-file budget-create
     // case and the gemini-3.1-pro-preview candidate landed 2026-08-05; the 6
-    // receipt-budget-build placement cases landed with sync v2 slice S2.
-    expect(estimate.paidCallCount).toBe(200);
+    // receipt-budget-build placement cases landed with sync v2 slice S2; the 4
+    // receipt-front-of-package package fronts landed with barcode identity C.1.
+    expect(estimate.paidCallCount).toBe(216);
     expect(estimate.deterministicCaseCount).toBe(2);
     expect(estimate.featureIds).toContain('transaction-match-deterministic');
-    // 10 AI features plus the deterministic one.
-    expect(estimate.featureIds).toHaveLength(11);
+    // 11 AI features plus the deterministic one.
+    expect(estimate.featureIds).toHaveLength(12);
     expect(estimate.estimatedCostMicrousd).toBeGreaterThan(0);
   });
 
@@ -962,12 +963,12 @@ describe('private/public artifact integration', () => {
     });
     expect(result.complete).toBe(true);
     expect(result.publicArtifactWritten).toBe(true);
-    expect(result.completedCallCount).toBe(200);
-    expect(provider.calls).toHaveLength(200);
+    expect(result.completedCallCount).toBe(216);
+    expect(provider.calls).toHaveLength(216);
     expect(
       provider.calls.every((call) => call.retryTransientErrors === false),
     ).toBe(true);
-    expect(result.output?.artifact.runs).toHaveLength(202);
+    expect(result.output?.artifact.runs).toHaveLength(218);
     expect(
       result.output?.artifact.runs.filter(
         (run) => run.executor_type === 'deterministic',
@@ -992,7 +993,7 @@ describe('private/public artifact integration', () => {
     )
       .split('\n')
       .filter(Boolean);
-    expect(responseLines).toHaveLength(200);
+    expect(responseLines).toHaveLength(216);
     const responseAudits = responseLines.map(
       (line) =>
         JSON.parse(line) as {

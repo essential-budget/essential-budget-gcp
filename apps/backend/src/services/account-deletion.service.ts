@@ -19,7 +19,16 @@
  *    rows with the user's email and strip everything beyond legal necessity,
  *    BEFORE the user row goes, because the FK detaches user_id to NULL on
  *    deletion and the email is then the row's only identity.
- * 4. Delete the user's data (fn_delete_user cascade + triggers).
+ * 4. Delete the user's data (fn_delete_user cascade + triggers). Product
+ *    knowledge is the one thing the cascade does NOT simply destroy: B13 keeps
+ *    the barcode-derived facts and deletes the front-of-package photographs,
+ *    and both halves live in the database rather than here (migration 139).
+ *    The trigger queues the photo objects into `pending_storage_deletions` and
+ *    the foreign key retains the facts with the owner cleared, so the whole
+ *    retention promise commits or rolls back with the cascade itself and no
+ *    step in this module can be forgotten, reordered or skipped. This module
+ *    therefore has no product-deletion dependency, deliberately: a step here
+ *    would be a second mechanism for something already atomic.
  * 5. Delete the Firebase user. A failure here is logged, not fatal: the
  *    PostgreSQL data is already gone.
  */

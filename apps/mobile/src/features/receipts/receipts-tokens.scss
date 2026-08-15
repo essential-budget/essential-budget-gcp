@@ -52,6 +52,13 @@ $r-column: 720px;
 $r-control-height: 44px;
 $r-check-size: 20px;
 
+// The read-mode line row's leading product thumbnail (barcode identity D.2,
+// R17). Sized to the row's own first line of text (the group head's 1rem at a
+// 1.4 line-height is ~22px), NOT to $r-control-height: the whole row is already
+// the control, so a control-sized box would SET each row's height instead of
+// riding it, and a dense line-items list would grow by half again.
+$r-line-thumb: 24px;
+
 // The line-items card's shared Product | Price | Ded grid. The Price/Ded tracks
 // are REM, not em, on purpose: the column header (eyebrow-sized), the member
 // rows (sub-sized), and the group heads (default-sized) all render this grid, so

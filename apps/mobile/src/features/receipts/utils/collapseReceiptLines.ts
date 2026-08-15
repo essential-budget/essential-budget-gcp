@@ -29,6 +29,12 @@
  */
 
 import type { ProposedLine } from '@my-eb-app/shared/schemas/budget-tracker';
+import {
+  computeGtinCheckDigit,
+  isGtinCheckDigitValid,
+  toCanonicalGtin,
+  toVerifiedGtin,
+} from '@my-eb-app/shared';
 import { formatCents } from './receiptMoney';
 
 export interface CollapsedReceiptLine {
@@ -245,4 +251,137 @@ export function groupDisplay(g: CollapsedReceiptLine, byCanonical: boolean) {
 export function memberAmount(e: GroupMemberEntry, cur?: string): string {
   if (e.count > 1) return `${e.count} × ${formatCents(e.unit, cur)}`;
   return formatCents(e.unit, cur);
+}
+
+/**
+ * The part of a receipt line that scan matching reads: its id, and the product
+ * code the REGISTER printed on it (absent at five of the six sampled chains).
+ */
+export interface ScannedLine {
+  id: string;
+  /** The printed product code, exactly as `ReceiptLineItem.upc` holds it. */
+  upc?: string;
+}
+
+/**
+ * The GTINs a printed code could stand for when it is NOT a self-consistent
+ * GTIN, under the two ways a register drops the check digit.
+ *
+ * Both are one digit of difference from a real GTIN, and each is a different
+ * guess about WHICH digit:
+ *
+ *   - REPLACED. Walmart prints 11 of the 12 barcode digits with the checksum
+ *     replaced: the measured example is `040822346130` on the paper for the
+ *     can whose UPC-A is `040822346139` (identity-layer plan, and the worked
+ *     example in `receiptProductCode.ts`). Recomputing the last digit over the
+ *     leading 11 recovers the barcode.
+ *   - OMITTED. The same 11 digits printed with no checksum at all, zero padded
+ *     to a printable width (`007874203148` for UPC-A `078742031484`). Here the
+ *     derived digit is APPENDED, and left padding is lossless, so the result
+ *     canonicalizes to the same 14-digit key.
+ *
+ * Neither is applied to a code that checks out on its own: see
+ * `printedCodeMatchesGtin`. A produce PLU derives nothing, because no
+ * completion of 4 or 5 digits is a retail GTIN length and `toCanonicalGtin`
+ * refuses every one of them.
+ */
+function derivedGtinsFor(printed: string): string[] {
+  const completed = [printed.slice(0, -1), printed].map((payload) => {
+    const check = computeGtinCheckDigit(payload);
+    return check === null ? null : toCanonicalGtin(payload + String(check));
+  });
+  return completed.filter((gtin): gtin is string => gtin !== null);
+}
+
+/**
+ * True when the product code a REGISTER printed on a line names the same trade
+ * item as the GTIN a DECODER read off a package.
+ *
+ * The two are different facts with different reliability, which is the whole of
+ * B1: the scanned GTIN is verified (its check digit passed inside the decoder),
+ * the printed one was transcribed off a photograph by a model and may be wrong.
+ * So this answers a question about AGREEMENT and never repairs the stored
+ * printed code, which stays exactly as printed (`receiptProductCode.ts` D1).
+ *
+ * A code that IS a self-consistent GTIN is compared as printed and nothing
+ * else: a store printing a genuine barcode is left alone, so a scan matches it
+ * only by being that barcode. Deriving a digit for it as well would mean one
+ * printed code stood for two different trade items at once, and the wrong one
+ * of the two would be a valid-LOOKING key for somebody else's product - the
+ * false verified fact B1 exists to prevent.
+ *
+ * Only a code that FAILS its own checksum is a candidate for the derivation,
+ * because failing is the observable that says a digit is missing or replaced.
+ */
+export function printedCodeMatchesGtin(
+  printed: string | undefined,
+  gtin: string,
+): boolean {
+  const scanned = toVerifiedGtin(gtin);
+  if (scanned === null) return false;
+  if (typeof printed !== 'string' || !/^\d+$/.test(printed)) return false;
+  const asPrinted = toCanonicalGtin(printed);
+  if (asPrinted !== null && isGtinCheckDigitValid(asPrinted)) {
+    return asPrinted === scanned;
+  }
+  return derivedGtinsFor(printed).includes(scanned);
+}
+
+/** Which lines one scan resolved, and the collapsed row it landed on. */
+export interface ScanResolution {
+  /** The member entry's key (its first line's id): the row that resolved. */
+  key: string;
+  /** Every line the scan resolves, in the entry's order (>= 1). */
+  ids: string[];
+}
+
+/**
+ * Which receipt lines ONE scanned barcode resolves (R17, B15, B1).
+ *
+ * THE FAN-OUT IS OVER A MEMBER ENTRY, NEVER OVER A GROUP'S `ids`, and that is
+ * a data-corruption rule rather than a display preference. A
+ * `CollapsedReceiptLine` is keyed on the CANONICAL PRODUCT, so "Face Tissue"
+ * and "Great Value 250 Family Facial Tissue" at different prices are ONE group
+ * (this module's own opening example) while being two trade items with two
+ * barcodes. Writing one GTIN across that group would pair a trade item with a
+ * product it is not, and nothing downstream could notice. A `collapseMembers`
+ * entry is keyed on the printed name AND the price, so its members are the
+ * same line rung up more than once - the case B15 asks one scan to resolve.
+ * Entries are collapsed WITHIN each group, so a fan-out cannot reach across
+ * two canonical products even when two of them print the same name and price.
+ *
+ * Two ways a scan finds its row:
+ *
+ *   - INDICATED (`indicatedEntryKey`): the user pointed at the row before
+ *     scanning. This is the path at the five chains in six that print no code
+ *     at all, where nothing else could match.
+ *   - AUTO: no row was indicated, so the scan matches itself against the codes
+ *     the register printed. This is the Walmart path, through the derived
+ *     check digit.
+ *
+ * A member whose OWN printed code names a different trade item is dropped from
+ * the answer, and a scan that resolves nothing at all returns null rather than
+ * a row the receipt itself contradicts. An unverifiable GTIN resolves nothing:
+ * the decoder already verified it, and this re-checks rather than trusting the
+ * caller, because the value ends up as the key of a product record.
+ */
+export function resolveScan(
+  groups: readonly CollapsedReceiptLine[],
+  lineById: ReadonlyMap<string, ScannedLine>,
+  gtin: string,
+  indicatedEntryKey?: string,
+): ScanResolution | null {
+  if (toVerifiedGtin(gtin) === null) return null;
+  const entries = groups.flatMap((g) => collapseMembers(g.lines));
+  const entry = indicatedEntryKey
+    ? entries.find((e) => e.key === indicatedEntryKey)
+    : entries.find((e) =>
+        e.ids.some((id) => printedCodeMatchesGtin(lineById.get(id)?.upc, gtin)),
+      );
+  if (!entry) return null;
+  const ids = entry.ids.filter((id) => {
+    const printed = lineById.get(id)?.upc;
+    return printed === undefined || printedCodeMatchesGtin(printed, gtin);
+  });
+  return ids.length > 0 ? { key: entry.key, ids } : null;
 }

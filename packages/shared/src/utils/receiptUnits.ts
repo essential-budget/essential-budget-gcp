@@ -128,9 +128,102 @@ const UNIT_DEFS: UnitDef[] = [
     label: 'each',
     class: 'count',
     canonicalPerPrinted: 1,
-    aliases: ['ea', 'each', 'ct', 'count', 'cnt', 'pc', 'piece', 'pieces'],
+    aliases: [
+      'ea',
+      'each',
+      'ct',
+      'count',
+      'cnt',
+      'pc',
+      'pcs',
+      'piece',
+      'pieces',
+    ],
   },
 ];
+
+/**
+ * Every canonical token `normalizeReceiptUnit` can emit, and nothing else.
+ *
+ * This is the PRICING vocabulary: what a rate may be expressed per. What may be
+ * STORED as a package measure is narrower - see `RECEIPT_MEASURE_UNIT_TOKENS`,
+ * which is this set minus the count class, because a count of items is held in
+ * its own integer column rather than as a unit.
+ */
+export const RECEIPT_UNIT_TOKENS: readonly string[] = UNIT_DEFS.map(
+  (def) => def.token,
+);
+
+/**
+ * The count class's canonical tokens ('ea'), derived from the definitions above
+ * rather than restated, so a second count unit added there is automatically a
+ * count everywhere this set is consulted.
+ *
+ * A count is how MANY items a package holds. It is not a measure of the items,
+ * and the two are answered by different columns (`pack_count` versus
+ * `size_quantity`/`size_unit`) - see `toStoredProductSize`.
+ */
+export const RECEIPT_COUNT_UNIT_TOKENS: readonly string[] = UNIT_DEFS.filter(
+  (def) => def.class === 'count',
+).map((def) => def.token);
+
+/**
+ * The tokens a stored package MEASURE may use: every canonical token except the
+ * count class. This is the vocabulary of `receipt_product_records.size_unit`.
+ *
+ * WHY IT IS NOT SIMPLY `RECEIPT_UNIT_TOKENS`. A package that states a count -
+ * "12 ct" eggs - has exactly one place to be stored, `pack_count`, and that is
+ * a rule about IDENTITY, not tidiness. If a count could also be written as a
+ * measure (`size_quantity` 12 with `size_unit` 'ea'), then which of the two
+ * shapes a record ended up in would be decided by the SPELLING the package
+ * happened to print: 'ct', 'each' and 'pc' normalize to the count token and
+ * would land in the measure columns, while '12 Pack' has no token at all and
+ * could only land in `pack_count`. One trade item, two stored shapes - so a
+ * second scan of the same package reads as a size DISAGREEMENT, an agreeing
+ * photo check cannot see "12 ea" and "pack 12" as agreeing, and pooling across
+ * owners groups one product into two. That is the same defect the canonical
+ * 14-digit GTIN exists to prevent, one column over.
+ *
+ * A count is also an integer by nature; `pack_count integer` refuses "12.5 ea",
+ * which a `numeric` measure column would have stored.
+ *
+ * `receipt_product_records.size_unit` is checked against THIS set by an
+ * integration test that reads the live CHECK constraint out of `pg_constraint`,
+ * which is what keeps the SQL copy of the vocabulary from drifting.
+ */
+export const RECEIPT_MEASURE_UNIT_TOKENS: readonly string[] = UNIT_DEFS.filter(
+  (def) => def.class !== 'count',
+).map((def) => def.token);
+
+/**
+ * Spellings of a pack count that `normalizeReceiptUnit` deliberately REFUSES.
+ *
+ * The refusal is right for pricing: "12 pack" of unknown size is not comparable
+ * per item, so such a line stays on the package basis. But "12 pack" printed on
+ * a package front still states how many items are inside, and `pack_count` is
+ * the column that holds exactly that - so `toStoredProductSize` reads these
+ * spellings even though the normalizer does not, and "12 ct" and "12 Pack"
+ * reach the same stored row.
+ */
+export const RECEIPT_PACK_ALIASES: readonly string[] = ['pk', 'pack', 'packs'];
+
+/**
+ * Every SPELLING `normalizeReceiptUnit` accepts on the way in, canonical
+ * tokens included ('oz', 'ounce', 'ounces', 'fl. oz', 'each', 'ct', ...).
+ *
+ * `RECEIPT_UNIT_TOKENS` is what may be STORED; this is what may be READ, and
+ * the two have different jobs. Anywhere a size must be kept OUT of a text
+ * field - `receipt_product_records.name`, which refuses a number followed by a
+ * unit (migration 136, B2) - the rule has to cover every spelling that carries
+ * a size, not only the token it would normalize to: "Batteries 4 ea" and
+ * "Eggs 12 ct" are the same defect, and an alias missing from that rule is a
+ * size that stores inside a name and splits one product into several. The
+ * integration test walks THIS list against the live CHECK constraint, so an
+ * alias added here and nowhere else turns it red.
+ */
+export const RECEIPT_UNIT_ALIASES: readonly string[] = UNIT_DEFS.flatMap(
+  (def) => def.aliases,
+);
 
 const ALIAS_LOOKUP: ReadonlyMap<string, NormalizedReceiptUnit> = (() => {
   const m = new Map<string, NormalizedReceiptUnit>();
@@ -163,6 +256,101 @@ export function normalizeReceiptUnit(
   if (!unit) return null;
   const key = unit.trim().toLowerCase().replace(/\.$/, '');
   return ALIAS_LOOKUP.get(key) ?? null;
+}
+
+/** One printed size, in the columns `receipt_product_records` stores it in. */
+export interface StoredProductSize {
+  /** A measured amount of the contents, never a count of items. */
+  sizeQuantity: number | null;
+  /** Its unit, always one of `RECEIPT_MEASURE_UNIT_TOKENS`. */
+  sizeUnit: string | null;
+  /** How many items the package holds, when it states a multipack. */
+  packCount: number | null;
+}
+
+/**
+ * `receipt_product_records.size_quantity` is `numeric(12, 4)`: eight digits of
+ * measure and four of fraction.
+ *
+ * The column does not REJECT a finer value, it silently rounds it into scale,
+ * so a size written with more precision than this reads back as a different
+ * number than the one written - a disagreement against the very record that
+ * wrote it. The rule therefore has to be applied before the write, and it lives
+ * HERE, beside the routing every write path already runs, so the schema that
+ * states it to an API caller (`productSizeQuantitySchema`) and the helper that
+ * produces the value cannot disagree about it. A measure is not money: `numeric`
+ * is exact decimal precisely so 12.5 oz and 1.75 L survive storage unrounded,
+ * and the integer-minor-units rule is about currency.
+ */
+export const PRODUCT_SIZE_QUANTITY_SCALE = 4;
+export const PRODUCT_SIZE_QUANTITY_MAX = 99999999.9999;
+
+/**
+ * Route ONE printed quantity-and-unit into the columns that may hold it, so a
+ * product record's size never depends on which spelling the package used.
+ *
+ * This is the executable form of the rule stated on
+ * `RECEIPT_MEASURE_UNIT_TOKENS`: a count goes to `packCount`, a measure goes to
+ * `sizeQuantity`/`sizeUnit`, and every spelling of a count - 'ct', 'cnt',
+ * 'count', 'ea', 'each', 'pc', 'piece', 'pieces' and the pack spellings the
+ * normalizer refuses for pricing - reaches the same stored row. Without it the
+ * decision would live only in a CHECK constraint that callers discover by
+ * failing, and each caller would re-derive the routing for itself.
+ *
+ * Returns null when nothing storable can be derived, which callers treat as
+ * "the size is unknown" rather than guessing:
+ *
+ * - an unrecognised unit ('bottle', 'mg'): a measure no report could price, and
+ *   the size columns may hold nothing else;
+ * - a missing, zero or negative quantity: not a size;
+ * - a FRACTIONAL count ("12.5 ct"): half an item is not a count, and the column
+ *   is an integer;
+ * - a count of one: a single item is what the ABSENCE of a pack count already
+ *   means, so storing 1 would be a second spelling of the same fact;
+ * - a measure too large for `numeric(12, 4)`: the column cannot hold it at all,
+ *   and a helper that returned it would only move the failure to the INSERT.
+ *
+ * A MEASURE IS ROUNDED TO THE COLUMN'S SCALE, and that is the one value this
+ * changes rather than refuses. "10.98765 oz" read off a package front is a size,
+ * and rejecting it would lose a fact the user can see; storing it unrounded is
+ * not an option the column offers, since `numeric(12, 4)` rounds it silently on
+ * the way in and the row then disagrees with the record that wrote it - and with
+ * `productSizeQuantitySchema`, which refuses the finer value at the API boundary.
+ * So the rounding happens once, here, and what this returns is always storable
+ * and always exactly what will be read back.
+ *
+ * A caller holding both a per-item measure and a count (a 12-pack of 12 fl oz
+ * cans, read off one package front) calls this once per printed pair and merges
+ * the two results; nothing here invents a count from a measure or the reverse.
+ */
+export function toStoredProductSize(
+  quantity: number | null | undefined,
+  unit: string | null | undefined,
+): StoredProductSize | null {
+  if (quantity == null || !Number.isFinite(quantity) || quantity <= 0) {
+    return null;
+  }
+  const normalized = normalizeReceiptUnit(unit);
+  const key = (unit ?? '').trim().toLowerCase().replace(/\.$/, '');
+  const isCount = normalized
+    ? normalized.class === 'count'
+    : RECEIPT_PACK_ALIASES.includes(key);
+  if (isCount) {
+    if (!Number.isInteger(quantity) || quantity < 2) return null;
+    return { sizeQuantity: null, sizeUnit: null, packCount: quantity };
+  }
+  if (!normalized) return null;
+  const factor = 10 ** PRODUCT_SIZE_QUANTITY_SCALE;
+  const stored = Math.round(quantity * factor) / factor;
+  // A measure that rounds away to nothing is not a size, and one the column
+  // cannot hold is not storable: both are "the size is unknown" rather than a
+  // value that fails at the INSERT.
+  if (stored <= 0 || stored > PRODUCT_SIZE_QUANTITY_MAX) return null;
+  return {
+    sizeQuantity: stored,
+    sizeUnit: normalized.token,
+    packCount: null,
+  };
 }
 
 export type ReceiptPriceBasis =

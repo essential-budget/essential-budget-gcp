@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizeReceiptUnit,
+  toStoredProductSize,
+  RECEIPT_COUNT_UNIT_TOKENS,
+  RECEIPT_MEASURE_UNIT_TOKENS,
+  RECEIPT_PACK_ALIASES,
+  RECEIPT_UNIT_ALIASES,
+  RECEIPT_UNIT_TOKENS,
   priceReceiptLine,
   dominantBasis,
   pickDisplayUnit,
@@ -34,6 +40,202 @@ describe('normalizeReceiptUnit', () => {
   it('converts metric to canonical', () => {
     expect(normalizeReceiptUnit('kg')?.canonicalPerPrinted).toBeCloseTo(35.274);
     expect(normalizeReceiptUnit('l')?.canonicalPerPrinted).toBeCloseTo(33.814);
+  });
+});
+
+describe('RECEIPT_UNIT_TOKENS', () => {
+  it('is exactly the set of tokens normalizeReceiptUnit emits', () => {
+    // Anywhere a unit is PERSISTED, the accepted vocabulary must be this set.
+    // Every token is its own canonical output ...
+    for (const token of RECEIPT_UNIT_TOKENS) {
+      expect(normalizeReceiptUnit(token)?.token).toBe(token);
+    }
+    // ... and nothing this module can emit is missing from it, so a caller that
+    // normalizes before writing always lands on a token the store accepts.
+    const emitted = new Set(
+      [
+        'ounce',
+        'ounces',
+        'lbs',
+        'pound',
+        'grams',
+        'kilograms',
+        'fl. oz',
+        'fluid ounces',
+        'pints',
+        'quarts',
+        'GALLON',
+        'milliliters',
+        'litres',
+        'each',
+        'ct',
+        'pieces',
+      ].map((printed) => normalizeReceiptUnit(printed)?.token),
+    );
+    for (const token of emitted) {
+      expect(RECEIPT_UNIT_TOKENS).toContain(token);
+    }
+    expect(new Set(RECEIPT_UNIT_TOKENS).size).toBe(RECEIPT_UNIT_TOKENS.length);
+  });
+
+  it('excludes the tokens this module deliberately refuses', () => {
+    // A pack of unknown size is not comparable per item, so 'pk' resolves to
+    // nothing and must never appear in a stored vocabulary either.
+    for (const refused of ['pk', 'pack', 'tbsp', 'bunch']) {
+      expect(normalizeReceiptUnit(refused)).toBeNull();
+      expect(RECEIPT_UNIT_TOKENS).not.toContain(refused);
+    }
+  });
+});
+
+describe('the measure/count split (what a size column may store)', () => {
+  it('partitions the emitted tokens, with the count class held out', () => {
+    // `receipt_product_records.size_unit` stores MEASURE tokens only, because
+    // how many items a package holds is `pack_count` and a fact with two legal
+    // homes is a fact that splits identity: "12 ct" would normalize into the
+    // measure columns while "12 Pack" could only reach `pack_count`, so the
+    // same package would store two ways depending on the spelling printed on
+    // it. This is a partition rather than two hand-written lists so a count
+    // unit added to the definitions above cannot go missing from both sides.
+    expect(
+      new Set([...RECEIPT_MEASURE_UNIT_TOKENS, ...RECEIPT_COUNT_UNIT_TOKENS]),
+    ).toEqual(new Set(RECEIPT_UNIT_TOKENS));
+    expect(
+      RECEIPT_MEASURE_UNIT_TOKENS.filter((token) =>
+        RECEIPT_COUNT_UNIT_TOKENS.includes(token),
+      ),
+    ).toEqual([]);
+    expect(RECEIPT_COUNT_UNIT_TOKENS).toEqual(['ea']);
+    expect(RECEIPT_MEASURE_UNIT_TOKENS).not.toContain('ea');
+    for (const token of RECEIPT_MEASURE_UNIT_TOKENS) {
+      expect(normalizeReceiptUnit(token)?.class).not.toBe('count');
+    }
+    for (const token of RECEIPT_COUNT_UNIT_TOKENS) {
+      expect(normalizeReceiptUnit(token)?.class).toBe('count');
+    }
+  });
+
+  it('reads the pack spellings the pricing side refuses', () => {
+    // Refusing 'pk' for PRICING is right: a pack of unknown size is not
+    // comparable per item. But "12 Pack" on a package front still states how
+    // many items are inside, which is exactly what `pack_count` holds - so the
+    // two rules are about different things and this list carries the second.
+    for (const alias of RECEIPT_PACK_ALIASES) {
+      expect(normalizeReceiptUnit(alias)).toBeNull();
+      expect(toStoredProductSize(12, alias)?.packCount).toBe(12);
+    }
+  });
+});
+
+describe('toStoredProductSize', () => {
+  it('sends every spelling of a count to the same column', () => {
+    // The rule the CHECK constraint can only refuse: one printed size, one
+    // stored shape. Without it, which columns a 12-count package landed in
+    // would be decided by whether its front said "ct", "each" or "Pack".
+    for (const spelling of [
+      'ct',
+      'cnt',
+      'count',
+      'ea',
+      'each',
+      'pc',
+      'piece',
+      'pieces',
+      'pk',
+      'pack',
+      'packs',
+      'CT',
+      ' Each ',
+    ]) {
+      expect(toStoredProductSize(12, spelling)).toEqual({
+        sizeQuantity: null,
+        sizeUnit: null,
+        packCount: 12,
+      });
+    }
+  });
+
+  it('sends a measure to the measure columns, in its canonical token', () => {
+    expect(toStoredProductSize(10, 'oz')).toEqual({
+      sizeQuantity: 10,
+      sizeUnit: 'oz',
+      packCount: null,
+    });
+    expect(toStoredProductSize(12, 'fl. oz')).toEqual({
+      sizeQuantity: 12,
+      sizeUnit: 'floz',
+      packCount: null,
+    });
+    expect(toStoredProductSize(1.75, 'litres')).toEqual({
+      sizeQuantity: 1.75,
+      sizeUnit: 'l',
+      packCount: null,
+    });
+    // Every stored unit is one a size column accepts, which is what keeps the
+    // routing and the constraint from disagreeing.
+    for (const token of RECEIPT_MEASURE_UNIT_TOKENS) {
+      expect(RECEIPT_MEASURE_UNIT_TOKENS).toContain(
+        toStoredProductSize(2, token)?.sizeUnit,
+      );
+    }
+  });
+
+  it('stores nothing rather than guessing when the pair is not a size', () => {
+    // A unit no report can price is not a measure ...
+    expect(toStoredProductSize(10, 'bottle')).toBeNull();
+    expect(toStoredProductSize(10, null)).toBeNull();
+    // ... a missing or impossible quantity is not a size ...
+    expect(toStoredProductSize(null, 'oz')).toBeNull();
+    expect(toStoredProductSize(0, 'oz')).toBeNull();
+    expect(toStoredProductSize(-8, 'oz')).toBeNull();
+    expect(toStoredProductSize(Number.NaN, 'oz')).toBeNull();
+    // ... half an item is not a count (the column is an integer) ...
+    expect(toStoredProductSize(12.5, 'ct')).toBeNull();
+    // ... and a count of one is what the ABSENCE of a pack count already says,
+    // so storing it would give one fact a second spelling.
+    expect(toStoredProductSize(1, 'ct')).toBeNull();
+    expect(toStoredProductSize(1, 'pack')).toBeNull();
+    // A measure of one is a real measure, though: a 1 L bottle is not a count.
+    expect(toStoredProductSize(1, 'l')).toEqual({
+      sizeQuantity: 1,
+      sizeUnit: 'l',
+      packCount: null,
+    });
+  });
+});
+
+describe('RECEIPT_UNIT_ALIASES', () => {
+  it('is every spelling the module accepts, tokens included', () => {
+    // The list a rule about TEXT has to work from. `receipt_product_records`
+    // refuses a size inside `name`, and "Batteries 4 ea" carries a size just as
+    // "Eggs 12 ct" does - so that constraint is checked against this list, not
+    // against the ten measure tokens a size column stores. Anything here that
+    // no longer resolves would silently shrink what the constraint is tested
+    // on.
+    for (const alias of RECEIPT_UNIT_ALIASES) {
+      expect(normalizeReceiptUnit(alias)).not.toBeNull();
+    }
+    for (const token of RECEIPT_UNIT_TOKENS) {
+      expect(RECEIPT_UNIT_ALIASES).toContain(token);
+    }
+    expect(new Set(RECEIPT_UNIT_ALIASES).size).toBe(
+      RECEIPT_UNIT_ALIASES.length,
+    );
+    // The count family is where the two lists differ most: one stored token,
+    // eight spellings, and the shortest of any unit.
+    for (const spelling of [
+      'ea',
+      'each',
+      'ct',
+      'count',
+      'cnt',
+      'pc',
+      'piece',
+      'pieces',
+    ]) {
+      expect(RECEIPT_UNIT_ALIASES).toContain(spelling);
+      expect(normalizeReceiptUnit(spelling)?.token).toBe('ea');
+    }
   });
 });
 

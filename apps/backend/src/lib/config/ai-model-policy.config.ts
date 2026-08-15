@@ -17,6 +17,7 @@ export const AI_FEATURE_IDS = [
   'icon-metadata-vision',
   'recipe-photo-review',
   'receipt-budget-build',
+  'receipt-front-of-package',
 ] as const;
 
 export type AIFeatureId = (typeof AI_FEATURE_IDS)[number];
@@ -181,6 +182,26 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'selection-policy thresholds are registered so the next full ' +
       'acceptance run measures it. Supersede this with that run.',
   },
+  // The second pre-acceptance registration, and the one that is deliberately
+  // NOT a routing decision: it joins the flash tier every other flash feature
+  // already sits on rather than moving anything.
+  'receipt-front-of-package': {
+    model: 'gemini-3.6-flash',
+    selectorChose: 'unbenchmarked',
+    reason:
+      'Owner decision 2026-08-13 (barcode identity milestone, slice C.1): the ' +
+      'front-of-package read is a NEW feature, and the milestone non-goal ' +
+      '"no routing change" says every flash-tier feature stays on ' +
+      'gemini-3.6-flash - so it is registered ON that tier and no existing ' +
+      "feature's model moves. The accepted artifact predates the feature, so " +
+      'the selector has no selection for it and none is claimed here. The ' +
+      'workload is the closest sibling of receipt-parse in the fleet ' +
+      '(structured extraction from a photograph of printed text, on the same ' +
+      "package the same scan just decoded), which is why the fleet's flash " +
+      'model is the reasonable starting point rather than a measured one. ' +
+      'Supersede this with a full acceptance run, which is the only thing ' +
+      'that can confirm or refute it.',
+  },
 } as const satisfies Record<
   string,
   { model: StableGeminiModelId; selectorChose: string; reason: string }
@@ -237,6 +258,14 @@ export const AI_MODEL_POLICY = {
       model: 'gemini-3.1-pro-preview',
       baselineFallback: false,
     },
+    // The front-of-package read (barcode identity C.1). Pre-acceptance
+    // registration via AI_MODEL_POLICY_OVERRIDES, pinned to the tier every
+    // other flash feature already uses so the milestone's no-routing-change
+    // non-goal holds: this ADDS a feature, it moves none.
+    'receipt-front-of-package': {
+      model: 'gemini-3.6-flash',
+      baselineFallback: false,
+    },
   } satisfies Record<AIFeatureId, FeatureModelSelection>,
 } as const;
 
@@ -251,6 +280,10 @@ export const TRACKED_AI_ENDPOINT_FEATURES = {
   // The Sync engine's build/sync call (S4 job). Tracked, not direct-provider:
   // the pro call draws the user's AI credits (plan D7/D8).
   'receipt-budget-build': 'receipt-budget-build',
+  // The front-of-package read (C.1). Tracked, not direct-provider: the user
+  // chose to scan a product, so the call draws their unified monthly AI
+  // budget exactly as the receipt scan that led to it does.
+  'receipt-front-of-package': 'receipt-front-of-package',
 } as const satisfies Record<string, AIFeatureId>;
 
 export const DIRECT_PROVIDER_AI_FEATURE_IDS = [

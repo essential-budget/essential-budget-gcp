@@ -9,6 +9,14 @@
  * multi-store breakdown (buy each item where it is cheapest), with the split
  * total vs the one-stop total. The eligible-fact loader is the same one the
  * shopping price memory uses (CLAUDE.md rule 2).
+ *
+ * The per-product LABEL the plan prints comes from the facts, and a fact's name
+ * is re-derived through the budget's product name memory inside
+ * `fetchEligibleFacts` (I.5, I9, D-078) rather than read off `name_normalized`.
+ * So a product the user has corrected is named their way here, in the receipt
+ * card, in the reports and in the add-item bar alike. Nothing about the trip
+ * plan's ARITHMETIC is touched by it: every store, median and total below keys
+ * on `prod` (`product_canonical`) and prices, never on the name.
  */
 
 import { sql as defaultSql } from '../../db/config';

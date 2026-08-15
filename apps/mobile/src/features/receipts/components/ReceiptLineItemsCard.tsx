@@ -5,10 +5,11 @@
  * mandatory alphabetical order (D14b), and rows NEVER leave the list: mapping
  * only changes a row's status (D15).
  *
- * VIEW mode (chips only): name, the collapsed quantity note ("6 x $5.38"), a
- * right-aligned price, and status chips - a "-> {Flow}" chip when mapped (an
- * unmapped product shows no badge), a "Deductible" tag on flagged member lines,
- * and a "Reduction" chip on discount rows (not mappable, shown as a credit).
+ * VIEW mode (chips only): a small leading product thumbnail (R17), the name,
+ * the collapsed quantity note ("6 x $5.38"), a right-aligned price, and status
+ * chips - a "-> {Flow}" chip when mapped (an unmapped product shows no badge),
+ * a "Deductible" tag on flagged member lines, and a "Reduction" chip on
+ * discount rows (not mappable, shown as a credit).
  *
  * EDIT mode (this fold absorbed the old inline editor AND the separate
  * "Transaction mapping" checklist): a compact Product / Price / Ded column
@@ -31,9 +32,28 @@
  *
  * The header carries the counts that replaced the left card's "Total Items"
  * field (old plan D4); the footer carries the deductible summary (old plan D5).
+ *
+ * SCANNING (barcode identity B.4) rides read mode, where every row is already
+ * one tap: a "Scan an item" action ARMS the scan, the next row tap indicates
+ * the line, and what the session reads is attached to the lines that row stands
+ * for. The rule for which lines those are lives in `collapseReceiptLines`
+ * (`resolveScan`), because it is the collapse itself that decides what one row
+ * means; the camera and the write are the caller's, handed in as `scan`.
+ *
+ * WHERE EACH VALUE CAME FROM (R18): tapping a read-mode row opens the
+ * read-only provenance view, and the card hands it the trade-item record for
+ * the line that was tapped (`productByLineId`). That record is where a scanned
+ * or a typed origin lives, so a card handed none can only ever report a line as
+ * remembered or guessed.
+ *
+ * WHERE TO START (barcode identity D.5): a read-mode row whose line the server
+ * ranked as worth a scan carries a quiet "Worth scanning" mark. It is an
+ * addition and never a restriction - no row is hidden, disabled or reordered by
+ * it (strategy 6.6) - and the ranking behind it is built from deterministic
+ * signals, never from the model's own confidence about the parse (R16).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   IonButton,
   IonCheckbox,
@@ -41,7 +61,10 @@ import {
   IonNote,
   IonSelect,
 } from '@ionic/react';
-import type { ReceiptLineItem } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ReceiptLineItem,
+  ReceiptProductRecord,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import FieldLabel from '@/core/components/FieldLabel';
 import {
   byLineName,
@@ -49,10 +72,12 @@ import {
   collapseReceiptLines,
   groupDisplay,
   memberAmount,
+  resolveScan,
   type CollapsedReceiptLine,
   type GroupMemberEntry,
 } from '../utils/collapseReceiptLines';
 import { computeTaxAllocation } from '../utils/taxAllocation';
+import ReceiptProvenanceModal from './ReceiptProvenanceModal';
 import {
   centsToDollars,
   dollarsToCents,
@@ -63,7 +88,8 @@ import '../receipts.scss';
 /**
  * The line-items view model `ReceiptReviewContent` reports up to the page
  * (D7 state lift): the EFFECTIVE lines (edit-session draft when one exists,
- * else the saved rows) plus the receipt fields the card's money math needs.
+ * else the saved rows) plus the receipt fields the card's money math needs,
+ * and what the same detail read said about where a scan would pay.
  */
 export interface ReceiptLineItemsView {
   lines: ReceiptLineItem[];
@@ -71,6 +97,52 @@ export interface ReceiptLineItemsView {
   taxCents: number | null;
   cur?: string;
   country?: string;
+  /**
+   * lineId -> a displayable URL for the front-of-package photo held for the
+   * trade item on that line (C.2). Optional the same way the provenance view's
+   * `product` is optional: the photo is addressed by TRADE ITEM
+   * (`products/{pgUserId}/{gtin}.jpg`), so only a read of the receipt's product
+   * records resolves it (C.6). Absent, or silent about a line, the row still
+   * carries its slot and reads exactly as it did before.
+   *
+   * It sits on the VIEW rather than on a prop of its own for the reason
+   * `scanHintLineNos` does: the body that resolves it reports it up with the
+   * rows it belongs to, so nothing between here and the card fetches, awaits or
+   * sequences anything to show a picture (D.7).
+   */
+  photoUrlByLineId?: ReadonlyMap<string, string>;
+  /**
+   * lineId -> the trade item that line resolves to, as the receipt's
+   * product-record read returns it (C.5). This is what lets the provenance view
+   * (R18) say "Scanned" or "Typed" about a name, a size or a product code:
+   * those facts and their origins live on the RECORD a scan wrote, never on the
+   * printed line, so a view handed no record can only ever report a line as
+   * remembered or guessed.
+   *
+   * Optional exactly as `photoUrlByLineId` is, and it travels the same way, for
+   * the same reason: the records come back with the rows from the same read
+   * (C.6), so nothing between here and this card fetches, awaits or sequences
+   * anything to answer "where did this come from" (D.8). Absent, or silent
+   * about a line, that line reads exactly as it did before.
+   */
+  productByLineId?: ReadonlyMap<string, ReceiptProductRecord>;
+  /**
+   * The LINE NUMBERS a barcode scan would pay for, from the ranking the receipt
+   * read returns (D.5, R16). Optional the same way `photoUrlByLineId` is:
+   * absent, or silent about a line, the row renders exactly as it did before.
+   *
+   * It travels WITH the lines rather than on a prop of its own because it comes
+   * from the same read they do, through the same lift, so there is no second
+   * request and nothing for a page to fetch or sequence (D.6).
+   *
+   * A SET, NOT THE RANKED LIST, and that is the point. The ranking is ordered
+   * and this card must never be: strategy 6.6 says the hint guides effort and
+   * never gates it, so the order of these rows stays the mandatory alphabetical
+   * canonical order (D14b) and every row stays scannable, tappable and editable
+   * whether or not it is in here. Taking a set is what makes reordering by hint
+   * impossible rather than merely unwritten.
+   */
+  scanHintLineNos?: ReadonlySet<number>;
 }
 
 /** A single line's edit patch, forwarded to the review body's `patchLine`. */
@@ -109,11 +181,42 @@ export interface ReceiptLineItemsEdit {
   showAiNote: boolean;
 }
 
+/**
+ * The scan wiring (barcode identity B.4), DELEGATED the same way `edit` is: the
+ * card owns which LINES a scan resolves and nothing else. Opening the camera
+ * belongs to the session B.3 built (`useReceiptCapture.scanBarcodes`), and
+ * writing the pairing belongs to the caller's product-record service, so both
+ * arrive here as callbacks. Absent -> the card renders exactly as before, with
+ * no scan affordance at all.
+ */
+export interface ReceiptLineItemsScan {
+  /** Open ONE scan session and resolve the verified GTINs it read (R9). */
+  onScan: () => Promise<readonly string[]>;
+  /** Bind one trade item to every receipt line the scan resolved. */
+  onResolved: (gtin: string, lineIds: readonly string[]) => void;
+  /** A scan session or the write that follows it is in flight. */
+  busy?: boolean;
+}
+
+/**
+ * Refusals a scan can meet, in the words the card shows. A barcode that
+ * disagrees with the code printed on the indicated line attaches NOTHING: the
+ * scanned GTIN is verified and the printed code is not (B1), but a
+ * disagreement still means one of the two is about a different product, and
+ * guessing which would write a false verified fact.
+ */
+const SCAN_MISMATCH_NOTE =
+  'That barcode is not the code printed on this line, so nothing was attached.';
+const SCAN_EXTRA_NOTE =
+  'Only the first barcode was attached. Scan the others from their own lines.';
+
 interface ReceiptLineItemsCardProps extends ReceiptLineItemsView {
   /** lineId -> mapped budget Flow name, derived from the split proposal. */
   mappedItemByLineId: ReadonlyMap<string, string>;
   /** Edit-mode controls; absent (or `editing: false`) keeps the chips-only view. */
   edit?: ReceiptLineItemsEdit;
+  /** Scan wiring; absent keeps the read-mode rows exactly as they were. */
+  scan?: ReceiptLineItemsScan;
 }
 
 const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
@@ -123,6 +226,10 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   country,
   mappedItemByLineId,
   edit,
+  scan,
+  photoUrlByLineId,
+  productByLineId,
+  scanHintLineNos,
 }) => {
   const editMode = !!edit?.editing;
   // Local input buffers keep name/price typing snappy and decoupled from the
@@ -130,11 +237,30 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // edit mode ends so the next session seeds fresh from the saved rows.
   const [nameBuffers, setNameBuffers] = useState<Record<string, string>>({});
   const [priceBuffers, setPriceBuffers] = useState<Record<string, string>>({});
+  // The line whose read-only provenance view is open (R18). Read mode only:
+  // only `renderViewGroup` ever sets it, and edit-mode rows carry no handler.
+  const [provenanceLine, setProvenanceLine] = useState<ReceiptLineItem | null>(
+    null,
+  );
+  // A scan is ARMED: the next read-mode row tap indicates the line it belongs
+  // to, instead of opening the provenance view. Read mode only, and only while
+  // the card was handed the scan wiring.
+  const [armed, setArmed] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
+  // One session at a time. A ref, not state: a second tap arriving while the
+  // camera is opening must be dropped by the handler that reads it, and a
+  // re-render is neither needed nor wanted for that.
+  const scanInFlight = useRef(false);
   useEffect(() => {
     if (!editMode) {
       setNameBuffers({});
       setPriceBuffers({});
+      return;
     }
+    // An edit session takes the rows over (inputs, a checkbox, a Map picker),
+    // so an armed scan has nothing left to tap and is dropped with it.
+    setArmed(false);
+    setScanNote(null);
   }, [editMode]);
 
   // Slice C4 owns the empty state (header-only card); until then an
@@ -186,10 +312,108 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       </span>
     ) : null;
 
+  // The lines a barcode scan would pay for (D.5, R16). Ranked server-side from
+  // deterministic signals - a missing name, a name that is the printed text
+  // handed back, a line nothing remembers, money that does not multiply out, a
+  // costly line - and NEVER from the model's own confidence about the parse.
+  //
+  // THE MARK GUIDES, IT NEVER GATES (strategy 6.6). It adds a word to a row and
+  // takes nothing away: every row keeps its tap, its scan and its edit controls,
+  // and the list keeps its own order. An unmarked line is not "trusted" either -
+  // it is one nothing fired on - which is why the mark says where a scan pays
+  // rather than which names look wrong.
+  const hintedLineIds = new Set(
+    lines
+      .filter((l) => !l.disc && scanHintLineNos?.has(l.line))
+      .map((l) => l.id),
+  );
+  const scanHintMark = (ids: readonly string[] | null) =>
+    ids?.some((id) => hintedLineIds.has(id)) ? (
+      <span
+        className="receipt-line-items__chip receipt-line-items__chip--hint"
+        data-testid="scan-hint"
+        title="Scanning this package is worth the most here. Every line can be scanned and edited, marked or not."
+      >
+        Worth scanning
+      </span>
+    ) : null;
+
   // The collapse helper types `group.lines` as the mapping-only `ProposedLine`;
   // the card's edit controls need the full detail row (its `line` number, raw
   // text, and `ded` flag), so resolve members from the display lines by id.
   const lineById = new Map(displayLines.map((l) => [l.id, l]));
+
+  // A read-mode row is a control: it keeps its own markup (what it does is a
+  // modal or a camera, so nothing here needs a button of its own) and gains the
+  // keyboard equivalent a pointer-only handler would deny.
+  const tapProps = (ariaLabel: string, activate: () => void) => ({
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': ariaLabel,
+    onClick: activate,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      activate();
+    },
+  });
+
+  // Tapping a line OUTSIDE edit mode opens the read-only provenance view: where
+  // each of its values came from (R18).
+  const provenanceTap = (ids: readonly string[], label: string) => {
+    const target = ids.map((id) => lineById.get(id)).find((l) => !!l) ?? null;
+    return tapProps(`Where ${label} came from`, () =>
+      setProvenanceLine(target),
+    );
+  };
+
+  // Open the scan session for the row the user just indicated, and attach what
+  // it read to the lines that row stands for (B15). The fan-out is `resolveScan`'s
+  // and reaches the ENTRY's lines only - never the canonical group's - which is
+  // what keeps one trade item off two different products.
+  const runScan = async (entry: GroupMemberEntry) => {
+    if (!scan || scanInFlight.current) return;
+    scanInFlight.current = true;
+    try {
+      const gtins = await scan.onScan();
+      // Nothing read is a cancelled session: the row stays indicated, so the
+      // next attempt costs the same one tap rather than arming again.
+      if (gtins.length === 0) return;
+      const resolved = resolveScan(
+        productGroups,
+        lineById,
+        gtins[0],
+        entry.key,
+      );
+      if (!resolved) {
+        setScanNote(SCAN_MISMATCH_NOTE);
+        return;
+      }
+      // One indicated row takes ONE barcode. A session that read several is
+      // the toolbar session's shape, and silently dropping the rest would look
+      // like they had been attached somewhere.
+      setScanNote(gtins.length > 1 ? SCAN_EXTRA_NOTE : null);
+      setArmed(false);
+      scan.onResolved(gtins[0], resolved.ids);
+    } finally {
+      scanInFlight.current = false;
+    }
+  };
+
+  // What a read-mode row's tap does. While a scan is armed it INDICATES the
+  // line for that scan; otherwise it opens the provenance view. `entry` is the
+  // collapsed member row the scan would resolve, and null where there is
+  // nothing to scan (a reduction, or a head whose members carry their own
+  // rows), which leaves that row inert for the length of the arming.
+  const rowTap = (
+    label: string,
+    ids: readonly string[],
+    entry: GroupMemberEntry | null,
+  ) => {
+    if (!(scan && armed)) return provenanceTap(ids, label);
+    if (!entry) return {};
+    return tapProps(`Scan ${label}`, () => void runScan(entry));
+  };
 
   const isGroupMapped = (g: CollapsedReceiptLine) =>
     g.ids.length > 0 && g.ids.every((id) => mappedItemByLineId.has(id));
@@ -242,6 +466,40 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     </span>
   );
 
+  // The read-mode row's LEADING thumbnail (R17): the front-of-package photo a
+  // scan stored for this trade item (C.2), which is what lets a long list be
+  // read by eye instead of name by name. READ MODE ONLY - an edit row already
+  // carries two inputs, a checkbox and a Map picker, and has no room for it.
+  //
+  // The slot renders whether or not there is a photo, so every name starts at
+  // one left edge instead of stepping in and out as photos arrive. `ids` is
+  // null where the row is not one trade item, which is the rule `rowTap`
+  // already applies to decide whether a scan may be taken from a row: a head
+  // showing member rows spans every product the canonical collapsed, so any one
+  // photo on it would be a guess about which, and a reduction is a coupon
+  // rather than a package.
+  const thumbnail = (key: string, ids: readonly string[] | null) => {
+    const src = ids
+      ? ids.map((id) => photoUrlByLineId?.get(id)).find((u) => !!u)
+      : undefined;
+    return src ? (
+      <img
+        className="receipt-line-items__thumb"
+        data-testid={`line-thumb-${key}`}
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+      />
+    ) : (
+      <span
+        className="receipt-line-items__thumb receipt-line-items__thumb--empty"
+        data-testid={`line-thumb-${key}`}
+        aria-hidden="true"
+      />
+    );
+  };
+
   // Read-only group: mirrors the edit layout so both modes read the same. The
   // head carries the canonical name, its mapping badge (to the right of the
   // name, where edit mode puts the Map picker), and the group subtotal; member
@@ -277,12 +535,33 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         className="receipt-line-items__row"
         data-testid={`line-group-${g.key}`}
       >
-        <div className="receipt-line-items__viewhead">
-          <span className="receipt-line-items__namechip">
-            <span className="receipt-line-items__canonical">
-              {d.displayLabel}
+        <div
+          className="receipt-line-items__viewhead"
+          {...rowTap(
+            d.displayLabel,
+            g.ids,
+            // A head is a scan target only when it is the whole row: a group
+            // showing member rows is scanned from those, never from the
+            // canonical head, whose ids span every product in the group.
+            !reduction && !d.showMembers ? (d.entries[0] ?? null) : null,
+          )}
+        >
+          <span className="receipt-line-items__lead">
+            {thumbnail(
+              `group-${g.key}`,
+              !reduction && !d.showMembers ? g.ids : null,
+            )}
+            <span className="receipt-line-items__namechip">
+              <span className="receipt-line-items__canonical">
+                {d.displayLabel}
+              </span>
+              {statusChip}
+              {/* Only when the head IS the row. A head that shows member rows
+                  spans every product the canonical collapsed, so the mark
+                  belongs on the member it describes - the same rule the
+                  thumbnail and the scan target already follow. */}
+              {scanHintMark(!reduction && !d.showMembers ? g.ids : null)}
             </span>
-            {statusChip}
           </span>
           <span className="receipt-line-items__amt">
             {reduction ? '-' : ''}
@@ -294,10 +573,18 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         </div>
         {d.showMembers &&
           d.entries.map((e) => (
-            <div key={e.key} className="receipt-line-items__viewline">
-              <span className="receipt-line-items__subname">
-                {e.nm}
-                {rememberedMark(e.ids)}
+            <div
+              key={e.key}
+              className="receipt-line-items__viewline"
+              {...rowTap(e.nm, e.ids, reduction ? null : e)}
+            >
+              <span className="receipt-line-items__lead">
+                {thumbnail(`line-${e.key}`, reduction ? null : e.ids)}
+                <span className="receipt-line-items__subname">
+                  {e.nm}
+                  {rememberedMark(e.ids)}
+                  {scanHintMark(reduction ? null : e.ids)}
+                </span>
               </span>
               <span className="receipt-line-items__amt">
                 {memberAmount(e, cur)}
@@ -500,6 +787,36 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           )}
         </div>
       </div>
+      {/* Scanning a package needs no edit session (B16): the toolbar sits in
+          READ mode, where the rows are still one tap each. Arming first is what
+          makes indicating a line one tap rather than a control per row. */}
+      {!editMode && scan && (
+        <div
+          className="receipt-line-items__toolbar"
+          data-testid="line-items-scan-toolbar"
+        >
+          <div className="receipt-line-items__toolbar-row">
+            <IonButton
+              fill="outline"
+              size="small"
+              data-testid="scan-item"
+              disabled={!!scan.busy}
+              onClick={() => {
+                setScanNote(null);
+                setArmed((on) => !on);
+              }}
+            >
+              {armed ? 'Cancel scan' : 'Scan an item'}
+            </IonButton>
+          </div>
+          {armed && (
+            <IonNote data-testid="scan-arm-note">
+              Tap the line you are holding the package for.
+            </IonNote>
+          )}
+          {scanNote && <IonNote data-testid="scan-note">{scanNote}</IonNote>}
+        </div>
+      )}
       {editMode && mappableGroups.length > 0 && (
         <div
           className="receipt-line-items__toolbar"
@@ -551,6 +868,22 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         {productGroups.map((g) => renderGroup(g, false))}
         {reductionGroups.map((g) => renderGroup(g, true))}
       </ul>
+      {provenanceLine && (
+        <ReceiptProvenanceModal
+          isOpen={!!provenanceLine}
+          onClose={() => setProvenanceLine(null)}
+          line={provenanceLine}
+          /* The record for the line that was TAPPED, which is what carries the
+             origin of its name, its size and its product code. Without it the
+             view has only the printed line to read, and two of the four words
+             R18 names - "Scanned" and "Typed" - are unreachable however many
+             barcodes have been scanned onto the receipt. Absent for a line
+             nothing has scanned, which the view reports honestly rather than
+             hiding. */
+          product={productByLineId?.get(provenanceLine.id) ?? null}
+          cur={cur}
+        />
+      )}
     </div>
   );
 };
