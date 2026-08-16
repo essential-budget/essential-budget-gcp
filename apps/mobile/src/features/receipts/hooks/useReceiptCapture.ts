@@ -25,7 +25,12 @@ import { useCallback } from 'react';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { useReceiptCamera } from '../components/ReceiptCameraProvider';
-import { decodeBase64Image } from '../utils/analysisFrame';
+import {
+  encodeDownscaledJpeg,
+  ENCODE_SKIP_BYTES,
+  UPLOAD_JPEG_QUALITY,
+  UPLOAD_MAX_DIMENSION,
+} from '../utils/encodeJpeg';
 import type { ScannedPackage } from '../components/ReceiptCameraModal';
 
 export interface CapturedReceiptImage {
@@ -50,16 +55,6 @@ export interface PreparedReceipt {
   distinctPages?: boolean;
 }
 
-/** Longest edge after client downscale; plenty for thermal print OCR. */
-const CLIENT_MAX_DIMENSION = 1600;
-const CLIENT_JPEG_QUALITY = 0.82;
-
-/** Files at or below this size skip client re-encoding: they are already
- * cheap to upload, the backend normalizes every image anyway, and keeping
- * the original bytes lets exact-file dedup (sha256) recognize re-picked
- * files byte-for-byte. */
-const PREPROCESS_SKIP_BYTES = 200 * 1024;
-
 /** Maximum photos of one long receipt (matches the backend cap). */
 export const MAX_LONG_RECEIPT_PARTS = 3;
 
@@ -79,52 +74,23 @@ export const RECEIPT_ADDITIONAL_IMAGE_LIMIT = 1_200_000;
 /** Client page cap for an imported PDF (mirrors the server). */
 export const MAX_RECEIPT_PDF_PAGES = 15;
 
-/**
- * Decode a base64 image and re-encode it as a downscaled grayscale JPEG at the
- * given longest-edge budget and quality. Throws on any decode/encode failure so
- * callers can fall back to the original bytes.
- */
-async function encodeGrayscaleJpeg(
-  base64: string,
-  mimeType: string,
-  maxDimension: number,
-  quality: number,
-): Promise<CapturedReceiptImage> {
-  const img = await decodeBase64Image(base64, mimeType);
-
-  const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
-  const width = Math.round(img.width * scale);
-  const height = Math.round(img.height * scale);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas unavailable');
-  // Grayscale via filter where supported; the caller's fallback handles the rest
-  ctx.filter = 'grayscale(100%)';
-  ctx.drawImage(img, 0, 0, width, height);
-
-  const dataUrl = canvas.toDataURL('image/jpeg', quality);
-  const processed = dataUrl.split(',')[1];
-  if (!processed) throw new Error('Canvas encode failed');
-  return { base64: processed, mimeType: 'image/jpeg' };
-}
-
 export async function preprocessReceiptImage(
   base64: string,
   mimeType: string,
 ): Promise<CapturedReceiptImage> {
   // base64 inflates ~4/3 over raw bytes
-  if (base64.length * 0.75 <= PREPROCESS_SKIP_BYTES) {
+  if (base64.length * 0.75 <= ENCODE_SKIP_BYTES) {
     return { base64, mimeType };
   }
   try {
-    return await encodeGrayscaleJpeg(
+    // Grayscale: a receipt is text, and the model reads it better without the
+    // colour. A package photograph takes the same step WITHOUT this flag.
+    return await encodeDownscaledJpeg(
       base64,
       mimeType,
-      CLIENT_MAX_DIMENSION,
-      CLIENT_JPEG_QUALITY,
+      UPLOAD_MAX_DIMENSION,
+      UPLOAD_JPEG_QUALITY,
+      true,
     );
   } catch {
     // Upload the original; the backend normalizes every image regardless
@@ -156,8 +122,8 @@ export function segmentsFitUploadCaps(
 }
 
 /** Progressively smaller longest-edge/quality steps used to re-fit an oversized
- * long-receipt capture. The first capture is already CLIENT_MAX_DIMENSION @
- * CLIENT_JPEG_QUALITY; these shrink every segment further until it fits. */
+ * long-receipt capture. The first capture is already UPLOAD_MAX_DIMENSION @
+ * UPLOAD_JPEG_QUALITY; these shrink every segment further until it fits. */
 const LONG_RECEIPT_REFIT_STEPS: ReadonlyArray<{
   maxDimension: number;
   quality: number;
@@ -186,7 +152,12 @@ export async function fitLongReceiptSegments(
     mimeType: string,
     maxDimension: number,
     quality: number,
-  ) => Promise<CapturedReceiptImage> = encodeGrayscaleJpeg,
+  ) => Promise<CapturedReceiptImage> = (
+    base64,
+    mimeType,
+    maxDimension,
+    quality,
+  ) => encodeDownscaledJpeg(base64, mimeType, maxDimension, quality, true),
 ): Promise<CapturedReceiptImage[]> {
   if (segments.length <= 1 || segmentsFitUploadCaps(segments)) {
     return segments;

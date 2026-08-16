@@ -77,7 +77,20 @@ const {
   fieldsDirtyRef: { current: false },
   // The line-items view the review-content stub reports up (null = loading).
   lineItemsViewRef: {
-    current: null as { lines: Array<{ id: string; line: number }> } | null,
+    // The page builds the REAL row model from these now (`receiptRows`), so a
+    // fixture line carries what a row is built from: its name, its money, and
+    // whether it is a discount. `upc` is what the auto-match reads.
+    current: null as {
+      lines: Array<{
+        id: string;
+        line: number;
+        nm?: string;
+        raw?: string;
+        tot?: number;
+        disc?: boolean;
+        upc?: string;
+      }>;
+    } | null,
   },
 }));
 
@@ -125,6 +138,34 @@ vi.mock('@ionic/react', () => ({
   IonHeader: ({ children }: any) => <div>{children}</div>,
   IonContent: ({ children }: any) => <div>{children}</div>,
   useIonAlert: () => [mockPresentAlert],
+}));
+// The scan-target picker is its own component with its own tests; here it
+// stands in for itself, exposing the three answers the page has to handle.
+vi.mock('../components/ReceiptScanTargetDialog', () => ({
+  default: ({
+    isOpen,
+    gtin,
+    remaining,
+    entries,
+    onSelect,
+    onSkip,
+    onClose,
+  }: any) =>
+    isOpen ? (
+      <div
+        data-testid="scan-target-dialog"
+        data-gtin={gtin}
+        data-remaining={String(remaining)}
+        data-entries={entries.map((e: any) => e.key).join(',')}
+      >
+        <button
+          data-testid="scan-target-pick"
+          onClick={() => onSelect(entries[0])}
+        />
+        <button data-testid="scan-target-skip" onClick={onSkip} />
+        <button data-testid="scan-target-close" onClick={onClose} />
+      </div>
+    ) : null,
 }));
 vi.mock('ionicons/icons', () => ({
   saveOutline: 'save',
@@ -925,35 +966,121 @@ it('keeps Scan items usable inside an edit session too', async () => {
   ).toBe(false);
 });
 
-it('opens ONE scan session and says what it read AND that nothing was kept', async () => {
-  mockScanBarcodes.mockResolvedValue([BARCODE_A, BARCODE_B]);
+// ---------------------------------------------------------------------------
+// The toolbar scan ATTACHES (it used to throw every barcode away)
+//
+// The old behaviour was a read-only check that toasted "use Scan an item on a
+// line to record it": it named an action with no per-line control to find, and
+// it asked the shopper to pick the line BEFORE scanning. A shopper is holding
+// a package. The scan comes first; the line comes after.
+// ---------------------------------------------------------------------------
+
+it('attaches with no question when the receipt printed the code it scanned', async () => {
+  withPrintedCodes();
+  mockScanBarcodes.mockResolvedValue([
+    { gtin: '00049000028911', format: 'upc_a', rawValue: '049000028911' },
+  ]);
   render(<ReceiptDetailPage />);
   await act(async () => {
     fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
   });
+
+  // ONE session, and the barcode lands on the line whose printed code it
+  // matches (line 3), not on the other one.
   expect(mockScanBarcodes).toHaveBeenCalledTimes(1);
-  // This session writes nothing, so it must not report like something that
-  // did: a green toast and a bare count read as "that is recorded", and a
-  // shopper who scanned a bag of packages on the strength of it would find
-  // nothing on the receipt. The message names the action that DOES record.
-  expect(mockPresentSuccess).not.toHaveBeenCalled();
-  expect(mockPresentInfo).toHaveBeenCalledWith(
-    'Scanned 2 barcodes. Nothing was attached: use Scan an item on a line to record one.',
-    expect.any(Number),
-  );
-  expect(mockRecordScan).not.toHaveBeenCalled();
+  await waitFor(() => expect(mockRecordScan).toHaveBeenCalledTimes(1));
+  expect(mockRecordScan.mock.calls[0][2]).toBe(3);
+  // Nothing to ask about, so nothing is asked.
+  expect(screen.queryByTestId('scan-target-dialog')).toBeNull();
 });
 
-it('counts a single read in the singular, and still says nothing was attached', async () => {
+it('asks WHICH row when no printed code matched, and attaches what is picked', async () => {
+  withLines();
   mockScanBarcodes.mockResolvedValue([BARCODE_A]);
   render(<ReceiptDetailPage />);
   await act(async () => {
     fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
   });
-  expect(mockPresentInfo).toHaveBeenCalledWith(
-    'Scanned 1 barcode. Nothing was attached: use Scan an item on a line to record it.',
-    expect.any(Number),
-  );
+
+  // Nothing was written on the strength of a guess...
+  expect(mockRecordScan).not.toHaveBeenCalled();
+  const dialog = screen.getByTestId('scan-target-dialog');
+  expect(dialog.getAttribute('data-gtin')).toBe(BARCODE_A.gtin);
+  // ...and the rows offered are the receipt's own product rows.
+  expect(dialog.getAttribute('data-entries')).toBe('l1');
+
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('scan-target-pick'));
+  });
+
+  // The pick fans out to every line that row stands for (l1 + l2 are one
+  // collapsed row), and the dialog closes with the queue empty.
+  await waitFor(() => expect(mockRecordScan).toHaveBeenCalledTimes(2));
+  expect(mockRecordScan.mock.calls.map((c) => c[2])).toEqual([3, 7]);
+  expect(screen.queryByTestId('scan-target-dialog')).toBeNull();
+});
+
+it('walks a bagful one barcode at a time, and a skip loses only that one', async () => {
+  withLines();
+  mockScanBarcodes.mockResolvedValue([BARCODE_A, BARCODE_B]);
+  render(<ReceiptDetailPage />);
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
+  });
+
+  // Both are queued, and the count says so: a shopper who scanned six wants to
+  // know this is the first of six, not an isolated question.
+  expect(
+    screen.getByTestId('scan-target-dialog').getAttribute('data-remaining'),
+  ).toBe('2');
+  expect(
+    screen.getByTestId('scan-target-dialog').getAttribute('data-gtin'),
+  ).toBe(BARCODE_A.gtin);
+
+  // Skipping attaches NOTHING for that barcode - an unattached scan costs one
+  // more scan later, a wrongly attached one writes a false verified fact - and
+  // moves to the next.
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('scan-target-skip'));
+  });
+  expect(mockRecordScan).not.toHaveBeenCalled();
+  expect(
+    screen.getByTestId('scan-target-dialog').getAttribute('data-gtin'),
+  ).toBe(BARCODE_B.gtin);
+
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('scan-target-pick'));
+  });
+  await waitFor(() => expect(mockRecordScan).toHaveBeenCalledTimes(2));
+});
+
+it('abandons the whole queue when the picker is closed', async () => {
+  withLines();
+  mockScanBarcodes.mockResolvedValue([BARCODE_A, BARCODE_B]);
+  render(<ReceiptDetailPage />);
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('scan-target-close'));
+  });
+  // Closing is not skipping: it ends the questions entirely, and writes none.
+  expect(screen.queryByTestId('scan-target-dialog')).toBeNull();
+  expect(mockRecordScan).not.toHaveBeenCalled();
+});
+
+it('asks once about a package scanned twice in the same session', async () => {
+  withLines();
+  mockScanBarcodes.mockResolvedValue([BARCODE_A, BARCODE_A]);
+  render(<ReceiptDetailPage />);
+  await act(async () => {
+    fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
+  });
+  // One barcode, one question: two identical prompts in a row would read as a
+  // bug in the app rather than as a double read of the same box.
+  expect(
+    screen.getByTestId('scan-target-dialog').getAttribute('data-remaining'),
+  ).toBe('1');
 });
 
 it('says nothing when the scan session is cancelled', async () => {
@@ -982,8 +1109,30 @@ it('hides Scan items where no scan session can run', async () => {
 function withLines() {
   lineItemsViewRef.current = {
     lines: [
-      { id: 'l1', line: 3 },
-      { id: 'l2', line: 7 },
+      { id: 'l1', line: 3, nm: 'Milk', raw: 'GV MILK', tot: 399, disc: false },
+      { id: 'l2', line: 7, nm: 'Milk', raw: 'GV MILK', tot: 399, disc: false },
+    ],
+  };
+}
+
+/**
+ * A receipt whose lines the register printed product codes on. Rare in life
+ * (five of six sampled chains print none) and the whole point of the
+ * auto-match path, so it gets a fixture of its own.
+ */
+function withPrintedCodes() {
+  lineItemsViewRef.current = {
+    lines: [
+      {
+        id: 'l1',
+        line: 3,
+        nm: 'Coke',
+        raw: 'COKE 12PK 049000028911',
+        tot: 799,
+        disc: false,
+        upc: '049000028911',
+      },
+      { id: 'l2', line: 7, nm: 'Milk', raw: 'GV MILK', tot: 399, disc: false },
     ],
   };
 }
@@ -1067,10 +1216,15 @@ it('writes nothing when a scan resolves to lines this receipt does not have', as
   expect(mockRecordScan).not.toHaveBeenCalled();
 });
 
-it('leaves the TOOLBAR session asking for no photograph, because it writes nothing', async () => {
-  withLines();
+it('asks the TOOLBAR session for a front photograph, because it writes now', async () => {
+  withPrintedCodes();
   mockScanBarcodes.mockResolvedValue([
-    { gtin: '00049000028911', format: 'upc_a', rawValue: '049000028911' },
+    {
+      gtin: '00049000028911',
+      format: 'upc_a',
+      rawValue: '049000028911',
+      photo: { base64: 'AAAA', mimeType: 'image/jpeg' },
+    },
   ]);
   render(<ReceiptDetailPage />);
 
@@ -1078,8 +1232,14 @@ it('leaves the TOOLBAR session asking for no photograph, because it writes nothi
     fireEvent.click(await screen.findByTestId('receipt-detail-scan-items'));
   });
 
-  // Asking a shopper to photograph a package for a record that is never
-  // written would spend their time for nothing.
-  expect(mockScanBarcodes).toHaveBeenCalledWith();
-  expect(mockRecordScan).not.toHaveBeenCalled();
+  // The read-only version deliberately asked for none: a session that wrote
+  // nothing had no use for a picture. A session that writes a product record
+  // is exactly the session whose photograph is worth taking, so the question
+  // goes in - and the picture reaches the record.
+  expect(typeof mockScanBarcodes.mock.calls[0][0]).toBe('function');
+  await waitFor(() => expect(mockRecordScan).toHaveBeenCalledTimes(1));
+  expect(mockRecordScan.mock.calls[0][3].photoData).toEqual({
+    base64: 'AAAA',
+    mimeType: 'image/jpeg',
+  });
 });

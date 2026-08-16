@@ -47,33 +47,36 @@
  * remembered or guessed.
  *
  * WHERE TO START (barcode identity D.5): a read-mode row whose line the server
- * ranked as worth a scan carries a quiet "Worth scanning" mark. It is an
- * addition and never a restriction - no row is hidden, disabled or reordered by
- * it (strategy 6.6) - and the ranking behind it is built from deterministic
- * signals, never from the model's own confidence about the parse (R16).
+ * ranked as worth a scan, and whose identity nobody has confirmed, carries a
+ * quiet icon saying the name is our guess. It is an addition and never a
+ * restriction - no row is hidden, disabled or reordered by it (strategy 6.6) -
+ * and the ranking behind it is built from deterministic signals, never from the
+ * model's own confidence about the parse (R16).
  */
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
   IonButton,
   IonCheckbox,
+  IonIcon,
   IonInput,
   IonNote,
   IonSelect,
 } from '@ionic/react';
+import { alertOutline, imageOutline } from 'ionicons/icons';
 import type {
   ReceiptLineItem,
   ReceiptProductRecord,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import FieldLabel from '@/core/components/FieldLabel';
 import {
-  byLineName,
   collapseMembers,
-  collapseReceiptLines,
   groupDisplay,
   memberAmount,
+  receiptRows,
   resolveScan,
   type CollapsedReceiptLine,
+  type DisplayLine,
   type GroupMemberEntry,
 } from '../utils/collapseReceiptLines';
 import { computeTaxAllocation } from '../utils/taxAllocation';
@@ -151,9 +154,6 @@ export interface ReceiptLinePatch {
   tot?: number;
   ded?: boolean;
 }
-
-/** A detail line with its display name resolved (raw text as the fallback). */
-type DisplayLine = ReceiptLineItem & { nm: string };
 
 /**
  * The edit-mode wiring, DELEGATED from `ReceiptAssociation` (which owns the
@@ -267,27 +267,12 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // un-itemized receipt simply has no line-items surface.
   if (lines.length === 0) return null;
 
-  // Display lines always carry a name (the printed raw text when the parser
-  // produced no normalized name), so no row ever falls back to a bare "Item".
-  const displayLines: DisplayLine[] = lines.map((l) => ({
-    ...l,
-    nm: l.nm ?? l.raw,
-  }));
-  const productLines = displayLines.filter((l) => !l.disc);
-  const reductionLines = displayLines.filter((l) => l.disc);
-
-  // Alphabetical canonical groups (D14b): sort by product identity, then
-  // collapse per canonical. Reductions are not mappable, so they collapse per
-  // printed line (identical duplicates merge) and list after the products,
-  // the way a receipt prints its discounts.
-  const productGroups = collapseReceiptLines(
-    [...productLines].sort(byLineName),
-    'product',
-  );
-  const reductionGroups = collapseReceiptLines(
-    [...reductionLines].sort(byLineName),
-    'printed',
-  );
+  // The row model - named display lines, alphabetical canonical groups (D14b),
+  // reductions collapsed per printed line - is SHARED with the detail page,
+  // which matches a scanned barcode against these same rows. Building it here
+  // would let the two drift, and a barcode would then attach to a row nobody
+  // is looking at.
+  const { productGroups, reductionGroups, lineById } = receiptRows(lines);
 
   const dedLineIds = new Set(
     lines.filter((l) => l.ded && !l.disc).map((l) => l.id),
@@ -317,32 +302,65 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // handed back, a line nothing remembers, money that does not multiply out, a
   // costly line - and NEVER from the model's own confidence about the parse.
   //
-  // THE MARK GUIDES, IT NEVER GATES (strategy 6.6). It adds a word to a row and
+  // THE MARK GUIDES, IT NEVER GATES (strategy 6.6). It adds a glyph to a row and
   // takes nothing away: every row keeps its tap, its scan and its edit controls,
   // and the list keeps its own order. An unmarked line is not "trusted" either -
-  // it is one nothing fired on - which is why the mark says where a scan pays
-  // rather than which names look wrong.
+  // it is one nothing fired on.
+  //
+  // IT IS AN ICON, NOT A LABELLED CHIP. The signal fires on most lines of a
+  // receipt nobody has scanned yet, and a bordered two-word pill repeated down
+  // every row reads as an alarm about the whole list rather than as a note
+  // about one name. The icon carries the same meaning in its tooltip and its
+  // accessible name, at a weight the row can hold.
+  //
+  // A BARE EXCLAMATION MARK (`alertOutline`), chosen against three glyphs that
+  // are already spoken for: the question mark and the information circle are
+  // the help affordance beside a form label, and sparkles is this app's sign
+  // for "a model produced this" - one glyph cannot carry two meanings. The two
+  // ENCLOSED exclamations are spoken for too (`alertCircleOutline` and
+  // `warningOutline` mark errors), which is why this is the bare one.
+  //
+  // IT STAYS MEDIUM, NEVER DANGER. The colour is what separates this from the
+  // error glyphs it resembles: strategy 6.6 says the mark may guide effort and
+  // never gate it, and a name we have not confirmed is not an error - it is a
+  // line nobody has scanned yet.
+  //
+  // A CONFIRMED LINE IS NEVER MARKED, whatever the ranking says. Two of the
+  // server's signals - a costly line, and money that does not multiply out -
+  // fire on a line whose identity a person already established, and a mark
+  // that says "we guessed this" over a package YOU scanned is simply false.
+  // Confirmed is the same pair of facts the ranking itself reads for
+  // `hasMemoryEntry`: the budget's remembered name for the line (`rem`) or a
+  // trade-item record standing behind it, both acts a person performed.
+  const confirmedLineIds = new Set(
+    lines
+      .filter((l) => l.rem === true || productByLineId?.has(l.id))
+      .map((l) => l.id),
+  );
   const hintedLineIds = new Set(
     lines
-      .filter((l) => !l.disc && scanHintLineNos?.has(l.line))
+      .filter(
+        (l) =>
+          !l.disc &&
+          scanHintLineNos?.has(l.line) &&
+          !confirmedLineIds.has(l.id),
+      )
       .map((l) => l.id),
   );
   const scanHintMark = (ids: readonly string[] | null) =>
     ids?.some((id) => hintedLineIds.has(id)) ? (
-      <span
-        className="receipt-line-items__chip receipt-line-items__chip--hint"
+      <IonIcon
+        className="receipt-line-items__guess"
+        icon={alertOutline}
         data-testid="scan-hint"
-        title="Scanning this package is worth the most here. Every line can be scanned and edited, marked or not."
-      >
-        Worth scanning
-      </span>
+        aria-label="Name not confirmed"
+        title="We read this name off the receipt, so it is our best guess. Scan the package to confirm it."
+      />
     ) : null;
 
   // The collapse helper types `group.lines` as the mapping-only `ProposedLine`;
   // the card's edit controls need the full detail row (its `line` number, raw
   // text, and `ded` flag), so resolve members from the display lines by id.
-  const lineById = new Map(displayLines.map((l) => [l.id, l]));
-
   // A read-mode row is a control: it keeps its own markup (what it does is a
   // modal or a camera, so nothing here needs a button of its own) and gains the
   // keyboard equivalent a pointer-only handler would deny.
@@ -492,11 +510,16 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         decoding="async"
       />
     ) : (
+      // No photo: the slot still shows a picture - the default one - inside its
+      // own outline, so an empty slot reads as "no photo yet" rather than as a
+      // filled grey block sitting where a product should be.
       <span
         className="receipt-line-items__thumb receipt-line-items__thumb--empty"
         data-testid={`line-thumb-${key}`}
         aria-hidden="true"
-      />
+      >
+        <IonIcon icon={imageOutline} />
+      </span>
     );
   };
 
@@ -532,7 +555,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     return (
       <li
         key={g.key}
-        className="receipt-line-items__row"
+        className="receipt-line-items__row receipt-line-items__row--view"
         data-testid={`line-group-${g.key}`}
       >
         <div
@@ -552,15 +575,19 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
               !reduction && !d.showMembers ? g.ids : null,
             )}
             <span className="receipt-line-items__namechip">
+              {/* The mark sits INSIDE the name, not beside the mapping chip:
+                  it is a note about this name, and the name's own column
+                  restacks below a card width (see the @container rule), which
+                  would otherwise drop a lone glyph onto a line of its own.
+                  Only when the head IS the row - a head that shows member rows
+                  spans every product the canonical collapsed, so the mark
+                  belongs on the member it describes, the same rule the
+                  thumbnail and the scan target already follow. */}
               <span className="receipt-line-items__canonical">
                 {d.displayLabel}
+                {scanHintMark(!reduction && !d.showMembers ? g.ids : null)}
               </span>
               {statusChip}
-              {/* Only when the head IS the row. A head that shows member rows
-                  spans every product the canonical collapsed, so the mark
-                  belongs on the member it describes - the same rule the
-                  thumbnail and the scan target already follow. */}
-              {scanHintMark(!reduction && !d.showMembers ? g.ids : null)}
             </span>
           </span>
           <span className="receipt-line-items__amt">

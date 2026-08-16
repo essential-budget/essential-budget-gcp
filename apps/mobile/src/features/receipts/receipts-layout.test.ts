@@ -59,7 +59,16 @@ it('sizes the read-mode line thumbnail to the row, and colours it from the theme
   expect(thumb).toContain('height: $r-line-thumb');
   expect(thumb).not.toContain('$r-control-height');
 
+  // Every slot is framed, so a photo and an empty slot are the same box.
+  expect(thumb).toContain('border: 1px solid');
+  // ...and the frame sits inside the token size rather than adding to it.
+  expect(thumb).toContain('box-sizing: border-box');
+
   const empty = block('.receipt-line-items__thumb--empty');
+  // An outline holding the default picture, NOT a filled grey block: a column
+  // of fills reads as content that failed to load.
+  expect(empty).not.toContain('background');
+  expect(empty).toContain('display: flex');
   // Theme variables only: no hex, no rgb() literal, and no --ion-color-step-N
   // (undefined in default light mode, which would void the whole declaration).
   expect(empty).toContain('var(--ion-color-medium-rgb)');
@@ -67,25 +76,40 @@ it('sizes the read-mode line thumbnail to the row, and colours it from the theme
   expect(empty).not.toMatch(/--ion-color-step-/);
 });
 
-// The "Worth scanning" chip (barcode identity D.5/D.6, R16). D.5 shipped the
-// mark with no rule of its own, so the modifier existed only in the markup.
-// Unit tests render no styles, so - like the thumbnail above - the two things
-// that decide whether this mark reads as guidance rather than as an alarm are
-// asserted on the stylesheet source.
-it('gives the scan-hint chip the quiet outline treatment, from the theme (D.6, R16)', () => {
-  const start = scss.indexOf('&--hint {');
-  expect(start, '"&--hint" exists in receipts.scss').toBeGreaterThan(-1);
-  // It is a modifier OF the chip, so it inherits the shared pill geometry
-  // rather than restating it.
-  expect(start).toBeGreaterThan(scss.indexOf('.receipt-line-items__chip {'));
-  const hint = scss.slice(start, scss.indexOf('}', start));
+// A read row is as tall as its leading thumbnail, so without a gap between the
+// head and its member rows the pictures stack edge to edge - the exact defect
+// the screenshot of D.2 showed. Styles are not rendered in unit tests, so the
+// gap is asserted on the source like the rules above.
+it('separates the read rows inside a group, so stacked thumbnails never touch (D.2, R17)', () => {
+  const viewRow = block('.receipt-line-items__row--view');
+  expect(viewRow).toContain('flex-direction: column');
+  expect(viewRow).toContain('gap: $r-space-1');
+  // Smaller than the list's between-group gap, so a group still reads as one
+  // block rather than as loose rows.
+  expect(block('.receipt-line-items__list')).toContain('gap: $r-space-2');
+});
 
-  // Medium, and outlined like "Your name": quiet on purpose. A hint that
-  // shouted would gate by volume what strategy 6.6 says must only guide.
-  expect(hint).toContain('color: var(--ion-color-medium)');
-  expect(hint).toContain('border: 1px solid var(--ion-color-medium)');
+// The "your name is our guess" mark (barcode identity D.5/D.6, R16). It was a
+// labelled chip and is now an icon: the signal fires on most lines of an
+// unscanned receipt, and a bordered two-word pill repeated down every row read
+// as an alarm about the whole list. Unit tests render no styles, so the two
+// things that decide whether this mark reads as guidance rather than as an
+// alarm are asserted on the stylesheet source.
+it('gives the guess mark the quiet icon treatment, from the theme (D.6, R16)', () => {
+  // The retired chip modifier is gone rather than left behind as dead style.
+  expect(scss).not.toContain('&--hint');
+
+  const guess = block('.receipt-line-items__guess');
+  // Medium, and no pill of its own: quiet on purpose. A mark that shouted
+  // would gate by volume what strategy 6.6 says must only guide.
+  expect(guess).toContain('color: var(--ion-color-medium)');
+  expect(guess).not.toContain('border');
+  expect(guess).not.toContain('background');
+  // Sized in em, so one rule tracks both the group head's type size and the
+  // smaller member row's instead of drifting against one of them.
+  expect(guess).toMatch(/font-size: [\d.]+em/);
   // Theme variables only: no hex, and no --ion-color-step-N (undefined in
   // default light mode, which would void the whole declaration).
-  expect(hint).not.toMatch(/#[0-9a-f]{3}/i);
-  expect(hint).not.toMatch(/--ion-color-step-/);
+  expect(guess).not.toMatch(/#[0-9a-f]{3}/i);
+  expect(guess).not.toMatch(/--ion-color-step-/);
 });

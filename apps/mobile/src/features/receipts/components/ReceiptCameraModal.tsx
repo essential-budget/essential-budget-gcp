@@ -79,6 +79,7 @@ import {
   enableContinuousFocus,
   type CapturedStill,
 } from '../utils/cameraCapture';
+import { preparePackagePhoto } from '../utils/encodeJpeg';
 import {
   cropBlob,
   isFullCrop,
@@ -731,7 +732,17 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     try {
       const v = videoRef.current;
       if (!v) throw new Error('The preview is not on screen');
-      settleFrontPhoto(await blobToBase64(await captureStill(v)));
+      // DOWNSCALED BEFORE IT LEAVES THE CAMERA. The capture is the whole
+      // preview frame off a stream asked for at 4096px, encoded at quality
+      // 0.95, so on a phone with a good camera it is several megabytes - and
+      // the photograph travels in the SAME request as the barcode facts, whose
+      // route caps it at 1_900_000 base64 characters. Sent raw, an oversized
+      // picture does not merely fail to upload: it 400s the write, and the
+      // barcode is not attached either. The shopper would lose the scan they
+      // took the photograph for.
+      settleFrontPhoto(
+        await preparePackagePhoto(await blobToBase64(await captureStill(v))),
+      );
     } catch {
       settleFrontPhoto(null);
     } finally {

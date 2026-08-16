@@ -1,7 +1,7 @@
 {
   "name": "@my-eb-app/mobile",
   "private": true,
-  "version": "1.9.1152",
+  "version": "1.9.1160",
   "type": "module",
   "scripts": {
     "web": "vite",

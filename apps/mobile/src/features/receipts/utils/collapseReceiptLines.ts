@@ -28,7 +28,10 @@
  * member), so collapsing never reshuffles the list the caller passed in.
  */
 
-import type { ProposedLine } from '@my-eb-app/shared/schemas/budget-tracker';
+import type {
+  ProposedLine,
+  ReceiptLineItem,
+} from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   computeGtinCheckDigit,
   isGtinCheckDigitValid,
@@ -325,6 +328,56 @@ export function printedCodeMatchesGtin(
     return asPrinted === scanned;
   }
   return derivedGtinsFor(printed).includes(scanned);
+}
+
+/**
+ * A receipt line as the rows render it: a name is ALWAYS present, because a
+ * line the parser named nothing for still has to be a row somebody can read
+ * and point at. The printed text stands in for it.
+ */
+export type DisplayLine = ReceiptLineItem & { nm: string };
+
+/** One receipt's lines, in the shape every surface that shows rows needs. */
+export interface ReceiptRows {
+  /** Every line, named (see `DisplayLine`), in the order handed in. */
+  displayLines: DisplayLine[];
+  /** Alphabetical canonical product groups (D14b) - the rows a scan lands on. */
+  productGroups: CollapsedReceiptLine[];
+  /** Discounts, collapsed per printed line; never a scan target. */
+  reductionGroups: CollapsedReceiptLine[];
+  /** Every line by id, which is what `resolveScan` reads printed codes from. */
+  lineById: Map<string, DisplayLine>;
+}
+
+/**
+ * Build one receipt's row model: the groups the line-items card renders AND
+ * the rows a scan can land on.
+ *
+ * IT IS ONE FUNCTION BECAUSE THOSE TWO MUST BE THE SAME ROWS. The card shows
+ * the groups and the detail page matches a scanned barcode against them, and
+ * if either rebuilt the model on its own - a different sort, a different
+ * collapse mode, discounts left in - a barcode would attach to a row the user
+ * is not looking at, or fail to attach to the one they are. The rule that
+ * discounts never take part is here for the same reason: a coupon has no
+ * package to scan.
+ */
+export function receiptRows(lines: readonly ReceiptLineItem[]): ReceiptRows {
+  const displayLines: DisplayLine[] = lines.map((l) => ({
+    ...l,
+    nm: l.nm ?? l.raw,
+  }));
+  return {
+    displayLines,
+    productGroups: collapseReceiptLines(
+      displayLines.filter((l) => !l.disc).sort(byLineName),
+      'product',
+    ),
+    reductionGroups: collapseReceiptLines(
+      displayLines.filter((l) => l.disc).sort(byLineName),
+      'printed',
+    ),
+    lineById: new Map(displayLines.map((l) => [l.id, l])),
+  };
 }
 
 /** Which lines one scan resolved, and the collapsed row it landed on. */

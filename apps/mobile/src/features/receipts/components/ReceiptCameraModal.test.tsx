@@ -18,6 +18,7 @@ const {
   mockSelectBarcodeDecoder,
   mockDecode,
   mockApiRequest,
+  mockPreparePackagePhoto,
 } = vi.hoisted(() => ({
   mockCaptureStill: vi.fn(),
   mockBlobToBase64: vi.fn(),
@@ -28,8 +29,16 @@ const {
   mockSelectBarcodeDecoder: vi.fn(),
   mockDecode: vi.fn(),
   mockApiRequest: vi.fn(),
+  mockPreparePackagePhoto: vi.fn(),
 }));
 
+// The downscale a front-of-package photograph takes before upload. Mocked so
+// the WIRING is assertable: the util has its own tests, but nothing else
+// catches its call being dropped, and dropping it 400s the barcode write on
+// any phone with a good camera.
+vi.mock('../utils/encodeJpeg', () => ({
+  preparePackagePhoto: mockPreparePackagePhoto,
+}));
 vi.mock('../utils/cameraCapture', () => ({
   captureStill: mockCaptureStill,
   blobToBase64: mockBlobToBase64,
@@ -197,6 +206,9 @@ beforeEach(() => {
   mockBlobToBase64
     .mockReset()
     .mockResolvedValue({ base64: 'AAAA', mimeType: 'image/jpeg' });
+  mockPreparePackagePhoto
+    .mockReset()
+    .mockResolvedValue({ base64: 'SMALLER', mimeType: 'image/jpeg' });
   mockFocusAt.mockReset().mockResolvedValue(true);
   mockGetUserMedia.mockReset().mockResolvedValue(fakeStream());
   mockCropBlob.mockReset().mockResolvedValue(new Blob(['cropped']));
@@ -650,8 +662,18 @@ it('asks a NEW product for the front of the package, and the still rides out wit
   await act(async () => {
     fireEvent.click(done);
   });
+  // DOWNSCALED ON THE WAY OUT, and it is the prepared bytes that ride with the
+  // barcode, never the raw capture. The capture is a whole frame off a stream
+  // asked for at 4096px at quality 0.95; the route that receives it caps the
+  // photograph at 1_900_000 base64 characters AND carries the barcode facts in
+  // the same request, so a raw capture does not just fail to upload - it takes
+  // the scan down with it.
+  expect(mockPreparePackagePhoto).toHaveBeenCalledWith({
+    base64: 'AAAA',
+    mimeType: 'image/jpeg',
+  });
   expect(onScanResult).toHaveBeenCalledWith([
-    { ...BARCODE_A, photo: { base64: 'AAAA', mimeType: 'image/jpeg' } },
+    { ...BARCODE_A, photo: { base64: 'SMALLER', mimeType: 'image/jpeg' } },
   ]);
 }, 25000);
 

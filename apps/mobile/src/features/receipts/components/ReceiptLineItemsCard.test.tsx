@@ -58,6 +58,14 @@ vi.mock('@ionic/react', () => ({
       {children}
     </button>
   ),
+  IonIcon: (p: any) => (
+    <span
+      data-testid={p['data-testid']}
+      className={p.className}
+      aria-label={p['aria-label']}
+      title={p.title}
+    />
+  ),
   IonInput: (p: any) => (
     <input
       aria-label={p['aria-label']}
@@ -1025,8 +1033,12 @@ it('gives every read-mode row a leading thumbnail, showing the photo the caller 
   const photo = screen.getByTestId('line-thumb-group-u1');
   expect(photo.tagName).toBe('IMG');
   expect(photo.getAttribute('src')).toBe('blob:mystery-front.jpg');
-  // ...and a row with no photo of its own keeps an empty slot, not an image.
-  expect(screen.getByTestId('line-thumb-line-m1').tagName).not.toBe('IMG');
+  // ...and a row with no photo of its own keeps an empty slot, not an image:
+  // the outlined placeholder holding the default picture.
+  const slot = screen.getByTestId('line-thumb-line-m1');
+  expect(slot.tagName).not.toBe('IMG');
+  expect(slot.className).toContain('receipt-line-items__thumb--empty');
+  expect(slot.querySelector('ion-icon, span')).not.toBeNull();
   // A head standing for several printed lines is not one package, so it shows
   // no photo even where its members have one.
   expect(screen.getByTestId('line-thumb-group-t1').tagName).not.toBe('IMG');
@@ -1060,41 +1072,73 @@ it('gives an edit-mode row no thumbnail at all: its controls leave no room (R17)
 // proves the mark reaches both row shapes.
 const HINTED = new Set([2, 7]);
 
+// The mark is an ICON, so every assertion here goes through its test id and
+// its accessible name rather than through row text: a glyph contributes no
+// text content to the row it sits in.
+const marked = (row: Element | null) =>
+  row!.querySelector('[data-testid="scan-hint"]');
+
 it('marks the lines a scan would pay for, and only those (D.5, R16)', () => {
   renderCard({ scanHintLineNos: HINTED });
 
-  const marks = screen.getAllByText('Worth scanning');
+  const marks = screen.getAllByTestId('scan-hint');
   expect(marks).toHaveLength(2);
 
   // The head-as-row case: the mark sits in the row for MYSTERY ITEM.
-  const mysteryRow = screen.getByTestId('line-group-u1');
-  expect(mysteryRow.textContent).toContain('Worth scanning');
+  expect(marked(screen.getByTestId('line-group-u1'))).not.toBeNull();
 
   // The member-row case: inside the tissue group it is Face Tissue's row that
   // carries it, not its sibling GV Tissue 250 and not the canonical head.
   const tissueRow = screen
     .getByText('Face Tissue')
     .closest('.receipt-line-items__viewline');
-  expect(tissueRow!.textContent).toContain('Worth scanning');
+  expect(marked(tissueRow)).not.toBeNull();
   const sibling = screen
     .getByText('GV Tissue 250')
     .closest('.receipt-line-items__viewline');
-  expect(sibling!.textContent).not.toContain('Worth scanning');
+  expect(marked(sibling)).toBeNull();
 
   // An unranked line (milk, line 3) carries nothing. Silence is not a claim
-  // that its name is right, which is why the mark's own words are about payoff.
-  const milkRow = screen.getByTestId('line-group-m1');
-  expect(milkRow.textContent).not.toContain('Worth scanning');
-  expect(marks[0].getAttribute('title')).toContain(
-    'Every line can be scanned and edited',
-  );
+  // that its name is right; it is a line nothing fired on.
+  expect(marked(screen.getByTestId('line-group-m1'))).toBeNull();
+
+  // A glyph says nothing on its own: what it means has to reach a screen
+  // reader by name and a pointer by tooltip, or the mark is decoration.
+  expect(marks[0].getAttribute('aria-label')).toBe('Name not confirmed');
+  expect(marks[0].getAttribute('title')).toContain('our best guess');
+});
+
+// Two of the server's signals - a costly line, and money that does not multiply
+// out - fire on a line whose identity a person ALREADY established. Saying "we
+// guessed this name" over a package the owner scanned is false, so a confirmed
+// line is never marked however it ranked.
+it('never marks a line whose identity is already confirmed (D.5, R4)', () => {
+  // MYSTERY ITEM (line 2) is ranked, and both ways of confirming it suppress
+  // the mark: the budget's remembered name for the line...
+  const remembered = renderCard({
+    scanHintLineNos: HINTED,
+    lines: fixture.map((l) => (l.line === 2 ? { ...l, rem: true } : l)),
+  });
+  expect(marked(screen.getByTestId('line-group-u1'))).toBeNull();
+  // ...and its sibling, still ranked and still unconfirmed, keeps its mark, so
+  // this is the line's own state and not the whole list going quiet.
+  expect(screen.getAllByTestId('scan-hint')).toHaveLength(1);
+  remembered.unmount();
+
+  // ...and a trade-item record standing behind it (what a scan writes).
+  renderCard({
+    scanHintLineNos: HINTED,
+    productByLineId: new Map([['u1', TYPED_RECORD]]),
+  });
+  expect(marked(screen.getByTestId('line-group-u1'))).toBeNull();
+  expect(screen.getAllByTestId('scan-hint')).toHaveLength(1);
 });
 
 it('shows nothing when the caller supplied no ranking (D.5)', () => {
   // The prop is absent until the read path hands it over; the card then renders
   // exactly as it did before, with no mark anywhere.
   renderCard();
-  expect(screen.queryByText('Worth scanning')).toBeNull();
+  expect(screen.queryByTestId('scan-hint')).toBeNull();
 });
 
 it('guides effort without gating it: an UNMARKED row is still fully scannable (6.6)', async () => {
@@ -1106,7 +1150,7 @@ it('guides effort without gating it: an UNMARKED row is still fully scannable (6
 
   fireEvent.click(screen.getByTestId('scan-item'));
   const unmarked = screen.getByRole('button', { name: 'Scan avocados' });
-  expect(unmarked.textContent).not.toContain('Worth scanning');
+  expect(marked(unmarked)).toBeNull();
   fireEvent.click(unmarked);
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['a1', 'a2']);
@@ -1131,5 +1175,5 @@ it('reorders and hides nothing: the list is the same rows in the same order (6.6
 
 it('marks no row in edit mode: scanning is a read-mode act (D.5, B16)', () => {
   renderCard({ edit: makeEdit(), scanHintLineNos: HINTED });
-  expect(screen.queryByText('Worth scanning')).toBeNull();
+  expect(screen.queryByTestId('scan-hint')).toBeNull();
 });

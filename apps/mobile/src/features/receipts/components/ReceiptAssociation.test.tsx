@@ -100,7 +100,16 @@ vi.mock('@/core/hooks/useAppToast', () => ({
 }));
 vi.mock('@ionic/react', () => ({
   IonSpinner: (p: any) => <div data-testid={p['data-testid'] ?? 'spinner'} />,
-  IonIcon: (p: any) => <span className={p.className} aria-hidden="true" />,
+  // Forwards the test id and the accessible name: some icons here ARE the
+  // mark (the "our guess" glyph on a line row), not decoration.
+  IonIcon: (p: any) => (
+    <span
+      className={p.className}
+      data-testid={p['data-testid']}
+      aria-label={p['aria-label']}
+      aria-hidden={p['aria-label'] ? undefined : 'true'}
+    />
+  ),
   IonButton: ({ children, disabled, onClick, ...rest }: any) => (
     <button
       disabled={disabled}
@@ -2003,16 +2012,21 @@ it('marks the lines the detail read ranked, and only those (D.6, R16)', () => {
     />,
   );
 
-  // Exactly one row is marked, and it is the ranked one.
-  expect(screen.getAllByText('Worth scanning')).toHaveLength(1);
-  expect(screen.getByTestId('line-group-l-2').textContent).toContain(
-    'Worth scanning',
-  );
+  // Exactly one row is marked, and it is the ranked one. The mark is a glyph,
+  // so it is found by test id rather than by row text.
+  expect(screen.getAllByTestId('scan-hint')).toHaveLength(1);
+  expect(
+    screen
+      .getByTestId('line-group-l-2')
+      .querySelector('[data-testid="scan-hint"]'),
+  ).not.toBeNull();
   // The unranked row carries nothing. Silence is not a claim that its name is
   // right; it is a line nothing fired on.
-  expect(screen.getByTestId('line-group-l-1').textContent).not.toContain(
-    'Worth scanning',
-  );
+  expect(
+    screen
+      .getByTestId('line-group-l-1')
+      .querySelector('[data-testid="scan-hint"]'),
+  ).toBeNull();
   // ...and it loses NOTHING for being unmarked: it is still rendered, still in
   // the list's own order, still with its price and its tap target (strategy
   // 6.6 - the hint guides effort, it never gates it).
@@ -2151,6 +2165,6 @@ it('renders every row unmarked when the detail ranked nothing (D.6)', () => {
       ])}
     />,
   );
-  expect(screen.queryByText('Worth scanning')).toBeNull();
+  expect(screen.queryByTestId('scan-hint')).toBeNull();
   expect(screen.getAllByTestId(/^line-group-/)).toHaveLength(2);
 });

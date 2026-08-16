@@ -660,7 +660,7 @@ const ReceiptReviewContent = forwardRef<
               // And the ranking moves with them too: a name typed into the
               // editor is a person confirming that line, so the server stops
               // ranking it. Re-reading the rows without re-reading the hints
-              // would leave "Worth scanning" on a line just resolved.
+              // would leave the "our guess" mark on a line just resolved.
               setScanHintLineNos(toScanHintLineNos(d.scanHints));
             })
             .catch(() => {});

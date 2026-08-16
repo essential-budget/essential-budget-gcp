@@ -425,6 +425,17 @@
   min-width: 0;
 }
 
+// A read group: the head row over its member rows. Each row is as tall as its
+// leading thumbnail (24px against ~19-22px of text), so with no gap the
+// pictures stack edge to edge and the list reads as one grey strip. The gap is
+// smaller than the list's own between-group gap, so a group still reads as one
+// block.
+.receipt-line-items__row--view {
+  display: flex;
+  flex-direction: column;
+  gap: $r-space-1;
+}
+
 // The read-only head (canonical + mapping badge + subtotal) and member rows use
 // the SAME Product | Price | Ded grid as the edit rows and the column header, so
 // all three line up.
@@ -471,20 +482,35 @@
 
 // The thumbnail itself: the front-of-package photo a scan stored for this trade
 // item (C.2). Small on purpose (see $r-line-thumb): the row's height is set by
-// its text, and the picture rides it.
+// its text, and the picture rides it. The hairline frame is on the SHARED
+// class, so a photo and an empty slot are the same box in the same column - a
+// pale package on a pale card would otherwise float with no edge at all.
+// `border-box` keeps that frame inside the token size instead of adding to it.
 .receipt-line-items__thumb {
+  box-sizing: border-box;
   width: $r-line-thumb;
   height: $r-line-thumb;
   flex-shrink: 0;
+  border: 1px solid rgba(var(--ion-color-medium-rgb), 0.3);
   border-radius: $r-radius-sm;
   object-fit: cover;
 }
 
 // No photo for this row, or a head that stands for several products: the slot
 // still occupies its space, so every name in the list starts at ONE left edge
-// instead of stepping in and out as photos arrive.
+// instead of stepping in and out as photos arrive. It is an OUTLINE holding the
+// default picture, never a filled block: a column of grey fills reads as
+// content that failed to load, while an outlined placeholder reads as the empty
+// slot it is.
 .receipt-line-items__thumb--empty {
-  background: rgba(var(--ion-color-medium-rgb), 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(var(--ion-color-medium-rgb), 0.65);
+
+  ion-icon {
+    font-size: 14px;
+  }
 }
 
 // First column of the head: the canonical name with its mapping badge. On a wide
@@ -597,20 +623,36 @@
     background: rgba(var(--ion-color-medium-rgb), 0.12);
     border: 1px solid transparent;
   }
+}
 
-  // "Worth scanning": where a barcode scan would pay the most (D.5, R16).
-  //
-  // Deliberately the QUIETEST chip on the row, and the same outline treatment
-  // as "Your name" above rather than the filled treatment the status chips
-  // use. Two reasons: it is guidance about effort, not a state of the line, so
-  // it must not read as a warning about the name beside it; and it is the one
-  // chip that can sit next to another (a mapped row can also be worth
-  // scanning), where two filled pills would fight. Medium, because a hint that
-  // shouted would be gating by volume what strategy 6.6 says must only guide.
-  &--hint {
-    color: var(--ion-color-medium);
-    border: 1px solid var(--ion-color-medium);
-  }
+// "This name is our guess": the row's line was ranked worth a scan and nobody
+// has confirmed its identity (D.5, R16).
+//
+// AN ICON RATHER THAN A CHIP, because of how often it is right: on a receipt
+// nobody has scanned yet the signal fires on most lines, and a bordered
+// two-word pill repeated down every row reads as an alarm about the whole list.
+// A glyph at the row's own type size, in medium, sits beside the name at the
+// weight a note about one name deserves - and strategy 6.6 is explicit that
+// this may only guide effort, never gate it, so it must not shout.
+//
+// The glyph is a BARE exclamation mark (`alertOutline`), never a question mark
+// or an information circle (the help affordance beside a form label), never
+// sparkles (this app's sign for "a model produced this"), and never one of the
+// ENCLOSED exclamations (`alertCircleOutline` and `warningOutline` mark
+// errors). Medium is what holds it apart from the error glyphs it resembles:
+// an unconfirmed name is not an error, so it must never take a danger colour.
+//
+// It rides the text rather than the row: sized in `em` so it tracks whichever
+// row carries it (a group head's 1rem or a member row's $r-text-sub), and
+// baseline-adjusted so it sits with the words instead of on top of them.
+.receipt-line-items__guess {
+  flex-shrink: 0;
+  margin-inline-start: $r-space-1;
+  // A bare exclamation is a NARROW glyph, so it carries a little more size
+  // than a full-width icon would need to read at the same weight.
+  font-size: 1.15em;
+  color: var(--ion-color-medium);
+  vertical-align: -0.15em;
 }
 
 // ---- Edit mode: the folded-in mapping + line editors (Track 3 fold) --------
@@ -1116,6 +1158,27 @@
 }
 
 .receipt-event-picker__more {
+  display: block;
+  width: 100%;
+  padding: $r-space-2;
+  background: transparent;
+  border: none;
+  color: var(--ion-color-primary);
+  font-size: $r-text-sub;
+  text-align: center;
+  cursor: pointer;
+}
+
+// The scan-target picker ("which item did you scan?"): the same treatment as
+// the event picker above, because they are the same kind of dialog - a list of
+// the receipt's own rows, chosen by one tap.
+.receipt-scan-target__amount {
+  display: block;
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+.receipt-scan-target__skip {
   display: block;
   width: 100%;
   padding: $r-space-2;
