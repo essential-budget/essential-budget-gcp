@@ -394,29 +394,6 @@ export const ThemeDataRawSchema = z.object({
   dark: ThemeVariantRawSchema,
 });
 
-export const FEATURE_AVAILABILITY = {
-  free: {
-    createThemes: true,
-    generateColors: false,
-    byoaiColors: true,
-    generateIcons: false,
-    uploadIcons: true,
-    useTemplates: true,
-    useCommunityThemes: true,
-    publishThemes: false,
-  },
-  premium: {
-    createThemes: true,
-    generateColors: true,
-    byoaiColors: true,
-    generateIcons: true,
-    uploadIcons: true,
-    useTemplates: true,
-    useCommunityThemes: true,
-    publishThemes: true,
-  },
-};
-
 // =====================================================
 // Theme Backup Schema (for export/import)
 // =====================================================

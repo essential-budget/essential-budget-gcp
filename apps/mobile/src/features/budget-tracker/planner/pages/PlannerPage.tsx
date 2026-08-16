@@ -861,10 +861,10 @@ const PlannerPage: React.FC = () => {
           budgetId={selectedBudgetId || ''}
           budgetAccounts={accounts}
           plannerFlowEvents={filteredPlannerEvents}
-          // Must be the budget's own Plaid-data flag, NOT usePlaidAccess's
-          // canUsePlaid (which is premium AND plaid): the dialog uses this to
-          // refuse Bring Your Own AI on bank-derived data, and a premium-gated
-          // signal would switch that refusal off for free users.
+          // The budget's own Plaid-data flag, NOT usePlaidAccess's canUsePlaid
+          // (which is premium AND plaid): the dialog combines it with live
+          // linkage and the subscription itself to decide between the bank
+          // pull and file upload.
           budgetHasPlaidData={selectedBudget?.plaid === true}
           accounts={accounts}
           categories={categories}

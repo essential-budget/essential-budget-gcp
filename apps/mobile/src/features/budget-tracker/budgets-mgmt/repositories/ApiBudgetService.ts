@@ -93,7 +93,6 @@ export class ApiBudgetService implements BudgetService {
     // Optional fields - only include if present
     if (budget.ddt !== undefined) updates.ddt = budget.ddt;
     if (budget.ai !== undefined) updates.ai = budget.ai;
-    if (budget.int !== undefined) updates.int = budget.int;
     if (budget.shrVis !== undefined) updates.shrVis = budget.shrVis;
     // Theme and Icon Set - nullable (null means "default")
     if (budget.thmId !== undefined) updates.thmId = budget.thmId;

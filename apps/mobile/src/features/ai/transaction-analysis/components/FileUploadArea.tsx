@@ -24,7 +24,6 @@ interface FileUploadAreaProps {
   accountNames: { [fileName: string]: string };
   budgetAccounts?: any[];
   mode: 'budget' | 'accounts' | 'planner';
-  useIntegratedAI: boolean;
   userIsPremium: boolean;
   isDragging: boolean;
   error?: string;
@@ -42,7 +41,6 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
   accountNames,
   budgetAccounts,
   mode,
-  useIntegratedAI,
   userIsPremium,
   isDragging,
   error,
@@ -85,11 +83,10 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
     }
   };
 
-  // The 600KB combined cap is enforced only when Integrated AI is actually in
-  // use, which needs the toggle AND Premium (see useFileHandling's
-  // `usingIntegratedAI`). Showing the remaining budget off the toggle alone
-  // told free users about a limit that does not apply to them.
-  const showsCombinedBudget = useIntegratedAI && userIsPremium;
+  // The 600KB combined cap is enforced only on the AI path, which is Premium
+  // (see useFileHandling). Showing the remaining budget to free users told
+  // them about a limit that does not apply to them.
+  const showsCombinedBudget = userIsPremium;
 
   return (
     <>

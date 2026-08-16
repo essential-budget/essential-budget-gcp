@@ -12,12 +12,10 @@
 const PREFIX = '[compare_budget.telemetry]';
 
 export type CompareBudgetSource = 'plaid' | 'file';
-export type CompareBudgetTier = 'integrated' | 'byoai';
 export type CompareBudgetPath = 'plaid-deterministic' | 'file-hybrid' | 'ai';
 
 export function recordCompareBudgetInvocation(payload: {
   source: CompareBudgetSource;
-  tier: CompareBudgetTier;
   path: CompareBudgetPath;
   hasResults: boolean;
   findingCounts: { new: number; update: number; removal: number };
@@ -28,7 +26,6 @@ export function recordCompareBudgetInvocation(payload: {
 
 export function recordAutoResolveInvocation(payload: {
   source: CompareBudgetSource | 'receipt';
-  tier: CompareBudgetTier;
   path: 'deterministic' | 'ai';
   matchCount: number;
   correlationId: string;

@@ -123,8 +123,8 @@ const aiTransactionMatchSchema = z
  * Empty matches are filtered out at the account level via transform
  */
 const aiFlowEventMatchLooseSchema = z.preprocess(
-  // Legacy alias: pre-rename payloads (recorded benchmark artifacts, an old
-  // BYOAI prompt's pasted response) carry `trk` where the wire now says `rng`.
+  // Legacy alias: pre-rename payloads (recorded benchmark artifacts) carry
+  // `trk` where the wire now says `rng`.
   (value) => {
     if (
       value !== null &&

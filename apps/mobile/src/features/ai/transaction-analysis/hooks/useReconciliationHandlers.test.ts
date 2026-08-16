@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { Flow, FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import {
   useReconciliationHandlers,
   handlePlannerResult,
@@ -103,9 +102,11 @@ describe('handlePlannerResult', () => {
       setError,
     );
     const [title, message, type] = ui.showInfo.mock.calls[0];
-    expect(title).toBe('Hash Verification Failed');
+    expect(title).toBe('Matches Could Not Be Applied');
     expect(type).toBe('warning');
-    expect(message).toContain('3 hash value(s)');
+    expect(message).toContain('3 match(es)');
+    // No copy-and-paste guidance: there is no prompt to regenerate.
+    expect(message).not.toMatch(/prompt|AI/);
   });
 });
 
@@ -150,9 +151,7 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
   return {
     mode: 'auto-resolve' as const,
     transactionSource: 'file' as const,
-    flows: [] as Flow[],
     budgetAccounts: [{ id: 'acct-1', nm: 'Checking' }],
-    plannerFlowEvents: [] as FlowEvent[],
     linkedPlaidAccountIds: [] as string[],
     file: {
       fileNames: ['a.csv'],
@@ -171,18 +170,11 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
       setError: vi.fn(),
     },
     ai: {
-      processAIResponse: vi.fn(),
       processTransactionMatching: vi.fn(),
       startAnalysis: vi.fn(),
-      generateAnalysisPrompt: vi.fn(),
       fetchPlaidTransactions: vi.fn(),
     },
-    workflow: {
-      goToPromptStep: vi.fn(),
-      setError: vi.fn(),
-      setValidationErrors: vi.fn(),
-      setPlannerError: vi.fn(),
-    },
+    workflow: { setError: vi.fn() },
     ...overrides,
   };
 }
@@ -190,86 +182,69 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
 describe('useReconciliationHandlers', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('generatePrompt (auto-resolve) builds a Flow-worded planner prompt over the scheduledItemEvents wire key', async () => {
-    const flowEvent = {
-      item: { id: 'flow-1', txHsh: [{ h: 'existing-hash' }] },
-      pos: 0,
-      nm: 'Rent',
-      amt: 150000,
-      dueOn: '2026-07-01T12:00:00.000Z',
-    } as unknown as FlowEvent;
-    const config = makeConfig({ plannerFlowEvents: [flowEvent] });
+  it('auto-resolve on the file path runs the matcher over the uploaded file', async () => {
+    const config = makeConfig();
     const { result } = renderHook(() => useReconciliationHandlers(config));
 
     await act(async () => {
-      await result.current.generatePrompt();
+      await result.current.runIntegratedAnalysis();
     });
 
-    expect(config.workflow.goToPromptStep).toHaveBeenCalledTimes(1);
-    const prompt = config.workflow.goToPromptStep.mock.calls[0][0] as string;
-    // Flow-worded prompt built from the planner flow events
-    expect(prompt).toContain('scheduled budget flows');
-    expect(prompt).toContain('SCHEDULED FLOWS');
-    expect(prompt).toContain('Rent');
-    // The wire id label rides through unchanged
-    expect(prompt).toContain('flowId:flow-1');
+    expect(config.ai.processTransactionMatching).toHaveBeenCalledTimes(1);
+    expect(config.file.setError).toHaveBeenCalledWith('');
   });
 
-  it('processResponse (compare-budget) keeps only updates/removals for known flow ids', async () => {
+  it('auto-resolve without a file asks for one instead of running', async () => {
     const config = makeConfig({
-      mode: 'compare-budget' as const,
-      flows: [{ id: '11111111-1111-4111-8111-111111111111' }] as Flow[],
+      file: {
+        fileNames: [],
+        accountNames: {},
+        transactionText: '',
+        parsedTransactionsByFile: {},
+        setError: vi.fn(),
+      },
     });
     const { result } = renderHook(() => useReconciliationHandlers(config));
 
-    const aiResponse = JSON.stringify({
-      newFlows: [],
-      updates: [
-        {
-          flowId: '11111111-1111-4111-8111-111111111111',
-          currentAmt: 1000,
-          suggestedAmt: 2000,
-          reason: 'drift',
-        },
-        {
-          flowId: '22222222-2222-4222-8222-222222222222',
-          currentAmt: 1000,
-          suggestedAmt: 3000,
-          reason: 'unknown flow — must be dropped',
-        },
-      ],
-      removals: [
-        {
-          flowId: '22222222-2222-4222-8222-222222222222',
-          reason: 'unknown flow — must be dropped',
-        },
-      ],
-      summary: 'Found 2 budget updates.',
-    });
-
     await act(async () => {
-      await result.current.processResponse(aiResponse);
+      await result.current.runIntegratedAnalysis();
     });
 
-    expect(result.current.compareBudgetAnalysis).not.toBeNull();
-    expect(result.current.compareBudgetAnalysis!.updates).toHaveLength(1);
-    expect(result.current.compareBudgetAnalysis!.updates[0].flowId).toBe(
-      '11111111-1111-4111-8111-111111111111',
+    expect(config.ai.processTransactionMatching).not.toHaveBeenCalled();
+    expect(config.file.setError).toHaveBeenCalledWith(
+      expect.stringContaining('Please upload a bank transaction file'),
     );
-    expect(result.current.compareBudgetAnalysis!.removals).toHaveLength(0);
   });
 
-  it('processResponse surfaces validation errors without setting analysis', async () => {
+  it('compare-budget on the file path sends the account-named file transactions', async () => {
     const config = makeConfig({ mode: 'compare-budget' as const });
     const { result } = renderHook(() => useReconciliationHandlers(config));
 
     await act(async () => {
-      await result.current.processResponse(
-        JSON.stringify({ updates: 'not-an-array' }),
-      );
+      await result.current.runIntegratedAnalysis();
     });
 
-    expect(config.workflow.setValidationErrors).toHaveBeenCalled();
-    expect(result.current.compareBudgetAnalysis).toBeNull();
+    expect(config.ai.startAnalysis).toHaveBeenCalledWith([
+      {
+        accountName: 'Checking',
+        date: '2026-07-01',
+        description: 'NETFLIX',
+        amount: -1599,
+      },
+    ]);
+  });
+
+  it('compare-budget on the bank path lets the server pull the transactions', async () => {
+    const config = makeConfig({
+      mode: 'compare-budget' as const,
+      transactionSource: 'plaid' as const,
+    });
+    const { result } = renderHook(() => useReconciliationHandlers(config));
+
+    await act(async () => {
+      await result.current.runIntegratedAnalysis();
+    });
+
+    expect(config.ai.startAnalysis).toHaveBeenCalledWith();
   });
 });

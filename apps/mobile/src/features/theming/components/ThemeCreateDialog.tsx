@@ -1,18 +1,13 @@
 /**
  * ThemeCreateDialog - Unified theme creation dialog
  *
- * Replaces the 3-card ThemeMethodSelector with a single dialog that has two modes:
+ * Two modes:
  * - Manual: Name, Description, full color palette editor
- * - AI Generated: Integrated AI or BYOAI with style presets
+ * - AI Generated (Premium): style preset and description; free users see the
+ *   upgrade panel
  */
 
-import React, {
-  useState,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-} from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   IonItem,
   IonLabel,
@@ -21,26 +16,18 @@ import {
   IonContent,
   IonSelect,
   IonSelectOption,
-  IonButton,
-  IonText,
   IonSegment,
   IonSegmentButton,
   useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
-import { copyOutline, checkmarkCircleOutline } from 'ionicons/icons';
-import { Icon } from '@/core/components/Icon';
-import { PromptCopySection } from '@/features/ai/transaction-analysis/components/PromptCopySection';
 import FormError from '@/core/components/FormError';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
-import { AIModeToggle } from '@/core/components/AIModeToggle';
+import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
-import { useAIMode } from '@/features/ai/transaction-analysis/hooks/useAIMode';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
-import { PromptGenerationService } from '@my-eb-app/shared';
-import { ThemeDataSchema } from '@my-eb-app/shared/schemas/budget-tracker';
 import { ThemeColorsEditor } from './ThemeColorsEditor';
 import { getDefaultThemeData } from '../utils/theme-defaults';
 import type {
@@ -174,7 +161,6 @@ const STYLE_PRESETS: {
 ];
 
 type CreationMode = 'manual' | 'ai';
-type WorkflowStep = 'input' | 'prompt' | 'paste';
 type VariantMode = 'light' | 'dark';
 
 interface ThemeCreateDialogProps {
@@ -210,14 +196,6 @@ export function ThemeCreateDialog({
     userIsPremium ? 'ai' : 'manual',
   );
 
-  // AI mode management
-  const aiMode = useAIMode(userIsPremium);
-  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<
-    boolean | null
-  >(null);
-  const useIntegratedAI = localUseIntegratedAI ?? aiMode.useIntegratedAI;
-  const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;
-
   // Form state (shared between modes)
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -228,15 +206,8 @@ export function ThemeCreateDialog({
 
   // AI mode state
   const [selectedPreset, setSelectedPreset] = useState<StylePreset | ''>('');
-  const [step, setStep] = useState<WorkflowStep>('input');
-  const [generatedPrompt, setGeneratedPrompt] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [aiResponse, setAiResponse] = useState('');
-  const [parseError, setParseError] = useState<string | null>(null);
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
-  const [copiedErrors, setCopiedErrors] = useState(false);
 
   // Duplicate name validation
   const [existingThemeNames, setExistingThemeNames] = useState<string[]>([]);
@@ -252,16 +223,8 @@ export function ThemeCreateDialog({
       setThemeData(getDefaultThemeData());
       setVariantMode('light');
       setSelectedPreset('');
-      setStep('input');
-      setGeneratedPrompt('');
-      setCopied(false);
-      setAiResponse('');
-      setParseError(null);
-      setValidationErrors([]);
-      setLocalUseIntegratedAI(null);
       setIsGenerating(false);
       setLoadingMessage('');
-      setCopiedErrors(false);
       setNameTouched(false);
       setIsDuplicateName(false);
       isSavingRef.current = false;
@@ -288,29 +251,12 @@ export function ThemeCreateDialog({
     }
   }, [name, existingThemeNames, nameTouched]);
 
-  // Handle AI mode toggle
-  const handleAIModeToggle = useCallback(
-    async (checked: boolean) => {
-      setLocalUseIntegratedAI(checked);
-      await aiMode.handleToggle(checked);
-    },
-    [aiMode],
-  );
-
   // Check if form is valid
   const canSaveManual = name.trim().length > 0 && !isDuplicateName;
   const canGenerateAI =
     name.trim().length > 0 &&
     !isDuplicateName &&
     (selectedPreset || description.trim());
-
-  // Generate BYOAI prompt
-  const byoaiPrompt = useMemo(() => {
-    return PromptGenerationService.generateThemePromptWithContext(
-      description,
-      selectedPreset || undefined,
-    );
-  }, [description, selectedPreset]);
 
   // Save theme helper for AI mode
   const saveAITheme = useCallback(
@@ -353,7 +299,7 @@ export function ThemeCreateDialog({
     onClose();
   }, [canSaveManual, name, description, themeData, onClose, onSave]);
 
-  // Handle integrated AI generation (uses built-in loading indicator)
+  // Handle AI generation (uses built-in loading indicator)
   // This handler manages its own timeout to guarantee isGenerating is always reset
   const handleIntegratedGenerate = useCallback(async () => {
     if (!canGenerateAI) return;
@@ -449,151 +395,15 @@ export function ThemeCreateDialog({
     presentAlert,
   ]);
 
-  // Handle BYOAI prompt generation
-  const handleGeneratePrompt = useCallback(() => {
-    if (!canGenerateAI) return;
-    setGeneratedPrompt(byoaiPrompt);
-    setStep('prompt');
-  }, [canGenerateAI, byoaiPrompt]);
-
-  // Handle copy prompt
-  const handleCopyPrompt = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(generatedPrompt);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      // Auto-advance to paste step after a brief delay
-      setTimeout(() => setStep('paste'), 1000);
-    } catch {
-      console.error('Failed to copy prompt');
-    }
-  }, [generatedPrompt]);
-
-  // Handle copy validation errors
-  const handleCopyErrors = useCallback(async () => {
-    const errorText = `Please fix the following validation errors in the theme JSON:\n\n${validationErrors.map((e) => `• ${e}`).join('\n')}\n\nPlease provide the corrected JSON response.`;
-    try {
-      await navigator.clipboard.writeText(errorText);
-      setCopiedErrors(true);
-      setTimeout(() => setCopiedErrors(false), 2000);
-    } catch {
-      console.error('Failed to copy errors');
-    }
-  }, [validationErrors]);
-
-  // Handle AI response paste
-  const handleAIResponseChange = useCallback((value: string) => {
-    setAiResponse(value);
-    setParseError(null);
-    setValidationErrors([]);
-
-    if (!value.trim()) return;
-
-    try {
-      const jsonMatch = value.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        setParseError(
-          'No valid JSON found in the response. Make sure you paste the complete JSON object.',
-        );
-        return;
-      }
-
-      const parsed = JSON.parse(jsonMatch[0]);
-      const validated = ThemeDataSchema.safeParse(parsed);
-
-      if (!validated.success) {
-        const errors = validated.error.issues.map(
-          (issue) => `${issue.path.join('.')}: ${issue.message}`,
-        );
-        setValidationErrors(errors.slice(0, 5));
-        return;
-      }
-
-      setAiResponse(JSON.stringify(validated.data, null, 2));
-      setValidationErrors([]);
-    } catch {
-      setParseError(
-        'Invalid JSON format. Make sure the AI response is valid JSON.',
-      );
-    }
-  }, []);
-
-  // Handle apply BYOAI response
-  const handleApplyResponse = useCallback(async () => {
-    if (!aiResponse.trim()) return;
-
-    try {
-      const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        setParseError('No valid JSON found.');
-        return;
-      }
-
-      const parsed = JSON.parse(jsonMatch[0]);
-      const validated = ThemeDataSchema.safeParse(parsed);
-
-      if (!validated.success) {
-        const errors = validated.error.issues.map(
-          (issue) => `${issue.path.join('.')}: ${issue.message}`,
-        );
-        setValidationErrors(errors.slice(0, 5));
-        return;
-      }
-
-      // Show loading indicator during save
-      setIsGenerating(true);
-      setLoadingMessage('Saving your theme...');
-      try {
-        const themeId = await saveAITheme(validated.data);
-        if (themeId) {
-          isSavingRef.current = true;
-          onSuccess?.(themeId, name.trim());
-          onClose();
-        }
-      } finally {
-        setIsGenerating(false);
-      }
-    } catch {
-      setParseError('Invalid JSON format.');
-    }
-  }, [aiResponse, saveAITheme, onSuccess, name, onClose]);
-
-  // Handle back navigation (BYOAI)
-  const handleBack = useCallback(() => {
-    if (step === 'paste') {
-      setStep('prompt');
-      setAiResponse('');
-      setParseError(null);
-      setValidationErrors([]);
-    } else if (step === 'prompt') {
-      setStep('input');
-      setCopied(false);
-    }
-  }, [step]);
-
-  // Handle next for BYOAI
-  const handleNext = useCallback(() => {
-    if (step === 'input') {
-      handleGeneratePrompt();
-    } else if (step === 'prompt') {
-      setStep('paste');
-    } else if (step === 'paste') {
-      handleApplyResponse();
-    }
-  }, [step, handleGeneratePrompt, handleApplyResponse]);
-
   // Confirm discard changes
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (isSavingRef.current) {
       return true;
     }
 
-    const hasDirtyManual = creationMode === 'manual' && name.trim().length > 0;
-    const hasDirtyAI =
-      creationMode === 'ai' &&
-      (name.trim().length > 0 || aiResponse.trim().length > 0);
+    const hasDirty = name.trim().length > 0;
 
-    if (!hasDirtyManual && !hasDirtyAI) return true;
+    if (!hasDirty) return true;
 
     return new Promise((resolve) => {
       presentAlert({
@@ -610,21 +420,13 @@ export function ThemeCreateDialog({
         ],
       });
     });
-  }, [creationMode, name, aiResponse, presentAlert]);
+  }, [name, presentAlert]);
 
-  // Determine button states for AI mode
-  const showBackButton = creationMode === 'ai' && step !== 'input';
-  const showNextButton = creationMode === 'ai' && !effectiveUseIntegratedAI;
-  const nextDisabled =
-    (step === 'input' && !canGenerateAI) ||
-    (step === 'paste' &&
-      (!aiResponse.trim() || validationErrors.length > 0 || !!parseError));
+  // AI generation is Premium: free users see the upgrade panel instead
+  const showPremiumGate = creationMode === 'ai' && !userIsPremium;
 
-  const showPremiumGate =
-    creationMode === 'ai' && useIntegratedAI && !userIsPremium;
-
-  // Determine loading indicator type - use ai-pig when in AI mode with integrated AI
-  const useAIPigIndicator = creationMode === 'ai' && effectiveUseIntegratedAI;
+  // Determine loading indicator type - use ai-pig when in AI mode
+  const useAIPigIndicator = creationMode === 'ai';
 
   return (
     <StandardModalLayout
@@ -633,17 +435,10 @@ export function ThemeCreateDialog({
       title="New Theme"
       canDismiss={confirmDiscard}
       onSave={
-        creationMode === 'manual'
-          ? handleManualSave
-          : effectiveUseIntegratedAI
-            ? handleIntegratedGenerate
-            : undefined
+        creationMode === 'manual' ? handleManualSave : handleIntegratedGenerate
       }
       saveDisabled={creationMode === 'manual' ? !canSaveManual : !canGenerateAI}
-      hideSave={creationMode === 'ai' && !effectiveUseIntegratedAI}
-      onNext={showNextButton ? handleNext : undefined}
-      nextDisabled={nextDisabled}
-      onBack={showBackButton ? handleBack : undefined}
+      hideSave={showPremiumGate}
       isLoading={isGenerating}
       loadingIndicator={useAIPigIndicator ? 'ai-pig' : 'spinner'}
       loadingMessage={useAIPigIndicator ? loadingMessage : undefined}
@@ -723,232 +518,100 @@ export function ThemeCreateDialog({
           </div>
         )}
 
-        {/* AI Mode */}
+        {/* AI Mode (Premium): free users see the upgrade panel */}
         {creationMode === 'ai' && (
           <div className="ai-mode-content">
-            {/* Input Step */}
-            {step === 'input' && (
+            {showPremiumGate ? (
+              <SubscriptionView />
+            ) : (
               <>
-                {/* AI Mode Toggle */}
-                <div className="ai-mode-section">
-                  <AIModeToggle
-                    isPremium={userIsPremium}
-                    useIntegratedAI={useIntegratedAI}
-                    onToggle={handleAIModeToggle}
-                    onCancelPremiumGate={() => setLocalUseIntegratedAI(false)}
-                  />
-                </div>
+                <IonItem>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="Theme Name" required />
+                    <IonInput
+                      value={name}
+                      onIonInput={(e) => {
+                        setName(e.detail.value || '');
+                        setNameTouched(true);
+                      }}
+                      placeholder="My Custom Theme"
+                      maxlength={50}
+                    />
+                    <FormError
+                      message={
+                        !name.trim()
+                          ? 'Required'
+                          : isDuplicateName
+                            ? `A theme named "${name.trim()}" already exists`
+                            : ''
+                      }
+                      show={nameTouched && (!name.trim() || isDuplicateName)}
+                    />
+                  </div>
+                </IonItem>
 
-                {/* Form fields (hidden when premium gate is shown) */}
-                {!showPremiumGate && (
-                  <>
-                    <div className="ai-fields-divider" />
-                    <IonItem>
-                      <div style={{ width: '100%' }}>
-                        <FieldLabel label="Theme Name" required />
-                        <IonInput
-                          value={name}
-                          onIonInput={(e) => {
-                            setName(e.detail.value || '');
-                            setNameTouched(true);
-                          }}
-                          placeholder="My Custom Theme"
-                          maxlength={50}
-                        />
-                        <FormError
-                          message={
-                            !name.trim()
-                              ? 'Required'
-                              : isDuplicateName
-                                ? `A theme named "${name.trim()}" already exists`
-                                : ''
-                          }
-                          show={
-                            nameTouched && (!name.trim() || isDuplicateName)
-                          }
-                        />
-                      </div>
-                    </IonItem>
-
-                    <IonItem>
-                      <div style={{ width: '100%' }}>
-                        <FieldLabel label="Style Preset" />
-                        <IonSelect
-                          value={selectedPreset}
-                          onIonChange={(e) =>
-                            setSelectedPreset(
-                              e.detail.value as StylePreset | '',
-                            )
-                          }
-                          placeholder="Select a style preset..."
-                          interface="alert"
-                          interfaceOptions={{ header: 'Style Preset' }}
-                        >
-                          <IonSelectOption value="">
-                            Custom (use description)
-                          </IonSelectOption>
-                          {STYLE_PRESETS.map((preset) => (
-                            <IonSelectOption
-                              key={preset.value}
-                              value={preset.value}
-                            >
-                              {preset.label}
-                            </IonSelectOption>
-                          ))}
-                        </IonSelect>
-                      </div>
-                    </IonItem>
-
-                    {selectedPreset && (
-                      <IonItem lines="none" className="preset-description-item">
-                        <p className="preset-description">
-                          {
-                            STYLE_PRESETS.find(
-                              (p) => p.value === selectedPreset,
-                            )?.description
-                          }
-                        </p>
-                      </IonItem>
-                    )}
-
-                    <IonItem>
-                      <div style={{ width: '100%' }}>
-                        <FieldLabel
-                          label={
-                            selectedPreset
-                              ? 'Additional Description'
-                              : 'Description'
-                          }
-                          required={!selectedPreset}
-                        />
-                        <IonTextarea
-                          value={description}
-                          onIonInput={(e) =>
-                            setDescription(e.detail.value || '')
-                          }
-                          placeholder={
-                            selectedPreset
-                              ? 'Add any extra details to customize the preset...'
-                              : 'e.g., Tropical island with teal and coral accents...'
-                          }
-                          maxlength={200}
-                          rows={3}
-                        />
-                      </div>
-                    </IonItem>
-                  </>
-                )}
-              </>
-            )}
-
-            {/* BYOAI Prompt Step */}
-            {step === 'prompt' && (
-              <div className="ion-padding">
-                <PromptCopySection
-                  generatedPrompt={generatedPrompt}
-                  copied={copied}
-                  onCopy={handleCopyPrompt}
-                />
-              </div>
-            )}
-
-            {/* BYOAI Paste Step */}
-            {step === 'paste' && (
-              <div className="ion-padding">
-                <h2 style={{ marginBottom: '16px' }}>Paste AI Response</h2>
-                <IonText>
-                  <p>
-                    Paste the complete response from your AI assistant below:
-                  </p>
-                </IonText>
-
-                <div
-                  className="ion-margin-vertical ion-padding"
-                  style={{
-                    background: 'var(--ion-color-light)',
-                    borderRadius: '8px',
-                  }}
-                >
-                  <IonTextarea
-                    className="theme-response-textarea"
-                    placeholder={`{
-  "light": { ... },
-  "dark": { ... }
-}`}
-                    value={aiResponse}
-                    onIonInput={(e) =>
-                      handleAIResponseChange(e.detail.value || '')
-                    }
-                    rows={10}
-                    style={{
-                      fontSize: '0.9em',
-                      fontFamily: 'monospace',
-                    }}
-                  />
-                </div>
-
-                {/* Show validation errors with copy button */}
-                {validationErrors.length > 0 && (
-                  <div className="validation-feedback">
-                    <IonText color="warning">
-                      <h4>
-                        Almost there! The AI response needs a few adjustments:
-                      </h4>
-                    </IonText>
-                    <div className="error-list">
-                      {validationErrors.slice(0, 5).map((err, index) => (
-                        <IonText key={index} className="error-item">
-                          <p>• {err}</p>
-                        </IonText>
-                      ))}
-                      {validationErrors.length > 5 && (
-                        <IonText color="medium">
-                          <p>
-                            ...and {validationErrors.length - 5} more issues
-                          </p>
-                        </IonText>
-                      )}
-                    </div>
-                    <IonText color="medium" className="help-text">
-                      <p>
-                        <strong>How to fix this:</strong>
-                      </p>
-                      <ol>
-                        <li>Click "Copy All Errors" below</li>
-                        <li>Go back to your AI chat</li>
-                        <li>Paste the copied text as a new message</li>
-                        <li>Copy the AI's corrected response</li>
-                        <li>Paste it in the box above and try again</li>
-                      </ol>
-                    </IonText>
-                    <IonButton
-                      size="small"
-                      fill="outline"
-                      onClick={handleCopyErrors}
-                      className="copy-errors-button"
+                <IonItem>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="Style Preset" />
+                    <IonSelect
+                      value={selectedPreset}
+                      onIonChange={(e) =>
+                        setSelectedPreset(e.detail.value as StylePreset | '')
+                      }
+                      placeholder="Select a style preset..."
+                      interface="alert"
+                      interfaceOptions={{ header: 'Style Preset' }}
                     >
-                      <Icon
-                        ionIcon={
-                          copiedErrors ? checkmarkCircleOutline : copyOutline
-                        }
-                        slot="start"
-                      />
-                      {copiedErrors
-                        ? 'Copied! Now paste this to your AI'
-                        : 'Copy All Errors'}
-                    </IonButton>
+                      <IonSelectOption value="">
+                        Custom (use description)
+                      </IonSelectOption>
+                      {STYLE_PRESETS.map((preset) => (
+                        <IonSelectOption
+                          key={preset.value}
+                          value={preset.value}
+                        >
+                          {preset.label}
+                        </IonSelectOption>
+                      ))}
+                    </IonSelect>
                   </div>
+                </IonItem>
+
+                {selectedPreset && (
+                  <IonItem lines="none" className="preset-description-item">
+                    <p className="preset-description">
+                      {
+                        STYLE_PRESETS.find((p) => p.value === selectedPreset)
+                          ?.description
+                      }
+                    </p>
+                  </IonItem>
                 )}
 
-                {/* Show general error inline */}
-                {parseError && !validationErrors.length && (
-                  <div className="error-feedback">
-                    <IonText color="warning">
-                      <p>{parseError}</p>
-                    </IonText>
+                <IonItem>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel
+                      label={
+                        selectedPreset
+                          ? 'Additional Description'
+                          : 'Description'
+                      }
+                      required={!selectedPreset}
+                    />
+                    <IonTextarea
+                      value={description}
+                      onIonInput={(e) => setDescription(e.detail.value || '')}
+                      placeholder={
+                        selectedPreset
+                          ? 'Add any extra details to customize the preset...'
+                          : 'e.g., Tropical island with teal and coral accents...'
+                      }
+                      maxlength={200}
+                      rows={3}
+                    />
                   </div>
-                )}
-              </div>
+                </IonItem>
+              </>
             )}
           </div>
         )}

@@ -11,10 +11,7 @@ export interface ParsedTransactionData {
   index: number;
 }
 
-export function useFileHandling(
-  aiType: 'CopyPrompt' | 'Integrated',
-  userIsPremium: boolean,
-) {
+export function useFileHandling(userIsPremium: boolean) {
   const [transactionText, setTransactionText] = useState('');
   const [fileNames, setFileNames] = useState<string[]>([]);
   const [accountNames, setAccountNames] = useState<{
@@ -117,8 +114,8 @@ export function useFileHandling(
     setError('');
 
     const validExtensions = ['.csv', '.tsv', '.txt'];
-    const usingIntegratedAI = aiType === 'Integrated' && userIsPremium;
-    // Both Copy Prompt and Integrated AI use 200KB limit
+    // The AI path is Premium; the combined cap below guards its token budget.
+    const usingIntegratedAI = userIsPremium;
     const maxSizePerFile = 200 * 1024; // 200KB per file
     const maxTotalSize = 600 * 1024; // 600KB total
 

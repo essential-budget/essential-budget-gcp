@@ -1,36 +1,26 @@
 /**
- * Bring Your Own AI must never be offered on a budget holding bank-derived
- * data.
+ * The plan boundary inside Match Transactions.
  *
- * That path hands the user a generated prompt to paste into a third-party AI,
- * and the prompt carries flow and transaction detail. On a budget built from
- * Plaid data, pasting it exports bank-derived data to a provider we have no
- * agreement with.
- *
- * The gate is the budget's own monotonic `plaid` flag, NOT the live
- * `isLinkedPlaidBudget` (lineage AND at least one currently-linked account).
- * The distinction is the whole point of these tests: unlinking every account
- * leaves all previously imported data in the budget, so a live-linkage gate
- * would hand the free path back the moment a user disconnects their bank.
+ * Pulling transactions from a linked bank and Compare Budget (which calls an
+ * AI provider) are Premium. Matching itself is deterministic and free, so a
+ * lapsed or free user must always reach an input, never an upgrade panel:
+ * a bank-created budget falls back to file upload when the subscription ends,
+ * and matching stays available there.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-const {
-  mockUsePlaidAccounts,
-  mockSubscriptionIsPremium,
-  mockUseIntegratedAI,
-  panelProps,
-} = vi.hoisted(() => ({
-  mockUsePlaidAccounts: vi.fn(),
-  mockSubscriptionIsPremium: vi.fn(),
-  mockUseIntegratedAI: { value: true },
-  panelProps: { current: null as any },
-}));
+const { mockUsePlaidAccounts, mockSubscriptionIsPremium, panelProps } =
+  vi.hoisted(() => ({
+    mockUsePlaidAccounts: vi.fn(),
+    mockSubscriptionIsPremium: vi.fn(),
+    panelProps: { current: null as any },
+  }));
 
-// Capture the props the dialog hands the input panel: `hideAIToggle` and
-// `effectiveUseIntegratedAI` are the two signals under test.
+// Capture the props the dialog hands the input panel: `requiresPremium` is
+// the signal under test, and the rendered input content shows the
+// file-versus-bank choice.
 vi.mock('./TransactionInputPanel', () => ({
   TransactionInputPanel: (props: any) => {
     panelProps.current = props;
@@ -97,34 +87,12 @@ vi.mock('../hooks/useFileHandling', () => ({
 }));
 vi.mock('../hooks/usePlannerMode', () => ({
   usePlannerMode: () => ({
-    processAIResponse: vi.fn(),
     processTransactionMatching: vi.fn(),
     reprocessWithoutDuplicateFilter: vi.fn(),
     setError: vi.fn(),
     error: null,
-    generatedPrompt: '',
     isProcessing: false,
     loadingMessage: '',
-  }),
-}));
-vi.mock('../hooks/useWorkflowState', () => ({
-  useWorkflowState: () => ({
-    step: 'input',
-    setStep: vi.fn(),
-    generatedPrompt: '',
-    aiResponse: '',
-    setAiResponse: vi.fn(),
-    copied: false,
-    setCopied: vi.fn(),
-    validationErrors: [],
-    setValidationErrors: vi.fn(),
-    error: '',
-    setError: vi.fn(),
-    successMessage: '',
-    setSuccessMessage: vi.fn(),
-    goToPromptStep: vi.fn(),
-    goToPasteStep: vi.fn(),
-    resetWorkflow: vi.fn(),
   }),
 }));
 vi.mock('../hooks/useTransactionMatching', () => ({
@@ -132,12 +100,6 @@ vi.mock('../hooks/useTransactionMatching', () => ({
     showInfo: vi.fn(),
     closeInfo: vi.fn(),
     openMatchReview: vi.fn(),
-  }),
-}));
-vi.mock('../hooks/useAIMode', () => ({
-  useAIMode: () => ({
-    useIntegratedAI: mockUseIntegratedAI.value,
-    handleToggle: vi.fn(),
   }),
 }));
 vi.mock('../hooks/useReconciliation', () => ({
@@ -153,18 +115,11 @@ vi.mock('../hooks/useReconciliation', () => ({
     startAnalysis: vi.fn(),
     forceAnalysis: vi.fn(),
     dismissUnchanged: vi.fn(),
-    generateAnalysisPrompt: vi.fn(),
     reset: vi.fn(),
   }),
 }));
 vi.mock('../hooks/useReconciliationHandlers', () => ({
-  useReconciliationHandlers: () => ({
-    runIntegrated: vi.fn(),
-    handleNext: vi.fn(),
-    handlePaste: vi.fn(),
-    validateResponse: vi.fn(),
-    compareBudgetAnalysis: null,
-  }),
+  useReconciliationHandlers: () => ({ runIntegratedAnalysis: vi.fn() }),
   handlePlannerResult: vi.fn(),
 }));
 vi.mock('@/core/contexts/ThemeContext', () => ({
@@ -225,119 +180,10 @@ const noLinkedAccounts = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   panelProps.current = null;
-  mockUseIntegratedAI.value = true;
   mockSubscriptionIsPremium.mockReturnValue(true);
 });
 
-describe('ReconciliationDialog — Bring Your Own AI is refused on bank-derived budgets', () => {
-  it('hides the AI Mode toggle when the budget holds Plaid data', () => {
-    linkedPlaid();
-
-    render(
-      <ReconciliationDialog
-        {...baseProps(linkedBudgetAccount)}
-        availableModes={['auto-resolve']}
-        defaultMode="auto-resolve"
-        budgetHasPlaidData={true}
-      />,
-    );
-
-    expect(panelProps.current.hideAIToggle).toBe(true);
-    expect(panelProps.current.effectiveUseIntegratedAI).toBe(true);
-  });
-
-  it('still refuses it after every bank account is unlinked (the bypass)', () => {
-    // Lineage stays true forever and the imported data is still in the budget,
-    // but live linkage is now empty. A live-linkage gate would re-enable the
-    // paste-into-your-own-AI path here; the budget flag must not.
-    noLinkedAccounts();
-
-    render(
-      <ReconciliationDialog
-        {...baseProps(unlinkedBudgetAccount)}
-        availableModes={['auto-resolve']}
-        defaultMode="auto-resolve"
-        budgetHasPlaidData={true}
-      />,
-    );
-
-    expect(panelProps.current.hideAIToggle).toBe(true);
-    expect(panelProps.current.effectiveUseIntegratedAI).toBe(true);
-  });
-
-  it('overrides a stored Bring Your Own AI preference on such a budget', () => {
-    // The user previously chose Bring Your Own AI on some other budget; that
-    // saved preference must not carry into a bank-derived one.
-    mockUseIntegratedAI.value = false;
-    noLinkedAccounts();
-
-    render(
-      <ReconciliationDialog
-        {...baseProps(unlinkedBudgetAccount)}
-        availableModes={['auto-resolve']}
-        defaultMode="auto-resolve"
-        budgetHasPlaidData={true}
-      />,
-    );
-
-    expect(panelProps.current.useIntegratedAI).toBe(true);
-    expect(panelProps.current.effectiveUseIntegratedAI).toBe(true);
-  });
-
-  it('refuses it for a non-premium user, who must not fall through to the free path', () => {
-    // The old signal was `isPremium && budget.plaid`, so a free user read as
-    // "no Plaid data" and got the prompt path on a bank-derived budget.
-    mockSubscriptionIsPremium.mockReturnValue(false);
-    mockUseIntegratedAI.value = false;
-    noLinkedAccounts();
-
-    render(
-      <ReconciliationDialog
-        {...baseProps(unlinkedBudgetAccount)}
-        availableModes={['auto-resolve']}
-        defaultMode="auto-resolve"
-        budgetHasPlaidData={true}
-      />,
-    );
-
-    expect(panelProps.current.hideAIToggle).toBe(true);
-    expect(panelProps.current.effectiveUseIntegratedAI).toBe(true);
-  });
-
-  it('applies to Compare Budget on such a budget too', () => {
-    linkedPlaid();
-
-    render(
-      <ReconciliationDialog
-        {...baseProps(linkedBudgetAccount)}
-        availableModes={['compare-budget']}
-        defaultMode="compare-budget"
-        budgetHasPlaidData={true}
-      />,
-    );
-
-    expect(panelProps.current.hideAIToggle).toBe(true);
-  });
-
-  it('leaves the toggle available on a budget with no Plaid data', () => {
-    noLinkedAccounts();
-    mockUseIntegratedAI.value = false;
-
-    render(
-      <ReconciliationDialog
-        {...baseProps(unlinkedBudgetAccount)}
-        availableModes={['auto-resolve']}
-        defaultMode="auto-resolve"
-        budgetHasPlaidData={false}
-      />,
-    );
-
-    expect(panelProps.current.hideAIToggle).toBe(false);
-    expect(panelProps.current.useIntegratedAI).toBe(false);
-  });
-});
-
-describe('ReconciliationDialog — a lapsed subscription keeps the budget usable', () => {
+describe('ReconciliationDialog - a lapsed subscription keeps the budget usable', () => {
   it('a bank-created budget falls back to file upload when the subscription ends', () => {
     // Bank still linked, but no subscription: the bank pull is the paid part,
     // so the dialog offers files instead of the linked-account list rather
@@ -371,9 +217,10 @@ describe('ReconciliationDialog — a lapsed subscription keeps the budget usable
       />,
     );
 
-    // Matching is deterministic, so Integrated AI carries no premium demand.
-    expect(panelProps.current.integratedRequiresPremium).toBe(false);
-    expect(panelProps.current.effectiveUseIntegratedAI).toBe(true);
+    // Matching is deterministic, so it carries no premium demand.
+    expect(panelProps.current.requiresPremium).toBe(false);
+    expect(panelProps.current.isPremium).toBe(false);
+    expect(screen.getByTestId('file-upload-area')).toBeInTheDocument();
   });
 
   it('still lists the linked accounts for a subscriber', () => {
@@ -405,13 +252,12 @@ describe('ReconciliationDialog — a lapsed subscription keeps the budget usable
       />,
     );
 
-    expect(panelProps.current.integratedRequiresPremium).toBe(true);
+    expect(panelProps.current.requiresPremium).toBe(true);
+    expect(panelProps.current.isPremium).toBe(false);
   });
 
-  it('a free user on a budget with no bank data gets the integrated matching path', () => {
-    // Matching no longer forces free users down the copy-and-paste route.
+  it('a free user on a budget with no bank data gets the matching path', () => {
     mockSubscriptionIsPremium.mockReturnValue(false);
-    mockUseIntegratedAI.value = true;
     noLinkedAccounts();
 
     render(
@@ -423,7 +269,7 @@ describe('ReconciliationDialog — a lapsed subscription keeps the budget usable
       />,
     );
 
-    expect(panelProps.current.effectiveUseIntegratedAI).toBe(true);
-    expect(panelProps.current.integratedRequiresPremium).toBe(false);
+    expect(panelProps.current.requiresPremium).toBe(false);
+    expect(screen.getByTestId('file-upload-area')).toBeInTheDocument();
   });
 });

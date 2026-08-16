@@ -32,7 +32,7 @@ function dropEvent(files: File[]): React.DragEvent {
 
 describe('useFileHandling rejection messages', () => {
   it('names the file and the reason when it is empty', async () => {
-    const { result } = renderHook(() => useFileHandling('Integrated', true));
+    const { result } = renderHook(() => useFileHandling(true));
 
     await act(async () => {
       await result.current.handleFileSelect([csvFile('statement.csv', '   ')]);
@@ -44,7 +44,7 @@ describe('useFileHandling rejection messages', () => {
   });
 
   it('names the file when no separator can be found', async () => {
-    const { result } = renderHook(() => useFileHandling('Integrated', true));
+    const { result } = renderHook(() => useFileHandling(true));
 
     await act(async () => {
       await result.current.handleFileSelect([
@@ -59,7 +59,7 @@ describe('useFileHandling rejection messages', () => {
   });
 
   it('names the file when it holds no dates or amounts', async () => {
-    const { result } = renderHook(() => useFileHandling('Integrated', true));
+    const { result } = renderHook(() => useFileHandling(true));
 
     await act(async () => {
       await result.current.handleFileSelect([
@@ -74,7 +74,7 @@ describe('useFileHandling rejection messages', () => {
   });
 
   it('names the file alongside a parser rejection', async () => {
-    const { result } = renderHook(() => useFileHandling('Integrated', true));
+    const { result } = renderHook(() => useFileHandling(true));
 
     // Dates and numbers are present, so this clears the pre-check and is
     // rejected by the parser for having no usable description column.
@@ -88,7 +88,7 @@ describe('useFileHandling rejection messages', () => {
   });
 
   it('keeps the file-type message for an unsupported extension', async () => {
-    const { result } = renderHook(() => useFileHandling('Integrated', true));
+    const { result } = renderHook(() => useFileHandling(true));
 
     await act(async () => {
       await result.current.handleFileSelect([
@@ -110,7 +110,7 @@ describe('useFileHandling drag and drop', () => {
       { id: 'acct-1', nm: 'Checking' },
       { id: 'acct-2', nm: 'Savings' },
     ];
-    const { result } = renderHook(() => useFileHandling('Integrated', true));
+    const { result } = renderHook(() => useFileHandling(true));
 
     await act(async () => {
       result.current.handleDrop(
@@ -126,7 +126,7 @@ describe('useFileHandling drag and drop', () => {
   });
 
   it('still names a new account when dropped during budget creation', async () => {
-    const { result } = renderHook(() => useFileHandling('Integrated', true));
+    const { result } = renderHook(() => useFileHandling(true));
 
     await act(async () => {
       result.current.handleDrop(dropEvent([csvFile('drop.csv', GOOD_CSV)]));

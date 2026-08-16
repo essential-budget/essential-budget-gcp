@@ -8,8 +8,9 @@
  * using file-uploaded transactions (no Plaid dependency).
  *
  * Covers:
- * - Prompt generation accuracy (promptOnly=true)
- * - Full analysis flow with mock AI
+ * - Full analysis flow with mock AI (the prompt itself is asserted in the
+ *   route unit test through the provider mock, and in the shared
+ *   PromptGenerationService tests; the route never returns it)
  * - Post-processing (itemId filtering, stream protection)
  * - Hash-based change detection
  * - Multi-account scenarios
@@ -319,220 +320,6 @@ describe('Compare Budget - File Upload Analysis', () => {
   beforeEach(async () => {
     await db.clearBudgetCreationLog(testUser.uid);
     await redis.clearRateLimits('analyze:*');
-  });
-
-  // =========================================================================
-  // 1. Prompt generation — budget flows appear correctly
-  // =========================================================================
-
-  it('should include budget flows with name, amount, frequency, and account in prompt', async () => {
-    const { budgetId } = await createBudgetWithItems(
-      testUser.token,
-      'Prompt Items Test',
-      [{ nm: 'Checking', bal: 500000 }],
-      [
-        { nm: 'Rent', accountIndex: 0, amt: 120000, bnk: 'LANDLORD LLC' },
-        { nm: 'Netflix', accountIndex: 0, amt: 1599, bnk: 'NETFLIX.COM' },
-      ],
-    );
-
-    const response = await apiCall({
-      method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-      token: testUser.token,
-      body: {
-        transactions: buildMonthlyTransactions(
-          'Checking',
-          'SOME CHARGE',
-          -5000,
-        ),
-      },
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.data.prompt).toContain('"Rent"');
-    expect(response.data.prompt).toContain('$1200.00');
-    expect(response.data.prompt).toContain('"Netflix"');
-    expect(response.data.prompt).toContain('$15.99');
-    expect(response.data.prompt).toContain('bnk: "LANDLORD LLC"');
-    expect(response.data.prompt).toContain('bnk: "NETFLIX.COM"');
-    expect(response.data.prompt).toContain('account: "Checking"');
-  });
-
-  // =========================================================================
-  // 2. Prompt generation — transactions appear grouped by account
-  // =========================================================================
-
-  it('should include file transactions in prompt grouped by account', async () => {
-    const { budgetId } = await createBudgetWithItems(
-      testUser.token,
-      'Prompt Transactions Test',
-      [{ nm: 'Checking', bal: 100000 }],
-    );
-
-    const transactions = [
-      {
-        accountName: 'Checking',
-        date: '2026-01-15',
-        description: 'AMAZON.COM',
-        amount: -3450,
-      },
-      {
-        accountName: 'Checking',
-        date: '2026-02-10',
-        description: 'TARGET STORE',
-        amount: -6720,
-      },
-    ];
-
-    const response = await apiCall({
-      method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-      token: testUser.token,
-      body: { transactions },
-    });
-
-    expect(response.status).toBe(200);
-    const prompt = response.data.prompt;
-    expect(prompt).toContain('[ACCOUNT 1: "Checking"]');
-    expect(prompt).toContain('AMAZON.COM');
-    expect(prompt).toContain('TARGET STORE');
-    // Amounts should be converted to dollars in prompt
-    expect(prompt).toContain('34.50');
-    expect(prompt).toContain('67.20');
-  });
-
-  // =========================================================================
-  // 3. Multi-account — transactions split into separate sections
-  // =========================================================================
-
-  it('should separate transactions into per-account sections in prompt', async () => {
-    const { budgetId } = await createBudgetWithItems(
-      testUser.token,
-      'Multi Account Prompt',
-      [
-        { nm: 'Checking', bal: 500000 },
-        { nm: 'Savings', bal: 1000000 },
-      ],
-    );
-
-    const transactions = [
-      {
-        accountName: 'Checking',
-        date: '2026-01-05',
-        description: 'RENT PAYMENT',
-        amount: -120000,
-      },
-      {
-        accountName: 'Checking',
-        date: '2026-01-10',
-        description: 'GROCERY STORE',
-        amount: -8500,
-      },
-      {
-        accountName: 'Savings',
-        date: '2026-01-02',
-        description: 'INTEREST PAYMENT',
-        amount: 1250,
-      },
-      {
-        accountName: 'Savings',
-        date: '2026-02-02',
-        description: 'INTEREST PAYMENT',
-        amount: 1300,
-      },
-    ];
-
-    const response = await apiCall({
-      method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-      token: testUser.token,
-      body: { transactions },
-    });
-
-    expect(response.status).toBe(200);
-    const prompt = response.data.prompt;
-    expect(prompt).toContain('[ACCOUNT 1: "Checking"]');
-    expect(prompt).toContain('[ACCOUNT 2: "Savings"]');
-    expect(prompt).toContain('RENT PAYMENT');
-    expect(prompt).toContain('INTEREST PAYMENT');
-  });
-
-  // =========================================================================
-  // 4. Frequency detection — schedule types appear correctly in prompt
-  // =========================================================================
-
-  it('should show correct frequency labels for different schedule types', async () => {
-    const { budgetId } = await createBudgetWithItems(
-      testUser.token,
-      'Frequency Detection',
-      [{ nm: 'Checking', bal: 100000 }],
-      [
-        { nm: 'Weekly Sub', accountIndex: 0, amt: 500, weekly: true },
-        {
-          nm: 'Biweekly Pay',
-          accountIndex: 0,
-          amt: 300000,
-          weekly: true,
-          evy: 2,
-        },
-        { nm: 'Monthly Rent', accountIndex: 0, amt: 120000, dts: [1] },
-        { nm: 'Quarterly Insurance', accountIndex: 0, amt: 30000, evy: 3 },
-      ],
-    );
-
-    const response = await apiCall({
-      method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-      token: testUser.token,
-      body: {
-        transactions: [
-          {
-            accountName: 'Checking',
-            date: '2026-01-01',
-            description: 'TEST',
-            amount: -100,
-          },
-        ],
-      },
-    });
-
-    expect(response.status).toBe(200);
-    const prompt = response.data.prompt;
-    expect(prompt).toContain('"Weekly Sub"');
-    expect(prompt).toMatch(/Weekly Sub.*weekly/);
-    expect(prompt).toMatch(/Biweekly Pay.*biweekly/);
-    expect(prompt).toMatch(/Monthly Rent.*monthly/);
-    expect(prompt).toMatch(/Quarterly Insurance.*quarterly/);
-  });
-
-  // =========================================================================
-  // 5. Empty budget — prompt still includes transactions
-  // =========================================================================
-
-  it('should generate prompt with (no flows) when budget has no flows', async () => {
-    const { budgetId } = await createBudgetWithItems(
-      testUser.token,
-      'Empty Budget Prompt',
-      [{ nm: 'Checking', bal: 100000 }],
-    );
-
-    const response = await apiCall({
-      method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-      token: testUser.token,
-      body: {
-        transactions: buildMonthlyTransactions(
-          'Checking',
-          'NETFLIX.COM',
-          -1599,
-        ),
-      },
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.data.prompt).toContain('(no flows)');
-    expect(response.data.prompt).toContain('NETFLIX.COM');
   });
 
   // =========================================================================
@@ -875,50 +662,6 @@ describe('Compare Budget - File Upload Analysis', () => {
   });
 
   // =========================================================================
-  // 15. Prompt with bnk and tracking fields
-  // =========================================================================
-
-  it('should include bnk field and tracking flag in prompt for matching items', async () => {
-    const { budgetId } = await createBudgetWithItems(
-      testUser.token,
-      'Bnk Tracking Prompt',
-      [{ nm: 'Checking', bal: 100000 }],
-      [{ nm: 'Groceries', accountIndex: 0, amt: 40000, bnk: 'KROGER' }],
-    );
-
-    const response = await apiCall({
-      method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-      token: testUser.token,
-      body: {
-        transactions: [
-          // The KROGER tx matches the Groceries item by bnk in the same
-          // account, so the deterministic pre-filter suppresses it before the
-          // prompt is built. Include one unmatched tx so a prompt is still
-          // produced and we can assert the item's bnk renders into it.
-          {
-            accountName: 'Checking',
-            date: '2026-01-10',
-            description: 'KROGER',
-            amount: -8500,
-          },
-          {
-            accountName: 'Checking',
-            date: '2026-01-11',
-            description: 'UNKNOWN SHOP',
-            amount: -2000,
-          },
-        ],
-      },
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.data.prompt).toContain('bnk: "KROGER"');
-    expect(response.data.prompt).toContain('"Groceries"');
-    expect(response.data.prompt).toContain('$400.00');
-  });
-
-  // =========================================================================
   // 16. No transactions provided — returns empty results
   // =========================================================================
 
@@ -982,38 +725,6 @@ describe('Compare Budget - File Upload Analysis', () => {
   });
 
   // =========================================================================
-  // 19. Prompt with no recurring streams for file uploads
-  // =========================================================================
-
-  it('should show (none detected) for recurring streams in file upload prompt', async () => {
-    const { budgetId } = await createBudgetWithItems(
-      testUser.token,
-      'No Streams Prompt',
-      [{ nm: 'Checking', bal: 100000 }],
-    );
-
-    const response = await apiCall({
-      method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-      token: testUser.token,
-      body: {
-        transactions: [
-          {
-            accountName: 'Checking',
-            date: '2026-01-10',
-            description: 'TEST',
-            amount: -500,
-          },
-        ],
-      },
-    });
-
-    expect(response.status).toBe(200);
-    // File uploads don't have recurring stream data
-    expect(response.data.prompt).toContain('(none detected)');
-  });
-
-  // =========================================================================
   // 20. Realistic baseline — full round trip with typical household data
   // =========================================================================
 
@@ -1044,19 +755,16 @@ describe('Compare Budget - File Upload Analysis', () => {
 
     const transactions = buildBaselineTransactions();
 
-    // First verify prompt looks correct
-    const promptResp = await apiCall({
+    // First take the unchanged-data hash without spending AI
+    const hashResp = await apiCall({
       method: 'POST',
-      path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
+      path: `/api/budgets/${budgetId}/analyze?hashOnly=true`,
       token: testUser.token,
       body: { transactions },
     });
 
-    expect(promptResp.status).toBe(200);
-    expect(promptResp.data.prompt).toContain('CURRENT BUDGET FLOWS');
-    expect(promptResp.data.prompt).toContain('RECENT TRANSACTIONS');
-    expect(promptResp.data.prompt).toContain('"Rent"');
-    expect(promptResp.data.prompt).toContain('LANDLORD RENT PAYMENT');
+    expect(hashResp.status).toBe(200);
+    expect(hashResp.data.dataHash.length).toBe(16);
 
     // Then run full analysis
     const analysisResp = await apiCall({
@@ -1070,8 +778,8 @@ describe('Compare Budget - File Upload Analysis', () => {
     expect(analysisResp.data).toHaveProperty('dataHash');
     expect(analysisResp.data.dataHash.length).toBe(16);
 
-    // Verify the hash matches what promptOnly returned
-    expect(analysisResp.data.dataHash).toBe(promptResp.data.dataHash);
+    // Verify the hash matches what hashOnly returned
+    expect(analysisResp.data.dataHash).toBe(hashResp.data.dataHash);
   });
 
   // =========================================================================

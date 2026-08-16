@@ -557,32 +557,6 @@ describe('PromptGenerationService', () => {
     });
   });
 
-  describe('generatePlannerMatchingPromptWithContext', () => {
-    it('should include system context, base prompt, and JSON schema', () => {
-      const sections: PlannerFileSection[] = [
-        {
-          accountName: 'Checking',
-          content: 'transactions',
-          scheduledItemEvents: [],
-        },
-      ];
-
-      const fullPrompt =
-        PromptGenerationService.generatePlannerMatchingPromptWithContext(
-          sections,
-          'USD',
-        );
-
-      // Should include system context
-      expect(fullPrompt).toContain('expert at matching bank transactions');
-      // Should include base prompt with account header
-      expect(fullPrompt).toContain('actId:');
-      // Should include JSON schema
-      expect(fullPrompt).toContain('JSON SCHEMA');
-      expect(fullPrompt).toContain('"$schema"');
-    });
-  });
-
   describe('getTransactionMatchingSystemContext', () => {
     it('should return expert persona description', () => {
       const context =
@@ -590,27 +564,6 @@ describe('PromptGenerationService', () => {
       expect(context).toContain('expert at matching bank transactions');
       expect(context).toContain('Pattern recognition');
       expect(context).toContain('Merchant name normalization');
-    });
-  });
-
-  describe('getPlannerJsonSchema', () => {
-    it('should return valid JSON schema string', () => {
-      const schemaString = PromptGenerationService.getPlannerJsonSchema();
-      expect(schemaString).toContain('JSON SCHEMA');
-
-      // Extract JSON from the string and verify it's valid
-      // Schema is now an array, so look for array pattern
-      const jsonMatch = schemaString.match(/\{[\s\S]*\}/);
-      expect(jsonMatch).not.toBeNull();
-
-      const schema = JSON.parse(jsonMatch![0]);
-      expect(schema).toHaveProperty('$schema');
-      // New schema is an array with items
-      expect(schema).toHaveProperty('type', 'array');
-      expect(schema).toHaveProperty('items');
-      expect(schema.items).toHaveProperty('properties');
-      expect(schema.items.properties).toHaveProperty('actId');
-      expect(schema.items.properties).toHaveProperty('events');
     });
   });
 

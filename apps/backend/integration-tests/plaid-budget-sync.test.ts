@@ -439,10 +439,10 @@ describe('Plaid Budget Analysis', () => {
     });
 
     // ========================================================================
-    // promptOnly query parameter
+    // promptOnly is not a mode: the analyze endpoint never returns its prompt
     // ========================================================================
 
-    it('rejects promptOnly=true on the deterministic Plaid path (no AI prompt generated)', async () => {
+    it('ignores promptOnly=true and runs the deterministic Plaid comparison', async () => {
       const { plaidAccountId } = await seedPlaidData(pgUserId);
       const budgetId = await createPlaidLinkedBudget(
         pgUserId,
@@ -457,53 +457,10 @@ describe('Plaid Budget Analysis', () => {
         token: testUser.token,
       });
 
-      // Plaid-linked budgets use the deterministic compute path, which never
-      // builds an AI prompt — so promptOnly has nothing to return.
-      expect(response.status).toBe(400);
-      expect(response.data).toHaveProperty('error');
-      expect(response.data).not.toHaveProperty('prompt');
-      expect(response.data).not.toHaveProperty('newFlows');
-    });
-
-    it('should return prompt text with promptOnly=true (file upload path)', async () => {
-      const createResponse = await apiCall({
-        method: 'POST',
-        path: '/api/budgets',
-        token: testUser.token,
-        body: { nm: 'File Prompt Only', cur: 'USD' },
-        expectedStatus: 201,
-      });
-      const budgetId = createResponse.data.id;
-
-      await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/accounts`,
-        token: testUser.token,
-        body: { nm: 'Checking', bal: 5000, sort: 100 },
-        expectedStatus: 201,
-      });
-
-      const response = await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/analyze?promptOnly=true`,
-        token: testUser.token,
-        body: {
-          transactions: [
-            {
-              accountName: 'Checking',
-              date: '2026-03-01',
-              description: 'Netflix',
-              amount: -1599,
-            },
-          ],
-        },
-      });
-
       expect(response.status).toBe(200);
-      expect(response.data).toHaveProperty('prompt');
-      expect(typeof response.data.prompt).toBe('string');
-      expect(response.data.prompt).toContain('Netflix'); // Prompt should include transaction data
-      expect(response.data).not.toHaveProperty('newFlows');
+      expect(response.data).not.toHaveProperty('prompt');
+      expect(response.data).toHaveProperty('newFlows');
+      expect(response.data.analysisPath).toBe('plaid-deterministic');
     });
 
     // ========================================================================

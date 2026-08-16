@@ -91,7 +91,7 @@ export const RATE_LIMITS = {
     maxRequests: 50,
     windowSeconds: 86400,
   } as RateLimitConfig,
-  /** Budget import (BYOAI path): 20 requests per day per user */
+  /** Budget import from a backup file: 20 requests per day per user */
   BUDGET_IMPORT: {
     maxRequests: 20,
     windowSeconds: 86400,

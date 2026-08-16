@@ -169,8 +169,8 @@ test.describe('Themes and Discover documentation screenshots', () => {
     await page.getByRole('button', { name: 'New Theme' }).click();
     const modal = page.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
-    // The fixture user is premium, so the dialog already opens on AI Generated
-    // with Integrated AI on. Click anyway so the capture does not depend on it.
+    // The fixture user is premium, so the dialog already opens on AI Generated.
+    // Click anyway so the capture does not depend on it.
     await clickIonSegmentButton(
       modal.locator('ion-segment-button[value="ai"]'),
     );

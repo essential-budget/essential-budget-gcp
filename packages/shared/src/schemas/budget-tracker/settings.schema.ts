@@ -31,8 +31,6 @@ export const SettingsSchema = z.object({
   aiEnabled: z.boolean().optional(),
   /** AI reasoning level (default 'low') */
   aiReasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
-  /** Use integrated AI vs copy prompt (premium feature, default true) */
-  useIntegratedAI: z.boolean().optional(),
   /** Whether user has completed the welcome modal */
   welcomeComplete: z.boolean().optional(),
 });

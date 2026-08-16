@@ -295,60 +295,6 @@ describe('useBudgetAnalysis', () => {
     });
   });
 
-  describe('generatePrompt', () => {
-    it('should call endpoint with promptOnly=true', async () => {
-      mockFetch.mockResolvedValueOnce(
-        mockResponse({
-          prompt: 'Analyze these transactions...',
-          dataHash: 'p1',
-        }),
-      );
-
-      const { result } = renderHook(() => useBudgetAnalysis());
-      let prompt: string | null = null;
-      await act(async () => {
-        prompt = await result.current.generatePrompt('budget-prompt');
-      });
-
-      expect(mockFetch.mock.calls[0][0]).toContain('promptOnly=true');
-      expect(prompt).toBe('Analyze these transactions...');
-    });
-
-    it('should include file transactions in prompt request', async () => {
-      mockFetch.mockResolvedValueOnce(
-        mockResponse({ prompt: 'prompt text', dataHash: 'p2' }),
-      );
-
-      const txs: FileTransaction[] = [
-        {
-          accountName: 'Savings',
-          date: '2026-02-01',
-          description: 'Test',
-          amount: -500,
-        },
-      ];
-      const { result } = renderHook(() => useBudgetAnalysis());
-      await act(async () => {
-        await result.current.generatePrompt('b', txs);
-      });
-
-      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(body.transactions).toHaveLength(1);
-    });
-
-    it('should return null on 403', async () => {
-      mockFetch.mockResolvedValueOnce(mockResponse({}, 403));
-
-      const { result } = renderHook(() => useBudgetAnalysis());
-      let prompt: string | null = 'not-null';
-      await act(async () => {
-        prompt = await result.current.generatePrompt('b');
-      });
-
-      expect(prompt).toBeNull();
-    });
-  });
-
   describe('dismissUnchanged', () => {
     it('should clear the dataUnchanged flag', async () => {
       // Trigger dataUnchanged

@@ -192,18 +192,18 @@ describe('AI Features Integration Tests', () => {
       );
     });
 
-    it('still allows the non-AI promptOnly analyze mode for free users', async () => {
-      // promptOnly returns the generated prompt without an AI call, so it must
-      // not be premium-gated.
+    it('a promptOnly query does not open the analyze endpoint to free users', async () => {
+      // There is no prompt-only mode any more: the query is ignored, and the
+      // AI comparison stays behind the subscription.
       const response = await apiRequest({
         method: 'POST',
         path: `/api/budgets/${freeBudgetId}/analyze?promptOnly=true`,
         user: freeUser,
         body: { transactions: [] },
-        testName: 'free-analyze-promptonly-allowed',
+        testName: 'free-analyze-promptonly-gated',
       });
 
-      expect(response.status).not.toBe(403);
+      expect(response.status).toBe(403);
     });
 
     it('still allows premium users to reach AI budget creation', async () => {

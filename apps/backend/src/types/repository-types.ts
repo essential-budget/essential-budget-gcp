@@ -58,7 +58,6 @@ export interface BudgetViewResult {
   x: boolean | null;
   ddt: string | null;
   ai: boolean | null;
-  int: boolean | null;
 }
 
 export interface BudgetCompleteViewResult extends BudgetViewResult {
@@ -154,14 +153,6 @@ export interface UpdateUserParams {
   p_timezone?: string | null;
   p_ai_preferences?: string | null; // JSON string
   p_settings?: string | null; // JSON string
-}
-
-export interface CreateBudgetParams {
-  p_user_id: string;
-  p_name: string;
-  p_currency: string;
-  p_is_ai_generated: boolean;
-  p_is_integrated_ai: boolean;
 }
 
 export interface UpdateBudgetParams {

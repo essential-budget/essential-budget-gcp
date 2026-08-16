@@ -1,13 +1,5 @@
-import { useState, useCallback } from 'react';
-import {
-  PromptGenerationService,
-  aiTransactionMatchingResponseSchema,
-  BudgetAnalysisAIResponseSchema,
-} from '@my-eb-app/shared';
-import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
-import type { FlowEvent, Flow } from '@my-eb-app/shared/types/budget-tracker';
+import { useCallback } from 'react';
 import type { FileTransaction } from '@/features/plaid/hooks/useBudgetAnalysis';
-import { validateAIResponse } from '../utils/validateAIResponse';
 
 // --- Constants ---
 
@@ -27,17 +19,6 @@ function requireFileContent(
   }
   setError(FILE_REQUIRED_ERROR);
   return false;
-}
-
-/** Collect existing transaction hashes from planner flow events for dedup. */
-function collectExistingHashes(plannerFlowEvents: FlowEvent[]): Set<string> {
-  const hashes = new Set<string>();
-  for (const event of plannerFlowEvents) {
-    for (const entry of event.item?.txHsh ?? []) {
-      hashes.add(entry.h);
-    }
-  }
-  return hashes;
 }
 
 /** Resolve a budget account name by ID, or return the fallback. */
@@ -69,41 +50,6 @@ export function buildFileTransactions(
       description: tx.description,
       amount: Math.round(tx.amount * 100),
     }));
-  });
-}
-
-/** Build account sections for auto-resolve prompt generation. */
-function buildAutoResolvePromptSections(
-  fileNames: string[],
-  accountNames: Record<string, string>,
-  parsedByFile: Record<string, any[]>,
-  budgetAccounts: any[],
-  plannerFlowEvents: FlowEvent[],
-  existingHashes: Set<string>,
-) {
-  return fileNames.map((fileName, index) => {
-    const accountName = resolveAccountName(
-      accountNames[fileName],
-      budgetAccounts,
-      `Account ${index + 1}`,
-    );
-    const unique = (parsedByFile[fileName] || []).filter(
-      (tx: any) => !tx.hash || !existingHashes.has(tx.hash),
-    );
-    const header = 'Date,Description,Amount,Hash';
-    const lines = unique
-      .map(
-        (tx: any) => `${tx.date},"${tx.description}",${tx.amount},"${tx.hash}"`,
-      )
-      .join('\n');
-    return {
-      fileName,
-      accountId: accountNames[fileName],
-      accountName,
-      content: lines ? `${header}\n${lines}` : header,
-      // `scheduledItemEvents` is the wire key for the match-transactions payload
-      scheduledItemEvents: plannerFlowEvents.slice(0, 100),
-    };
   });
 }
 
@@ -187,11 +133,15 @@ export function handlePlannerResult(
     return;
   }
 
+  // The matcher echoes each transaction's hash back; a match whose hash is
+  // not in this batch cannot be shown, so it is skipped and reported. This is
+  // a defensive state (the deterministic matcher copies hashes verbatim), not
+  // a path a user can steer.
   const skippedHashes = result.summary?.skippedHashes || 0;
   ui.showInfo(
-    skippedHashes > 0 ? 'Hash Verification Failed' : 'No Matches Found',
+    skippedHashes > 0 ? 'Matches Could Not Be Applied' : 'No Matches Found',
     skippedHashes > 0
-      ? `None of the ${skippedHashes} hash value(s) in the AI response matched your uploaded transaction file. This typically happens when:\n\n• The AI modified or truncated the hash values\n• You're using an AI response from a different transaction file\n• The AI hallucinated hash values instead of copying them\n\nPlease regenerate the prompt with your current file and ask the AI to copy hash values exactly as shown.`
+      ? `${skippedHashes} match(es) referred to transactions that are not in this batch, so they were skipped. Please run Match Transactions again with the same file.`
       : "No matching scheduled events were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled flow events, or if they have already been resolved.",
     skippedHashes > 0 ? 'warning' : 'info',
   );
@@ -208,28 +158,19 @@ interface FileState {
 }
 
 interface AIProcessors {
-  processAIResponse: (response: string) => Promise<void>;
   processTransactionMatching: (config?: any) => Promise<void>;
   startAnalysis: (fileTransactions?: FileTransaction[]) => Promise<any>;
-  generateAnalysisPrompt: (
-    fileTransactions?: FileTransaction[],
-  ) => Promise<string | null>;
   fetchPlaidTransactions: (...args: any[]) => Promise<any>;
 }
 
 interface WorkflowActions {
-  goToPromptStep: (prompt: string) => void;
   setError: (msg: string) => void;
-  setValidationErrors: (errors: string[]) => void;
-  setPlannerError: (error: any) => void;
 }
 
 interface UseReconciliationHandlersConfig {
   mode: 'auto-resolve' | 'compare-budget';
   transactionSource: 'file' | 'plaid';
-  flows: Flow[];
   budgetAccounts: any[];
-  plannerFlowEvents: FlowEvent[];
   linkedPlaidAccountIds: string[];
   onLoadingChange?: (
     isLoading: boolean,
@@ -243,7 +184,7 @@ interface UseReconciliationHandlersConfig {
 
 /**
  * Encapsulates mode-aware business logic for the reconciliation dialog:
- * prompt generation, response validation, and integrated AI dispatch.
+ * dispatching the analysis for the current mode and transaction source.
  */
 export function useReconciliationHandlers(
   config: UseReconciliationHandlersConfig,
@@ -251,9 +192,7 @@ export function useReconciliationHandlers(
   const {
     mode,
     transactionSource,
-    flows,
     budgetAccounts,
-    plannerFlowEvents,
     linkedPlaidAccountIds,
     onLoadingChange,
     file,
@@ -261,103 +200,9 @@ export function useReconciliationHandlers(
     workflow,
   } = config;
 
-  const [compareBudgetAnalysis, setCompareBudgetAnalysis] =
-    useState<BudgetAnalysisResponse | null>(null);
   const isAutoResolve = mode === 'auto-resolve';
 
-  /** Live-validate AI response text as the user types. Returns null if not parseable yet. */
-  const validateResponse = useCallback(
-    (value: string) => {
-      if (!value.trim()) return undefined;
-      return isAutoResolve
-        ? validateAIResponse(value, aiTransactionMatchingResponseSchema)
-        : validateAIResponse(value, BudgetAnalysisAIResponseSchema);
-    },
-    [isAutoResolve],
-  );
-
-  /** Generate a BYOAI prompt for the current mode. */
-  const generatePrompt = useCallback(async () => {
-    if (!requireFileContent(file.transactionText, file.setError)) return;
-
-    try {
-      if (isAutoResolve) {
-        const sections = buildAutoResolvePromptSections(
-          file.fileNames,
-          file.accountNames,
-          file.parsedTransactionsByFile,
-          budgetAccounts,
-          plannerFlowEvents,
-          collectExistingHashes(plannerFlowEvents),
-        );
-        workflow.goToPromptStep(
-          PromptGenerationService.generatePlannerMatchingPromptWithContext(
-            sections,
-          ),
-        );
-      } else {
-        const txns = buildFileTransactions(
-          file.fileNames,
-          file.accountNames,
-          file.parsedTransactionsByFile,
-          budgetAccounts,
-        );
-        const prompt = await ai.generateAnalysisPrompt(txns);
-        if (prompt) workflow.goToPromptStep(prompt);
-        else workflow.setError('Failed to generate prompt. Please try again.');
-      }
-    } catch (err) {
-      workflow.setError(
-        err instanceof Error ? err.message : 'Failed to generate prompt',
-      );
-    }
-  }, [isAutoResolve, file, budgetAccounts, plannerFlowEvents, workflow, ai]);
-
-  /** Process a pasted BYOAI response for the current mode. */
-  const processResponse = useCallback(
-    async (aiResponse: string) => {
-      workflow.setError('');
-      workflow.setValidationErrors([]);
-      workflow.setPlannerError(null);
-
-      try {
-        if (isAutoResolve) {
-          await ai.processAIResponse(aiResponse);
-          return;
-        }
-
-        const result = validateAIResponse(
-          aiResponse,
-          BudgetAnalysisAIResponseSchema,
-        );
-        if (!result) {
-          workflow.setError(
-            'Failed to parse AI response. Please check the format.',
-          );
-          return;
-        }
-        if (!result.success) {
-          workflow.setValidationErrors(result.errors);
-          return;
-        }
-        const validIds = new Set(flows.map((f) => f.id));
-        result.data.updates = result.data.updates.filter((u) =>
-          validIds.has(u.flowId),
-        );
-        result.data.removals = result.data.removals.filter((r) =>
-          validIds.has(r.flowId),
-        );
-        setCompareBudgetAnalysis(result.data);
-      } catch (err) {
-        workflow.setError(
-          err instanceof Error ? err.message : 'Failed to process AI response',
-        );
-      }
-    },
-    [isAutoResolve, flows, ai, workflow],
-  );
-
-  /** Run integrated AI analysis for the current mode and transaction source. */
+  /** Run the analysis for the current mode and transaction source. */
   const runIntegratedAnalysis = useCallback(async () => {
     if (isAutoResolve) {
       await runAutoResolveIntegrated();
@@ -449,12 +294,5 @@ export function useReconciliationHandlers(
     }
   }
 
-  return {
-    validateResponse,
-    generatePrompt,
-    processResponse,
-    runIntegratedAnalysis,
-    compareBudgetAnalysis,
-    setCompareBudgetAnalysis,
-  };
+  return { runIntegratedAnalysis };
 }

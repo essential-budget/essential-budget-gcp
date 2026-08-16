@@ -20,10 +20,8 @@ export const BudgetBaseSchema = z.object({
   sort: sortOrderSchema.optional(),
   // Date it was soft deleted
   ddt: z.string().optional(),
-  // AI-generated budget indicator (exists for both copy prompt and integrated AI)
+  // AI-generated budget indicator
   ai: z.boolean().optional(),
-  // Integrated AI indicator (only exists for integrated AI, not copy prompt)
-  int: z.boolean().optional(),
   // Share count (number of users budget is shared with - for direct sharing only)
   shrCnt: z.number().optional(),
   // User's permission level for this budget
@@ -85,7 +83,6 @@ export const CreateBudgetSchema = z.object({
 export const UpdateBudgetSchema = BudgetBaseSchema.pick({
   ddt: true,
   ai: true,
-  int: true,
   shrVis: true,
   thmId: true,
   icnSetId: true,

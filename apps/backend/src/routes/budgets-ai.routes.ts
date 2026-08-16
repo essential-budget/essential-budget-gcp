@@ -454,7 +454,6 @@ budgetAIRoutes.post('/create-with-ai', requirePremiumGate, async (c) => {
       budget: {
         ...mergedData.budget,
         ai: true,
-        int: true, // Integrated AI flag
         thmId: themeId ?? undefined,
         icnSetId: iconSetId ?? undefined,
       },
@@ -679,7 +678,6 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     );
     recordAutoResolveInvocation({
       source: 'file',
-      tier: 'integrated',
       path: 'deterministic',
       matchCount,
       correlationId,

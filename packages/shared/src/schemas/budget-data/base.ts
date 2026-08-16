@@ -107,7 +107,6 @@ export const baseBudgetSchema = z
     cur: currencyCodeSchema,
     des: z.string().max(1000).optional(),
     ai: z.boolean().optional(), // AI-generated budget flag
-    int: z.boolean().optional(), // Integrated AI (vs BYOAI) flag
     thmId: z.uuid().optional(), // Theme ID (for restore with theme)
     icnSetId: z.uuid().optional(), // Icon Set ID (for restore with icon set)
   })

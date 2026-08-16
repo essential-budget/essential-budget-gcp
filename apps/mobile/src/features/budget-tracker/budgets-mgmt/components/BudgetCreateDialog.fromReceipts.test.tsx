@@ -80,8 +80,8 @@ vi.mock('@/features/theming/components/ThemePickerModal', () => ({
 vi.mock('@/features/theming/components/IconSetPickerModal', () => ({
   IconSetPickerModal: () => null,
 }));
-vi.mock('@/core/components/AIModeToggle', () => ({
-  AIModeToggle: () => null,
+vi.mock('@/core/features/subscription/components/SubscriptionView', () => ({
+  SubscriptionView: () => <div data-testid="subscription-view" />,
 }));
 const { isPremiumMock } = vi.hoisted(() => ({
   isPremiumMock: vi.fn(() => false),
@@ -115,16 +115,10 @@ vi.mock('@/features/ai/transaction-analysis/components/FileUploadArea', () => ({
   FileUploadArea: () => null,
 }));
 vi.mock(
-  '@/features/ai/transaction-analysis/components/PromptCopySection',
-  () => ({ PromptCopySection: () => null }),
-);
-vi.mock(
-  '@/features/ai/transaction-analysis/components/PasteResponseSection',
-  () => ({ PasteResponseSection: () => null }),
-);
-vi.mock(
   '@/features/ai/transaction-analysis/components/BudgetFormSection',
-  () => ({ BudgetFormSection: () => null }),
+  () => ({
+    BudgetFormSection: () => <div data-testid="budget-form-section" />,
+  }),
 );
 vi.mock('@/features/ai/transaction-analysis/hooks/useFileHandling', () => ({
   useFileHandling: () => ({
@@ -145,53 +139,6 @@ vi.mock('@/features/ai/transaction-analysis/hooks/useFileHandling', () => ({
     reset: vi.fn(),
   }),
 }));
-vi.mock('@/features/ai/transaction-analysis/hooks/useWorkflowState', () => ({
-  useWorkflowState: () => ({
-    step: 'input',
-    setStep: vi.fn(),
-    generatedPrompt: '',
-    aiResponse: '',
-    setAiResponse: vi.fn(),
-    copied: false,
-    setCopied: vi.fn(),
-    validationErrors: [],
-    setValidationErrors: vi.fn(),
-    error: '',
-    setError: vi.fn(),
-    goToPromptStep: vi.fn(),
-    goToPasteStep: vi.fn(),
-    resetWorkflow: vi.fn(),
-  }),
-}));
-vi.mock('@/features/ai/transaction-analysis/hooks/useAIMode', () => ({
-  useAIMode: () => ({
-    useIntegratedAI: false,
-    isPremium: false,
-    handleToggle: vi.fn(),
-  }),
-}));
-vi.mock(
-  '@/features/ai/transaction-analysis/hooks/useAITransactionHandlers',
-  () => ({
-    useAITransactionHandlers: () => ({
-      validationErrors: [],
-      setValidationErrors: vi.fn(),
-      error: '',
-      setError: vi.fn(),
-      successMessage: '',
-      setSuccessMessage: vi.fn(),
-      handleTransactionsAnalyzed: vi.fn(),
-    }),
-  }),
-);
-vi.mock(
-  '@/features/ai/transaction-analysis/services/TransactionAnalysisService',
-  () => ({
-    TransactionAnalysisService: {
-      getInstance: () => ({ validateAIResponse: vi.fn() }),
-    },
-  }),
-);
 vi.mock('@/features/plaid', () => ({
   PlaidAccountSelector: () => null,
   usePlaidAccounts: () => ({
@@ -514,35 +461,58 @@ describe('the already-collecting notice (D5)', () => {
 });
 
 describe('plan captions (D12)', () => {
-  it('each source names its plan for free users, with the shared scan dial', async () => {
+  it('only From Receipts carries a caption for free users: the scan dial', async () => {
     renderDialog();
-    // Manual is the free default.
-    expect(screen.getByTestId('plan-caption')).toHaveTextContent(
-      'Free on every plan.',
-    );
+    // Manual is the free default and says nothing about the plan; the AI
+    // Generated segment shows the upgrade panel itself, so it needs no caption.
+    expect(screen.queryByTestId('plan-caption')).toBeNull();
     fireEvent.click(screen.getByText('AI Generated'));
     await act(async () => {});
-    expect(screen.getByTestId('plan-caption')).toHaveTextContent(
-      'Free with your own AI assistant. Premium connects your bank.',
-    );
+    expect(screen.queryByTestId('plan-caption')).toBeNull();
     fireEvent.click(screen.getByTestId('mode-receipts'));
     await act(async () => {});
-    // v2 pricing D1 + D5: the scan dial AND the premium build gate, honestly
-    // named at the option. "Free on every plan" would now be misleading.
+    // v2 pricing D1 + D5: the scan dial named at the option.
     const receiptsCaption = screen.getByTestId('plan-caption');
     expect(receiptsCaption).toHaveTextContent(
       `The free plan includes ${RECEIPT_QUOTA_FREE_LIFETIME} receipt scans.`,
     );
-    expect(receiptsCaption).toHaveTextContent(
-      'Building the budget from them is a Premium feature.',
-    );
     expect(receiptsCaption.textContent).not.toContain('Free on every plan');
+    expect(receiptsCaption.textContent).not.toContain('Premium feature');
   });
 
-  it('premium users see no free-plan noise', async () => {
+  it('premium users see no free-plan noise on any source', async () => {
     isPremiumMock.mockReturnValue(true);
     renderDialog();
     expect(screen.queryByTestId('plan-caption')).toBeNull();
+    fireEvent.click(screen.getByTestId('mode-receipts'));
+    await act(async () => {});
+    expect(screen.queryByTestId('plan-caption')).toBeNull();
+  });
+});
+
+describe('the AI Generated segment is Premium', () => {
+  it('shows a free user the upgrade panel, no form, and no Save', async () => {
+    renderDialog();
+    fireEvent.click(screen.getByText('AI Generated'));
+    await act(async () => {});
+    expect(screen.getByTestId('subscription-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('budget-form-section')).toBeNull();
+    expect(layoutProps.hideSave).toBe(true);
+    // No mode toggle, no prompt or paste step: one AI path.
+    expect(screen.queryByText(/Bring Your Own AI/)).toBeNull();
+    expect(screen.queryByText(/Copy AI Prompt/)).toBeNull();
+    expect(layoutProps.onNext).toBeUndefined();
+    expect(layoutProps.onBack).toBeUndefined();
+  });
+
+  it('gives a premium user the form directly, with Save available', async () => {
+    isPremiumMock.mockReturnValue(true);
+    renderDialog();
+    // Premium lands on AI Generated already.
+    await act(async () => {});
+    expect(screen.getByTestId('budget-form-section')).toBeInTheDocument();
+    expect(screen.queryByTestId('subscription-view')).toBeNull();
+    expect(layoutProps.hideSave).toBe(false);
   });
 });
 

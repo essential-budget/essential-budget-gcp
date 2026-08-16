@@ -38,9 +38,6 @@ interface UseReconciliationReturn {
     fileTransactions?: FileTransaction[],
   ) => Promise<BudgetAnalysisResponse | null>;
   dismissUnchanged: () => void;
-  generateAnalysisPrompt: (
-    fileTransactions?: FileTransaction[],
-  ) => Promise<string | null>;
 
   // Reset
   reset: () => void;
@@ -84,13 +81,6 @@ export function useReconciliation(
     [budgetId, budgetAnalysis.forceAnalyze],
   );
 
-  const generateAnalysisPrompt = useCallback(
-    async (fileTransactions?: FileTransaction[]) => {
-      return budgetAnalysis.generatePrompt(budgetId, fileTransactions);
-    },
-    [budgetId, budgetAnalysis.generatePrompt],
-  );
-
   const reset = useCallback(() => {
     setMode(defaultMode || availableModes[0]);
     setTransactionSource(isLinkedPlaidBudget ? 'plaid' : 'file');
@@ -115,7 +105,6 @@ export function useReconciliation(
     startAnalysis,
     forceAnalysis,
     dismissUnchanged: budgetAnalysis.dismissUnchanged,
-    generateAnalysisPrompt,
     reset,
   };
 }

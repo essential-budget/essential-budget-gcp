@@ -1494,8 +1494,7 @@ const ChartsPage: React.FC = () => {
           budgetAccounts={accounts}
           plannerFlowEvents={nonResolvedEvents}
           // The budget's own flag, not usePlaidAccess's premium-gated
-          // canUsePlaid: this drives the Bring Your Own AI refusal on
-          // bank-derived data. See the matching note on PlannerPage.
+          // canUsePlaid. See the matching note on PlannerPage.
           budgetHasPlaidData={selectedBudget?.plaid === true}
           accounts={accounts}
           categories={categories}

@@ -177,9 +177,9 @@ const GenerateColorsSchema = z
 
 // POST /api/generate/theme-colors - Generate theme colors using AI.
 // requirePremium (D-007 fix): AI Theme Generation is sold as a premium
-// feature and the client's AIModeToggle gate was the only gate; the free
-// Bring Your Own AI theme path never calls this route. Icon generation below
-// stays auth-only because it is paid with purchased icon credits instead.
+// feature and the client's gate must not be the only gate. Icon generation
+// below stays auth-only because it is paid with purchased icon credits
+// instead.
 generationRoutes.post(
   '/theme-colors',
   requirePremium,

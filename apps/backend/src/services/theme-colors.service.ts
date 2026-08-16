@@ -102,7 +102,7 @@ export interface ThemeColorsResult {
 }
 
 /**
- * Generate theme colors using AI (Integrated AI - tracked for premium users)
+ * Generate theme colors using AI (tracked for premium users)
  *
  * Uses Gemini's structured output feature with JSON Schema converted from Zod.
  * This guarantees valid JSON matching the schema (no parsing errors or invalid values).

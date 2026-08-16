@@ -470,6 +470,25 @@ describe('User Account Management', () => {
       expect(response.data.aiEnabled).toBe(false);
     });
 
+    it('ignores a stray useIntegratedAI from an older client (migration 141)', async () => {
+      // The Bring Your Own AI toggle and its column are gone. A client that
+      // still sends the field is stripped by SettingsSchema, not rejected, and
+      // the other fields in the same request are applied.
+      const response = await apiRequest<{
+        aiEnabled?: boolean;
+        useIntegratedAI?: boolean;
+      }>({
+        method: 'PATCH',
+        path: '/api/users/settings',
+        user: testUser,
+        body: { aiEnabled: true, useIntegratedAI: false },
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.aiEnabled).toBe(true);
+      expect(response.data).not.toHaveProperty('useIntegratedAI');
+    });
+
     it('should update multiple settings', async () => {
       const response = await apiRequest<{
         aiEnabled?: boolean;

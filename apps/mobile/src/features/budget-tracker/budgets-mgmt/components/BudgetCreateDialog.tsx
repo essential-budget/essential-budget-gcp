@@ -11,7 +11,6 @@ import {
   IonNote,
   IonSpinner,
   IonText,
-  IonToast,
   useIonAlert,
 } from '@ionic/react';
 import {
@@ -29,7 +28,7 @@ import { useTheme } from '@/core/contexts/ThemeContext';
 import { ThemeApiService } from '@/services/api/entities/ThemeApiService';
 import { ThemePickerModal } from '@/features/theming/components/ThemePickerModal';
 import { IconSetPickerModal } from '@/features/theming/components/IconSetPickerModal';
-import { AIModeToggle } from '@/core/components/AIModeToggle';
+import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { useFormValidationHighlight } from '@/core/hooks/useFormValidationHighlight';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -37,7 +36,6 @@ import type { ThemeData } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   DateUtils,
   DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
-  PromptGenerationService,
   RECEIPT_QUOTA_FREE_LIFETIME,
 } from '@my-eb-app/shared';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -45,14 +43,8 @@ import { receiptApiService } from '@/features/receipts/services/ReceiptApiServic
 
 // AI workflow components and hooks
 import { FileUploadArea } from '@/features/ai/transaction-analysis/components/FileUploadArea';
-import { PromptCopySection } from '@/features/ai/transaction-analysis/components/PromptCopySection';
-import { PasteResponseSection } from '@/features/ai/transaction-analysis/components/PasteResponseSection';
 import { BudgetFormSection } from '@/features/ai/transaction-analysis/components/BudgetFormSection';
 import { useFileHandling } from '@/features/ai/transaction-analysis/hooks/useFileHandling';
-import { useWorkflowState } from '@/features/ai/transaction-analysis/hooks/useWorkflowState';
-import { useAIMode } from '@/features/ai/transaction-analysis/hooks/useAIMode';
-import { useAITransactionHandlers } from '@/features/ai/transaction-analysis/hooks/useAITransactionHandlers';
-import { TransactionAnalysisService } from '@/features/ai/transaction-analysis/services/TransactionAnalysisService';
 
 // Plaid Integration
 import {
@@ -78,7 +70,7 @@ interface BudgetCreateDialogProps {
   onClose: () => void;
   /** Called when a budget is saved (manual mode) */
   onSave: (budget: Budget) => Promise<void>;
-  /** Called when AI budget creation starts (AI mode with integrated AI) */
+  /** Called when AI budget creation starts (AI Generated segment, Premium) */
   onCreateBudget?: (
     budgetName: string,
     currency: string,
@@ -110,7 +102,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   aiLoadingMessage = '',
   onOpenReceiptsBudget,
 }) => {
-  const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
+  const { budgetTrackerService } = useApp();
   const [presentAlert] = useIonAlert();
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
   const { requestOrThrow } = useApiRequest();
@@ -203,7 +195,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       );
   }, [plaidItems]);
 
-  // AI mode state - subscribe to subscription changes for real-time updates
+  // Subscription state - subscribe to changes for real-time updates. The AI
+  // Generated segment is Premium: free users see the upgrade panel there.
   const [userIsPremium, setUserIsPremium] = useState(
     subscriptionService.isPremium(),
   );
@@ -216,50 +209,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     return () => subscription.unsubscribe();
   }, []);
 
-  const aiMode = useAIMode(userIsPremium);
-  const workflow = useWorkflowState();
-  const service = TransactionAnalysisService.getInstance();
-
-  const {
-    useIntegratedAI: hookUseIntegratedAI,
-    isPremium,
-    handleToggle,
-  } = aiMode;
-
-  const {
-    step,
-    setStep,
-    generatedPrompt,
-    aiResponse,
-    setAiResponse,
-    copied,
-    setCopied,
-    validationErrors,
-    setValidationErrors,
-    error,
-    setError,
-    goToPromptStep,
-    goToPasteStep,
-    resetWorkflow,
-  } = workflow;
-
-  // Local state to track integrated AI toggle
-  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<
-    boolean | null
-  >(null);
-  const useIntegratedAI = localUseIntegratedAI ?? hookUseIntegratedAI;
-  const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;
-
   // File handling for AI mode
-  const aiTypeForHook = effectiveUseIntegratedAI ? 'Integrated' : 'CopyPrompt';
-  const fileHandling = useFileHandling(aiTypeForHook, userIsPremium);
-
-  // AI transaction handlers
-  const aiHandlers = useAITransactionHandlers({
-    mode: 'budget',
-    budgetTrackerService,
-    setBudgetCreationSuccess,
-  });
+  const fileHandling = useFileHandling(userIsPremium);
 
   // Subscribe to budgets for duplicate name checking
   useEffect(() => {
@@ -365,10 +316,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       setThemeId(null);
       setIconSetId(null);
       setScheduleStartDate(DateUtils.toDateAtNoon(new Date()).toISOString());
-      // Premium: null falls back to settings (default true), Free: explicitly OFF
-      setLocalUseIntegratedAI(userIsPremium ? null : false);
       fileHandling.reset();
-      resetWorkflow();
       setTransactionSource(canUsePlaid ? 'plaid' : 'file');
       setSelectedPlaidAccountIds([]);
       // Reset the saving ref for next interaction
@@ -406,12 +354,6 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     [],
   );
 
-  // Toggle handler for AI mode
-  const handleAIModeToggle = async (checked: boolean) => {
-    setLocalUseIntegratedAI(checked);
-    await handleToggle(checked);
-  };
-
   // Calculate form validity
   const allFilesHaveAccountNames = fileHandling.fileNames.every((fileName) => {
     const accountName = fileHandling.accountNames[fileName];
@@ -441,11 +383,9 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     allFilesHaveAccountNames;
 
   const isAIFormValid =
-    (step === 'input' &&
-      (isPlaidInputValid || isFileInputValid) &&
-      !!formData.name.trim() &&
-      !isDuplicateName) ||
-    (step === 'paste' && !!aiResponse.trim() && validationErrors.length === 0);
+    (isPlaidInputValid || isFileInputValid) &&
+    !!formData.name.trim() &&
+    !isDuplicateName;
 
   const isFormValid =
     creationMode === 'manual'
@@ -537,39 +477,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     }
   };
 
-  // Handle AI prompt generation (BYOAI flow)
-  const handleGeneratePrompt = () => {
-    setTouched({ name: true, cur: false });
-
-    if (!fileHandling.transactionText.trim()) {
-      fileHandling.setError('Please upload a bank transaction file');
-      return;
-    }
-
-    if (!formData.name.trim() || isDuplicateName) {
-      return;
-    }
-
-    fileHandling.setError('');
-
-    const fileSections = fileHandling.fileNames.map((fileName, index) => ({
-      fileName,
-      accountName:
-        fileHandling.accountNames[fileName] || `Account ${index + 1}`,
-      content: fileHandling.fileContents[fileName] || '',
-    }));
-
-    const prompt = PromptGenerationService.generateBudgetPromptWithContext(
-      fileHandling.transactionText,
-      formData.name.trim(),
-      formData.cur,
-      fileSections,
-    );
-
-    goToPromptStep(prompt);
-  };
-
-  // Handle AI integrated flow
+  // Handle AI budget creation (Premium)
   const handleIntegratedAI = async () => {
     const isPlaidPath = transactionSource === 'plaid';
 
@@ -588,7 +496,6 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     }
 
     fileHandling.setError('');
-    setError('');
 
     // Mark as intentionally saving to skip discard confirmation
     isSavingRef.current = true;
@@ -641,93 +548,6 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
     }
   };
 
-  // Handle AI response change (BYOAI paste step)
-  const handleAIResponseChange = (value: string) => {
-    setAiResponse(value);
-    setError('');
-    setValidationErrors([]);
-    aiHandlers.setValidationErrors([]);
-
-    if (!value.trim()) {
-      return;
-    }
-
-    const expectedAccountNames = fileHandling.fileNames.map(
-      (fileName) =>
-        fileHandling.accountNames[fileName] ||
-        `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
-    );
-
-    const result = service.validateAIResponse(
-      value,
-      expectedAccountNames,
-      formData.name.trim(),
-      formData.cur,
-    );
-
-    if (result.data) {
-      const cleanedJson = JSON.stringify(result.data, null, 2);
-      setAiResponse(cleanedJson);
-      setValidationErrors([]);
-    } else {
-      setValidationErrors(result.errors || ['Invalid format']);
-    }
-  };
-
-  // Handle process response (BYOAI paste step)
-  const handleProcessResponse = async () => {
-    setError('');
-    setValidationErrors([]);
-    aiHandlers.setValidationErrors([]);
-
-    const expectedAccountNames = fileHandling.fileNames.map(
-      (fileName) =>
-        fileHandling.accountNames[fileName] ||
-        `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
-    );
-
-    const result = service.validateAIResponse(
-      aiResponse,
-      expectedAccountNames,
-      formData.name.trim(),
-      formData.cur,
-    );
-
-    if (!result.data) {
-      setValidationErrors(result.errors || ['Invalid format']);
-      return;
-    }
-
-    aiHandlers.handleTransactionsAnalyzed(result.data);
-  };
-
-  // Handle copy prompt (BYOAI prompt step)
-  const handleCopyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(generatedPrompt);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
-      setTimeout(() => goToPasteStep(), 1500);
-    } catch {
-      setError('Failed to copy to clipboard');
-    }
-  };
-
-  // Handle copy errors (BYOAI paste step)
-  const handleCopyErrors = async () => {
-    const allErrors = [...validationErrors, ...aiHandlers.validationErrors];
-    const errorText =
-      PromptGenerationService.generateErrorCorrectionPrompt(allErrors);
-
-    try {
-      await navigator.clipboard.writeText(errorText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
-    } catch {
-      setError('Failed to copy errors to clipboard');
-    }
-  };
-
   // Handle save button click. The receipts branch returns its promise so
   // StandardModalLayout drives the async spinner + error toast.
   const handleSave = (): void | Promise<void> => {
@@ -735,40 +555,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       handleManualSave();
     } else if (creationMode === 'receipts') {
       return handleReceiptsSave();
-    } else if (effectiveUseIntegratedAI) {
-      handleIntegratedAI();
-    } else if (step === 'paste') {
-      handleProcessResponse();
     } else {
-      handleGeneratePrompt();
-    }
-  };
-
-  // Navigation for BYOAI flow
-  const showBackButton =
-    creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'input';
-  const showNextButton =
-    creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'paste';
-  const hideSaveButton =
-    creationMode === 'ai' && !effectiveUseIntegratedAI && step !== 'paste';
-
-  const handleNext = () => {
-    if (step === 'input') {
-      handleGeneratePrompt();
-    } else if (step === 'prompt') {
-      goToPasteStep();
-    }
-  };
-
-  const handleBack = () => {
-    if (step === 'paste') {
-      setStep('prompt');
-      setAiResponse('');
-      setError('');
-      setValidationErrors([]);
-    } else if (step === 'prompt') {
-      setStep('input');
-      setCopied(false);
+      handleIntegratedAI();
     }
   };
 
@@ -809,9 +597,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       creationMode === 'manual' && formData.name.trim().length > 0;
     const hasDirtyAI =
       creationMode === 'ai' &&
-      (formData.name.trim().length > 0 ||
-        fileHandling.fileNames.length > 0 ||
-        aiResponse.trim().length > 0);
+      (formData.name.trim().length > 0 || fileHandling.fileNames.length > 0);
 
     if (!hasDirtyManual && !hasDirtyAI) return true;
 
@@ -830,13 +616,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
         ],
       });
     });
-  }, [
-    creationMode,
-    formData.name,
-    fileHandling.fileNames,
-    aiResponse,
-    presentAlert,
-  ]);
+  }, [creationMode, formData.name, fileHandling.fileNames, presentAlert]);
 
   // Calculate save disabled state
   const isSaveDisabled =
@@ -853,12 +633,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
       onClose={handleClose}
       onSave={handleSave}
       saveDisabled={isSaveDisabled}
-      hideSave={hideSaveButton}
-      onNext={showNextButton ? handleNext : undefined}
-      nextDisabled={step === 'input' && !isAIFormValid}
-      onBack={showBackButton ? handleBack : undefined}
-      highlightSave={shouldHighlight && !hideSaveButton}
-      highlightNext={shouldHighlight && showNextButton}
+      hideSave={creationMode === 'ai' && !userIsPremium}
+      highlightSave={shouldHighlight}
       canDismiss={confirmDiscard}
       isLoading={aiLoading}
       loadingIndicator={aiLoading ? 'ai-pig' : 'spinner'}
@@ -875,11 +651,6 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
             setCreationMode(newMode);
             // Reset form when switching modes
             setTouched({ name: false, cur: false });
-            if (newMode === 'ai') {
-              setStep('input');
-              setAiResponse('');
-              setValidationErrors([]);
-            }
           }}
           className="mode-segment"
         >
@@ -897,16 +668,11 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
         </IonSegment>
 
         {/* Plan honesty for free users (D12): name the plan boundary at the
-            option, never mid-flow. Premium users see no free-plan noise. A
-            bare "Premium" badge on AI Generated would be FALSE (Bring Your
-            Own AI is free), so these are truthful captions instead. */}
-        {!userIsPremium && (
+            option, never mid-flow. Premium users see no free-plan noise. */}
+        {!userIsPremium && creationMode === 'receipts' && (
           <p className="mode-plan-caption" data-testid="plan-caption">
-            {creationMode === 'manual' && 'Free on every plan.'}
-            {creationMode === 'ai' &&
-              'Free with your own AI assistant. Premium connects your bank.'}
             {creationMode === 'receipts' &&
-              `The free plan includes ${RECEIPT_QUOTA_FREE_LIFETIME} receipt scans. Building the budget from them is a Premium feature.`}
+              `The free plan includes ${RECEIPT_QUOTA_FREE_LIFETIME} receipt scans.`}
           </p>
         )}
 
@@ -1080,175 +846,117 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
           </div>
         )}
 
-        {/* AI Mode Content */}
+        {/* AI Mode Content (Premium): free users see the upgrade panel */}
         {creationMode === 'ai' && (
           <div className="ai-mode-content">
-            {/* Show AI Mode Toggle only on first step */}
-            {step === 'input' && (
-              <AIModeToggle
-                label="AI Mode"
-                isPremium={isPremium}
-                useIntegratedAI={useIntegratedAI}
-                onToggle={handleAIModeToggle}
-                onCancelPremiumGate={() => setLocalUseIntegratedAI(false)}
-              />
-            )}
+            {!userIsPremium ? (
+              <SubscriptionView />
+            ) : (
+              <div>
+                <BudgetFormSection
+                  mode="budget"
+                  formData={formData}
+                  touched={touched}
+                  isDuplicateName={isDuplicateName}
+                  scheduleStartDate={scheduleStartDate}
+                  themeId={themeId}
+                  iconSetId={iconSetId}
+                  onFormChange={(field, value) => {
+                    setFormData((prev) => ({ ...prev, [field]: value }));
+                    if (field === 'name') {
+                      setTouched((prev) => ({ ...prev, name: true }));
+                    }
+                  }}
+                  onThemeIdChange={setThemeId}
+                  onIconSetIdChange={setIconSetId}
+                  onFieldBlur={(field) =>
+                    setTouched((prev) => ({ ...prev, [field]: true }))
+                  }
+                  onScheduleStartDateChange={setScheduleStartDate}
+                />
 
-            {/* Show content only if premium gate is not active */}
-            {!(useIntegratedAI && !isPremium) && (
-              <>
-                {effectiveUseIntegratedAI || step === 'input' ? (
-                  <div>
-                    <BudgetFormSection
-                      mode="budget"
-                      formData={formData}
-                      touched={touched}
-                      isDuplicateName={isDuplicateName}
-                      scheduleStartDate={scheduleStartDate}
-                      themeId={themeId}
-                      iconSetId={iconSetId}
-                      onFormChange={(field, value) => {
-                        setFormData((prev) => ({ ...prev, [field]: value }));
-                        if (field === 'name') {
-                          setTouched((prev) => ({ ...prev, name: true }));
-                        }
-                      }}
-                      onThemeIdChange={setThemeId}
-                      onIconSetIdChange={setIconSetId}
-                      onFieldBlur={(field) =>
-                        setTouched((prev) => ({ ...prev, [field]: true }))
-                      }
-                      onScheduleStartDateChange={setScheduleStartDate}
-                    />
+                {/* Transaction source toggle (Plaid or file upload) */}
+                {canUsePlaid && (
+                  <IonSegment
+                    value={transactionSource}
+                    onIonChange={(e) =>
+                      setTransactionSource(e.detail.value as TransactionSource)
+                    }
+                    style={{ marginBottom: '1rem' }}
+                  >
+                    <IonSegmentButton value="plaid">
+                      <IonLabel>Connect Bank</IonLabel>
+                    </IonSegmentButton>
+                    <IonSegmentButton value="file">
+                      <IonLabel>Upload File</IonLabel>
+                    </IonSegmentButton>
+                  </IonSegment>
+                )}
 
-                    {/* Transaction source toggle (Plaid or file upload) — Plaid tab requires premium + Integrated AI */}
-                    {step === 'input' &&
-                      effectiveUseIntegratedAI &&
-                      canUsePlaid && (
-                        <IonSegment
-                          value={transactionSource}
-                          onIonChange={(e) =>
-                            setTransactionSource(
-                              e.detail.value as TransactionSource,
-                            )
-                          }
-                          style={{ marginBottom: '1rem' }}
-                        >
-                          <IonSegmentButton value="plaid">
-                            <IonLabel>Connect Bank</IonLabel>
-                          </IonSegmentButton>
-                          <IonSegmentButton value="file">
-                            <IonLabel>Upload File</IonLabel>
-                          </IonSegmentButton>
-                        </IonSegment>
-                      )}
-
-                    {transactionSource === 'plaid' &&
-                    effectiveUseIntegratedAI &&
-                    step === 'input' ? (
-                      <div className="plaid-account-selection">
-                        {plaidLoading ? (
-                          <IonSpinner />
-                        ) : hasConnectedAccounts ? (
-                          <>
-                            <PlaidAccountSelector
-                              accounts={activePlaidAccounts}
-                              selectedIds={selectedPlaidAccountIds}
-                              onSelectionChange={setSelectedPlaidAccountIds}
-                              maxSelections={5}
-                              onAddBank={openLink}
-                              addBankLoading={plaidLinkLoading}
-                            />
-                          </>
-                        ) : (
-                          <div style={{ textAlign: 'center', padding: '1rem' }}>
-                            <IonText color="medium">
-                              <p>No bank accounts connected yet.</p>
-                            </IonText>
-                            <IonButton
-                              onClick={openLink}
-                              disabled={plaidLinkLoading}
-                            >
-                              <IonIcon icon={addOutline} slot="start" />
-                              Connect Bank
-                            </IonButton>
-                          </div>
-                        )}
-                      </div>
+                {transactionSource === 'plaid' ? (
+                  <div className="plaid-account-selection">
+                    {plaidLoading ? (
+                      <IonSpinner />
+                    ) : hasConnectedAccounts ? (
+                      <>
+                        <PlaidAccountSelector
+                          accounts={activePlaidAccounts}
+                          selectedIds={selectedPlaidAccountIds}
+                          onSelectionChange={setSelectedPlaidAccountIds}
+                          maxSelections={5}
+                          onAddBank={openLink}
+                          addBankLoading={plaidLinkLoading}
+                        />
+                      </>
                     ) : (
-                      <FileUploadArea
-                        fileNames={fileHandling.fileNames}
-                        fileSizes={fileHandling.fileSizes}
-                        accountNames={fileHandling.accountNames}
-                        budgetAccounts={undefined}
-                        mode="budget"
-                        useIntegratedAI={effectiveUseIntegratedAI}
-                        userIsPremium={userIsPremium}
-                        isDragging={fileHandling.isDragging}
-                        error={fileHandling.error}
-                        onFileSelect={(files, append) =>
-                          fileHandling.handleFileSelect(
-                            files,
-                            append,
-                            'budget',
-                            undefined,
-                          )
-                        }
-                        onRemoveFile={fileHandling.handleRemoveFile}
-                        onAccountNameChange={(fileName, value) =>
-                          fileHandling.setAccountNames((prev) => ({
-                            ...prev,
-                            [fileName]: value,
-                          }))
-                        }
-                        onDragOver={fileHandling.handleDragOver}
-                        onDragLeave={fileHandling.handleDragLeave}
-                        onDrop={fileHandling.handleDrop}
-                      />
+                      <div style={{ textAlign: 'center', padding: '1rem' }}>
+                        <IonText color="medium">
+                          <p>No bank accounts connected yet.</p>
+                        </IonText>
+                        <IonButton
+                          onClick={openLink}
+                          disabled={plaidLinkLoading}
+                        >
+                          <IonIcon icon={addOutline} slot="start" />
+                          Connect Bank
+                        </IonButton>
+                      </div>
                     )}
                   </div>
-                ) : step === 'prompt' ? (
-                  <PromptCopySection
-                    generatedPrompt={generatedPrompt}
-                    copied={copied}
-                    onCopy={handleCopyPrompt}
-                  />
                 ) : (
-                  <PasteResponseSection
-                    aiResponse={aiResponse}
-                    validationErrors={[
-                      ...validationErrors,
-                      ...aiHandlers.validationErrors,
-                    ]}
-                    error={error || fileHandling.error || aiHandlers.error}
-                    copied={copied}
-                    onCopyErrors={handleCopyErrors}
-                    onResponseChange={handleAIResponseChange}
+                  <FileUploadArea
+                    fileNames={fileHandling.fileNames}
+                    fileSizes={fileHandling.fileSizes}
+                    accountNames={fileHandling.accountNames}
+                    budgetAccounts={undefined}
+                    mode="budget"
+                    userIsPremium={userIsPremium}
+                    isDragging={fileHandling.isDragging}
+                    error={fileHandling.error}
+                    onFileSelect={(files, append) =>
+                      fileHandling.handleFileSelect(
+                        files,
+                        append,
+                        'budget',
+                        undefined,
+                      )
+                    }
+                    onRemoveFile={fileHandling.handleRemoveFile}
+                    onAccountNameChange={(fileName, value) =>
+                      fileHandling.setAccountNames((prev) => ({
+                        ...prev,
+                        [fileName]: value,
+                      }))
+                    }
+                    onDragOver={fileHandling.handleDragOver}
+                    onDragLeave={fileHandling.handleDragLeave}
+                    onDrop={fileHandling.handleDrop}
                   />
                 )}
-              </>
+              </div>
             )}
           </div>
         )}
-
-        {/* Error/Success Toasts */}
-        <IonToast
-          isOpen={!!error || !!aiHandlers.error}
-          onDidDismiss={() => {
-            setError('');
-            aiHandlers.setError('');
-          }}
-          message={error || aiHandlers.error}
-          duration={5000}
-          color="danger"
-        />
-        <IonToast
-          isOpen={!!aiHandlers.successMessage}
-          onDidDismiss={() => aiHandlers.setSuccessMessage('')}
-          message={aiHandlers.successMessage}
-          duration={5000}
-          color="success"
-        />
       </IonContent>
 
       {/* Picker Modals */}

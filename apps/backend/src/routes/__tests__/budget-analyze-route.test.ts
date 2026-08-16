@@ -143,6 +143,7 @@ const realSubscription = await import(
 const realCreateSubscriptionService =
   realSubscription.createSubscriptionService;
 const realSubscriptionBarrel = { ...realSubscription };
+let subscriptionIsPremium = true;
 mock.module('../../lib/services/subscription.service', () => ({
   ...realSubscriptionBarrel,
   createSubscriptionService: (
@@ -151,8 +152,8 @@ mock.module('../../lib/services/subscription.service', () => ({
     routeMockActive
       ? ({
           getSubscriptionStatus: async () => ({
-            isPremium: true,
-            tier: 'premium',
+            isPremium: subscriptionIsPremium,
+            tier: subscriptionIsPremium ? 'premium' : 'free',
           }),
         } as unknown as ReturnType<
           typeof realSubscription.createSubscriptionService
@@ -161,6 +162,8 @@ mock.module('../../lib/services/subscription.service', () => ({
 }));
 
 let aiResponseContent: string | null = null;
+/** Every message list handed to the (mocked) AI provider, in call order. */
+const capturedMessages: Array<Array<{ role: string; content: string }>> = [];
 const realTracked = await import(
   '../../lib/services/ai-provider-tracked.service'
 );
@@ -173,7 +176,14 @@ mock.module('../../lib/services/ai-provider-tracked.service', () => ({
   ) =>
     routeMockActive
       ? ({
-          getCompletion: async () => ({ content: aiResponseContent }),
+          getCompletion: async (
+            _pgUserId: string,
+            _feature: string,
+            messages: Array<{ role: string; content: string }>,
+          ) => {
+            capturedMessages.push(messages);
+            return { content: aiResponseContent };
+          },
         } as unknown as ReturnType<typeof realTracked.createTrackedAIProvider>)
       : realCreateTrackedAIProvider(...args),
 }));
@@ -274,6 +284,8 @@ app.route('/api/budgets', budgetAnalyzeRoutes);
 beforeEach(() => {
   activeLinkedAccountCount = 0;
   plaidDataNull = false;
+  subscriptionIsPremium = true;
+  capturedMessages.length = 0;
   flowRepo.findByBudgetId.mockClear();
   categoryRepo.findByBudgetId.mockClear();
 });
@@ -298,7 +310,73 @@ describe('POST /api/budgets/:budgetId/analyze (Flow repository + adapters, legac
     expect(flowRepo.findByBudgetId).toHaveBeenCalledWith(PG_USER_ID, BUDGET);
   });
 
-  it('file path with promptOnly builds the prompt from Flow-loaded parents without AI spend', async () => {
+  it('file path builds the AI prompt from Flow-loaded parents and hands it to the provider', async () => {
+    aiResponseContent = JSON.stringify({
+      newFlows: [],
+      updates: [],
+      removals: [],
+      summary: 'ok',
+    });
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-06-30',
+            description: 'PLUTO GYM MEMBERSHIP',
+            amount: -9999,
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      dataHash: string;
+      analysisPath: string;
+    };
+    expect(body.analysisPath).toBe('file-hybrid');
+    expect(body.dataHash).toHaveLength(16);
+    expect(flowRepo.findByBudgetId).toHaveBeenCalledWith(PG_USER_ID, BUDGET);
+    // The prompt the provider receives embeds the budget parent loaded
+    // through the Flow repository and the uploaded transaction, grouped
+    // under its account. This is the only place the prompt is observable:
+    // the route never returns it.
+    expect(capturedMessages).toHaveLength(1);
+    const userMessage = capturedMessages[0].find((m) => m.role === 'user');
+    expect(userMessage?.content).toContain('Groceries');
+    expect(userMessage?.content).toContain('PLUTO GYM MEMBERSHIP');
+    expect(userMessage?.content).toContain('Checking');
+  });
+
+  it('the file path is Premium: a free user gets 403 and no AI call', async () => {
+    subscriptionIsPremium = false;
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-06-30',
+            description: 'PLUTO GYM MEMBERSHIP',
+            amount: -9999,
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(403);
+    expect(capturedMessages).toHaveLength(0);
+  });
+
+  it('a promptOnly query no longer returns the prompt: it is ignored and the AI runs', async () => {
+    aiResponseContent = JSON.stringify({
+      newFlows: [],
+      updates: [],
+      removals: [],
+      summary: 'ok',
+    });
     const res = await app.request(
       `/api/budgets/${BUDGET}/analyze?promptOnly=true`,
       {
@@ -317,16 +395,9 @@ describe('POST /api/budgets/:budgetId/analyze (Flow repository + adapters, legac
       },
     );
     expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      prompt: string;
-      dataHash: string;
-      analysisPath: string;
-    };
-    expect(body.analysisPath).toBe('file-hybrid');
-    expect(body.dataHash).toHaveLength(16);
-    // The prompt embeds the budget parent loaded through the Flow repository.
-    expect(body.prompt).toContain('Groceries');
-    expect(flowRepo.findByBudgetId).toHaveBeenCalledWith(PG_USER_ID, BUDGET);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('prompt');
+    expect(capturedMessages).toHaveLength(1);
   });
 
   it('rejects a malformed budget id (400) before touching repositories', async () => {

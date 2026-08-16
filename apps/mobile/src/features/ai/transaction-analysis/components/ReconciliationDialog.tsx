@@ -9,7 +9,6 @@ import {
 import { useTheme } from '@/core/contexts/ThemeContext';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
-import { PromptGenerationService } from '@my-eb-app/shared';
 import type {
   FlowEvent,
   Flow,
@@ -38,9 +37,7 @@ import type { PlaidItem } from '@my-eb-app/shared/schemas/plaid';
 // Hooks
 import { useFileHandling } from '../hooks/useFileHandling';
 import { usePlannerMode } from '../hooks/usePlannerMode';
-import { useWorkflowState } from '../hooks/useWorkflowState';
 import { useTransactionMatching } from '../hooks/useTransactionMatching';
-import { useAIMode } from '../hooks/useAIMode';
 import { usePlaidTransactionFetch } from '../hooks/usePlaidTransactionFetch';
 import {
   useReconciliation,
@@ -146,55 +143,14 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
     isLinkedPlaidBudget: canPullFromBank,
   });
 
-  const workflow = useWorkflowState();
-  const {
-    step,
-    setStep,
-    generatedPrompt,
-    aiResponse,
-    setAiResponse,
-    copied,
-    setCopied,
-    validationErrors,
-    setValidationErrors,
-    error,
-    setError,
-    successMessage,
-    setSuccessMessage,
-  } = workflow;
+  const [error, setError] = useState('');
 
-  const aiMode = useAIMode(userIsPremium);
-  const [localUseIntegratedAI, setLocalUseIntegratedAI] = useState<
-    boolean | null
-  >(null);
+  // Only Compare Budget calls an AI provider, so only it costs money to run
+  // and only it stays behind the subscription. Matching is deterministic and
+  // free to everyone with edit access.
+  const requiresPremium = reconciliation.mode === 'compare-budget';
 
-  // SECURITY: Bring Your Own AI hands the user a prompt to paste into a
-  // third-party AI. That prompt carries flow and transaction detail, so it
-  // must never be offered on a budget holding bank-derived data. The gate is
-  // the budget's own monotonic Plaid flag, deliberately NOT the live
-  // `isLinkedPlaidBudget`: unlinking every account leaves all the imported
-  // data in place, so a live-linkage gate would hand the free path back the
-  // moment a user disconnects their bank.
-  const byoaiForbidden = budgetHasPlaidData;
-
-  // Only Compare Budget's integrated path calls an AI provider, so only it
-  // costs money to run and only it stays behind the subscription. Matching is
-  // deterministic and free to everyone with edit access.
-  const integratedRequiresPremium = reconciliation.mode === 'compare-budget';
-
-  const useIntegratedAI = byoaiForbidden
-    ? true
-    : (localUseIntegratedAI ?? aiMode.useIntegratedAI);
-  const effectiveUseIntegratedAI = byoaiForbidden
-    ? true
-    : integratedRequiresPremium
-      ? userIsPremium && useIntegratedAI
-      : useIntegratedAI;
-
-  const fileHandling = useFileHandling(
-    effectiveUseIntegratedAI ? 'Integrated' : 'CopyPrompt',
-    userIsPremium,
-  );
+  const fileHandling = useFileHandling(userIsPremium);
 
   const matching = useTransactionMatching();
   const [initialMatchCount, setInitialMatchCount] = useState(0);
@@ -207,7 +163,6 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
     parsedTransactionsByFile: fileHandling.parsedTransactionsByFile,
     budgetAccounts: budgetAccounts || [],
     plannerItems: plannerFlowEvents || [],
-    isPremium: effectiveUseIntegratedAI,
     budgetId,
     budgetCurrency: currency,
     onLoadingChange,
@@ -230,9 +185,7 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const handlers = useReconciliationHandlers({
     mode: reconciliation.mode,
     transactionSource: reconciliation.transactionSource,
-    flows,
     budgetAccounts: budgetAccounts || [],
-    plannerFlowEvents: plannerFlowEvents || [],
     linkedPlaidAccountIds: linkedPlaidAccounts.map((a) => a.id),
     onLoadingChange,
     file: {
@@ -243,18 +196,11 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
       setError: fileHandling.setError,
     },
     ai: {
-      processAIResponse: plannerMode.processAIResponse,
       processTransactionMatching: plannerMode.processTransactionMatching,
       startAnalysis: reconciliation.startAnalysis,
-      generateAnalysisPrompt: reconciliation.generateAnalysisPrompt,
       fetchPlaidTransactions,
     },
-    workflow: {
-      goToPromptStep: workflow.goToPromptStep,
-      setError,
-      setValidationErrors,
-      setPlannerError: plannerMode.setError,
-    },
+    workflow: { setError },
   });
 
   // --- Derived state ---
@@ -262,30 +208,21 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   const isCompareBudget = reconciliation.mode === 'compare-budget';
   const isAutoResolve = reconciliation.mode === 'auto-resolve';
 
-  const effectiveAnalysis =
-    reconciliation.analysis || handlers.compareBudgetAnalysis;
-
   const isInputReady = getInputReady(
-    reconciliation.mode,
-    effectiveUseIntegratedAI,
     canPullFromBank,
     fileHandling.transactionText,
     fileHandling.fileNames,
     fileHandling.accountNames,
   );
-  const isSaveDisabled =
-    (step === 'input' && !isInputReady) ||
-    (step === 'paste' && (!aiResponse.trim() || validationErrors.length > 0));
   const showAnalysisLoading = isCompareBudget && reconciliation.analysisLoading;
 
   // --- Effects ---
 
   useEffect(() => {
     if (!isOpen) {
-      setLocalUseIntegratedAI(null);
       setInitialMatchCount(0);
+      setError('');
       fileHandling.reset();
-      workflow.resetWorkflow();
       reconciliation.reset();
     }
   }, [isOpen]);
@@ -295,71 +232,6 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   }, [isOpen, defaultMode]);
 
   // --- Handlers ---
-
-  const handleAIModeToggle = async (checked: boolean) => {
-    setLocalUseIntegratedAI(checked);
-    await aiMode.handleToggle(checked);
-  };
-
-  const handleCopyToClipboard = async (text: string, autoAdvance = false) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
-      if (autoAdvance) setTimeout(() => workflow.goToPasteStep(), 1500);
-    } catch {
-      setError('Failed to copy to clipboard');
-    }
-  };
-
-  const handleCopyErrors = async () => {
-    const allErrors = [
-      ...validationErrors,
-      ...(plannerMode.error ? [plannerMode.error.originalError] : []),
-    ];
-    await handleCopyToClipboard(
-      PromptGenerationService.generateErrorCorrectionPrompt(allErrors),
-    );
-  };
-
-  const handleAIResponseChange = (value: string) => {
-    setAiResponse(value);
-    setError('');
-    setValidationErrors([]);
-    plannerMode.setError(null);
-
-    const result = handlers.validateResponse(value);
-    if (!result) return;
-    if (result.success) {
-      setAiResponse(JSON.stringify(result.data, null, 2));
-      setValidationErrors([]);
-    } else {
-      setValidationErrors(result.errors);
-    }
-  };
-
-  const handleNext = () => {
-    if (step === 'input') handlers.generatePrompt();
-    else if (step === 'prompt') workflow.goToPasteStep();
-  };
-
-  const handleBack = () => {
-    if (step === 'paste') {
-      setStep('prompt');
-      setAiResponse('');
-      setError('');
-      setValidationErrors([]);
-    } else if (step === 'prompt') {
-      setStep('input');
-      setCopied(false);
-    }
-  };
-
-  const handlePrimaryAction = () => {
-    if (effectiveUseIntegratedAI) handlers.runIntegratedAnalysis();
-    else if (step === 'paste') handlers.processResponse(aiResponse);
-    else handlers.generatePrompt();
-  };
 
   const handleCanDismiss = async (): Promise<boolean> => {
     if (
@@ -443,10 +315,8 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
   // --- Input content ---
 
   const getInputContent = (): React.ReactNode => {
-    if (step !== 'input') return null;
-    if (isCompareBudget && canPullFromBank && effectiveUseIntegratedAI)
-      return null;
-    if (isAutoResolve && canPullFromBank && effectiveUseIntegratedAI) {
+    if (isCompareBudget && canPullFromBank) return null;
+    if (isAutoResolve && canPullFromBank) {
       return (
         <PlaidAccountList
           accounts={linkedPlaidAccounts}
@@ -463,7 +333,6 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
         accountNames={fileHandling.accountNames}
         budgetAccounts={budgetAccounts}
         mode="planner"
-        useIntegratedAI={effectiveUseIntegratedAI}
         userIsPremium={userIsPremium}
         isDragging={fileHandling.isDragging}
         error={fileHandling.error}
@@ -491,45 +360,10 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
   // --- Shared props ---
 
-  const allValidationErrors = [
-    ...validationErrors,
-    ...(plannerMode.error ? [plannerMode.error.originalError] : []),
-  ];
-
   const inputPanelProps: TransactionInputPanelProps = {
-    step,
-    isPremium: aiMode.isPremium,
-    useIntegratedAI,
-    effectiveUseIntegratedAI,
-    onToggleAI: handleAIModeToggle,
-    onCancelPremiumGate: () => setLocalUseIntegratedAI(false),
-    transactionSource: reconciliation.transactionSource,
-    onSourceChange: reconciliation.setTransactionSource,
-    showSourceToggle: false,
-    // No toggle to offer when Bring Your Own AI is forbidden: the mode is
-    // forced to integrated above, so showing a switch would imply a choice
-    // that does not exist.
-    hideAIToggle: byoaiForbidden,
-    integratedRequiresPremium,
-    generatedPrompt,
-    copied,
-    onCopy: () => handleCopyToClipboard(generatedPrompt, true),
-    aiResponse,
-    validationErrors: allValidationErrors,
-    error: error || fileHandling.error || '',
-    onCopyErrors: handleCopyErrors,
-    onResponseChange: handleAIResponseChange,
+    isPremium: userIsPremium,
+    requiresPremium,
     inputContent: getInputContent(),
-  };
-
-  const actionButtonProps = {
-    step,
-    isInputReady,
-    isSaveDisabled,
-    effectiveUseIntegratedAI,
-    onNext: handleNext,
-    onBack: handleBack,
-    onSubmit: handlePrimaryAction,
   };
 
   // --- Render ---
@@ -577,46 +411,43 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
 
             {isAutoResolve && (
               <>
-                {step === 'input' && (
-                  <HelpAccordion title="How does Auto-Resolve work?">
-                    <p style={{ margin: '0 0 12px 0' }}>
-                      Match bank transactions to scheduled events so you can
-                      track what's been paid. AI suggests matches for you to
-                      review.
-                    </p>
-                    <p style={{ margin: '0 0 12px 0' }}>
-                      <strong>Regular Events:</strong> Confirming a match
-                      resolves the event and moves it to history.
-                    </p>
-                    <p style={{ margin: '0 0 12px 0' }}>
-                      <strong>Transaction Tracked Events:</strong> Transactions
-                      are added to the event. The event resolves when the total
-                      reaches or exceeds the budgeted amount.
-                    </p>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: '0.8125rem',
-                        fontStyle: 'italic',
-                      }}
-                    >
-                      AI matching is optional; you can always resolve events
-                      manually using the toolbar.
-                    </p>
-                  </HelpAccordion>
-                )}
+                <HelpAccordion title="How does Auto-Resolve work?">
+                  <p style={{ margin: '0 0 12px 0' }}>
+                    Match bank transactions to scheduled events so you can track
+                    what's been paid. AI suggests matches for you to review.
+                  </p>
+                  <p style={{ margin: '0 0 12px 0' }}>
+                    <strong>Regular Events:</strong> Confirming a match resolves
+                    the event and moves it to history.
+                  </p>
+                  <p style={{ margin: '0 0 12px 0' }}>
+                    <strong>Transaction Tracked Events:</strong> Transactions
+                    are added to the event. The event resolves when the total
+                    reaches or exceeds the budgeted amount.
+                  </p>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.8125rem',
+                      fontStyle: 'italic',
+                    }}
+                  >
+                    AI matching is optional; you can always resolve events
+                    manually using the toolbar.
+                  </p>
+                </HelpAccordion>
 
                 <TransactionInputPanel {...inputPanelProps} />
                 <ActionButtons
-                  {...actionButtonProps}
-                  onAnalyze={handlePrimaryAction}
+                  isInputReady={isInputReady}
+                  onAnalyze={handlers.runIntegratedAnalysis}
                 />
               </>
             )}
 
             {isCompareBudget && (
               <CompareBudgetTab
-                analysis={effectiveAnalysis}
+                analysis={reconciliation.analysis}
                 analysisLoading={reconciliation.analysisLoading}
                 analysisError={reconciliation.analysisError}
                 dataUnchanged={reconciliation.dataUnchanged}
@@ -630,8 +461,8 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
                 budgetId={budgetId}
                 currency={currency}
                 inputPanelProps={inputPanelProps}
-                {...actionButtonProps}
-                onAnalyze={() => handlers.runIntegratedAnalysis()}
+                isInputReady={isInputReady}
+                onAnalyze={handlers.runIntegratedAnalysis}
               />
             )}
           </div>
@@ -645,13 +476,6 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
             message={error || plannerMode.error?.message}
             duration={5000}
             color="danger"
-          />
-          <IonToast
-            isOpen={!!successMessage}
-            onDidDismiss={() => setSuccessMessage('')}
-            message={successMessage}
-            duration={5000}
-            color="success"
           />
 
           <ErrorBoundary

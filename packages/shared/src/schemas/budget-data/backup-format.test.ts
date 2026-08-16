@@ -147,6 +147,31 @@ describe('receiptsFirst in backup files (receipt plan 2026-08-06 D2)', () => {
   });
 });
 
+describe('legacy `int` (Integrated AI) flag in older backup files (migration 141)', () => {
+  // Bring Your Own AI is gone and with it the `int` field that recorded which
+  // AI path made a budget. Backup files exported before that keep restoring:
+  // both budget schemas strip unknown keys, so the field is dropped, not
+  // rejected.
+  it('a backup carrying int: true still restores, with the field dropped', () => {
+    const parsed = strictBudgetDataSchema.parse({
+      ...backupBase,
+      budget: { ...backupBase.budget, ai: true, int: true },
+      flows: [flow()],
+    }) as { budget: Record<string, unknown> };
+    expect(parsed.budget.ai).toBe(true);
+    expect(parsed.budget).not.toHaveProperty('int');
+  });
+
+  it('the AI creation protocol drops it the same way', () => {
+    const parsed = budgetDataSchema.parse({
+      ...backupBase,
+      budget: { ...backupBase.budget, int: true },
+      items: [flow()],
+    }) as { budget: Record<string, unknown> };
+    expect(parsed.budget).not.toHaveProperty('int');
+  });
+});
+
 describe('receipt line product code on restore (scan accuracy D1, migration 132)', () => {
   const withReceiptLine = (lineOver: Record<string, unknown>) => ({
     ...backupBase,

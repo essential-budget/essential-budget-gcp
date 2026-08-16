@@ -521,7 +521,6 @@ export interface Budgets {
   name: string;
   currency: string;
   is_ai_generated: boolean | null;
-  is_integrated_ai: boolean | null;
   /** Controls whether all shared users (editors/viewers) can see the full list of people the budget is shared with.
   If FALSE (default), only owners see the full list. Editors/viewers only see who shared with them and when.
   If TRUE, all shared users can see the complete sharing list. */
@@ -550,7 +549,6 @@ export interface BudgetsInput {
   name: string;
   currency?: string;
   is_ai_generated?: boolean | null;
-  is_integrated_ai?: boolean | null;
   /** Controls whether all shared users (editors/viewers) can see the full list of people the budget is shared with.
   If FALSE (default), only owners see the full list. Editors/viewers only see who shared with them and when.
   If TRUE, all shared users can see the complete sharing list. */
@@ -575,7 +573,7 @@ export interface BudgetsInput {
 }
 const budgets = {
   tableName: 'budgets',
-  columns: ['id', 'name', 'currency', 'is_ai_generated', 'is_integrated_ai', 'share_details_visible_to_all', 'created_at', 'updated_at', 'theme_id', 'icon_set_id', 'made_public_by_user_id', 'made_public_at', 'like_count', 'plaid_data_present', 'access_type', 'version', 'receipts_first'],
+  columns: ['id', 'name', 'currency', 'is_ai_generated', 'share_details_visible_to_all', 'created_at', 'updated_at', 'theme_id', 'icon_set_id', 'made_public_by_user_id', 'made_public_at', 'like_count', 'plaid_data_present', 'access_type', 'version', 'receipts_first'],
   requiredForInsert: ['name'],
   primaryKey: 'id',
   foreignKeys: {
@@ -13922,7 +13920,6 @@ export interface UserSettings {
   timezone: string | null;
   ai_enabled: boolean | null;
   ai_reasoning_level: string | null;
-  use_integrated_ai: boolean | null;
   created_at: Date;
   updated_at: Date;
   /** Whether user has completed the welcome modal */
@@ -13937,7 +13934,6 @@ export interface UserSettingsInput {
   timezone?: string | null;
   ai_enabled?: boolean | null;
   ai_reasoning_level?: string | null;
-  use_integrated_ai?: boolean | null;
   created_at?: Date;
   updated_at?: Date;
   /** Whether user has completed the welcome modal */
@@ -13945,7 +13941,7 @@ export interface UserSettingsInput {
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'created_at', 'updated_at', 'welcome_complete'],
+  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'created_at', 'updated_at', 'welcome_complete'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: {
@@ -14213,7 +14209,6 @@ export interface VBudgets {
   nm: string | null;
   cur: string | null;
   ai: boolean | null;
-  int: boolean | null;
   acc: number | null;
 }
 export interface VBudgetsInput {
@@ -14221,12 +14216,11 @@ export interface VBudgetsInput {
   nm?: string | null;
   cur?: string | null;
   ai?: boolean | null;
-  int?: boolean | null;
   acc?: number | null;
 }
 const v_budgets = {
   tableName: 'v_budgets',
-  columns: ['id', 'nm', 'cur', 'ai', 'int', 'acc'],
+  columns: ['id', 'nm', 'cur', 'ai', 'acc'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
@@ -14410,7 +14404,6 @@ export interface VSettings {
   tz: string | null;
   aiEnabled: boolean | null;
   aiReasoningLevel: string | null;
-  useIntegratedAI: boolean | null;
   welcomeComplete: boolean | null;
 }
 export interface VSettingsInput {
@@ -14422,12 +14415,11 @@ export interface VSettingsInput {
   tz?: string | null;
   aiEnabled?: boolean | null;
   aiReasoningLevel?: string | null;
-  useIntegratedAI?: boolean | null;
   welcomeComplete?: boolean | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'welcomeComplete'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'welcomeComplete'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
@@ -14441,7 +14433,6 @@ export interface VUserAccessibleBudgets {
   nm: string | null;
   cur: string | null;
   ai: boolean | null;
-  int: boolean | null;
   viewer_user_id: string | null;
   access_type: string | null;
   permission: string | null;
@@ -14451,14 +14442,13 @@ export interface VUserAccessibleBudgetsInput {
   nm?: string | null;
   cur?: string | null;
   ai?: boolean | null;
-  int?: boolean | null;
   viewer_user_id?: string | null;
   access_type?: string | null;
   permission?: string | null;
 }
 const v_user_accessible_budgets = {
   tableName: 'v_user_accessible_budgets',
-  columns: ['id', 'nm', 'cur', 'ai', 'int', 'viewer_user_id', 'access_type', 'permission'],
+  columns: ['id', 'nm', 'cur', 'ai', 'viewer_user_id', 'access_type', 'permission'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

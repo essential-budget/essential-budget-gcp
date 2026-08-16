@@ -14,7 +14,7 @@ import { HelpAccordion } from '@/core/components/HelpAccordion';
 import { ActionButtons } from './ActionButtons';
 
 interface CompareBudgetTabProps {
-  /** The analysis result (from integrated AI or BYOAI) */
+  /** The analysis result */
   analysis: BudgetAnalysisResponse | null;
   analysisLoading: boolean;
   analysisError: Error | null;
@@ -36,14 +36,8 @@ interface CompareBudgetTabProps {
   inputPanelProps: TransactionInputPanelProps;
 
   /** ActionButtons props */
-  step: 'input' | 'prompt' | 'paste';
   isInputReady: boolean;
-  isSaveDisabled: boolean;
-  effectiveUseIntegratedAI: boolean;
   onAnalyze: () => void;
-  onNext: () => void;
-  onBack: () => void;
-  onSubmit: () => void;
 }
 
 /** Compare Budget tab content: error state, results, unchanged warning, or input view. */
@@ -62,14 +56,8 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
   budgetId,
   currency,
   inputPanelProps,
-  step,
   isInputReady,
-  isSaveDisabled,
-  effectiveUseIntegratedAI,
   onAnalyze,
-  onNext,
-  onBack,
-  onSubmit,
 }) => {
   const showResults = !!analysis && !analysisLoading;
   const showInput = !showResults && !analysisLoading && !dataUnchanged;
@@ -152,39 +140,28 @@ export const CompareBudgetTab: React.FC<CompareBudgetTabProps> = ({
       {/* Input view */}
       {showInput && (
         <>
-          {step === 'input' && (
-            <HelpAccordion title="How does Compare Budget work?">
-              <p style={{ margin: '0 0 12px 0' }}>
-                Check if your budget plan is still accurate by comparing it
-                against your latest bank activity. AI will identify:
-              </p>
-              <p style={{ margin: '0 0 12px 0' }}>
-                <strong>New charges:</strong> Recurring expenses you're paying
-                but haven't added to your budget yet.
-              </p>
-              <p style={{ margin: '0 0 12px 0' }}>
-                <strong>Amount changes:</strong> Flows where your actual
-                spending no longer matches what you budgeted.
-              </p>
-              <p style={{ margin: 0 }}>
-                <strong>Inactive flows:</strong> Budget flows you may no longer
-                need because no recent transactions match them.
-              </p>
-            </HelpAccordion>
-          )}
+          <HelpAccordion title="How does Compare Budget work?">
+            <p style={{ margin: '0 0 12px 0' }}>
+              Check if your budget plan is still accurate by comparing it
+              against your latest bank activity. AI will identify:
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>New charges:</strong> Recurring expenses you're paying but
+              haven't added to your budget yet.
+            </p>
+            <p style={{ margin: '0 0 12px 0' }}>
+              <strong>Amount changes:</strong> Flows where your actual spending
+              no longer matches what you budgeted.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Inactive flows:</strong> Budget flows you may no longer
+              need because no recent transactions match them.
+            </p>
+          </HelpAccordion>
 
           <TransactionInputPanel {...inputPanelProps} />
 
-          <ActionButtons
-            step={step}
-            isInputReady={isInputReady}
-            isSaveDisabled={isSaveDisabled}
-            effectiveUseIntegratedAI={effectiveUseIntegratedAI}
-            onAnalyze={onAnalyze}
-            onNext={onNext}
-            onBack={onBack}
-            onSubmit={onSubmit}
-          />
+          <ActionButtons isInputReady={isInputReady} onAnalyze={onAnalyze} />
         </>
       )}
     </>

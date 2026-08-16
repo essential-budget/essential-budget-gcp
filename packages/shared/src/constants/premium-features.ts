@@ -75,10 +75,10 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     // "Reconciliation" is banned from user-facing surfaces (see the vocabulary
     // table in docs/user-documentation/CLAUDE.md): in personal finance it means
     // comparing app balance to bank balance, which is not what this does.
-    name: 'Integrated AI Budget Creation and Transaction Matching',
-    title: 'Integrated AI Budget Creation and Transaction Matching',
+    name: 'AI Budget Creation and Transaction Matching',
+    title: 'AI Budget Creation and Transaction Matching',
     description:
-      'Use integrated AI to automatically create a complete budget and match transactions to events',
+      'Use AI to automatically create a complete budget and match transactions to events',
     icon: 'eb-pig', // App mascot SVG
     isPremium: true,
   },

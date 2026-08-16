@@ -259,7 +259,6 @@ export const PublicBudgetDetailsSchema = z.object({
   nm: z.string(), // Budget name
   cur: z.string(), // Currency code
   ai: z.boolean().optional(), // AI-generated flag
-  int: z.boolean().optional(), // Integrated AI flag
   acc: z.literal(ACCESS_TYPE.PUBLIC), // must be public
   thmId: z.uuid().nullable().optional(), // Theme ID
   icnSetId: z.uuid().nullable().optional(), // Icon Set ID

@@ -177,7 +177,7 @@ test.describe('Budgets - Create', () => {
       .click();
 
     // The create dialog opens with a Manual / AI Generated segment; switch to
-    // AI mode (free users get the Bring-Your-Own-AI copy-prompt flow)
+    // AI mode (Premium; the fixture user is a subscriber)
     const aiDialog = authedPage.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(aiDialog);
     await clickIonSegmentButton(

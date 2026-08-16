@@ -55,7 +55,6 @@ export const budgetFieldMap = {
     x: 'is_deleted',
     ddt: 'deleted_at',
     ai: 'is_ai_generated',
-    int: 'is_integrated_ai',
   },
   // Backend -> Frontend
   toFrontend: {
@@ -67,7 +66,6 @@ export const budgetFieldMap = {
     is_deleted: 'x',
     deleted_at: 'ddt',
     is_ai_generated: 'ai',
-    is_integrated_ai: 'int',
     // PostgreSQL-only fields not sent to frontend
     description: undefined,
     amount: undefined,

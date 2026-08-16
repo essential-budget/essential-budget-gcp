@@ -231,6 +231,38 @@ describe('Real API Integration Tests', () => {
       expect(response.data).toHaveProperty('nm', 'Updated Budget Name');
     });
 
+    it('bumps the version exactly once per update (fn_update_budget after migration 141)', async () => {
+      // fn_update_budget lost its is_integrated_ai parameter in migration 141
+      // and was recreated. Migration 040's rule must survive the rewrite: the
+      // fn_increment_version trigger owns updated_at, so one PATCH is one
+      // version step, and a no-op update does not step it at all.
+      const before = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+      const startVersion = before.data.ver as number;
+
+      const renamed = await apiCall({
+        method: 'PATCH',
+        path: `/api/budgets/${budgetId}`,
+        token: testUser1.token,
+        body: { nm: 'Version Step Budget' },
+        expectedStatus: 200,
+      });
+      expect(renamed.data.ver).toBe(startVersion + 1);
+
+      const unchanged = await apiCall({
+        method: 'PATCH',
+        path: `/api/budgets/${budgetId}`,
+        token: testUser1.token,
+        body: { nm: 'Version Step Budget' },
+        expectedStatus: 200,
+      });
+      expect(unchanged.data.ver).toBe(startVersion + 1);
+    });
+
     it('should list user budgets through API', async () => {
       const response = await apiCall({
         method: 'GET',

@@ -51,11 +51,6 @@ interface UseBudgetAnalysisReturn {
   ) => Promise<BudgetAnalysisResponse | null>;
   /** Dismiss the unchanged warning */
   dismissUnchanged: () => void;
-  /** Get the AI prompt text for BYOAI flow (no AI call) */
-  generatePrompt: (
-    budgetId: string,
-    fileTransactions?: FileTransaction[],
-  ) => Promise<string | null>;
 }
 
 /**
@@ -211,45 +206,6 @@ export function useBudgetAnalysis(): UseBudgetAnalysisReturn {
     [],
   );
 
-  const generatePrompt = useCallback(
-    async (
-      budgetId: string,
-      fileTransactions?: FileTransaction[],
-    ): Promise<string | null> => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        abortControllerRef.current?.abort();
-        abortControllerRef.current = new AbortController();
-        const url = buildApiUrl(
-          `/api/budgets/${encodeURIComponent(budgetId)}/analyze?promptOnly=true`,
-        );
-        const response = await fetchWithAuth(url, {
-          ...buildRequestInit(fileTransactions),
-          signal: abortControllerRef.current.signal,
-        });
-
-        if (!response.ok) {
-          if (response.status === 403) return null;
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(
-            errorData.message || errorData.error || 'Failed to generate prompt',
-          );
-        }
-
-        const data = await response.json();
-        return data.prompt || null;
-      } catch (err) {
-        setError(err instanceof Error ? err : new Error('Unknown error'));
-        return null;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [],
-  );
-
   return {
     analysis,
     loading,
@@ -259,6 +215,5 @@ export function useBudgetAnalysis(): UseBudgetAnalysisReturn {
     analyze,
     forceAnalyze,
     dismissUnchanged,
-    generatePrompt,
   };
 }

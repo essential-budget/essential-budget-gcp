@@ -4,13 +4,7 @@ import type {
   Account,
   FlowEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import {
-  IntelligentTransactionParser,
-  PromptGenerationService,
-  NumberUtils,
-  aiTransactionMatchingResponseSchema,
-  extractJsonFromAIResponse,
-} from '@my-eb-app/shared';
+import { IntelligentTransactionParser, NumberUtils } from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
@@ -53,7 +47,6 @@ export interface PlannerModeConfig {
   parsedTransactionsByFile?: { [fileName: string]: ParsedTransactionData[] };
   budgetAccounts: Account[];
   plannerItems: FlowEvent[]; // Now expects FlowEvent array directly (headers already filtered)
-  isPremium: boolean;
   budgetId?: string; // UUID of the current budget (for security scoping)
   budgetCurrency?: string; // Currency of the current budget (e.g., 'USD')
   onSuccess: (matches: AIMatchResult) => void;
@@ -194,7 +187,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
   const [error, setError] = useState<AIError | null>(null);
-  const [generatedPrompt, setGeneratedPrompt] = useState('');
   const [parsedTransactions, setParsedTransactions] = useState<any[]>([]);
   // Store last parsed transactions so we can re-run with skipDuplicateFilter
   const lastParsedTransactionsRef = useRef<ParsedTransactionData[]>([]);
@@ -327,7 +319,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       accountItems = selectedItems;
 
-      // Transform ItemEvents to the format expected by PromptGenerationService
+      // Transform ItemEvents to the account-section shape the backend matcher expects
       const scheduledItems = accountItems.map((event) => {
         // Determine frequency from schedule
         let frequency = 'monthly'; // default
@@ -413,15 +405,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
       };
     });
 
-    // For non-premium users who want to see the prompt, generate it using the shared service
-    const prompt =
-      PromptGenerationService.generatePlannerMatchingPrompt(accountSections);
-
-    setGeneratedPrompt(prompt);
-
-    // Return accountSections for backend API calls (premium users)
-    // Non-premium users get the prompt to use with their own AI
-    return { accountSections, prompt };
+    // The backend builds the prompt server-side from these sections.
+    return { accountSections };
   };
 
   /**
@@ -447,264 +432,255 @@ export function usePlannerMode(config: PlannerModeConfig) {
     const cfg = options?.overrideConfig
       ? { ...config, ...options.overrideConfig }
       : config;
-    if (config.isPremium) {
-      // For premium users, process with integrated AI
-      setIsProcessing(true);
-      setError(null);
-      setLoadingMessage(
-        'Analyzing transactions and matching to scheduled events...',
-      );
-      config.onLoadingChange?.(
-        true,
-        'analyzing',
-        'Analyzing transactions and matching to scheduled events...',
-      );
+    setIsProcessing(true);
+    setError(null);
+    setLoadingMessage(
+      'Analyzing transactions and matching to scheduled events...',
+    );
+    config.onLoadingChange?.(
+      true,
+      'analyzing',
+      'Analyzing transactions and matching to scheduled events...',
+    );
 
-      try {
-        let parsedTxData: ParsedTransactionData[];
+    try {
+      let parsedTxData: ParsedTransactionData[];
+
+      if (
+        options?.preParsedTransactions &&
+        options.preParsedTransactions.length > 0
+      ) {
+        // Use pre-parsed transactions directly (e.g. from Plaid)
+        parsedTxData = options.preParsedTransactions;
+      } else {
+        // Parse transactions from text (file upload path)
+        const parseResult = await IntelligentTransactionParser.parse(
+          cfg.transactionText,
+        );
+
+        if (!parseResult.success) {
+          throw new Error(
+            parseResult.error || 'Failed to parse transaction file',
+          );
+        }
 
         if (
-          options?.preParsedTransactions &&
-          options.preParsedTransactions.length > 0
+          !parseResult.transactions ||
+          parseResult.transactions.length === 0
         ) {
-          // Use pre-parsed transactions directly (e.g. from Plaid)
-          parsedTxData = options.preParsedTransactions;
-        } else {
-          // Parse transactions from text (file upload path)
-          const parseResult = await IntelligentTransactionParser.parse(
-            cfg.transactionText,
-          );
-
-          if (!parseResult.success) {
-            throw new Error(
-              parseResult.error || 'Failed to parse transaction file',
-            );
-          }
-
-          if (
-            !parseResult.transactions ||
-            parseResult.transactions.length === 0
-          ) {
-            throw new Error('No valid transactions found in the file');
-          }
-
-          parsedTxData = parseResult.transactions;
+          throw new Error('No valid transactions found in the file');
         }
 
-        // Store for potential re-run with skipDuplicateFilter
-        lastParsedTransactionsRef.current = parsedTxData;
-
-        setLoadingMessage(
-          'Matching transactions to your scheduled expenses...',
-        );
-
-        // Convert already parsed transactions to the format expected by the API
-        // Include the hash with each transaction
-        const transactions: Transaction[] = parsedTxData.map((tx) => {
-          const transaction = {
-            date: tx.date,
-            description: tx.description,
-            amount: tx.amount, // Already a number from IntelligentTransactionParser
-            type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
-            hash: tx.hash, // Include the pre-generated hash
-          };
-          return transaction;
-        });
-
-        // Get the account IDs that have transaction files
-        const accountIdsWithTransactions = new Set<string>();
-        config.fileNames.forEach((fileName) => {
-          const accountId = config.accountNames[fileName];
-          if (accountId) {
-            accountIdsWithTransactions.add(accountId);
-          }
-        });
-
-        // Collect all existing transaction hashes from items to detect duplicates
-        const existingHashes = new Set<string>();
-
-        // Get all items that might have transaction hashes
-        for (const event of config.plannerItems) {
-          if (!event.item) {
-            continue;
-          }
-
-          if (event.item.txHsh && Array.isArray(event.item.txHsh)) {
-            for (const hashEntry of event.item.txHsh) {
-              existingHashes.add(hashEntry.h);
-            }
-          }
-        }
-
-        // Filter out duplicate transactions before sending to AI
-        let uniqueTransactions: Transaction[];
-        if (options?.skipDuplicateFilter) {
-          uniqueTransactions = transactions;
-        } else {
-          uniqueTransactions = transactions.filter((tx) => {
-            if (!tx.hash) {
-              console.warn('[usePlannerMode] Transaction missing hash:', tx);
-              return true; // Include if no hash (shouldn't happen)
-            }
-
-            if (existingHashes.has(tx.hash)) {
-              return false; // Skip duplicate
-            }
-
-            return true; // Include new transaction
-          });
-        }
-
-        const skippedCount = transactions.length - uniqueTransactions.length;
-        if (skippedCount > 0) {
-          setLoadingMessage(
-            `Skipped ${skippedCount} transaction${skippedCount > 1 ? 's' : ''} (already processed)`,
-          );
-        }
-
-        // If all transactions are duplicates, inform the user
-        if (uniqueTransactions.length === 0) {
-          setIsProcessing(false); // Stop loading animation
-          config.onLoadingChange?.(false);
-          config.onSuccess({
-            transactions: [],
-            matches: [],
-            message:
-              'All transactions have already been processed. No new matches found.',
-          });
-          return;
-        }
-
-        // Filter the PARSED transactions to remove duplicates, keeping parsed format for prompt generation
-        const uniqueParsedTxData = options?.skipDuplicateFilter
-          ? parsedTxData
-          : parsedTxData.filter((tx: any) => {
-              if (!tx.hash) {
-                console.warn(
-                  '[usePlannerMode] Parsed transaction missing hash:',
-                  tx,
-                );
-                return true;
-              }
-              if (existingHashes.has(tx.hash)) {
-                return false;
-              }
-              return true;
-            });
-
-        // Generate account sections and prompt for the backend
-        // Backend will generate the prompt server-side using PromptGenerationService
-        const { accountSections, prompt: generatedPromptText } =
-          await generatePlannerPrompt(
-            uniqueParsedTxData,
-            options?.overrideConfig,
-            parsedTxData,
-          );
-
-        // Log request after generating prompt with filtered transactions
-        AILogger.logAIRequest({
-          csvLines: uniqueParsedTxData.length + 1, // +1 for header
-          csvPreview: uniqueParsedTxData
-            .slice(0, 10)
-            .map((tx: any) => `${tx.date},"${tx.description}",${tx.amount}`)
-            .join('\n'),
-          prompt: generatedPromptText,
-        });
-
-        // Set timeout to 5 minutes for AI processing
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
-
-        const response = await fetchWithAuth(
-          buildApiUrl('/api/budgets/match-transactions'),
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              accountSections, // Send structured data instead of prompt
-              budgetId: config.budgetId, // Required for security scoping
-              budgetCurrency: config.budgetCurrency,
-            }),
-          },
-        ).finally(() => clearTimeout(timeoutId));
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          AILogger.logError('ERROR FROM BACKEND', errorData);
-
-          // Handle rate limit errors with a user-friendly message
-          if (response.status === 429) {
-            const resetInfo = errorData.resetDate
-              ? `. Resets on ${new Date(errorData.resetDate).toLocaleDateString()}`
-              : '';
-            throw new Error(
-              `Monthly AI token limit reached${resetInfo}. Please try again next month or contact support.`,
-            );
-          }
-
-          throw new Error(errorData.error || 'Failed to process with AI');
-        }
-
-        const result = await response.json();
-
-        AILogger.logAIResponse({
-          model: result.model || 'unknown',
-          tokens: result.tokensUsed
-            ? {
-                prompt: 0, // Backend doesn't provide breakdown
-                completion: 0,
-                total: result.tokensUsed,
-              }
-            : { prompt: 0, completion: 0, total: 0 },
-          response: result,
-          isRefinement: false,
-        });
-
-        // Process the response to convert array format to flat format
-        // Backend returns { success, data: [...], tokens, model } where data is the validated array
-        // Pass original transactions for hash-based lookup (don't trust AI-returned amounts/dates)
-        processAIMatchResponse(
-          result.data || [],
-          config.budgetCurrency || 'USD',
-          transactions,
-        );
-      } catch (err) {
-        console.error('Error processing planner AI:', err);
-        const errorMessage =
-          err instanceof Error ? err.message : 'An error occurred';
-
-        // Detect specific error types for appropriate handling
-        const isRateLimitError = errorMessage
-          .toLowerCase()
-          .includes('token limit');
-        const isValidationError =
-          err instanceof Error && (err as any).isValidationError;
-        const validationDetails =
-          err instanceof Error ? (err as any).validationDetails : undefined;
-
-        if (isValidationError) {
-          setError({
-            title: 'Invalid AI Response',
-            message: 'The AI generated an invalid response. Please try again.',
-            isRetryable: true,
-            originalError: validationDetails || errorMessage,
-          });
-        } else {
-          setError({
-            title: isRateLimitError
-              ? 'Usage Limit Reached'
-              : 'Transaction Matching Error',
-            message: errorMessage,
-            isRetryable: !isRateLimitError,
-            originalError: errorMessage,
-          });
-        }
-      } finally {
-        setIsProcessing(false);
-        config.onLoadingChange?.(false);
+        parsedTxData = parseResult.transactions;
       }
-    } else {
-      // Non-premium: Just generate the prompt for copy/paste
-      await generatePlannerPrompt();
+
+      // Store for potential re-run with skipDuplicateFilter
+      lastParsedTransactionsRef.current = parsedTxData;
+
+      setLoadingMessage('Matching transactions to your scheduled expenses...');
+
+      // Convert already parsed transactions to the format expected by the API
+      // Include the hash with each transaction
+      const transactions: Transaction[] = parsedTxData.map((tx) => {
+        const transaction = {
+          date: tx.date,
+          description: tx.description,
+          amount: tx.amount, // Already a number from IntelligentTransactionParser
+          type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
+          hash: tx.hash, // Include the pre-generated hash
+        };
+        return transaction;
+      });
+
+      // Get the account IDs that have transaction files
+      const accountIdsWithTransactions = new Set<string>();
+      config.fileNames.forEach((fileName) => {
+        const accountId = config.accountNames[fileName];
+        if (accountId) {
+          accountIdsWithTransactions.add(accountId);
+        }
+      });
+
+      // Collect all existing transaction hashes from items to detect duplicates
+      const existingHashes = new Set<string>();
+
+      // Get all items that might have transaction hashes
+      for (const event of config.plannerItems) {
+        if (!event.item) {
+          continue;
+        }
+
+        if (event.item.txHsh && Array.isArray(event.item.txHsh)) {
+          for (const hashEntry of event.item.txHsh) {
+            existingHashes.add(hashEntry.h);
+          }
+        }
+      }
+
+      // Filter out duplicate transactions before sending to AI
+      let uniqueTransactions: Transaction[];
+      if (options?.skipDuplicateFilter) {
+        uniqueTransactions = transactions;
+      } else {
+        uniqueTransactions = transactions.filter((tx) => {
+          if (!tx.hash) {
+            console.warn('[usePlannerMode] Transaction missing hash:', tx);
+            return true; // Include if no hash (shouldn't happen)
+          }
+
+          if (existingHashes.has(tx.hash)) {
+            return false; // Skip duplicate
+          }
+
+          return true; // Include new transaction
+        });
+      }
+
+      const skippedCount = transactions.length - uniqueTransactions.length;
+      if (skippedCount > 0) {
+        setLoadingMessage(
+          `Skipped ${skippedCount} transaction${skippedCount > 1 ? 's' : ''} (already processed)`,
+        );
+      }
+
+      // If all transactions are duplicates, inform the user
+      if (uniqueTransactions.length === 0) {
+        setIsProcessing(false); // Stop loading animation
+        config.onLoadingChange?.(false);
+        config.onSuccess({
+          transactions: [],
+          matches: [],
+          message:
+            'All transactions have already been processed. No new matches found.',
+        });
+        return;
+      }
+
+      // Filter the PARSED transactions to remove duplicates, keeping parsed format for prompt generation
+      const uniqueParsedTxData = options?.skipDuplicateFilter
+        ? parsedTxData
+        : parsedTxData.filter((tx: any) => {
+            if (!tx.hash) {
+              console.warn(
+                '[usePlannerMode] Parsed transaction missing hash:',
+                tx,
+              );
+              return true;
+            }
+            if (existingHashes.has(tx.hash)) {
+              return false;
+            }
+            return true;
+          });
+
+      // Generate account sections for the backend, which builds the
+      // prompt server-side using PromptGenerationService
+      const { accountSections } = await generatePlannerPrompt(
+        uniqueParsedTxData,
+        options?.overrideConfig,
+        parsedTxData,
+      );
+
+      // Log request after building the sections from filtered transactions
+      AILogger.logAIRequest({
+        csvLines: uniqueParsedTxData.length + 1, // +1 for header
+        csvPreview: uniqueParsedTxData
+          .slice(0, 10)
+          .map((tx: any) => `${tx.date},"${tx.description}",${tx.amount}`)
+          .join('\n'),
+        prompt: `Match transactions: ${accountSections.length} account section(s)`,
+      });
+
+      // Set timeout to 5 minutes for AI processing
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
+
+      const response = await fetchWithAuth(
+        buildApiUrl('/api/budgets/match-transactions'),
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            accountSections, // Send structured data instead of prompt
+            budgetId: config.budgetId, // Required for security scoping
+            budgetCurrency: config.budgetCurrency,
+          }),
+        },
+      ).finally(() => clearTimeout(timeoutId));
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        AILogger.logError('ERROR FROM BACKEND', errorData);
+
+        // Handle rate limit errors with a user-friendly message
+        if (response.status === 429) {
+          const resetInfo = errorData.resetDate
+            ? `. Resets on ${new Date(errorData.resetDate).toLocaleDateString()}`
+            : '';
+          throw new Error(
+            `Monthly AI token limit reached${resetInfo}. Please try again next month or contact support.`,
+          );
+        }
+
+        throw new Error(errorData.error || 'Failed to process with AI');
+      }
+
+      const result = await response.json();
+
+      AILogger.logAIResponse({
+        model: result.model || 'unknown',
+        tokens: result.tokensUsed
+          ? {
+              prompt: 0, // Backend doesn't provide breakdown
+              completion: 0,
+              total: result.tokensUsed,
+            }
+          : { prompt: 0, completion: 0, total: 0 },
+        response: result,
+        isRefinement: false,
+      });
+
+      // Process the response to convert array format to flat format
+      // Backend returns { success, data: [...], tokens, model } where data is the validated array
+      // Pass original transactions for hash-based lookup (don't trust AI-returned amounts/dates)
+      processAIMatchResponse(
+        result.data || [],
+        config.budgetCurrency || 'USD',
+        transactions,
+      );
+    } catch (err) {
+      console.error('Error processing planner AI:', err);
+      const errorMessage =
+        err instanceof Error ? err.message : 'An error occurred';
+
+      // Detect specific error types for appropriate handling
+      const isRateLimitError = errorMessage
+        .toLowerCase()
+        .includes('token limit');
+      const isValidationError =
+        err instanceof Error && (err as any).isValidationError;
+      const validationDetails =
+        err instanceof Error ? (err as any).validationDetails : undefined;
+
+      if (isValidationError) {
+        setError({
+          title: 'Invalid AI Response',
+          message: 'The AI generated an invalid response. Please try again.',
+          isRetryable: true,
+          originalError: validationDetails || errorMessage,
+        });
+      } else {
+        setError({
+          title: isRateLimitError
+            ? 'Usage Limit Reached'
+            : 'Transaction Matching Error',
+          message: errorMessage,
+          isRetryable: !isRateLimitError,
+          originalError: errorMessage,
+        });
+      }
+    } finally {
+      setIsProcessing(false);
+      config.onLoadingChange?.(false);
     }
   };
 
@@ -723,119 +699,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
     );
   };
 
-  /**
-   * Format Zod validation errors into user-friendly messages.
-   */
-  const formatZodErrors = (
-    issues: { path: PropertyKey[]; message: string }[],
-  ): string => {
-    return issues
-      .map((issue) => {
-        const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
-        return `${path}${issue.message}`;
-      })
-      .join('\n');
-  };
-
-  const processAIResponse = async (aiResponse: string) => {
-    try {
-      // Step 1: Extract JSON from response (strip markdown/text)
-      const jsonString = extractJsonFromAIResponse(aiResponse);
-
-      // Step 2: Parse JSON
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(jsonString);
-      } catch {
-        throw new Error(
-          'Could not find valid JSON in the response. Make sure you copied the complete JSON output from the AI.',
-        );
-      }
-
-      // Step 3: Validate with Zod schema (empty matches filtered by schema transform)
-      const validationResult =
-        aiTransactionMatchingResponseSchema.safeParse(parsed);
-
-      if (!validationResult.success) {
-        const errorDetails = formatZodErrors(validationResult.error.issues);
-        const error = new Error('Schema validation failed');
-        (error as any).isValidationError = true;
-        (error as any).validationDetails = errorDetails;
-        throw error;
-      }
-
-      const validatedResponse = validationResult.data;
-
-      // Step 4: Get transactions - use cached parsed transactions (preserves original hashes)
-      let txData: ParsedTransactionData[] = [];
-
-      // First try to use cached transactions from config (preferred - avoids hash regeneration)
-      if (config.parsedTransactionsByFile) {
-        txData = Object.values(config.parsedTransactionsByFile).flat();
-      }
-
-      // Fall back to internal state if available
-      if (txData.length === 0 && parsedTransactions.length > 0) {
-        txData = parsedTransactions;
-      }
-
-      // Last resort: re-parse (may generate different hashes if content was normalized)
-      if (txData.length === 0) {
-        console.warn(
-          '[usePlannerMode] No cached transactions available, re-parsing (hashes may not match)',
-        );
-        const parseResult = await IntelligentTransactionParser.parse(
-          config.transactionText,
-        );
-        if (parseResult.success && parseResult.transactions) {
-          txData = parseResult.transactions;
-          setParsedTransactions(txData);
-        } else {
-          throw new Error('Failed to parse transactions from uploaded file');
-        }
-      }
-
-      // Step 5: Convert to Transaction[] format for hash lookup
-      const originalTransactions: Transaction[] = txData.map((tx) => ({
-        date: tx.date,
-        description: tx.description,
-        amount: tx.amount,
-        type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
-        hash: tx.hash,
-      }));
-
-      // Step 6: Process validated response (array format)
-      processAIMatchResponse(
-        validatedResponse,
-        config.budgetCurrency || 'USD',
-        originalTransactions,
-      );
-    } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : 'Failed to parse AI response';
-      const isValidationError =
-        err instanceof Error && (err as any).isValidationError;
-      const validationDetails =
-        err instanceof Error ? (err as any).validationDetails : undefined;
-
-      if (isValidationError) {
-        setError({
-          title: 'Invalid AI Response',
-          message: 'The AI response does not match the expected format.',
-          isRetryable: true,
-          originalError: validationDetails || errorMessage,
-        });
-      } else {
-        setError({
-          title: 'Invalid Response',
-          message: errorMessage,
-          isRetryable: true,
-          originalError: errorMessage,
-        });
-      }
-    }
-  };
-
   /** Re-run matching with all transactions (including previously processed ones) */
   const reprocessWithoutDuplicateFilter = () => {
     const lastTx = lastParsedTransactionsRef.current;
@@ -852,11 +715,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
   return {
     processTransactionMatching,
     reprocessWithoutDuplicateFilter,
-    processAIResponse,
     isProcessing,
     loadingMessage,
     error,
     setError,
-    generatedPrompt,
   };
 }

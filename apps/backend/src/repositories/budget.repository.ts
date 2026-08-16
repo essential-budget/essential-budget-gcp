@@ -70,7 +70,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.name,
           b.currency,
           b.is_ai_generated,
-          b.is_integrated_ai,
           b.receipts_first,
           b.share_details_visible_to_all,
           b.access_type,
@@ -94,7 +93,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.name,
           b.currency,
           b.is_ai_generated,
-          b.is_integrated_ai,
           b.receipts_first,
           b.share_details_visible_to_all,
           b.access_type,
@@ -152,7 +150,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: b.currency,
       sort: b.sort_order,
       ...(b.is_ai_generated && { ai: true }),
-      ...(b.is_integrated_ai && { int: true }),
       ...(b.receipts_first && { receiptsFirst: true }),
       ...(b.share_count > 0 && { shrCnt: b.share_count }),
       perm: b.user_permission as 'owner' | 'edit' | 'view',
@@ -229,7 +226,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         name: string;
         currency: string;
         is_ai_generated: boolean | null;
-        is_integrated_ai: boolean | null;
         receipts_first: boolean;
         share_details_visible_to_all: boolean | null;
         access_type: number;
@@ -251,7 +247,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.name,
         b.currency,
         b.is_ai_generated,
-        b.is_integrated_ai,
         b.receipts_first,
         b.share_details_visible_to_all,
         b.access_type,
@@ -337,7 +332,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       nm: budget.name,
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
-      ...(budget.is_integrated_ai && { int: true }),
       ...(budget.receipts_first && { receiptsFirst: true }),
       ...(forUserId &&
         budget.share_count !== undefined &&
@@ -479,7 +473,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           name: string;
           currency: string;
           is_ai_generated: boolean;
-          is_integrated_ai: boolean;
           receipts_first: boolean;
           theme_id: string | null;
           icon_set_id: string | null;
@@ -492,7 +485,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           name,
           currency,
           is_ai_generated,
-          is_integrated_ai,
           receipts_first,
           theme_id,
           icon_set_id
@@ -500,7 +492,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ${budgetId}::uuid,
           ${data.nm},
           ${data.cur || 'USD'},
-          false,
           false,
           ${data.receiptsFirst ?? false},
           ${data.thmId || null}::uuid,
@@ -552,7 +543,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         nm: created.name,
         cur: created.currency,
         ...(created.is_ai_generated && { ai: true }),
-        ...(created.is_integrated_ai && { int: true }),
         ...(created.receipts_first && { receiptsFirst: true }),
         ...(created.theme_id && { thmId: created.theme_id }),
         ...(created.icon_set_id && { icnSetId: created.icon_set_id }),
@@ -642,8 +632,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       const hasFnFields =
         updates.nm !== undefined ||
         updates.cur !== undefined ||
-        updates.ai !== undefined ||
-        updates.int !== undefined;
+        updates.ai !== undefined;
 
       if (hasFnFields) {
         await this.sqlClient`
@@ -653,7 +642,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
             ${updates.nm || null}::text,
             ${updates.cur || null}::text,
             ${updates.ai ?? null}::boolean,
-            ${updates.int ?? null}::boolean,
             ${null}::boolean
           )
         `;
@@ -2302,7 +2290,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         name: string;
         currency: string;
         is_ai_generated: boolean | null;
-        is_integrated_ai: boolean | null;
         theme_id: string | null;
         icon_set_id: string | null;
         updated_at: Date;
@@ -2316,7 +2303,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.name,
         b.currency,
         b.is_ai_generated,
-        b.is_integrated_ai,
         b.theme_id,
         b.icon_set_id,
         b.updated_at,
@@ -2345,7 +2331,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       nm: budget.name,
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
-      ...(budget.is_integrated_ai && { int: true }),
       acc: ACCESS_TYPE.PUBLIC, // profile budgets are always public
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),
@@ -2390,7 +2375,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         name: string;
         currency: string;
         is_ai_generated: boolean | null;
-        is_integrated_ai: boolean | null;
         theme_id: string | null;
         icon_set_id: string | null;
         updated_at: Date;
@@ -2407,7 +2391,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.name,
         b.currency,
         b.is_ai_generated,
-        b.is_integrated_ai,
         b.theme_id,
         b.icon_set_id,
         b.updated_at,
@@ -2435,7 +2418,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       nm: budget.name,
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
-      ...(budget.is_integrated_ai && { int: true }),
       acc: ACCESS_TYPE.PUBLIC, // profile budgets are always public
       ...(budget.theme_id && { thmId: budget.theme_id }),
       ...(budget.icon_set_id && { icnSetId: budget.icon_set_id }),

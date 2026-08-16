@@ -74,35 +74,12 @@ vi.mock('../hooks/useFileHandling', () => ({
 
 vi.mock('../hooks/usePlannerMode', () => ({
   usePlannerMode: () => ({
-    processAIResponse: vi.fn(),
     processTransactionMatching: vi.fn(),
     reprocessWithoutDuplicateFilter: vi.fn(),
     setError: vi.fn(),
     error: null,
-    generatedPrompt: '',
     isProcessing: false,
     loadingMessage: '',
-  }),
-}));
-
-vi.mock('../hooks/useWorkflowState', () => ({
-  useWorkflowState: () => ({
-    step: 'input',
-    setStep: vi.fn(),
-    generatedPrompt: '',
-    aiResponse: '',
-    setAiResponse: vi.fn(),
-    copied: false,
-    setCopied: vi.fn(),
-    validationErrors: [],
-    setValidationErrors: vi.fn(),
-    error: '',
-    setError: vi.fn(),
-    successMessage: '',
-    setSuccessMessage: vi.fn(),
-    goToPromptStep: vi.fn(),
-    goToPasteStep: vi.fn(),
-    resetWorkflow: vi.fn(),
   }),
 }));
 
@@ -112,10 +89,6 @@ vi.mock('../hooks/useTransactionMatching', () => ({
     closeInfo: vi.fn(),
     openMatchReview: vi.fn(),
   }),
-}));
-
-vi.mock('../hooks/useAIMode', () => ({
-  useAIMode: () => ({ useIntegratedAI: true, handleToggle: vi.fn() }),
 }));
 
 vi.mock('../hooks/useReconciliation', () => ({
@@ -131,19 +104,12 @@ vi.mock('../hooks/useReconciliation', () => ({
     startAnalysis: vi.fn(),
     forceAnalysis: vi.fn(),
     dismissUnchanged: vi.fn(),
-    generateAnalysisPrompt: vi.fn(),
     reset: vi.fn(),
   }),
 }));
 
 vi.mock('../hooks/useReconciliationHandlers', () => ({
-  useReconciliationHandlers: () => ({
-    runIntegrated: vi.fn(),
-    handleNext: vi.fn(),
-    handlePaste: vi.fn(),
-    validateResponse: vi.fn(),
-    compareBudgetAnalysis: null,
-  }),
+  useReconciliationHandlers: () => ({ runIntegratedAnalysis: vi.fn() }),
   handlePlannerResult: vi.fn(),
 }));
 

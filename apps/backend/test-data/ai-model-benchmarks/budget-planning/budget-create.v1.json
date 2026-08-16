@@ -136,7 +136,7 @@
           "tracking and auto-pay are not both true"
         ],
         "prompt_hash": "e2cdff318f9b6b6da46c6439351c3f7c96fb1492699266d56d8ea3752a5ccdb5",
-        "schema_hash": "482fc73226725b3753ad989b5ad3cc4a630e469a06be3eb5ce08902ff95d05ee"
+        "schema_hash": "65a03fa34ac55cbf53c6f32de4428acd65412e7cb05451bd93003a732cf8dd2e"
       }
     },
     {
@@ -254,7 +254,7 @@
           "all money remains integer minor units"
         ],
         "prompt_hash": "519d91702e617c68f5cfa4227c7e325e378770cf2dba48e19801cf98be696b54",
-        "schema_hash": "482fc73226725b3753ad989b5ad3cc4a630e469a06be3eb5ce08902ff95d05ee"
+        "schema_hash": "65a03fa34ac55cbf53c6f32de4428acd65412e7cb05451bd93003a732cf8dd2e"
       }
     },
     {
@@ -498,7 +498,7 @@
           "one-off suppression"
         ],
         "prompt_hash": "651b45199a4a58dd40d1bee9dc397dc97319d5e261723a28126d2f086cb89fd5",
-        "schema_hash": "482fc73226725b3753ad989b5ad3cc4a630e469a06be3eb5ce08902ff95d05ee"
+        "schema_hash": "65a03fa34ac55cbf53c6f32de4428acd65412e7cb05451bd93003a732cf8dd2e"
       }
     }
   ]

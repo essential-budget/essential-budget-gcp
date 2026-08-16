@@ -1,8 +1,7 @@
 /**
- * The combined 600KB cap is enforced only when Integrated AI is actually in
- * use, which needs the AI toggle AND Premium. The remaining-budget line was
- * gated on the toggle alone, so a free user with AI Mode on was shown a
- * budget that is never applied to them.
+ * The combined 600KB cap is enforced only on the AI path, which is Premium.
+ * The remaining-budget line follows the plan, so a free user is never shown
+ * a budget that is not applied to them.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -24,26 +23,14 @@ const baseProps = {
 };
 
 describe('FileUploadArea combined-size budget', () => {
-  it('shows the remaining budget on Premium with Integrated AI on', () => {
-    render(
-      <FileUploadArea {...baseProps} useIntegratedAI userIsPremium />, //
-    );
+  it('shows the remaining budget on Premium', () => {
+    render(<FileUploadArea {...baseProps} userIsPremium />);
 
     expect(screen.getByText(/KB remaining/)).toBeInTheDocument();
   });
 
-  it('hides it for a free user with the AI toggle on', () => {
-    render(
-      <FileUploadArea {...baseProps} useIntegratedAI userIsPremium={false} />,
-    );
-
-    expect(screen.queryByText(/KB remaining/)).not.toBeInTheDocument();
-  });
-
-  it('hides it for a Premium user with the AI toggle off', () => {
-    render(
-      <FileUploadArea {...baseProps} useIntegratedAI={false} userIsPremium />,
-    );
+  it('hides it for a free user', () => {
+    render(<FileUploadArea {...baseProps} userIsPremium={false} />);
 
     expect(screen.queryByText(/KB remaining/)).not.toBeInTheDocument();
   });
@@ -55,7 +42,6 @@ describe('FileUploadArea combined-size budget', () => {
         fileNames={[]}
         fileSizes={{}}
         accountNames={{}}
-        useIntegratedAI={false}
         userIsPremium={false}
       />,
     );

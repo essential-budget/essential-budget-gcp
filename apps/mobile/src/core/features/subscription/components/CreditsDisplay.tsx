@@ -101,7 +101,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
                   Premium Subscriber Credits
                   <InfoPopover
                     iconSize={16}
-                    content={`Your ${AI_CREDITS_MONTHLY} monthly AI credits cover Integrated AI features like budget creation (~12 credits), theme generation (~2 credits), and receipt and recipe scans (~2 credits each). Resets monthly on the day your Premium started. Extra purchased credits are used after your monthly credits and never expire.`}
+                    content={`Your ${AI_CREDITS_MONTHLY} monthly AI credits cover AI features like budget creation (~12 credits), theme generation (~2 credits), and receipt and recipe scans (~2 credits each). Resets monthly on the day your Premium started. Extra purchased credits are used after your monthly credits and never expire.`}
                   />
                 </span>
                 {showAddAiCredits && (

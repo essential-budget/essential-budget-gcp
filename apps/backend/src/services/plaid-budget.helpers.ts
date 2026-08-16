@@ -373,8 +373,8 @@ export interface PlaidSyncStatus {
 
 /**
  * Stream shape consumed by the deterministic compare-budget compute. Strictly
- * typed — superset of the older `promptStreams` shape, which is kept for
- * backwards-compatible callers (file path, BYOAI prompt construction).
+ * typed — superset of the older `promptStreams` shape, which is kept for the
+ * file path's prompt construction.
  */
 export interface PlaidAnalysisStream {
   streamId: string;

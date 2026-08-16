@@ -209,37 +209,3 @@ describe('restoreFromBackupData', () => {
     });
   });
 });
-
-describe('restoreAIGeneratedBudget', () => {
-  it('builds the canonical flows-keyed payload and selects the new budget', async () => {
-    mockFetchWithAuth.mockResolvedValue(
-      okResponse({
-        success: true,
-        budgetId: 'b-2',
-        flowCount: 1,
-        accountCount: 1,
-        categoryCount: 1,
-      }),
-    );
-    const budgetTrackerService = {
-      getBudgets: vi.fn(async () => []),
-      loadBudgets: vi.fn(async () => undefined),
-      selectBudget: vi.fn(async () => undefined),
-    };
-    const service = new BackupRestoreService();
-    const result = await service.restoreAIGeneratedBudget(
-      backupFile('flows') as never,
-      budgetTrackerService,
-      false,
-    );
-
-    expect(result.success).toBe(true);
-    expect(budgetTrackerService.selectBudget).toHaveBeenCalledWith('b-2');
-
-    const sent = JSON.parse(
-      (mockFetchWithAuth.mock.calls[0]![1] as { body: string }).body,
-    ) as { data: Record<string, unknown> };
-    expect(Array.isArray(sent.data.flows)).toBe(true);
-    expect(sent.data).not.toHaveProperty('items');
-  });
-});

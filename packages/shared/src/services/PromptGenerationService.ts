@@ -5,11 +5,6 @@
  * Optimized for compatibility across AI providers (Claude, Gemini, etc.)
  */
 
-import { toJSONSchema } from 'zod';
-import { aiBudgetDataSchema } from '../schemas/budget-data';
-import { aiTransactionMatchingRawSchema } from '../schemas/ai-transaction-matching.schema';
-import { ThemeDataRawSchema } from '../schemas/budget-tracker/theme.schema';
-
 /**
  * Default placeholder color for AI-generated budgets.
  * The actual colors will be applied by the selected theme.
@@ -217,50 +212,6 @@ Your expertise includes:
 Your goal is to find the most likely match for each scheduled event. The user will review your suggestions and confirm or reject them. Prioritize finding matches when reasonable criteria are met, but leave events unmatched if no transaction reasonably fits.
 
 Note: The user may provide transactions for only some accounts. Events for accounts without uploaded transactions will naturally have no matches.`;
-  }
-
-  /**
-   * Get the JSON schema for AI budget creation validation.
-   * Only included in BYOAI prompts (not integrated AI which uses structured outputs).
-   * Dynamically generated from the Zod schema to stay in sync.
-   */
-  static getBudgetJsonSchema(): string {
-    // Use 'any' for transforms since they can't be represented in JSON Schema
-    // The actual Zod validation will still enforce the full schema
-    const jsonSchema = toJSONSchema(aiBudgetDataSchema, {
-      unrepresentable: 'any',
-    });
-    return `=== JSON SCHEMA (your response MUST validate against this) ===
-
-${JSON.stringify(jsonSchema, null, 2)}`;
-  }
-
-  /**
-   * Generate budget prompt with expert context prepended.
-   * Use for user-provided AI where system messages aren't available.
-   */
-  static generateBudgetPromptWithContext(
-    transactionText: string,
-    budgetName: string,
-    currency: string,
-    fileSections: FileSection[],
-  ): string {
-    const systemContext = this.getBudgetCreationSystemContext();
-    const userPrompt = this.generateBudgetPrompt(
-      transactionText,
-      budgetName,
-      currency,
-      fileSections,
-    );
-    const jsonSchema = this.getBudgetJsonSchema();
-
-    return `${systemContext}
-
----
-
-${userPrompt}
-
-${jsonSchema}`;
   }
 
   /**
@@ -721,91 +672,6 @@ Field abbreviations: actId=account ID, flowId=flow ID, pos=position, rng=due ove
 OUTPUT: Your ENTIRE response must be ONLY the JSON array. No analysis, no explanation, no "here is the JSON", no markdown, no code blocks, no backticks. Start with [ and end with ] - nothing before or after.`;
   }
 
-  /**
-   * Get the JSON schema for AI transaction matching validation.
-   * Only included in BYOAI prompts (not integrated AI which uses structured outputs).
-   * Dynamically generated from the Zod schema to stay in sync.
-   */
-  /**
-   * Recursively remove additionalProperties from a JSON Schema object.
-   * This is noise that doesn't help the AI - we ignore extra fields anyway.
-   */
-  private static removeAdditionalProperties(obj: unknown): unknown {
-    if (obj === null || typeof obj !== 'object') {
-      return obj;
-    }
-    if (Array.isArray(obj)) {
-      return obj.map((item) => this.removeAdditionalProperties(item));
-    }
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj)) {
-      if (key === 'additionalProperties') {
-        continue; // Skip this key entirely
-      }
-      result[key] = this.removeAdditionalProperties(value);
-    }
-    return result;
-  }
-
-  static getPlannerJsonSchema(): string {
-    // Use the RAW schema (no transforms) for clean JSON Schema generation
-    const jsonSchema = toJSONSchema(aiTransactionMatchingRawSchema);
-    // Remove all additionalProperties - it's JSON Schema noise that doesn't help the AI
-    const cleanedSchema = this.removeAdditionalProperties(jsonSchema);
-    return `=== JSON SCHEMA (your response MUST validate against this) ===
-
-${JSON.stringify(cleanedSchema, null, 2)}`;
-  }
-
-  /**
-   * Generate planner matching prompt with expert context and JSON schema.
-   * Use for user-provided AI (BYOAI) where system messages aren't available.
-   */
-  static generatePlannerMatchingPromptWithContext(
-    accountSections: PlannerFileSection[],
-  ): string {
-    const systemContext = this.getTransactionMatchingSystemContext();
-    const basePrompt = this.generatePlannerMatchingPrompt(accountSections);
-    const jsonSchema = this.getPlannerJsonSchema();
-
-    return `${systemContext}
-
----
-
-${basePrompt}
-
-${jsonSchema}`;
-  }
-
-  /**
-   * Generate error correction prompt for validation failures.
-   */
-  static generateErrorCorrectionPrompt(validationErrors: string[]): string {
-    return `Fix these validation errors and return corrected JSON:
-
-${validationErrors.map((err, i) => `${i + 1}. ${err}`).join('\n')}
-
-Return ONLY valid JSON.`;
-  }
-
-  /**
-   * Generate a refinement prompt for improving AI results.
-   */
-  static generateRefinementPrompt(
-    originalResponse: string,
-    refinementInstructions: string,
-  ): string {
-    return `Refine this budget based on the instructions:
-
-BUDGET:
-${originalResponse}
-
-INSTRUCTIONS:
-${refinementInstructions}
-
-Return ONLY valid JSON.`;
-  }
-
   // =====================================================
   // Theme Generation Prompts
   // =====================================================
@@ -954,39 +820,5 @@ DESIGN RULES:
 THEME STYLE: ${themeDescription}
 
 OUTPUT: Your ENTIRE response must be ONLY the JSON object. No analysis, no explanation, no "here is the theme", no markdown, no code blocks, no backticks. Start with { and end with } - nothing before or after.`;
-  }
-
-  /**
-   * Get the JSON schema for AI theme generation validation.
-   * Only included in BYOAI prompts (not integrated AI which uses structured outputs).
-   * Dynamically generated from the Zod schema to stay in sync.
-   */
-  static getThemeJsonSchema(): string {
-    const jsonSchema = toJSONSchema(ThemeDataRawSchema);
-    const cleanedSchema = this.removeAdditionalProperties(jsonSchema);
-    return `=== JSON SCHEMA (your response MUST validate against this) ===
-
-${JSON.stringify(cleanedSchema, null, 2)}`;
-  }
-
-  /**
-   * Generate theme prompt with system context and JSON schema.
-   * Use for user-provided AI (BYOAI) where system messages aren't available.
-   */
-  static generateThemePromptWithContext(
-    description: string,
-    preset?: string,
-  ): string {
-    const systemContext = this.getThemeGenerationSystemContext();
-    const basePrompt = this.generateThemePrompt(description, preset);
-    const jsonSchema = this.getThemeJsonSchema();
-
-    return `${systemContext}
-
----
-
-${basePrompt}
-
-${jsonSchema}`;
   }
 }

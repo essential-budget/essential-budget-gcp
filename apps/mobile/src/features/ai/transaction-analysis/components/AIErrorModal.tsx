@@ -128,19 +128,6 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                       <p>Remove any header rows that aren't part of the data</p>
                     </IonLabel>
                   </IonItem>
-                  <IonItem lines="none">
-                    <Icon
-                      ionIcon={checkmarkCircleOutline}
-                      slot="start"
-                      color="var(--ion-color-success)"
-                    />
-                    <IonLabel className="ion-text-wrap">
-                      <p>
-                        If the issue persists, try copying the prompt to your
-                        own AI
-                      </p>
-                    </IonLabel>
-                  </IonItem>
                 </IonList>
               </IonCardContent>
             </IonCard>

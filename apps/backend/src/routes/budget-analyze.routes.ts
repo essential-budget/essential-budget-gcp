@@ -146,26 +146,12 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       !fileTransactions && linkState.activeLinkedAccountCount > 0;
 
     const hashOnly = c.req.query('hashOnly') === 'true';
-    const promptOnly = c.req.query('promptOnly') === 'true';
-
-    // promptOnly only makes sense for paths that build an AI prompt. Plaid
-    // deterministic skips the AI entirely, so there's no prompt to return.
-    if (promptOnly && useDeterministicPlaid) {
-      return c.json(
-        {
-          error: 'Prompt not available on the deterministic path',
-          details:
-            "This budget's bank-linked accounts produce a deterministic comparison — no AI prompt is generated. Use the analyze endpoint without promptOnly.",
-        },
-        400,
-      );
-    }
 
     // Free tier gets zero general-AI tokens: only the actual AI comparison
-    // path is premium-gated. The deterministic Plaid path, hashOnly, and
-    // promptOnly modes don't consume AI, so they stay available to everyone and
-    // are excluded here.
-    const willConsumeAI = !hashOnly && !promptOnly && !useDeterministicPlaid;
+    // path is premium-gated. The deterministic Plaid path and the hashOnly
+    // unchanged-data check don't consume AI, so they stay available to
+    // everyone and are excluded here.
+    const willConsumeAI = !hashOnly && !useDeterministicPlaid;
     if (willConsumeAI) {
       const subscriptionStatus =
         await createSubscriptionService().getSubscriptionStatus(pgUser.id);
@@ -280,7 +266,6 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
 
       recordCompareBudgetInvocation({
         source: 'plaid',
-        tier: 'integrated',
         path: 'plaid-deterministic',
         hasResults:
           result.newFlows.length +
@@ -512,10 +497,6 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       });
     }
 
-    if (promptOnly) {
-      return c.json({ prompt, dataHash, analysisPath });
-    }
-
     const trackedAIProvider = createTrackedAIProvider(options);
     const aiResponse = await trackedAIProvider.getCompletion(
       pgUser.id,
@@ -614,7 +595,6 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
 
     recordCompareBudgetInvocation({
       source: fileTransactions ? 'file' : 'plaid',
-      tier: 'integrated',
       path: analysisPath,
       hasResults:
         result.newFlows.length +
