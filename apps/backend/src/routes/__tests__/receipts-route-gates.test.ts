@@ -1073,6 +1073,7 @@ describe('the line-items round trip carries the name-memory token', () => {
         ({
           lines: [{ id: 'l1', line: 1 }],
           nameToken: 'the-answers-this-read-resolved', // pragma: allowlist secret
+          pairedByLine: new Map(),
         }) as never,
     );
     try {
@@ -1186,8 +1187,13 @@ describe('the detail read carries the ranked scan hints (D.5, R16)', () => {
 
   type Hint = { lineNo: number; score: number; reasons: string[] };
 
-  /** Read the detail with a chosen pairing memory behind it. */
-  const readDetail = async (pairedLineNos: number[], pairingFails = false) => {
+  /**
+   * Read the detail with a chosen pairing memory behind it. Since photo-first
+   * capture B.2 the pairing map comes back WITH the line view (the paired
+   * record's name is a layer of the same resolver), so it is the view stub
+   * that carries it, and the route issues no pairing read of its own.
+   */
+  const readDetail = async (pairedLineNos: number[]) => {
     const found = spyOn(
       ReceiptRepository.prototype,
       'findById',
@@ -1200,16 +1206,16 @@ describe('the detail read carries the ranked scan hints (D.5, R16)', () => {
         ({
           lines: storedLines,
           nameToken: 'answers-at-read', // pragma: allowlist secret
+          pairedByLine: new Map(
+            pairedLineNos.map((lineNo) => [lineNo, { id: 'rec-1' }]),
+          ),
         }) as never,
     );
     const paired = spyOn(
       ReceiptProductRecordRepository.prototype,
       'findPairedProductsForReceipt',
     ).mockImplementation(async () => {
-      if (pairingFails) throw new Error('pairing read failed');
-      return new Map(
-        pairedLineNos.map((lineNo) => [lineNo, { id: 'rec-1' }]),
-      ) as never;
+      throw new Error('the detail route must not read the pairings twice');
     });
     try {
       const res = await receiptsApp.request(
@@ -1269,13 +1275,15 @@ describe('the detail read carries the ranked scan hints (D.5, R16)', () => {
     expect(withLine4Paired.scanHints.map((h) => h.lineNo)).not.toContain(4);
   });
 
-  it('still serves the receipt when the pairing read fails', async () => {
-    // A guide that can 500 a page is not a guide. The memory-fed signals go
-    // quiet - line 4 rejoins the list, because nothing can now say a person has
-    // already scanned it - and the receipt itself is served exactly as before.
-    const body = await readDetail([4], true);
+  it('ranks over the pairing map the line view returned, and reads it nowhere else (B.2)', async () => {
+    // One read: the pairing map rides the line view (the paired record's name
+    // is a layer of its resolver, P5), so the lines, their `scn` marks and the
+    // hints are drawn from one answer and cannot disagree about which lines
+    // are known products. `readDetail` above throws from the route's OLD
+    // parallel read, so this passing IS the proof it is not called.
+    const body = await readDetail([4]);
     expect(body.lines.map((l) => l.id)).toEqual(['l1', 'l2', 'l3', 'l4', 'l5']);
-    expect(body.scanHints.map((h) => h.lineNo)).toEqual([1, 5, 4, 2]);
+    expect(body.scanHints.map((h) => h.lineNo)).toEqual([1, 5, 2]);
   });
 
   it('guides effort without gating it: every line still comes back, in order', async () => {

@@ -513,6 +513,43 @@ describe('R5: a foreign pgUserId affects 0 rows', () => {
   });
 });
 
+describe('the line a scan is recorded on (photo-first capture B.2)', () => {
+  test('an editor reads the printed text, the code and the merchant; a foreign pgUserId reads nothing', async () => {
+    const receiptId = await seedReceipt(
+      sharedBudgetId,
+      ownerId,
+      PUBLIX,
+      BEANS_RAW,
+    );
+    // The capture write asks this FIRST, before any byte moves, so a viewer,
+    // an outsider and a line that does not exist all stop it there.
+    expect(
+      await products(editorId).findScannedLine(editorId, sharedBudgetId, {
+        receiptId,
+        lineNo: 1,
+      }),
+    ).toEqual({ rawText: BEANS_RAW, upc: null, merchant: PUBLIX });
+    expect(
+      await products(viewerId).findScannedLine(viewerId, sharedBudgetId, {
+        receiptId,
+        lineNo: 1,
+      }),
+    ).toBeNull();
+    expect(
+      await products(outsiderId).findScannedLine(outsiderId, sharedBudgetId, {
+        receiptId,
+        lineNo: 1,
+      }),
+    ).toBeNull();
+    expect(
+      await products(ownerId).findScannedLine(ownerId, sharedBudgetId, {
+        receiptId,
+        lineNo: 2,
+      }),
+    ).toBeNull();
+  });
+});
+
 describe('R2: what a SCAN writes', () => {
   test('a scan in a private budget writes ONE record and ONE pairing', async () => {
     const receiptId = await seedReceipt(

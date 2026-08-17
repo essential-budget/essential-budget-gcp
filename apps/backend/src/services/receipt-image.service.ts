@@ -391,6 +391,16 @@ export interface FrontOfPackagePhotoJob {
   gtin: string;
   /** The captured photograph, absent when the client sent none (R11, B8). */
   rawUpload?: Buffer;
+  /**
+   * REPLACE the owner's photograph rather than reuse an existing one (photo-
+   * first capture B.2; P4, D3). The capture flow photographs the front first
+   * and the person confirms what was read, so a capture is a deliberate act
+   * about THIS package and the bytes in hand supersede whatever the derived
+   * path holds: the existing-photo lookup is skipped and the pair is written.
+   * The barcode-only write (`rawUpload` absent) never sets this and still
+   * inherits a household photograph (B6). Ignored without bytes to write.
+   */
+  replace?: boolean;
   /** Carries `firebaseUid` / `correlationId` to the repository read. */
   options?: RepositoryOptions;
 }
@@ -444,14 +454,21 @@ export const frontOfPackagePhotoDeps: FrontOfPackagePhotoDeps = {
 };
 
 /**
- * File the front-of-package photograph for a scanned trade item (R13).
+ * File the front-of-package photograph for a scanned trade item (R13; photo-
+ * first capture B.2, P4/D3).
  *
- * THE EXISTING PHOTO IS LOOKED UP BEFORE ANY BYTES MOVE, and the lookup is what
- * makes the promise a user can feel: the second purchase of a product re-uploads
- * nothing, so a shopper on a phone in a shop pays no data for a photograph that
- * already exists. The path alone would make the STORED result identical either
- * way, which is exactly why the lookup has to be tested by counting writes and
- * not only by counting objects.
+ * TWO CALLERS, TWO RULES. The barcode-only write (`rawUpload` absent, or
+ * present without `replace`) looks the EXISTING photo up before any bytes
+ * move: the second purchase of a product re-uploads nothing, and a household
+ * member inherits the photograph somebody else took (B6). A CAPTURE write
+ * (`replace: true` with bytes) skips that lookup and writes the pair at the
+ * derived path whatever it holds: the person photographed the front, saw what
+ * was read and chose the line, so the bytes in hand supersede the old ones,
+ * and this is how a barcode-side photograph stored by the first version of the
+ * scan session gets fixed (D3). The path is the same either way, so a replaced
+ * photograph changes bytes at one address and nothing else; the record's
+ * `photoVer` (its `updated_at`) is what tells a client the address now serves
+ * a different picture.
  *
  * WHOSE ROW ANSWERED DECIDES THE PROVENANCE, and only that:
  *
@@ -477,15 +494,22 @@ export async function storeFrontOfPackagePhoto(
   job: FrontOfPackagePhotoJob,
   deps: FrontOfPackagePhotoDeps = frontOfPackagePhotoDeps,
 ): Promise<StoredFrontOfPackagePhoto | null> {
-  const existing = await deps
-    .productRecords(job.options)
-    .findStoredPhoto(job.pgUserId, job.budgetId, job.gtin);
-  if (existing !== null) {
-    return {
-      photo: existing.path,
-      photoSrc: existing.mine ? existing.provenance : 'remembered',
-      uploaded: false,
-    };
+  // A capture REPLACES (B.2, D3): the bytes in hand are what the person just
+  // photographed and confirmed, so nothing already stored is consulted. The
+  // "already photographed" short-circuit below is the barcode-only write's,
+  // and the household inheritance with it.
+  const replacing = job.replace === true && job.rawUpload !== undefined;
+  if (!replacing) {
+    const existing = await deps
+      .productRecords(job.options)
+      .findStoredPhoto(job.pgUserId, job.budgetId, job.gtin);
+    if (existing !== null) {
+      return {
+        photo: existing.path,
+        photoSrc: existing.mine ? existing.provenance : 'remembered',
+        uploaded: false,
+      };
+    }
   }
   if (job.rawUpload === undefined) return null;
 

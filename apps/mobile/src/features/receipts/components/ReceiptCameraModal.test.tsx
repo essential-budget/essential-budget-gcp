@@ -79,6 +79,35 @@ vi.mock('@ionic/react', () => ({
   ),
   IonIcon: () => <span />,
   IonSpinner: () => <span data-testid="spinner" />,
+  // The photo-first flow's confirm panel (C.2) renders these; plain elements
+  // so its fields can be typed into from jsdom.
+  IonList: ({ children }: any) => <div>{children}</div>,
+  IonItem: ({ children }: any) => <div>{children}</div>,
+  IonLabel: ({ children }: any) => <div>{children}</div>,
+  IonNote: ({ children, ...p }: any) => (
+    <span data-testid={p['data-testid']}>{children}</span>
+  ),
+  IonInput: (p: any) => (
+    <input
+      aria-label={p['aria-label']}
+      data-testid={p['data-testid']}
+      value={p.value ?? ''}
+      onChange={(e) => p.onIonInput?.({ detail: { value: e.target.value } })}
+    />
+  ),
+  IonSelect: ({ children, onIonChange, value, ...p }: any) => (
+    <select
+      aria-label={p['aria-label']}
+      data-testid={p['data-testid']}
+      value={value ?? ''}
+      onChange={(e) => onIonChange?.({ detail: { value: e.target.value } })}
+    >
+      {children}
+    </select>
+  ),
+  IonSelectOption: ({ children, value }: any) => (
+    <option value={value}>{children}</option>
+  ),
 }));
 vi.mock('ionicons/icons', () => ({
   closeOutline: 'close',
@@ -90,15 +119,14 @@ vi.mock('ionicons/icons', () => ({
 vi.mock('../utils/decoder/selectBarcodeDecoder', () => ({
   selectBarcodeDecoder: mockSelectBarcodeDecoder,
 }));
-// The product-record client is REAL in the R11 case below; only the transport
-// under it is stubbed, so the test states what the SERVER answered rather than
-// what the client concluded.
+// The product-record client is REAL in the photo-first cases below; only the
+// transport under it is stubbed, so a test states what the SERVER answered
+// (the held read) rather than what the client concluded.
 vi.mock('@/services/api/ApiClient', () => ({
   ApiClient: { getInstance: () => ({ request: mockApiRequest }) },
 }));
 
 import ReceiptCameraModal from './ReceiptCameraModal';
-import { productRecordService } from '../services/productRecord.service';
 
 /** The box the stubbed detection "finds": a real inset, so using the photo
  * as-is must run the crop. */
@@ -159,17 +187,30 @@ const realVideoHeight = Object.getOwnPropertyDescriptor(
   'videoHeight',
 );
 
+/** The downscaled photograph's bytes: distinct from the raw capture's, and
+ * long enough for the shared photograph schema (its floor is 100 chars). */
+const PREPARED_BASE64 = 'SMALLER'.repeat(20);
+
+/** What the read route answers in these tests: a held read with facts. */
+const HELD_READ = {
+  readId: '4d1a2f7c-6d0e-4b0e-9a1a-2f6f1e0c9b11',
+  facts: { nm: 'Coke Zero', sizeQuantity: 12, sizeUnit: 'floz', packCount: 12 },
+  expiresAt: '2026-08-16T12:00:00.000Z',
+};
+
+const SCAN = { budgetId: 'budget-1' };
+
 function renderScanSession(
   onScanResult = vi.fn(),
-  needsFrontPhoto?: (gtin: string) => Promise<boolean>,
+  scan: { budgetId: string; expectedGtin?: string } = SCAN,
 ) {
   render(
     <ReceiptCameraModal
       isOpen
       mode="scan"
+      scan={scan}
       onResult={vi.fn()}
       onScanResult={onScanResult}
-      needsFrontPhoto={needsFrontPhoto}
     />,
   );
   return onScanResult;
@@ -181,21 +222,37 @@ function renderScanSession(
  * null. Nothing unmounts, which is exactly why a timer it started can outlive
  * it.
  */
-function renderClosableScanSession(
-  needsFrontPhoto?: (gtin: string) => Promise<boolean>,
-) {
+function renderClosableScanSession() {
   const onScanResult = vi.fn();
   const view = (isOpen: boolean) => (
     <ReceiptCameraModal
       isOpen={isOpen}
       mode="scan"
+      scan={SCAN}
       onResult={vi.fn()}
       onScanResult={onScanResult}
-      needsFrontPhoto={needsFrontPhoto}
     />
   );
   const { rerender } = render(view(true));
   return { onScanResult, close: () => rerender(view(false)) };
+}
+
+async function click(testId: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId(testId));
+  });
+}
+
+/** Barcode only: straight to the decoder, the way the old session started. */
+async function barcodeOnly() {
+  await screen.findByTestId('camera-scan-barcode-only');
+  await waitFor(() =>
+    expect(
+      (screen.getByTestId('camera-scan-barcode-only') as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+  await click('camera-scan-barcode-only');
 }
 
 const scanCountText = () =>
@@ -208,7 +265,7 @@ beforeEach(() => {
     .mockResolvedValue({ base64: 'AAAA', mimeType: 'image/jpeg' });
   mockPreparePackagePhoto
     .mockReset()
-    .mockResolvedValue({ base64: 'SMALLER', mimeType: 'image/jpeg' });
+    .mockResolvedValue({ base64: PREPARED_BASE64, mimeType: 'image/jpeg' });
   mockFocusAt.mockReset().mockResolvedValue(true);
   mockGetUserMedia.mockReset().mockResolvedValue(fakeStream());
   mockCropBlob.mockReset().mockResolvedValue(new Blob(['cropped']));
@@ -218,7 +275,7 @@ beforeEach(() => {
     value: { getUserMedia: mockGetUserMedia },
   });
   mockDecode.mockReset().mockResolvedValue([]);
-  mockApiRequest.mockReset().mockResolvedValue({ photographed: true });
+  mockApiRequest.mockReset().mockResolvedValue(HELD_READ);
   mockSelectBarcodeDecoder
     .mockReset()
     .mockResolvedValue({ implementation: 'wasm', decode: mockDecode });
@@ -438,40 +495,42 @@ it('shows an error when the camera cannot be opened', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Scan mode: the session (barcode identity B.3, R9)
+// Scan mode: the session (barcode identity B.3, R9; photo-first capture C.2)
 // ---------------------------------------------------------------------------
 
-it('holds ONE stream open across two consecutive scans, and only Done ends it (R9)', async () => {
-  // Two different packages presented one after the other.
+it('holds ONE stream open across two packages, and only Done ends it (R9)', async () => {
+  // Two different packages presented one after the other, Barcode only.
   mockDecode.mockResolvedValueOnce([BARCODE_A]).mockResolvedValue([BARCODE_B]);
   const onScanResult = renderScanSession();
 
-  await screen.findByTestId('camera-scan-done');
+  await barcodeOnly();
   const video = document.querySelector('video');
   expect(video).toBeTruthy();
 
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
+  await waitFor(() => expect(scanCountText()).toBe('1 package captured'), {
     timeout: 8000,
   });
-  // The first read must not have cost the camera.
+  // The first package must not have cost the camera.
   expect(currentTrack.stop).not.toHaveBeenCalled();
 
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 2 items'), {
+  await click('camera-scan-next-package');
+  await barcodeOnly();
+  await waitFor(() => expect(scanCountText()).toBe('2 packages captured'), {
     timeout: 8000,
   });
 
   // THE REQUIREMENT: one getUserMedia for the whole session, no track ever
-  // stopped between the scans, and the SAME <video> element throughout (the
-  // review/crop phases unmount it, so a session that detoured through one
-  // would fail here even if it re-used the stream).
+  // stopped between the packages, and the SAME <video> element throughout
+  // (the review/crop phases unmount it, so a session that detoured through
+  // one would fail here even if it re-used the stream).
   expect(mockGetUserMedia).toHaveBeenCalledTimes(1);
   expect(currentTrack.stop).not.toHaveBeenCalled();
   expect(document.querySelector('video')).toBe(video);
   expect(screen.getByTestId('camera-preview')).toBeTruthy();
 
-  // Done is the one thing that closes it, and it hands back both reads in the
-  // order they were scanned. Pressing it must not ALSO reach the preview's
-  // tap-to-focus underneath, which would refocus the lens on the way out.
+  // Done is what closes it, and it hands back both packages in the order they
+  // were captured. Pressing it must not ALSO reach the preview's tap-to-focus
+  // underneath, which would refocus the lens on the way out.
   const done = screen.getByTestId('camera-scan-done');
   await act(async () => {
     fireEvent.pointerDown(done);
@@ -484,28 +543,14 @@ it('holds ONE stream open across two consecutive scans, and only Done ends it (R
   expect(onScanResult).toHaveBeenCalledWith([BARCODE_A, BARCODE_B]);
 }, 25000);
 
-it('reports one package once however many frames it appears in', async () => {
-  mockDecode.mockResolvedValue([BARCODE_A]);
-  renderScanSession();
-
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
-    timeout: 8000,
-  });
-  // Several more frames of the same box on the counter.
-  await waitFor(() => expect(mockDecode.mock.calls.length).toBeGreaterThan(3), {
-    timeout: 8000,
-  });
-  expect(scanCountText()).toBe('Scanned 1 item');
-  expect(currentTrack.stop).not.toHaveBeenCalled();
-}, 25000);
-
 it('a decode that fails costs one frame, not the session', async () => {
   mockDecode
     .mockRejectedValueOnce(new Error('detect failed'))
     .mockResolvedValue([BARCODE_A]);
   renderScanSession();
+  await barcodeOnly();
 
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
+  await waitFor(() => expect(scanCountText()).toBe('1 package captured'), {
     timeout: 8000,
   });
   expect(currentTrack.stop).not.toHaveBeenCalled();
@@ -517,6 +562,7 @@ it('offers a retry when the decoder cannot load, and recovers on it', async () =
     .mockRejectedValueOnce(new Error('chunk load failed'))
     .mockResolvedValue({ implementation: 'wasm', decode: mockDecode });
   renderScanSession();
+  await barcodeOnly();
 
   const retry = await screen.findByTestId('camera-scan-retry');
   expect(screen.getByTestId('camera-hint').textContent).toContain(
@@ -533,16 +579,20 @@ it('offers a retry when the decoder cannot load, and recovers on it', async () =
   await act(async () => {
     fireEvent.click(retry);
   });
-  expect(await screen.findByTestId('camera-scan-done')).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.getByTestId('camera-hint').textContent).toBe(
+      'Now scan the barcode.',
+    ),
+  );
   expect(screen.queryByTestId('camera-scan-retry')).toBeNull();
   expect(mockGetUserMedia).toHaveBeenCalledTimes(1);
 }, 25000);
 
-it('the pill reads Cancel until something is scanned, and hands back nothing', async () => {
+it('the pill reads Cancel until something is captured, and hands back nothing', async () => {
   const onScanResult = renderScanSession();
   const done = await screen.findByTestId('camera-scan-done');
   expect(done.textContent).toContain('Cancel');
-  expect(scanCountText()).toBe('No items scanned yet');
+  expect(scanCountText()).toBe('No packages yet');
   await act(async () => {
     fireEvent.click(done);
   });
@@ -550,7 +600,7 @@ it('the pill reads Cancel until something is scanned, and hands back nothing', a
   expect(currentTrack.stop).toHaveBeenCalledTimes(1);
 });
 
-it('Close cancels the scan session with nothing scanned', async () => {
+it('Close cancels the scan session with nothing captured', async () => {
   const onScanResult = renderScanSession();
   await screen.findByTestId('camera-scan-done');
   await act(async () => {
@@ -559,6 +609,26 @@ it('Close cancels the scan session with nothing scanned', async () => {
   expect(onScanResult).toHaveBeenCalledWith([]);
   expect(currentTrack.stop).toHaveBeenCalledTimes(1);
 });
+
+it('Close hands back the packages already completed, dropping only the one in progress', async () => {
+  // A completed package is a photograph, a confirmation and a barcode read;
+  // the X is the one button a person reaches for to leave, and it must not
+  // throw those away. The one in progress (here: a shutter pressed, nothing
+  // scanned) is dropped.
+  mockDecode.mockResolvedValue([BARCODE_A]);
+  const onScanResult = renderScanSession();
+  await barcodeOnly();
+  await waitFor(() => expect(scanCountText()).toBe('1 package captured'), {
+    timeout: 8000,
+  });
+  await click('camera-scan-next-package');
+  await click('camera-scan-shutter');
+  await screen.findByTestId('camera-scan-still');
+
+  await click('camera-close');
+  expect(onScanResult).toHaveBeenCalledWith([BARCODE_A]);
+  expect(currentTrack.stop).toHaveBeenCalledTimes(1);
+}, 25000);
 
 it('a photo capture never loads a barcode decoder (R8)', async () => {
   render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
@@ -571,15 +641,16 @@ it('a photo capture never loads a barcode decoder (R8)', async () => {
 
 it('a frame the canvas cannot read costs nothing', async () => {
   // The video element is not always drawable (a frame arriving mid-teardown,
-  // a stream that has not produced one yet). That read throws, and the session
-  // must simply take the next frame.
+  // a stream that has not produced one yet). That read throws, and the
+  // session must simply take the next frame.
   fakeCtx.drawImage.mockImplementationOnce(() => {
     throw new Error('video not ready');
   });
   mockDecode.mockResolvedValue([BARCODE_A]);
   renderScanSession();
+  await barcodeOnly();
 
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
+  await waitFor(() => expect(scanCountText()).toBe('1 package captured'), {
     timeout: 8000,
   });
   // The unreadable frame never reached the decoder, and never ended anything.
@@ -589,22 +660,34 @@ it('a frame the canvas cannot read costs nothing', async () => {
   expect(currentTrack.stop).not.toHaveBeenCalled();
 }, 25000);
 
+it('the decoder is handed the wide analysis frame, not the sweep gate’s tiny one', async () => {
+  // At 160px a UPC-A's 95 modules are sub-pixel and nothing decodes; the
+  // frame the flow asks for through `decodeFrame` is read at up to 1280px.
+  mockDecode.mockResolvedValue([]);
+  renderScanSession();
+  await barcodeOnly();
+  await waitFor(() => expect(mockDecode).toHaveBeenCalled(), { timeout: 8000 });
+  const canvas = fakeCtx.drawImage.mock.calls[0][0] as HTMLVideoElement;
+  expect(canvas).toBeInstanceOf(HTMLVideoElement);
+  const [, , , w] = fakeCtx.drawImage.mock.calls[0];
+  expect(w).toBe(1280);
+}, 25000);
+
 // ---------------------------------------------------------------------------
 // The session's timers do not outlive it (D.8)
 // ---------------------------------------------------------------------------
 
 it('clears the decode tick when the session closes, rather than ticking on forever', async () => {
   // The provider holds ONE modal for the life of the app and closes it by
-  // flipping `isOpen`; the component renders null and stays mounted, with its
-  // phase, mode and decoder status exactly where the session left them. A
-  // decode effect that watched only those would never tear down, and its 300ms
-  // interval would go on firing against a <video> that is no longer on screen.
+  // flipping `isOpen`; the component renders null and stays mounted. The
+  // flow, and the tick that is its effect, unmount with the close; once the
+  // session is closed NO interval this camera started may still be live.
   const setSpy = vi.spyOn(window, 'setInterval');
   const clearSpy = vi.spyOn(window, 'clearInterval');
   try {
     mockDecode.mockResolvedValue([]);
     const { close } = renderClosableScanSession();
-    await screen.findByTestId('camera-scan-done');
+    await barcodeOnly();
     await waitFor(() => expect(mockDecode).toHaveBeenCalled(), {
       timeout: 8000,
     });
@@ -614,8 +697,7 @@ it('clears the decode tick when the session closes, rather than ticking on forev
     });
 
     // Counted AFTER the close, so a tick that is torn down and immediately
-    // rebuilt is caught too: once the session is closed, NO interval this
-    // component started may still be live.
+    // rebuilt is caught too.
     const started = setSpy.mock.results.map((r) => r.value as number);
     const cleared = clearSpy.mock.calls.map((c) => c[0]);
     expect(started.length).toBeGreaterThan(0);
@@ -627,247 +709,157 @@ it('clears the decode tick when the session closes, rather than ticking on forev
 }, 25000);
 
 // ---------------------------------------------------------------------------
-// New versus known product (barcode identity C.5, R11)
+// The photo-first pass through the REAL camera plumbing (C.2; P8, P11)
 // ---------------------------------------------------------------------------
 
-it('asks a NEW product for the front of the package, and the still rides out with its barcode (R11)', async () => {
+it('photographs the front, reads it, confirms, then scans, on ONE stream and the SAME <video> (P8, P11)', async () => {
   mockDecode.mockResolvedValue([BARCODE_A]);
-  const needsFrontPhoto = vi.fn().mockResolvedValue(true);
-  const onScanResult = renderScanSession(vi.fn(), needsFrontPhoto);
+  const onScanResult = renderScanSession();
 
-  // The ask is about the barcode that was just read, and it arrives before
-  // anything is shown: the user is told which package only because they are
-  // holding it.
-  const shutter = await screen.findByTestId('camera-scan-photo');
-  expect(needsFrontPhoto).toHaveBeenCalledWith(BARCODE_A.gtin);
-  expect(screen.getByTestId('camera-hint').textContent).toContain(
-    'Turn the package around',
+  const shutter = await screen.findByTestId('camera-scan-shutter');
+  await waitFor(() =>
+    expect((shutter as HTMLButtonElement).disabled).toBe(false),
   );
-
-  // The camera the user is holding does not blink: the same stream, the same
-  // <video>, no second getUserMedia. A capture that detoured through the
-  // review or crop phase would unmount the preview and fail here.
+  expect(screen.getByTestId('camera-hint').textContent).toBe(
+    'Photograph the front of the package.',
+  );
   const video = document.querySelector('video');
-  await act(async () => {
-    fireEvent.click(shutter);
-  });
-  expect(mockGetUserMedia).toHaveBeenCalledTimes(1);
-  expect(currentTrack.stop).not.toHaveBeenCalled();
-  expect(document.querySelector('video')).toBe(video);
-  expect(mockCaptureStill).toHaveBeenCalledTimes(1);
+  expect(video).toBeTruthy();
 
-  // Back to scanning, with the photograph attached to the barcode it belongs
-  // to and to no other.
-  const done = await screen.findByTestId('camera-scan-done');
-  await act(async () => {
-    fireEvent.click(done);
-  });
-  // DOWNSCALED ON THE WAY OUT, and it is the prepared bytes that ride with the
-  // barcode, never the raw capture. The capture is a whole frame off a stream
-  // asked for at 4096px at quality 0.95; the route that receives it caps the
-  // photograph at 1_900_000 base64 characters AND carries the barcode facts in
-  // the same request, so a raw capture does not just fail to upload - it takes
-  // the scan down with it.
+  // Step 1: the still is taken off the live preview and DOWNSCALED on the way
+  // out; the camera does not blink.
+  await click('camera-scan-shutter');
+  expect(mockCaptureStill).toHaveBeenCalledTimes(1);
   expect(mockPreparePackagePhoto).toHaveBeenCalledWith({
     base64: 'AAAA',
     mimeType: 'image/jpeg',
   });
+  await screen.findByTestId('camera-scan-still');
+  expect(document.querySelector('video')).toBe(video);
+  expect(currentTrack.stop).not.toHaveBeenCalled();
+  // No frame decoded on the way: the tick does not exist yet.
+  expect(mockDecode).not.toHaveBeenCalled();
+
+  // Step 2: Use photo sends the PREPARED bytes to the read route for THIS
+  // budget, and the confirm panel is prefilled with what came back.
+  await click('camera-scan-use-photo');
+  await waitFor(() =>
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      'POST',
+      '/api/budgets/budget-1/receipts/package-reads',
+      { photoData: { base64: PREPARED_BASE64, mimeType: 'image/jpeg' } },
+      { correlationId: undefined },
+    ),
+  );
+  const name = (await screen.findByTestId(
+    'camera-scan-name',
+  )) as HTMLInputElement;
+  expect(name.value).toBe('Coke Zero');
+  expect(document.querySelector('video')).toBe(video);
+  expect(mockDecode).not.toHaveBeenCalled();
+
+  // Step 3: Next, and only now is a frame decoded; the barcode saves.
+  await click('camera-scan-next');
+  await waitFor(() => expect(scanCountText()).toBe('1 package captured'), {
+    timeout: 8000,
+  });
+  expect(document.querySelector('video')).toBe(video);
+  expect(mockGetUserMedia).toHaveBeenCalledTimes(1);
+  expect(currentTrack.stop).not.toHaveBeenCalled();
+
+  await click('camera-scan-done');
+  // THE HAND-OFF: the barcode with the capture, the prepared photograph and
+  // the held read's id on it, and no provenance anywhere.
   expect(onScanResult).toHaveBeenCalledWith([
-    { ...BARCODE_A, photo: { base64: 'SMALLER', mimeType: 'image/jpeg' } },
+    {
+      ...BARCODE_A,
+      capture: {
+        photoData: { base64: PREPARED_BASE64, mimeType: 'image/jpeg' },
+        readId: HELD_READ.readId,
+        nm: 'Coke Zero',
+        sizeQuantity: 12,
+        sizeUnit: 'floz',
+        packCount: 12,
+      },
+    },
+  ]);
+  expect(JSON.stringify(onScanResult.mock.calls[0][0])).not.toContain('Src');
+}, 25000);
+
+it('a failed read keeps the photograph and Continue without details hands off a capture with no read id', async () => {
+  mockApiRequest.mockRejectedValue(new Error('offline'));
+  mockDecode.mockResolvedValue([BARCODE_A]);
+  const onScanResult = renderScanSession();
+
+  const shutter = await screen.findByTestId('camera-scan-shutter');
+  await waitFor(() =>
+    expect((shutter as HTMLButtonElement).disabled).toBe(false),
+  );
+  await click('camera-scan-shutter');
+  await click('camera-scan-use-photo');
+  const cont = await screen.findByTestId('camera-scan-continue');
+  expect(screen.getByTestId('camera-hint').textContent).toBe(
+    'The package could not be read.',
+  );
+  await act(async () => {
+    fireEvent.click(cont);
+  });
+  await click('camera-scan-next');
+  await waitFor(() => expect(scanCountText()).toBe('1 package captured'), {
+    timeout: 8000,
+  });
+  await click('camera-scan-done');
+  expect(onScanResult).toHaveBeenCalledWith([
+    {
+      ...BARCODE_A,
+      capture: {
+        photoData: { base64: PREPARED_BASE64, mimeType: 'image/jpeg' },
+      },
+    },
   ]);
 }, 25000);
 
-it('leaves a KNOWN product decode only: no flip, no second capture (R11)', async () => {
-  mockDecode.mockResolvedValue([BARCODE_A]);
-  const needsFrontPhoto = vi.fn().mockResolvedValue(false);
-  const onScanResult = renderScanSession(vi.fn(), needsFrontPhoto);
-
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
-    timeout: 8000,
+it('a session opened for one product refuses another’s barcode and changes nothing (P14)', async () => {
+  mockDecode.mockResolvedValue([BARCODE_B]);
+  const onScanResult = renderScanSession(vi.fn(), {
+    budgetId: 'budget-1',
+    expectedGtin: BARCODE_A.gtin,
   });
-  expect(needsFrontPhoto).toHaveBeenCalledWith(BARCODE_A.gtin);
-
-  // Nothing was asked and nothing was captured. The prompt is the whole of
-  // what R11 removes, so its ABSENCE is the assertion.
-  expect(screen.queryByTestId('camera-scan-photo')).toBeNull();
-  expect(screen.queryByTestId('camera-scan-photo-chip')).toBeNull();
-  expect(mockCaptureStill).not.toHaveBeenCalled();
-
-  const done = screen.getByTestId('camera-scan-done');
-  await act(async () => {
-    fireEvent.click(done);
-  });
-  expect(onScanResult).toHaveBeenCalledWith([BARCODE_A]);
-}, 25000);
-
-it('does not ask a SECOND HOUSEHOLD MEMBER for a photo of a barcode their shared budget already holds (R11)', async () => {
-  // The requirement's own test, driven through the REAL product-record client.
-  // The server answers `photographed: true` here because the BUDGET's record
-  // row carries the photograph - somebody else in the household took it, and
-  // this member has no record row of their own yet. Whose row answered is
-  // resolved in SQL, the person's before the budget's, and proved against a
-  // real Postgres in C.2's integration suite; what this test proves is that a
-  // scanner told "already there" asks for nothing.
-  mockApiRequest.mockResolvedValue({ photographed: true });
-  mockDecode.mockResolvedValue([BARCODE_A]);
-  const onScanResult = renderScanSession(
-    vi.fn(),
-    async (gtin) =>
-      !(await productRecordService.isFrontOfPackagePhotographed(
-        'budget-1',
-        gtin,
-      )),
-  );
-
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
-    timeout: 8000,
-  });
-
-  // The question was asked of the server, keyed on the barcode and the budget
-  // being scanned in - which is what makes the budget's row eligible to answer.
-  expect(mockApiRequest).toHaveBeenCalledWith(
-    'GET',
-    `/api/budgets/budget-1/receipts/product-records/${BARCODE_A.gtin}`,
-    undefined,
-    { correlationId: undefined },
-  );
-  expect(screen.queryByTestId('camera-scan-photo')).toBeNull();
-  expect(mockCaptureStill).not.toHaveBeenCalled();
-
-  const done = screen.getByTestId('camera-scan-done');
-  await act(async () => {
-    fireEvent.click(done);
-  });
-  expect(onScanResult).toHaveBeenCalledWith([BARCODE_A]);
-}, 25000);
-
-it('lets the user skip the photo without losing the scan (B8)', async () => {
-  mockDecode.mockResolvedValue([BARCODE_A]);
-  const onScanResult = renderScanSession(vi.fn(), async () => true);
-
-  const skip = await screen.findByTestId('camera-scan-photo-skip');
-  await act(async () => {
-    fireEvent.click(skip);
-  });
-
-  // A photograph is the price of contributing, never a condition of using:
-  // the trade item is still recorded, with no photograph on it.
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
-    timeout: 8000,
-  });
-  expect(mockCaptureStill).not.toHaveBeenCalled();
-  const done = screen.getByTestId('camera-scan-done');
-  await act(async () => {
-    fireEvent.click(done);
-  });
-  expect(onScanResult).toHaveBeenCalledWith([BARCODE_A]);
-}, 25000);
-
-it('does not decode while the package is being turned around', async () => {
-  // The frames arriving during a flip are of the wrong side of the box, and a
-  // second package decoded mid-ask would file a photograph against a barcode
-  // it is not a picture of.
-  mockDecode.mockResolvedValueOnce([BARCODE_A]).mockResolvedValue([BARCODE_B]);
-  renderScanSession(vi.fn(), async () => true);
-
-  await screen.findByTestId('camera-scan-photo');
-  const decodesAtAsk = mockDecode.mock.calls.length;
-  await new Promise((r) => setTimeout(r, 1200));
-
-  expect(mockDecode.mock.calls.length).toBe(decodesAtAsk);
-  // Still the same ask, and BARCODE_B was never read: the session is paused,
-  // not merely quiet.
-  expect(screen.getByTestId('camera-scan-photo')).toBeTruthy();
-}, 25000);
-
-it('drops a pending ask when the session closes under it', async () => {
-  mockDecode.mockResolvedValue([BARCODE_A]);
-  const onScanResult = renderScanSession(vi.fn(), async () => true);
-
-  await screen.findByTestId('camera-scan-photo');
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('camera-close'));
-  });
-
-  // An ask left pending would hang the read that awaits it, holding the decode
-  // guard forever on a session nobody is looking at.
-  expect(onScanResult).toHaveBeenCalledWith([]);
-  expect(currentTrack.stop).toHaveBeenCalled();
-}, 25000);
-
-it('keeps a read whose new-product lookup was still in flight when Done was pressed (B8, D.8)', async () => {
-  // The lookup is a server round trip, and Done is on screen for the whole of
-  // it. A barcode kept only AFTER it answered would be handed back nowhere -
-  // and it is already in the session's seen set, so the same package held up
-  // again would not be read a second time either. B8's rule decides it: the
-  // photograph is the price of contributing, never a condition of using, so
-  // what the session RESOLVED is the barcode and it is kept on the spot.
-  mockDecode.mockResolvedValue([BARCODE_A]);
-  let answerLookup: (needed: boolean) => void = () => {};
-  const needsFrontPhoto = vi.fn(
+  await barcodeOnly();
+  await waitFor(
     () =>
-      new Promise<boolean>((resolve) => {
-        answerLookup = resolve;
-      }),
+      expect(screen.getByTestId('camera-hint').textContent).toBe(
+        "That barcode is not this product's. Nothing was changed.",
+      ),
+    { timeout: 8000 },
   );
-  const onScanResult = renderScanSession(vi.fn(), needsFrontPhoto);
-
-  // On the counter before the lookup has answered.
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
-    timeout: 8000,
-  });
-  expect(needsFrontPhoto).toHaveBeenCalledWith(BARCODE_A.gtin);
-
-  const done = screen.getByTestId('camera-scan-done');
-  await act(async () => {
-    fireEvent.click(done);
-  });
-  expect(onScanResult).toHaveBeenCalledWith([BARCODE_A]);
-
-  // And the answer arriving afterwards asks nothing: an ask raised on a session
-  // the user has left renders on a closed camera and waits on a promise nobody
-  // can settle.
-  await act(async () => {
-    answerLookup(true);
-    await Promise.resolve();
-  });
-  expect(screen.queryByTestId('camera-scan-photo')).toBeNull();
-  expect(mockCaptureStill).not.toHaveBeenCalled();
+  expect(scanCountText()).toBe('No packages yet');
+  await click('camera-close');
+  expect(onScanResult).toHaveBeenCalledWith([]);
 }, 25000);
 
-it('treats a failed front capture as a decline rather than trapping the user', async () => {
-  mockDecode.mockResolvedValue([BARCODE_A]);
+it('a failed front capture stays on the shutter rather than trapping the user', async () => {
   mockCaptureStill.mockRejectedValue(new Error('capture failed'));
-  const onScanResult = renderScanSession(vi.fn(), async () => true);
+  renderScanSession();
+  const shutter = await screen.findByTestId('camera-scan-shutter');
+  await waitFor(() =>
+    expect((shutter as HTMLButtonElement).disabled).toBe(false),
+  );
+  await click('camera-scan-shutter');
+  expect(screen.queryByTestId('camera-scan-still')).toBeNull();
+  expect(screen.getByTestId('camera-scan-shutter')).toBeTruthy();
+  expect(mockApiRequest).not.toHaveBeenCalled();
+});
 
-  const shutter = await screen.findByTestId('camera-scan-photo');
-  await act(async () => {
-    fireEvent.click(shutter);
-  });
-
-  // The trade item is still recorded; only its photograph is missing, which is
-  // the same state a decline leaves (B8).
-  await waitFor(() => expect(scanCountText()).toBe('Scanned 1 item'), {
-    timeout: 8000,
-  });
-  const done = screen.getByTestId('camera-scan-done');
-  await act(async () => {
-    fireEvent.click(done);
-  });
-  expect(onScanResult).toHaveBeenCalledWith([BARCODE_A]);
-}, 25000);
-
-it('does not refocus the lens when the front-photo controls are pressed', async () => {
-  // Both controls sit on top of the tap-to-focus preview. A press that reached
+it('does not refocus the lens when the flow’s controls are pressed', async () => {
+  // The controls sit on top of the tap-to-focus preview. A press that reached
   // it would refocus the lens at the moment of the capture.
-  mockDecode.mockResolvedValue([BARCODE_A]);
-  renderScanSession(vi.fn(), async () => true);
-
-  const shutter = await screen.findByTestId('camera-scan-photo');
+  renderScanSession();
+  const shutter = await screen.findByTestId('camera-scan-shutter');
   await act(async () => {
     fireEvent.pointerDown(shutter);
-    fireEvent.pointerDown(screen.getByTestId('camera-scan-photo-skip'));
+    fireEvent.pointerDown(screen.getByTestId('camera-scan-barcode-only'));
+    fireEvent.pointerDown(screen.getByTestId('camera-scan-done'));
   });
-
   expect(mockFocusAt).not.toHaveBeenCalled();
-}, 25000);
+});

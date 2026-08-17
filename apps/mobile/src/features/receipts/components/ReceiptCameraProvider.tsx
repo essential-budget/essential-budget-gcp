@@ -2,21 +2,21 @@
  * Provider + hook to open the custom web receipt camera and await its result,
  * the way useFullscreenOverlay works. useReceiptCapture calls openCamera() (a
  * single still), openSweep() (a long-receipt sweep, several overlapping
- * stills) or openScanSession() (the barcode scan session) on the web; native
- * builds never mount this and fall back to the system camera. The hook returns
- * null when no provider is present, so callers degrade gracefully.
+ * stills) or openScanSession() (the photo-first scan session) on the web;
+ * native builds never mount this and fall back to the system camera. The hook
+ * returns null when no provider is present, so callers degrade gracefully.
  *
  * All three resolve ONCE, when the camera closes. That is what makes the scan
  * session a session rather than three cameras: openScanSession resolves the
- * whole list of packages read while the stream stayed open (barcode identity
- * B.3, R9), not one per scan.
+ * whole list of packages captured while the stream stayed open (barcode
+ * identity B.3, R9; photo-first capture P11), not one per package.
  *
- * A scan session carries ONE question in and one list out (C.5, R11): the
- * caller's `needsFrontPhoto` decides whether a package the session just read is
- * new enough to ask a photograph of, and each entry comes back with the
- * photograph where one was taken. Both are pass-through - the provider neither
- * asks the question nor reads the answer, because what a trade item already IS
- * belongs to the product records and not to a camera.
+ * A scan session carries its OPTIONS in and one list out (photo-first capture
+ * C.2): the budget the reads are held under and the records are written in,
+ * and, for a Scan again, the one barcode the session expects (P14). Both are
+ * pass-through - the provider neither reads a package nor decides anything
+ * about it, because what a trade item IS belongs to the product records and
+ * not to a camera.
  */
 
 import React, {
@@ -28,8 +28,9 @@ import React, {
   type ReactNode,
 } from 'react';
 import ReceiptCameraModal, {
+  type CapturedPackage,
   type ReceiptCameraMode,
-  type ScannedPackage,
+  type ScanSessionOptions,
 } from './ReceiptCameraModal';
 import type { CapturedStill } from '../utils/cameraCapture';
 
@@ -39,17 +40,13 @@ interface ReceiptCameraContextValue {
   /** Long-receipt sweep: resolves the captured segments, or null if cancelled. */
   openSweep: () => Promise<CapturedStill[] | null>;
   /**
-   * Barcode scan session: the camera opens once and stays open until the user
-   * is done, then resolves every package read in it (null when none was, which
-   * is the cancel the caller acts on).
-   *
-   * `needsFrontPhoto` is asked once per fresh barcode, before the session shows
-   * anything, and is the only thing that can make it ask for a second capture
-   * (R11). Omitted, the session never asks.
+   * The photo-first scan session: the camera opens once and stays open until
+   * the user is done, then resolves every package captured in it (null when
+   * none was, which is the cancel the caller acts on).
    */
   openScanSession: (
-    needsFrontPhoto?: (gtin: string) => Promise<boolean>,
-  ) => Promise<ScannedPackage[] | null>;
+    options: ScanSessionOptions,
+  ) => Promise<CapturedPackage[] | null>;
 }
 
 const ReceiptCameraContext = createContext<ReceiptCameraContextValue | null>(
@@ -59,8 +56,14 @@ const ReceiptCameraContext = createContext<ReceiptCameraContextValue | null>(
 export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<ReceiptCameraMode>('single');
+  // The scan session's options, held for the length of the session so the
+  // modal reads ONE identity: a re-render that handed it a fresh object would
+  // otherwise churn the prop mid-scan.
+  const [scanOptions, setScanOptions] = useState<ScanSessionOptions | null>(
+    null,
+  );
   // Separate resolvers keep the single path's contract (one still) intact while
-  // sweep resolves an array of stills and a scan session an array of barcodes;
+  // sweep resolves an array of stills and a scan session an array of packages;
   // only one is ever armed at a time.
   const singleResolverRef = useRef<
     ((image: CapturedStill | null) => void) | null
@@ -69,14 +72,8 @@ export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
     ((stills: CapturedStill[] | null) => void) | null
   >(null);
   const scanResolverRef = useRef<
-    ((packages: ScannedPackage[] | null) => void) | null
+    ((packages: CapturedPackage[] | null) => void) | null
   >(null);
-  // Held rather than passed straight through so the modal reads ONE identity
-  // for the length of a session: a re-render that handed it a new function
-  // would otherwise churn the prop mid-scan.
-  const needsFrontPhotoRef = useRef<
-    ((gtin: string) => Promise<boolean>) | undefined
-  >(undefined);
 
   const openCamera = useCallback(
     () =>
@@ -99,10 +96,10 @@ export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
   );
 
   const openScanSession = useCallback(
-    (needsFrontPhoto?: (gtin: string) => Promise<boolean>) =>
-      new Promise<ScannedPackage[] | null>((resolve) => {
+    (options: ScanSessionOptions) =>
+      new Promise<CapturedPackage[] | null>((resolve) => {
         scanResolverRef.current = resolve;
-        needsFrontPhotoRef.current = needsFrontPhoto;
+        setScanOptions(options);
         setMode('scan');
         setIsOpen(true);
       }),
@@ -124,12 +121,12 @@ export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
     resolve?.(stills.length > 0 ? stills : null);
   }, []);
 
-  const handleScanResult = useCallback((packages: ScannedPackage[]) => {
+  const handleScanResult = useCallback((packages: CapturedPackage[]) => {
     setIsOpen(false);
     const resolve = scanResolverRef.current;
     scanResolverRef.current = null;
-    needsFrontPhotoRef.current = undefined;
-    // Nothing read reads as a cancel, the same way an empty sweep does.
+    setScanOptions(null);
+    // Nothing captured reads as a cancel, the same way an empty sweep does.
     resolve?.(packages.length > 0 ? packages : null);
   }, []);
 
@@ -143,8 +140,8 @@ export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
         mode={mode}
         onResult={handleResult}
         onSweepResult={handleSweepResult}
+        scan={scanOptions ?? undefined}
         onScanResult={handleScanResult}
-        needsFrontPhoto={needsFrontPhotoRef.current}
       />
     </ReceiptCameraContext.Provider>
   );

@@ -1081,6 +1081,31 @@ describe('getProductPhotoUrl: the front of a package, by trade item (C.6)', () =
     );
   });
 
+  it("carries the record's photo version as ?v=, so a replaced photograph is not served from cache (P4)", async () => {
+    // A capture REPLACES the photograph at the SAME path (D3), and the route
+    // serves that path with a day-long immutable cache. The version is what
+    // changes the URL when the bytes do; a caller holding none keeps the bare
+    // URL (the test above).
+    vi.mocked(fetchWithAuth).mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(['jpeg']),
+    } as unknown as Response);
+
+    await service.getProductPhotoUrl('b1', COKE, '2026-08-16T12:00:00.000Z');
+    expect(fetchWithAuth).toHaveBeenCalledWith(
+      `/api/budgets/b1/receipts/product-photos/${COKE}?v=2026-08-16T12%3A00%3A00.000Z`,
+      { method: 'GET' },
+    );
+
+    // A null version (a record with no photograph to version) is no version.
+    vi.mocked(fetchWithAuth).mockClear();
+    await service.getProductPhotoUrl('b1', COKE, null);
+    expect(fetchWithAuth).toHaveBeenCalledWith(
+      `/api/budgets/b1/receipts/product-photos/${COKE}`,
+      { method: 'GET' },
+    );
+  });
+
   it('answers null on a refusal rather than throwing', async () => {
     // 404 is the ORDINARY answer here: a trade item nobody photographed, or
     // one this person may not see a photograph of. A missing thumbnail is a

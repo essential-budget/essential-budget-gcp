@@ -5,11 +5,14 @@
  * mandatory alphabetical order (D14b), and rows NEVER leave the list: mapping
  * only changes a row's status (D15).
  *
- * VIEW mode (chips only): a small leading product thumbnail (R17), the name,
- * the collapsed quantity note ("6 x $5.38"), a right-aligned price, and status
- * chips - a "-> {Flow}" chip when mapped (an unmapped product shows no badge),
- * a "Deductible" tag on flagged member lines, and a "Reduction" chip on
- * discount rows (not mappable, shown as a credit).
+ * VIEW mode (chips only): a row that stands for ONE product is a two-line row
+ * with a leading 48px product thumbnail (photo-first capture P13, D9): the
+ * name and its marks on the first line, the mapping chip and the package size
+ * on the second, and a right-aligned price. A canonical heading that lists its
+ * printed lines beneath it, and a reduction, keep the single-line shape and
+ * carry no thumbnail slot. Status chips - a "-> {Flow}" chip when mapped (an
+ * unmapped product shows no badge), a "Deductible" tag on flagged member lines,
+ * and a "Reduction" chip on discount rows (not mappable, shown as a credit).
  *
  * EDIT mode (this fold absorbed the old inline editor AND the separate
  * "Transaction mapping" checklist): a compact Product / Price / Ded column
@@ -33,18 +36,28 @@
  * The header carries the counts that replaced the left card's "Total Items"
  * field (old plan D4); the footer carries the deductible summary (old plan D5).
  *
- * SCANNING (barcode identity B.4) rides read mode, where every row is already
- * one tap: a "Scan an item" action ARMS the scan, the next row tap indicates
- * the line, and what the session reads is attached to the lines that row stands
- * for. The rule for which lines those are lives in `collapseReceiptLines`
- * (`resolveScan`), because it is the collapse itself that decides what one row
- * means; the camera and the write are the caller's, handed in as `scan`.
+ * SCANNING (barcode identity B.4; photo-first capture P12) rides read mode,
+ * where every row is already one tap: a "Scan an item" action ARMS the scan,
+ * the next row tap indicates the line, and what the session reads is attached
+ * to the lines that row stands for. The rule for which lines those are lives
+ * in `collapseReceiptLines` (`resolveScan`), because it is the collapse itself
+ * that decides what one row means; the camera and the write are the caller's,
+ * handed in as `scan`. The session is opened FOR the row: where the row
+ * already resolves to a product record, the record's barcode is the one the
+ * session expects (P14), so a scan on a known product can only replace that
+ * product.
  *
- * WHERE EACH VALUE CAME FROM (R18): tapping a read-mode row opens the
- * read-only provenance view, and the card hands it the trade-item record for
- * the line that was tapped (`productByLineId`). That record is where a scanned
- * or a typed origin lives, so a card handed none can only ever report a line as
- * remembered or guessed.
+ * THE ITEM DETAILS DIALOG (photo-first capture P14, P15): tapping a read-mode
+ * row, or its thumbnail, opens the read-only item details dialog, and the card
+ * hands it the trade-item record and the photo for the ONE product row that
+ * was tapped (`productByLineId`, `photoUrlByLineId`). Its Scan again is the
+ * SAME scan the armed tap runs, for the line's own row (D11): one entry point,
+ * one target rule, one hand-off. A canonical heading over member rows opens
+ * its first member row's dialog and hands that row's record and photo, never
+ * the first found under the whole heading (which could be another member's).
+ * That record is where a scanned or a typed origin lives, so a card handed
+ * none can only ever report a line as remembered or guessed - and still offers
+ * Scan again, which is how the record gets made.
  *
  * WHERE TO START (barcode identity D.5): a read-mode row whose line the server
  * ranked as worth a scan, and whose identity nobody has confirmed, carries a
@@ -80,12 +93,13 @@ import {
   type GroupMemberEntry,
 } from '../utils/collapseReceiptLines';
 import { computeTaxAllocation } from '../utils/taxAllocation';
-import ReceiptProvenanceModal from './ReceiptProvenanceModal';
+import ReceiptItemDetailsModal from './ReceiptItemDetailsModal';
 import {
   centsToDollars,
   dollarsToCents,
   formatCents,
 } from '../utils/receiptMoney';
+import { productSizeSummary } from '../utils/receiptProductSize';
 import '../receipts.scss';
 
 /**
@@ -102,8 +116,8 @@ export interface ReceiptLineItemsView {
   country?: string;
   /**
    * lineId -> a displayable URL for the front-of-package photo held for the
-   * trade item on that line (C.2). Optional the same way the provenance view's
-   * `product` is optional: the photo is addressed by TRADE ITEM
+   * trade item on that line (C.2). Optional the same way the item details
+   * dialog's `product` is optional: the photo is addressed by TRADE ITEM
    * (`products/{pgUserId}/{gtin}.jpg`), so only a read of the receipt's product
    * records resolves it (C.6). Absent, or silent about a line, the row still
    * carries its slot and reads exactly as it did before.
@@ -116,11 +130,12 @@ export interface ReceiptLineItemsView {
   photoUrlByLineId?: ReadonlyMap<string, string>;
   /**
    * lineId -> the trade item that line resolves to, as the receipt's
-   * product-record read returns it (C.5). This is what lets the provenance view
-   * (R18) say "Scanned" or "Typed" about a name, a size or a product code:
+   * product-record read returns it (C.5). This is what lets the item details
+   * dialog (R18) say "Scanned" or "Typed" about a name, a size or a barcode:
    * those facts and their origins live on the RECORD a scan wrote, never on the
-   * printed line, so a view handed no record can only ever report a line as
-   * remembered or guessed.
+   * printed line, so a dialog handed no record can only ever report a line as
+   * remembered or guessed. It is also where the product row's second line reads
+   * the package size it shows (P13).
    *
    * Optional exactly as `photoUrlByLineId` is, and it travels the same way, for
    * the same reason: the records come back with the rows from the same read
@@ -182,19 +197,48 @@ export interface ReceiptLineItemsEdit {
 }
 
 /**
+ * What a row's scan session is opened FOR (photo-first capture P12, P14, D11):
+ * the barcode the row's product record holds, when it has one. The session
+ * then expects that barcode and refuses any other ("That barcode is not this
+ * product's. Nothing was changed."), so a Scan again on a known product can
+ * only ever replace THAT product's photo and facts. A row with no record
+ * expects nothing, and the barcode read is checked against the line's printed
+ * code alone, as every first scan is.
+ */
+export interface ReceiptLineScanTarget {
+  expectedGtin?: string;
+}
+
+/**
  * The scan wiring (barcode identity B.4), DELEGATED the same way `edit` is: the
  * card owns which LINES a scan resolves and nothing else. Opening the camera
  * belongs to the session B.3 built (`useReceiptCapture.scanBarcodes`), and
  * writing the pairing belongs to the caller's product-record service, so both
  * arrive here as callbacks. Absent -> the card renders exactly as before, with
  * no scan affordance at all.
+ *
+ * ONE ENTRY POINT FOR EVERY ROW-SCOPED SCAN (D11, P12, P14). The arm-then-tap
+ * **Scan an item** and the item details dialog's **Scan again** both run
+ * `runScan` for the row's member entry: the same `onScan` (with the row's
+ * expected barcode), the same `resolveScan` over the same entry, the same
+ * `onResolved`. There is no second flow and no second callback for the dialog
+ * to reach the camera through, so the two cannot drift.
  */
 export interface ReceiptLineItemsScan {
-  /** Open ONE scan session and resolve the verified GTINs it read (R9). */
-  onScan: () => Promise<readonly string[]>;
+  /**
+   * Open ONE scan session for the indicated row and resolve the verified GTINs
+   * it read (R9). `target` names the barcode the row's record holds, when it
+   * has one, which the session then expects (P14).
+   */
+  onScan: (target: ReceiptLineScanTarget) => Promise<readonly string[]>;
   /** Bind one trade item to every receipt line the scan resolved. */
   onResolved: (gtin: string, lineIds: readonly string[]) => void;
-  /** A scan session or the write that follows it is in flight. */
+  /**
+   * A scan session or the write that follows it is in flight: the card opens
+   * no session of its own (the arm button, an armed row's tap and the
+   * dialog's Scan again all wait), so a second session cannot read on top of
+   * captures the first one's write still owns.
+   */
   busy?: boolean;
 }
 
@@ -237,14 +281,20 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // edit mode ends so the next session seeds fresh from the saved rows.
   const [nameBuffers, setNameBuffers] = useState<Record<string, string>>({});
   const [priceBuffers, setPriceBuffers] = useState<Record<string, string>>({});
-  // The line whose read-only provenance view is open (R18). Read mode only:
-  // only `renderViewGroup` ever sets it, and edit-mode rows carry no handler.
-  const [provenanceLine, setProvenanceLine] = useState<ReceiptLineItem | null>(
-    null,
-  );
+  // The row whose read-only item details dialog is open (P14): the line it is
+  // about, and the ids of the ONE product row it is about, which is where the
+  // row's photo and record are looked up (the same ids that row's thumbnail
+  // reads). Never a canonical heading's ids: those span every product the
+  // heading collapsed, and the first record found among them can be a
+  // different member's. Read mode only: only `renderViewGroup` ever sets it,
+  // and edit-mode rows carry no handler.
+  const [details, setDetails] = useState<{
+    line: ReceiptLineItem;
+    ids: readonly string[];
+  } | null>(null);
   // A scan is ARMED: the next read-mode row tap indicates the line it belongs
-  // to, instead of opening the provenance view. Read mode only, and only while
-  // the card was handed the scan wiring.
+  // to, instead of opening the item details dialog. Read mode only, and only
+  // while the card was handed the scan wiring.
   const [armed, setArmed] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   // One session at a time. A ref, not state: a second tap arriving while the
@@ -297,6 +347,25 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       </span>
     ) : null;
 
+  // Lines whose name came from the PAIRED PRODUCT RECORD (photo-first capture
+  // P5): the name a package photo was read for, or a person confirmed at
+  // capture, shown in place of the parse's read. The server resolves it in the
+  // one display resolver that also sets `rem`, and the two are exclusive by its
+  // precedence (typed > record > parse), so a row carries one mark or the other.
+  const scannedLineIds = new Set(
+    lines.filter((l) => l.scn === true).map((l) => l.id),
+  );
+  const scannedMark = (ids: readonly string[]) =>
+    ids.some((id) => scannedLineIds.has(id)) ? (
+      <span
+        className="receipt-line-items__remembered"
+        data-testid="scanned-mark"
+        title="This name came from the product's own package, read when it was scanned."
+      >
+        Scanned
+      </span>
+    ) : null;
+
   // The lines a barcode scan would pay for (D.5, R16). Ranked server-side from
   // deterministic signals - a missing name, a name that is the printed text
   // handed back, a line nothing remembers, money that does not multiply out, a
@@ -334,7 +403,9 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // trade-item record standing behind it, both acts a person performed.
   const confirmedLineIds = new Set(
     lines
-      .filter((l) => l.rem === true || productByLineId?.has(l.id))
+      .filter(
+        (l) => l.rem === true || l.scn === true || productByLineId?.has(l.id),
+      )
       .map((l) => l.id),
   );
   const hintedLineIds = new Set(
@@ -376,24 +447,62 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     },
   });
 
-  // Tapping a line OUTSIDE edit mode opens the read-only provenance view: where
-  // each of its values came from (R18).
-  const provenanceTap = (ids: readonly string[], label: string) => {
+  // The trade-item record and the photograph behind ONE product row, looked
+  // up over that row's ids: the first found among the lines the row stands
+  // for. ONE definition, read by the row's second line (the size), its
+  // thumbnail, the item details dialog (the record is where "Scanned" and
+  // "Typed" live) and the scan session's expected barcode (P14), so the
+  // record a row SHOWS and the record a Scan again on it EXPECTS can never be
+  // two different lookups. `ids` is always a product row's (a member entry's,
+  // or the reduction's identical lines), never a heading's, whose first record
+  // found could be another member's (B1).
+  const recordFor = (ids: readonly string[]) =>
+    ids.map((id) => productByLineId?.get(id)).find((p) => !!p) ?? null;
+  const photoFor = (ids: readonly string[]) =>
+    ids.map((id) => photoUrlByLineId?.get(id)).find((u) => !!u) ?? null;
+
+  // The collapsed member entry a LINE belongs to: the row a scan on that line
+  // is taken from. Built from the same `collapseMembers` over the same groups
+  // that `resolveScan` walks, so the entry a dialog's Scan again names is the
+  // entry `runScan` resolves. Null for a line no product row stands for (a
+  // reduction), where there is no package to scan.
+  const entryForLine = (line: ReceiptLineItem): GroupMemberEntry | null =>
+    productGroups
+      .flatMap((g) => collapseMembers(g.lines))
+      .find((e) => e.ids.includes(line.id)) ?? null;
+
+  // Open the item details dialog for ONE product row (P14): the first line the
+  // row stands for is the line it is about, and the row's ids are where its
+  // photo and record are found. `ids` is always a product row's (a member
+  // entry's, or the reduction's identical lines), never a heading's.
+  const openDetails = (ids: readonly string[]) => {
     const target = ids.map((id) => lineById.get(id)).find((l) => !!l) ?? null;
-    return tapProps(`Where ${label} came from`, () =>
-      setProvenanceLine(target),
-    );
+    setDetails(target ? { line: target, ids } : null);
   };
 
-  // Open the scan session for the row the user just indicated, and attach what
-  // it read to the lines that row stands for (B15). The fan-out is `resolveScan`'s
-  // and reaches the ENTRY's lines only - never the canonical group's - which is
-  // what keeps one trade item off two different products.
+  // Tapping a line OUTSIDE edit mode opens the read-only item details dialog:
+  // the photo, the product's facts and where each came from, and Scan again.
+  const detailsTap = (ids: readonly string[], label: string) =>
+    tapProps(`Details for ${label}`, () => openDetails(ids));
+
+  // Open the scan session for the row the user just indicated (or asked to
+  // Scan again from its dialog), and attach what it read to the lines that row
+  // stands for (B15). The fan-out is `resolveScan`'s and reaches the ENTRY's
+  // lines only - never the canonical group's - which is what keeps one trade
+  // item off two different products. The session is opened FOR the row (P12,
+  // P14): where the row already resolves to a product record, the record's
+  // barcode is the one the session expects, so what comes back can only be
+  // that product's, and this same target is what a Scan again means.
   const runScan = async (entry: GroupMemberEntry) => {
-    if (!scan || scanInFlight.current) return;
+    // `scan.busy` covers a session or write the PAGE knows about (the
+    // toolbar's, or a picker answer's write); `scanInFlight` covers this
+    // card's own session, which the page only learns of once `onScan` runs.
+    if (!scan || scan.busy || scanInFlight.current) return;
     scanInFlight.current = true;
     try {
-      const gtins = await scan.onScan();
+      const gtins = await scan.onScan({
+        expectedGtin: recordFor(entry.ids)?.gtin,
+      });
       // Nothing read is a cancelled session: the row stays indicated, so the
       // next attempt costs the same one tap rather than arming again.
       if (gtins.length === 0) return;
@@ -419,8 +528,8 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   };
 
   // What a read-mode row's tap does. While a scan is armed it INDICATES the
-  // line for that scan; otherwise it opens the provenance view. `entry` is the
-  // collapsed member row the scan would resolve, and null where there is
+  // line for that scan; otherwise it opens the item details dialog. `entry` is
+  // the collapsed member row the scan would resolve, and null where there is
   // nothing to scan (a reduction, or a head whose members carry their own
   // rows), which leaves that row inert for the length of the arming.
   const rowTap = (
@@ -428,7 +537,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     ids: readonly string[],
     entry: GroupMemberEntry | null,
   ) => {
-    if (!(scan && armed)) return provenanceTap(ids, label);
+    if (!(scan && armed)) return detailsTap(ids, label);
     if (!entry) return {};
     return tapProps(`Scan ${label}`, () => void runScan(entry));
   };
@@ -484,56 +593,103 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     </span>
   );
 
-  // The read-mode row's LEADING thumbnail (R17): the front-of-package photo a
-  // scan stored for this trade item (C.2), which is what lets a long list be
-  // read by eye instead of name by name. READ MODE ONLY - an edit row already
-  // carries two inputs, a checkbox and a Map picker, and has no room for it.
+  // The read-mode product row's LEADING thumbnail (R17; photo-first capture
+  // P13, D9): the front-of-package photo a capture stored for this trade item,
+  // which is what lets a long list be read by eye instead of name by name, and
+  // the tap target for the item details dialog (P14). READ MODE ONLY - an edit
+  // row already carries two inputs, a checkbox and a Map picker, and has no
+  // room for it.
   //
-  // The slot renders whether or not there is a photo, so every name starts at
-  // one left edge instead of stepping in and out as photos arrive. `ids` is
-  // null where the row is not one trade item, which is the rule `rowTap`
-  // already applies to decide whether a scan may be taken from a row: a head
-  // showing member rows spans every product the canonical collapsed, so any one
-  // photo on it would be a guess about which, and a reduction is a coupon
-  // rather than a package.
+  // `ids` is null where the row is NOT one product, and then there is no slot
+  // at all - not an empty one. It is the rule `rowTap` already applies to
+  // decide whether a scan may be taken from a row: a head showing member rows
+  // spans every product the canonical collapsed, so any one photo on it would
+  // be a guess about which, and a reduction is a coupon rather than a package.
+  // Every row that IS one product carries the slot, photo or not, so their
+  // names start at one left edge instead of stepping in and out as photos
+  // arrive; a slot with no photo shows the default picture inside its own
+  // outline, so it reads as "no photo yet" rather than as a filled grey block.
+  //
+  // IT IS A BUTTON INSIDE THE ROW, and a pointer shortcut only: it opens the
+  // same dialog the row opens, whatever the row's tap currently does (an armed
+  // scan included), and stops the tap reaching the row so one tap is one act.
+  // The ROW is the accessible control (its name, its keyboard handler), so the
+  // button is hidden from assistive technology and out of the tab order rather
+  // than a second stop per row that says the same thing.
   const thumbnail = (key: string, ids: readonly string[] | null) => {
-    const src = ids
-      ? ids.map((id) => photoUrlByLineId?.get(id)).find((u) => !!u)
-      : undefined;
-    return src ? (
-      <img
-        className="receipt-line-items__thumb"
+    if (!ids) return null;
+    const src = photoFor(ids);
+    return (
+      <button
+        type="button"
+        className="receipt-line-items__thumb-btn"
         data-testid={`line-thumb-${key}`}
-        src={src}
-        alt=""
-        loading="lazy"
-        decoding="async"
-      />
-    ) : (
-      // No photo: the slot still shows a picture - the default one - inside its
-      // own outline, so an empty slot reads as "no photo yet" rather than as a
-      // filled grey block sitting where a product should be.
-      <span
-        className="receipt-line-items__thumb receipt-line-items__thumb--empty"
-        data-testid={`line-thumb-${key}`}
+        tabIndex={-1}
         aria-hidden="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          openDetails(ids);
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
       >
-        <IonIcon icon={imageOutline} />
-      </span>
+        {src ? (
+          <img
+            className="receipt-line-items__thumb"
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        ) : (
+          <span className="receipt-line-items__thumb receipt-line-items__thumb--empty">
+            <IonIcon icon={imageOutline} />
+          </span>
+        )}
+      </button>
     );
   };
 
-  // Read-only group: mirrors the edit layout so both modes read the same. The
-  // head carries the canonical name, its mapping badge (to the right of the
-  // name, where edit mode puts the Map picker), and the group subtotal; member
-  // rows sit in the same Product / Price / Ded columns with a check for
-  // deductible lines.
+  // The package size a product row shows on its second line (P13): the record
+  // behind any line the row stands for, read as one phrase. Null where nothing
+  // has been recorded for it. Called for product rows only, the same rows that
+  // carry the thumbnail slot.
+  const rowSize = (ids: readonly string[]) => {
+    const record = recordFor(ids);
+    const size = record ? productSizeSummary(record) : null;
+    return size ? (
+      <span className="receipt-line-items__size">{size}</span>
+    ) : null;
+  };
+
+  // Read-only group: mirrors the edit layout so both modes read the same. A
+  // head that IS the row (one product) is the two-line product row: thumbnail,
+  // then the canonical name and its marks over the mapping chip and the size,
+  // then the group subtotal. A head that lists member rows keeps the single
+  // line (canonical name, mapping badge to its right where edit mode puts the
+  // Map picker, subtotal) and its members are the product rows beneath it, in
+  // the same Product / Price / Ded columns with a check for deductible lines.
   const renderViewGroup = (g: CollapsedReceiptLine, reduction: boolean) => {
     const d = groupDisplay(g, !reduction);
     const mappedTo = reduction
       ? undefined
       : mappedItemByLineId.get(g.ids[0] ?? '');
     const groupDed = !reduction && g.ids.some((id) => dedLineIds.has(id));
+    // A head is one product only when it is the whole row: a group showing
+    // member rows is scanned from those, never from the canonical head, whose
+    // ids span every product in the group; a reduction is never a product.
+    const headIsProduct = !reduction && !d.showMembers;
+    // The product row the head's tap opens the dialog for. A head that IS the
+    // row is its own (only) member entry, so these are the ids its thumbnail
+    // reads and the row and its dialog cannot disagree. A heading over member
+    // rows opens its FIRST member row's dialog (the line it is about is that
+    // row's first line), and reads that ROW's ids: never the heading's own,
+    // whose first record found could be another member's, which would show one
+    // package's name, barcode and photo over a different line's printed text,
+    // the identity error B1 refuses. A reduction has no member entries (it is
+    // collapsed per printed line) and reads its own identical lines, which no
+    // record ever answers for.
+    const headEntry = d.entries[0] ?? null;
+    const headDetailIds = headEntry?.ids ?? g.ids;
     // Mapped rows carry a "→ {Flow}" chip and reductions a "Reduction" chip; an
     // unmapped product shows NO badge (the header's "N of M mapped" count already
     // reports what remains, so a per-row "Unmapped" tag is just noise).
@@ -559,37 +715,46 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         data-testid={`line-group-${g.key}`}
       >
         <div
-          className="receipt-line-items__viewhead"
+          className={`receipt-line-items__viewhead${
+            headIsProduct ? ' receipt-line-items__viewhead--product' : ''
+          }`}
           {...rowTap(
             d.displayLabel,
-            g.ids,
-            // A head is a scan target only when it is the whole row: a group
-            // showing member rows is scanned from those, never from the
-            // canonical head, whose ids span every product in the group.
-            !reduction && !d.showMembers ? (d.entries[0] ?? null) : null,
+            headDetailIds,
+            headIsProduct ? headEntry : null,
           )}
         >
-          <span className="receipt-line-items__lead">
-            {thumbnail(
-              `group-${g.key}`,
-              !reduction && !d.showMembers ? g.ids : null,
-            )}
+          {headIsProduct ? (
+            // The two-line product row (P13, D9): the marks sit on the FIRST
+            // line with the name they describe, and the mapping chip drops to
+            // the second beside the size, so a long name never pushes its
+            // chip into the amount column.
+            <span className="receipt-line-items__lead">
+              {thumbnail(`group-${g.key}`, g.ids)}
+              <span className="receipt-line-items__text">
+                <span className="receipt-line-items__line1">
+                  <span className="receipt-line-items__canonical">
+                    {d.displayLabel}
+                    {scanHintMark(g.ids)}
+                  </span>
+                  {scannedMark(g.ids)}
+                  {rememberedMark(g.ids)}
+                </span>
+                <span className="receipt-line-items__line2">
+                  {statusChip}
+                  {rowSize(g.ids)}
+                </span>
+              </span>
+            </span>
+          ) : (
+            // A heading over member rows (or a reduction): no slot, one line.
             <span className="receipt-line-items__namechip">
-              {/* The mark sits INSIDE the name, not beside the mapping chip:
-                  it is a note about this name, and the name's own column
-                  restacks below a card width (see the @container rule), which
-                  would otherwise drop a lone glyph onto a line of its own.
-                  Only when the head IS the row - a head that shows member rows
-                  spans every product the canonical collapsed, so the mark
-                  belongs on the member it describes, the same rule the
-                  thumbnail and the scan target already follow. */}
               <span className="receipt-line-items__canonical">
                 {d.displayLabel}
-                {scanHintMark(!reduction && !d.showMembers ? g.ids : null)}
               </span>
               {statusChip}
             </span>
-          </span>
+          )}
           <span className="receipt-line-items__amt">
             {reduction ? '-' : ''}
             {formatCents(g.total, cur)}
@@ -598,19 +763,30 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
               the head; otherwise it rides the member rows below. */}
           {dedMark(g.key, !d.showMembers && groupDed)}
         </div>
+        {/* Member rows are always products: a reduction is one printed line
+            and never lists members (`groupDisplay` with byCanonical off), so
+            every row here carries the slot and the two-line block. */}
         {d.showMembers &&
           d.entries.map((e) => (
             <div
               key={e.key}
-              className="receipt-line-items__viewline"
-              {...rowTap(e.nm, e.ids, reduction ? null : e)}
+              className="receipt-line-items__viewline receipt-line-items__viewline--product"
+              {...rowTap(e.nm, e.ids, e)}
             >
               <span className="receipt-line-items__lead">
-                {thumbnail(`line-${e.key}`, reduction ? null : e.ids)}
-                <span className="receipt-line-items__subname">
-                  {e.nm}
-                  {rememberedMark(e.ids)}
-                  {scanHintMark(reduction ? null : e.ids)}
+                {thumbnail(`line-${e.key}`, e.ids)}
+                <span className="receipt-line-items__text">
+                  <span className="receipt-line-items__line1">
+                    <span className="receipt-line-items__subname">
+                      {e.nm}
+                      {scanHintMark(e.ids)}
+                    </span>
+                    {scannedMark(e.ids)}
+                    {rememberedMark(e.ids)}
+                  </span>
+                  <span className="receipt-line-items__line2">
+                    {rowSize(e.ids)}
+                  </span>
                 </span>
               </span>
               <span className="receipt-line-items__amt">
@@ -895,20 +1071,42 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         {productGroups.map((g) => renderGroup(g, false))}
         {reductionGroups.map((g) => renderGroup(g, true))}
       </ul>
-      {provenanceLine && (
-        <ReceiptProvenanceModal
-          isOpen={!!provenanceLine}
-          onClose={() => setProvenanceLine(null)}
-          line={provenanceLine}
-          /* The record for the line that was TAPPED, which is what carries the
-             origin of its name, its size and its product code. Without it the
-             view has only the printed line to read, and two of the four words
-             R18 names - "Scanned" and "Typed" - are unreachable however many
-             barcodes have been scanned onto the receipt. Absent for a line
-             nothing has scanned, which the view reports honestly rather than
-             hiding. */
-          product={productByLineId?.get(provenanceLine.id) ?? null}
+      {details && (
+        <ReceiptItemDetailsModal
+          isOpen={!!details}
+          onClose={() => setDetails(null)}
+          line={details.line}
+          /* The record and the photo for the ONE product row the dialog is
+             about, looked up over that row's ids (the same ids its thumbnail
+             reads; a heading over member rows hands its first member row's
+             ids, never its own). The record is what carries the origin of the
+             name, the size and the barcode; without it the dialog has only the
+             printed line to read, and two of the four words R18 names -
+             "Scanned" and "Typed" - are unreachable however many barcodes have
+             been scanned onto the receipt. Absent for a line nothing has
+             scanned, which the dialog reports honestly and answers with Scan
+             again. */
+          product={recordFor(details.ids)}
+          photoUrl={photoFor(details.ids)}
           cur={cur}
+          /* Scan again is the SAME scan the armed row tap runs (D11, P14):
+             the line's own member entry through `runScan`, with the row's
+             record naming the barcode the session expects. Offered exactly
+             when scanning is (no scan wiring, no camera, no Scan again), and
+             waiting while a scan is busy, as the arm button does. It closes
+             the dialog first: what follows is the camera, and the dialog has
+             nothing to say until the write behind it has happened and the
+             rows have been re-read. */
+          scanBusy={!!scan?.busy}
+          onScanAgain={
+            scan
+              ? (line) => {
+                  setDetails(null);
+                  const entry = entryForLine(line);
+                  if (entry) void runScan(entry);
+                }
+              : undefined
+          }
         />
       )}
     </div>

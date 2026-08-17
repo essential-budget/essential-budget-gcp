@@ -1,19 +1,54 @@
 /**
- * The barcode scan session, in a real browser (barcode identity B.3, R9).
+ * The photo-first scan session, in a real browser (barcode identity B.3, R9;
+ * photo-first capture C.2/E.1, P8/P11).
  *
  * WHAT THIS PROVES THAT THE UNIT SUITE CANNOT. jsdom has no camera and no
  * WebAssembly decode, so every claim the component tests make about a "stream"
  * is a claim about a fake. Here the app runs in Chromium, the decoder is the
  * REAL one this device selects (native where the platform has it, the
  * WebAssembly build otherwise), and it reads real barcode pixels off a real
- * `<video>` element fed by a real `MediaStream`.
+ * `<video>` element fed by a real `MediaStream`; the front-of-package still is
+ * a real capture off that video, downscaled by the real encoder, and the read
+ * route holds a real row for it (under the parse stub, with null facts).
  *
  * THE CAMERA. Playwright cannot point a phone at a box of cereal, so
  * `getUserMedia` is replaced with a canvas `captureStream`, which is a genuine
  * MediaStream carrying genuine frames: the app's capture path, its per-frame
  * canvas read, and the decoder all run unchanged. The stub counts how many
- * times the app asked for a camera, which is the measurement R9 turns on: a
- * session that closed the camera between scans would ask twice.
+ * times the app asked for a camera, which is the measurement P11 turns on: a
+ * session that closed the camera for the confirm step, or between packages,
+ * would ask twice.
+ *
+ * THE FLOW (D1): photograph the front (any painted image; the stubbed read
+ * returns no facts, so the confirm panel is empty and a name is typed), Next,
+ * paint the barcode, and the barcode saves; then a second package by Barcode
+ * only. Two packages, one camera.
+ *
+ * THEN THE ATTACH (E.1): neither barcode is a code the sample receipt prints,
+ * so both queue for the scan-target picker, which leads with the name typed
+ * in the camera. Product A is placed on the line with no printed code and the
+ * REAL write runs (the held read consumed, the photograph stored, the record
+ * and the pairing written) and the REAL in-place refresh follows (P10): the
+ * row shows the typed name marked as scanned (P5) over a thumbnail of the
+ * photograph (P4/P13), and the item details dialog reports the name as
+ * typed, the barcode as scanned, and shows the photo (P14). Product B is
+ * skipped. Then Scan again on that row opens a session for THAT product
+ * (P14): barcode B is refused in the camera and barcode A is accepted, and
+ * the row keeps its name and its photo after the barcode-only write (P4).
+ *
+ * HOW A WRITE IS PROVEN, both times. The row's name, its Scanned mark and its
+ * thumbnail are all already on screen BEFORE the Scan again session, so
+ * asserting them again after Done would pass with the write never run,
+ * failed, or (a regression) wiping the name: the assertion has to be on
+ * something only the write and the refresh can change. So each write is
+ * waited on through the page's own confirmation toast ("Barcode attached to
+ * this line.", the success of `handleScanResolved`'s request), then the
+ * toolbar's busy spinner clearing (the page's ONE `scanBusy`, held until the
+ * write AND `reloadProducts` have settled), and for Scan again the thumbnail's
+ * `src` CHANGING: `reloadProducts` fetches the photograph afresh and hands the
+ * row a new object URL, so a `src` still equal to the one recorded before the
+ * session would mean the refresh never ran. Only then are the name, the mark
+ * and the count re-read.
  *
  * THE BARCODES are two DIFFERENT trade items, written with `zxing-wasm`'s own
  * writer at 3.1.1 (the version the reader is pinned to) as UPC-A symbols and
@@ -26,8 +61,9 @@
  * They are inlined rather than committed as files so this spec depends on no
  * asset another slice owns.
  *
- * Runs against the stubbed parse (E2E_STUB_PARSE=1), so there is zero AI spend
- * and the receipt is itemized the moment it opens.
+ * Runs against the stubbed parse (E2E_STUB_PARSE=1), so there is zero AI spend,
+ * the receipt is itemized the moment it opens, and the package read answers
+ * null facts.
  *
  * WHY THE SCAN COUNT IS NOT WAITED ON BARE. The first time this spec ran, the
  * app reloaded roughly a second after the camera opened, while the hint still
@@ -44,6 +80,7 @@
 import { resolve } from 'path';
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { captureIfEnabled } from '../../utils/screenshots';
 
 const FIXTURE_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
 
@@ -155,9 +192,9 @@ async function expectScanCount(
 }
 
 test.describe('Receipt scan session', () => {
-  test('Scan items opens ONE camera from the read-only page and holds it across two scans', async ({
+  test('photographs the front, confirms, scans the barcode, then a second package Barcode only, on ONE camera', async ({
     authedPage,
-  }) => {
+  }, testInfo) => {
     await authedPage.addInitScript(installFakeCamera);
 
     // --- Get onto a receipt's detail page (the stubbed parse makes it fast) ---
@@ -201,35 +238,74 @@ test.describe('Receipt scan session', () => {
       authedPage.locator('[data-testid="receipt-detail-edit"]:visible'),
     ).toBeVisible();
 
-    // --- The first package is already in front of the lens ---
-    await authedPage.evaluate(
-      (src) =>
-        (
-          window as unknown as { __showPackage: (s: string) => Promise<void> }
-        ).__showPackage(src),
-      BARCODE_A_PNG,
-    );
+    const showPackage = (src: string) =>
+      authedPage.evaluate(
+        (s) =>
+          (
+            window as unknown as {
+              __showPackage: (s: string) => Promise<void>;
+            }
+          ).__showPackage(s),
+        src,
+      );
+
+    // --- Package 1, step 1: the FRONT of the package (any painted image) ---
+    // The barcode symbol is painted as the "front" here only because it is the
+    // one image this spec carries; the front step decodes nothing, which is
+    // exactly what step 3 below proves by needing the barcode painted again.
+    await showPackage(BARCODE_A_PNG);
     await scanItems.click();
-
-    // Generous: on a device with no native decoder this waits for the 1MB
-    // WebAssembly chunk as well as the decode itself.
-    await expectScanCount(authedPage, 'Scanned 1 item', 45000);
-
+    const shutter = authedPage.locator('[data-testid="camera-scan-shutter"]');
+    await expect(shutter).toBeEnabled({ timeout: 30000 });
+    await expect(authedPage.locator('[data-testid="camera-hint"]')).toHaveText(
+      'Photograph the front of the package.',
+    );
+    await captureIfEnabled(authedPage, testInfo, 'front');
     const video = authedPage.locator('.receipt-camera__video');
     await expect(video).toBeVisible();
 
-    // --- R9, second half: the next package, on the SAME camera ---
-    await authedPage.evaluate(
-      (src) =>
-        (
-          window as unknown as { __showPackage: (s: string) => Promise<void> }
-        ).__showPackage(src),
-      BARCODE_B_PNG,
-    );
-    await expectScanCount(authedPage, 'Scanned 2 items', 30000);
+    await shutter.click();
+    await expect(
+      authedPage.locator('[data-testid="camera-scan-still"]'),
+    ).toBeVisible({ timeout: 15000 });
+    await captureIfEnabled(authedPage, testInfo, 'review');
 
-    // The measurement that IS the requirement: the app asked for a camera
-    // exactly once for two scans, and the live preview never went away.
+    // --- Step 2: the read (stubbed: no facts), then the confirm panel ---
+    await authedPage.locator('[data-testid="camera-scan-use-photo"]').click();
+    const confirm = authedPage.locator('[data-testid="camera-scan-confirm"]');
+    await expect(confirm).toBeVisible({ timeout: 30000 });
+    const nameInput = authedPage.locator(
+      'ion-input[data-testid="camera-scan-name"] input',
+    );
+    await expect(nameInput).toHaveValue('');
+    await nameInput.fill('Test cereal');
+    await captureIfEnabled(authedPage, testInfo, 'confirm');
+    // The preview is still there, underneath the panel (P11).
+    await expect(video).toBeAttached();
+
+    // --- Step 3: the barcode saves ---
+    await authedPage.locator('[data-testid="camera-scan-next"]').click();
+    await expect(authedPage.locator('[data-testid="camera-hint"]')).toHaveText(
+      /Now scan the barcode|Getting the scanner ready/,
+    );
+    // Generous: on a device with no native decoder this waits for the 1MB
+    // WebAssembly chunk as well as the decode itself.
+    await expectScanCount(authedPage, '1 package captured', 45000);
+    await captureIfEnabled(authedPage, testInfo, 'handed');
+
+    // --- Package 2: Barcode only, on the SAME camera ---
+    await authedPage
+      .locator('[data-testid="camera-scan-next-package"]')
+      .click();
+    await showPackage(BARCODE_B_PNG);
+    await authedPage
+      .locator('[data-testid="camera-scan-barcode-only"]')
+      .click();
+    await expectScanCount(authedPage, '2 packages captured', 30000);
+
+    // The measurement that IS the requirement (P11): the app asked for a
+    // camera exactly once for two packages and a confirm step, and the live
+    // preview never went away.
     expect(
       await authedPage.evaluate(
         () => (window as unknown as { __cameraOpens: number }).__cameraOpens,
@@ -240,13 +316,191 @@ test.describe('Receipt scan session', () => {
       authedPage.locator('[data-testid="camera-preview"]'),
     ).toBeVisible();
 
-    // --- Done is the one thing that ends it ---
+    // --- Done ends it, and the packages reach the page ---
     await authedPage.locator('[data-testid="camera-scan-done"]').click();
     await expect(
       authedPage.locator('[data-testid="receipt-camera"]'),
     ).toHaveCount(0);
-    await expect(authedPage.getByText('Scanned 2 barcodes.')).toBeVisible({
+    // Neither symbol is a code the sample receipt prints, so both queue for
+    // the scan-target picker: the page asks which item was scanned, first
+    // for product A, with product B still to place, and the name typed in
+    // the camera leads the question (P9).
+    await expect(
+      authedPage.locator('[data-testid="scan-target-code"]'),
+    ).toHaveText('Barcode 00012345000065 (2 left to place)', {
       timeout: 10000,
     });
+    await expect(
+      authedPage.locator('[data-testid="scan-target-name"]'),
+    ).toHaveText('Test cereal');
+    await captureIfEnabled(authedPage, testInfo, 'picker');
+
+    // --- Attach product A to the line with no printed code (the paper line),
+    // and skip product B (a Barcode only package: no name at the head). ---
+    await authedPage
+      .locator('[data-testid="scan-target-list"] ion-item', {
+        hasText: 'HP Printer Paper',
+      })
+      .click();
+    // The write for product A starts on the pick and runs while the picker
+    // asks about product B; its success is the page's own confirmation.
+    // Generous: a photograph is uploaded first.
+    const attachedToast = authedPage.getByText(
+      'Barcode attached to this line.',
+    );
+    await expect(attachedToast).toBeVisible({ timeout: 30000 });
+    await expect(
+      authedPage.locator('[data-testid="scan-target-code"]'),
+    ).toHaveText('Barcode 00075678165023');
+    await expect(
+      authedPage.locator('[data-testid="scan-target-name"]'),
+    ).toHaveCount(0);
+    await authedPage.locator('[data-testid="scan-target-skip"]').click();
+    await expect(
+      authedPage.locator('[data-testid="scan-target-code"]'),
+    ).toHaveCount(0);
+
+    // --- The write and the refresh in place (P3, P4, P5, P10) ---
+    // The real route consumed the held read, stored the photograph and wrote
+    // the record and the pairing; the review body re-read the rows and the
+    // photographs without leaving the page. The row that printed "HP PRINTER
+    // PAPER" now reads by the name typed in the camera, marked as scanned
+    // (the name came from the paired record), over a thumbnail of the
+    // photograph. Generous: a photograph is uploaded, then everything is
+    // re-read.
+    const card = authedPage.locator(
+      '[data-testid="receipt-line-items-card"]:visible',
+    );
+    const paperRow = card.locator('.receipt-line-items__viewline', {
+      hasText: 'Test cereal',
+    });
+    await expect(paperRow).toBeVisible({ timeout: 30000 });
+    await expect(paperRow.locator('[data-testid="scanned-mark"]')).toHaveText(
+      'Scanned',
+    );
+    const thumb = paperRow.locator('[data-testid^="line-thumb-"] img');
+    await expect(thumb).toBeVisible({ timeout: 15000 });
+    await expect(thumb).toHaveAttribute('src', /^blob:/);
+    // The other two rows are untouched: still their printed names, no photo.
+    await expect(
+      card.locator('.receipt-line-items__viewline', {
+        hasText: 'Great Value 2% Milk',
+      }),
+    ).toBeVisible();
+    await expect(
+      card.locator('.receipt-line-items__viewline', { hasText: 'Bananas' }),
+    ).toBeVisible();
+    await expect(card.locator('[data-testid="scanned-mark"]')).toHaveCount(1);
+    // The write and the refresh have both settled: the toolbar's slot is the
+    // action again, not the "Scan in progress" spinner (the page's one
+    // `scanBusy` is held until `reloadProducts` returns).
+    await expect(scanItems).toBeVisible({ timeout: 30000 });
+    await expect(
+      authedPage.locator('[data-testid="receipt-detail-scan-busy"]'),
+    ).toHaveCount(0);
+    await captureIfEnabled(authedPage, testInfo, 'attached');
+
+    // --- The item details dialog (P14): the photo, the facts, their origins,
+    // no field to edit ---
+    await paperRow.click();
+    const details = authedPage.locator('.receipt-item-details:visible');
+    await expect(details).toBeVisible({ timeout: 10000 });
+    await expect(details.getByText('Item details')).toBeVisible();
+    await expect(
+      details.locator('[data-testid="item-details-photo"]'),
+    ).toBeVisible();
+    await expect(
+      details.locator('[data-testid="item-details-name"]'),
+    ).toContainText('Test cereal');
+    // The name was typed over an empty read, so it is Typed, not Scanned; the
+    // barcode was read by the decoder, so it is Scanned.
+    await expect(
+      details.locator('[data-testid="item-details-origin-name"]'),
+    ).toHaveText('Typed');
+    await expect(
+      details.locator('[data-testid="item-details-code"]'),
+    ).toContainText('00012345000065');
+    await expect(
+      details.locator('[data-testid="item-details-origin-code"]'),
+    ).toHaveText('Scanned');
+    await expect(details.getByRole('textbox')).toHaveCount(0);
+    await captureIfEnabled(authedPage, testInfo, 'details');
+
+    // --- Scan again, for THIS product (P14): another product's barcode is
+    // refused in the camera; this product's is accepted ---
+    // The thumbnail's object URL as it stands BEFORE the session: the refresh
+    // after the write must replace it (see the header comment).
+    const thumbSrcBefore = await thumb.getAttribute('src');
+    expect(thumbSrcBefore).toMatch(/^blob:/);
+    await authedPage.locator('[data-testid="item-details-scan-again"]').click();
+    await expect(details).toHaveCount(0);
+    await expect(
+      authedPage.locator('[data-testid="receipt-camera"]'),
+    ).toBeVisible({ timeout: 10000 });
+    const barcodeOnly = authedPage.locator(
+      '[data-testid="camera-scan-barcode-only"]',
+    );
+    await expect(barcodeOnly).toBeEnabled({ timeout: 30000 });
+    // The canvas still shows barcode B from the previous session.
+    await barcodeOnly.click();
+    await expect(authedPage.locator('[data-testid="camera-hint"]')).toHaveText(
+      "That barcode is not this product's. Nothing was changed.",
+      { timeout: 45000 },
+    );
+    await expectScanCount(authedPage, 'No packages yet', 1000);
+    await showPackage(BARCODE_A_PNG);
+    await expectScanCount(authedPage, '1 package captured', 30000);
+    await captureIfEnabled(authedPage, testInfo, 'scan-again');
+    // The first write's confirmation has left the screen (a toast lives three
+    // seconds), so the one asserted after Done can only be THIS write's.
+    await expect(attachedToast).toHaveCount(0, { timeout: 10000 });
+    await authedPage.locator('[data-testid="camera-scan-done"]').click();
+    // Done hands barcode A straight to the row's write (the session was FOR
+    // that row, so there is no picker): first the write's own confirmation
+    // (a barcode-only write, no photograph to upload)...
+    await expect(attachedToast).toBeVisible({ timeout: 30000 });
+    await expect(
+      authedPage.locator('[data-testid="receipt-camera"]'),
+    ).toHaveCount(0);
+    // A second session is a second camera (the count is per session, and the
+    // first session held ONE camera for two packages).
+    expect(
+      await authedPage.evaluate(
+        () => (window as unknown as { __cameraOpens: number }).__cameraOpens,
+      ),
+    ).toBe(2);
+    // ...then the write AND the refresh settled (the spinner clears only when
+    // `reloadProducts` has returned)...
+    await expect(scanItems).toBeVisible({ timeout: 30000 });
+    await expect(
+      authedPage.locator('[data-testid="receipt-detail-scan-busy"]'),
+    ).toHaveCount(0);
+    // ...and the refresh REACHED the row: the photograph was fetched afresh
+    // under a new object URL, so the thumbnail's `src` is a blob URL that is
+    // not the one recorded before the session.
+    const thumbAfter = paperRow.locator('[data-testid^="line-thumb-"] img');
+    await expect(thumbAfter).toHaveAttribute('src', /^blob:/, {
+      timeout: 15000,
+    });
+    await expect(thumbAfter).not.toHaveAttribute('src', thumbSrcBefore!);
+    // The barcode-only write leaves the name and the photograph alone (P4):
+    // the refreshed row still reads by the typed name with its Scanned mark,
+    // the card raised no note (no mismatch, no "only the first barcode"), and
+    // nothing else was re-paired.
+    await expect(paperRow).toBeVisible();
+    await expect(paperRow.locator('[data-testid="scanned-mark"]')).toHaveText(
+      'Scanned',
+    );
+    await expect(card.locator('[data-testid="scan-note"]')).toHaveCount(0);
+    await expect(card.locator('[data-testid="scanned-mark"]')).toHaveCount(1);
+    await expect(
+      card.locator('.receipt-line-items__viewline', {
+        hasText: 'Great Value 2% Milk',
+      }),
+    ).toBeVisible();
+    await expect(
+      card.locator('.receipt-line-items__viewline', { hasText: 'Bananas' }),
+    ).toBeVisible();
+    await captureIfEnabled(authedPage, testInfo, 'scan-again-attached');
   });
 });

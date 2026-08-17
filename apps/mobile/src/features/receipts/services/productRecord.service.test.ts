@@ -1,10 +1,12 @@
 /**
- * The product-record client (barcode identity C.5; R11, R13).
+ * The product-record client (barcode identity C.5, R13; photo-first capture
+ * C.2, P1, P3, P7).
  *
  * The transport is stubbed at `ApiClient`, so each test states what the SERVER
- * answered and asserts what the client did with it. What the server's answer
- * MEANS - whose record row it came from, the person's before their budget's -
- * is SQL, proved against a real Postgres in C.2's integration suite.
+ * answered and asserts what the client sent and did with it. What the answer
+ * MEANS (which held read a capture matches, whose record row a line resolves
+ * to) is decided in SQL and proved against a real Postgres in the backend's
+ * integration suites.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -20,50 +22,56 @@ import { productRecordService } from './productRecord.service';
 /** Coca-Cola, whose check digit holds (gtin ground truth section 2). */
 const COKE = '00049000028911';
 const BUDGET = 'budget-1';
+const PHOTO = { base64: 'AAAA', mimeType: 'image/jpeg' } as const;
 
 beforeEach(() => {
   mockRequest.mockReset();
 });
 
-describe('isFrontOfPackagePhotographed: the ask before the capture (R11)', () => {
-  it('asks the budget being scanned in, keyed on the barcode', async () => {
-    mockRequest.mockResolvedValue({ photographed: true });
+describe('readPackageFront: the read that is held (P1)', () => {
+  it('posts ONE photograph to the budget being scanned in and returns the held read', async () => {
+    const result = {
+      readId: '4d1a2f7c-6d0e-4b0e-9a1a-2f6f1e0c9b11',
+      facts: {
+        nm: 'Coke Zero',
+        sizeQuantity: 12,
+        sizeUnit: 'floz',
+        packCount: 12,
+      },
+      expiresAt: '2026-08-16T12:00:00.000Z',
+    };
+    mockRequest.mockResolvedValue(result);
 
     expect(
-      await productRecordService.isFrontOfPackagePhotographed(BUDGET, COKE),
-    ).toBe(true);
-    // The budget is in the question because it is what lets a household
-    // member's photograph answer for this member.
+      await productRecordService.readPackageFront(BUDGET, PHOTO, {
+        correlationId: 'corr-1',
+      }),
+    ).toEqual(result);
+    // The photograph rides as BYTES under `photoData`, the shape the read route
+    // validates; the budget is in the path because the read is edit-gated on
+    // it and held under it.
     expect(mockRequest).toHaveBeenCalledWith(
-      'GET',
-      `/api/budgets/${BUDGET}/receipts/product-records/${COKE}`,
-      undefined,
-      { correlationId: undefined },
+      'POST',
+      `/api/budgets/${BUDGET}/receipts/package-reads`,
+      { photoData: PHOTO },
+      { correlationId: 'corr-1' },
     );
   });
 
-  it('reports a trade item nobody has photographed as needing one', async () => {
-    mockRequest.mockResolvedValue({ photographed: false });
-    expect(
-      await productRecordService.isFrontOfPackagePhotographed(BUDGET, COKE),
-    ).toBe(false);
-  });
-
-  it('treats a FAILED lookup as already photographed, never as new', async () => {
-    // A false answer is what makes the camera ask for a photo, so a network
-    // failure reported as false would ask a shopper to photograph a package
-    // their household already has - the exact second capture R11 removes. The
-    // scan still records; it simply carries no photograph, which is the same
-    // state as a user who declined (B8).
+  it('THROWS on failure rather than answering an empty read', async () => {
+    // The camera decides what a failed read means: it offers "Try again" or
+    // "Continue without details". A client that swallowed the failure and
+    // answered nulls would look exactly like a package the model read nothing
+    // off, and the person would never be told to try again.
     mockRequest.mockRejectedValue(new Error('offline'));
-    expect(
-      await productRecordService.isFrontOfPackagePhotographed(BUDGET, COKE),
-    ).toBe(true);
+    await expect(
+      productRecordService.readPackageFront(BUDGET, PHOTO),
+    ).rejects.toThrow('offline');
   });
 });
 
-describe('recordScannedProduct: the write (R2, R13)', () => {
-  it('posts the facts to the line the barcode was scanned on', async () => {
+describe('recordScannedProduct: the write (R2, R13, P3)', () => {
+  it('posts the barcode-only request to the line the barcode was scanned on', async () => {
     mockRequest.mockResolvedValue({ record: { id: 'rec-1', gtin: COKE } });
 
     const record = await productRecordService.recordScannedProduct(
@@ -83,21 +91,51 @@ describe('recordScannedProduct: the write (R2, R13)', () => {
     );
   });
 
-  it('carries the photograph as bytes, and never a location for it', async () => {
+  it('carries the capture as the request states it: bytes, the read id and the confirmed values, never a location or a provenance', async () => {
     mockRequest.mockResolvedValue({ record: { id: 'rec-1' } });
 
     await productRecordService.recordScannedProduct(BUDGET, 'receipt-1', 1, {
       gtin: COKE,
       gtinSrc: 'decoder_verified',
-      photoData: { base64: 'AAAA', mimeType: 'image/jpeg' },
+      capture: {
+        photoData: PHOTO,
+        readId: '4d1a2f7c-6d0e-4b0e-9a1a-2f6f1e0c9b11',
+        nm: 'Coke Zero',
+        sizeQuantity: 12,
+        sizeUnit: 'floz',
+        packCount: 12,
+      },
+      replaceLineName: true,
     });
 
     const body = mockRequest.mock.calls[0][2] as Record<string, unknown>;
-    expect(body.photoData).toEqual({ base64: 'AAAA', mimeType: 'image/jpeg' });
+    expect(body.capture).toEqual({
+      photoData: PHOTO,
+      readId: '4d1a2f7c-6d0e-4b0e-9a1a-2f6f1e0c9b11',
+      nm: 'Coke Zero',
+      sizeQuantity: 12,
+      sizeUnit: 'floz',
+      packCount: 12,
+    });
+    expect(body.replaceLineName).toBe(true);
     // The address is derived on the server from a PostgreSQL user id, which is
-    // not a value this side of the app holds.
+    // not a value this side of the app holds; and where a value came from is
+    // the server's to derive, never the client's to claim.
     expect(body.photo).toBeUndefined();
+    expect(body.photoData).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain('products/');
+    expect(JSON.stringify(body)).toContain('"gtinSrc"');
+    expect(JSON.stringify(body)).not.toContain('nmSrc');
+    expect(JSON.stringify(body)).not.toContain('sizeSrc');
+  });
+
+  it('has no "already photographed" ask any more (P7)', () => {
+    // The flow photographs first, so nothing needs that answer; the method,
+    // its route and its seam are deleted rather than left as dead code.
+    expect(
+      (productRecordService as unknown as Record<string, unknown>)
+        .isFrontOfPackagePhotographed,
+    ).toBeUndefined();
   });
 });
 

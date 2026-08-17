@@ -40,6 +40,9 @@ const BEANS_RAW = 'GW ORG LS BLK BNS 1 @ 10 FOR 10.00 1.00 F';
 const BEANS_LABEL = 'GW ORG LS BLK BNS';
 const PUBLIX = 'PUBLIX';
 
+/** The `updated_at` every stubbed row carries: the photograph's version (P4). */
+const ROW_CLOCK = new Date('2026-08-16T09:30:00.000Z');
+
 const FRAGMENT = Symbol('fragment');
 type Tagged = Promise<unknown[]> & { [FRAGMENT]: string };
 const tagOf = (value: unknown): string | null =>
@@ -56,7 +59,11 @@ interface Captured {
 
 interface StubConfig {
   /** The scanned line, or none at all (the caller may not write to it). */
-  line?: { raw_text: string | null; merchant_normalized: string | null };
+  line?: {
+    raw_text: string | null;
+    upc?: string | null;
+    merchant_normalized: string | null;
+  };
   /** The lines a receipt read returns. */
   lines?: Array<{
     line_no: number;
@@ -67,6 +74,8 @@ interface StubConfig {
   paired?: Array<Record<string, unknown>>;
   /** The row the stored-photo read returns (C.2). */
   photo?: Array<Record<string, unknown>>;
+  /** The ids the inheritor touch's UPDATE ... RETURNING answers (D-090). */
+  touched?: Array<{ id: string }>;
 }
 
 /** A product-record row as the INSERT's RETURNING and the pairing join see it. */
@@ -86,6 +95,7 @@ function recordRow(
     size_provenance: null,
     photo_object_path: null,
     photo_provenance: null,
+    updated_at: ROW_CLOCK,
     ...over,
   };
 }
@@ -143,6 +153,10 @@ function stubbedRepo(cfg: StubConfig = {}) {
     if (/SELECT rec\.photo_object_path/.test(q)) {
       capture(q, values);
       return Promise.resolve(cfg.photo ?? []);
+    }
+    if (/UPDATE receipt_product_records r\s+SET updated_at/.test(q)) {
+      capture(q, values);
+      return Promise.resolve(cfg.touched ?? []);
     }
     // Everything else is a composed fragment, tagged so the parent statement's
     // capture can tell it from a bound value.
@@ -387,6 +401,48 @@ describe('product record write path: a barcode scanned on a line (R2, R4)', () =
   });
 });
 
+describe('the line a scan is recorded on (photo-first capture B.2)', () => {
+  it('reads the printed text, the code and the merchant under an edit check', async () => {
+    // The capture write asks this FIRST, before any byte moves, and the two
+    // name-memory keys "Use the package name" withdraws are derived from what
+    // it returns: the printed text (the label key), the printed code (the
+    // code key) and the receipt's merchant (the label key's scope).
+    const { repo, of } = stubbedRepo({
+      line: {
+        raw_text: BEANS_RAW,
+        upc: '049000028911',
+        merchant_normalized: PUBLIX,
+      },
+    });
+
+    const line = await repo.findScannedLine(PG_USER, BUDGET, {
+      receiptId: RECEIPT,
+      lineNo: 1,
+    });
+
+    expect(line).toEqual({
+      rawText: BEANS_RAW,
+      upc: '049000028911',
+      merchant: PUBLIX,
+    });
+    const [read] = of(/SELECT rli\.raw_text/);
+    expect(read!.text).toContain('rli.upc');
+    expect(read!.text).toContain('INNER JOIN budget_access ba');
+    expect(read!.text).toContain("ba.permission IN ('edit', 'owner')");
+    expect(read!.values).toEqual([RECEIPT, BUDGET, 1, PG_USER]);
+  });
+
+  it('answers null for a line the caller may not write to', async () => {
+    const { repo } = stubbedRepo({});
+    expect(
+      await repo.findScannedLine(OTHER_USER, BUDGET, {
+        receiptId: RECEIPT,
+        lineNo: 1,
+      }),
+    ).toBeNull();
+  });
+});
+
 describe('product record read path: what a line already resolves to (R4)', () => {
   const receiptLines = [
     { line_no: 1, raw_text: BEANS_RAW, merchant_normalized: PUBLIX },
@@ -434,6 +490,10 @@ describe('product record read path: what a line already resolves to (R4)', () =>
       sizeSrc: 'camera_read',
       photo: 'receipts/product/coke.jpg',
       photoSrc: 'camera_read',
+      // The photograph's version rides with the photograph (photo-first
+      // capture B.2, P4): the row's `updated_at`, which every capture write
+      // bumps, as the ISO string the client appends to the photo URL.
+      photoVer: ROW_CLOCK.toISOString(),
     });
     // Line 2 prints only a price, so it has no identity to resolve and its
     // absence is what says it is still worth scanning.
@@ -448,6 +508,86 @@ describe('product record read path: what a line already resolves to (R4)', () =>
     expect(read!.text).toContain('p.owner_budget_id =');
     expect(read!.text).toContain('FROM budget_access ba');
     expect(read!.values).toContainEqual([BEANS_LABEL]);
+  });
+
+  it('versions nothing on a record that holds no photograph', async () => {
+    // `photoVer` exists so a REPLACED photograph at the same address shows at
+    // once; a record with no photograph has nothing to version, and the wire
+    // does not carry a clock for it.
+    const { repo } = stubbedRepo({
+      lines: receiptLines,
+      paired: [
+        {
+          ...recordRow({ name: 'Beans', name_provenance: 'typed' }),
+          merchant_normalized: PUBLIX,
+          abbreviation: BEANS_LABEL,
+        },
+      ],
+    });
+
+    const byLine = await repo.findPairedProductsForReceipt(
+      PG_USER,
+      BUDGET,
+      RECEIPT,
+    );
+    expect(byLine.get(1)).not.toHaveProperty('photoVer');
+    expect(byLine.get(1)).not.toHaveProperty('photo');
+  });
+
+  it('answers the labels of lines it is handed, without a receipt read (B.2)', async () => {
+    // `findPairedProducts` is what the receipt line view feeds its display
+    // resolver from: it already holds the lines, so it asks about them
+    // directly and the receipt is not read a second time. Keyed by the same
+    // abbreviation key the pairing table uses.
+    const { repo, of } = stubbedRepo({
+      paired: [
+        {
+          ...recordRow({ name: 'Beans', name_provenance: 'camera_read' }),
+          merchant_normalized: PUBLIX,
+          abbreviation: BEANS_LABEL,
+        },
+      ],
+    });
+
+    const byLabel = await repo.findPairedProducts(
+      PG_USER,
+      BUDGET,
+      [{ rawText: BEANS_RAW }, { rawText: '2.97' }],
+      PUBLIX,
+    );
+
+    expect([...byLabel.keys()]).toEqual([BEANS_LABEL]);
+    expect(byLabel.get(BEANS_LABEL)?.nm).toBe('Beans');
+    expect(of(/SELECT rli\.line_no/)).toEqual([]);
+    const [read] = of(/DISTINCT ON/);
+    expect(read!.values).toContainEqual([BEANS_LABEL]);
+    expect(read!.values).toContain(PG_USER);
+    expect(read!.values).toContain(BUDGET);
+  });
+
+  it('asks nothing for lines that yield no label, or no merchant (B.2)', async () => {
+    const { repo, of } = stubbedRepo({});
+    expect(
+      (
+        await repo.findPairedProducts(
+          PG_USER,
+          BUDGET,
+          [{ rawText: BEANS_RAW }],
+          null,
+        )
+      ).size,
+    ).toBe(0);
+    expect(
+      (
+        await repo.findPairedProducts(
+          PG_USER,
+          BUDGET,
+          [{ rawText: '2.97' }],
+          PUBLIX,
+        )
+      ).size,
+    ).toBe(0);
+    expect(of(/DISTINCT ON/)).toEqual([]);
   });
 
   it("reports a budget-owned record as the budget's", async () => {
@@ -585,6 +725,43 @@ describe('the stored photo a scan reuses (C.2, R13, B6)', () => {
       await repo.findStoredPhoto(PG_USER, BUDGET, '00049000082911'),
     ).toBeNull();
     expect(of(/SELECT rec\.photo_object_path/)).toEqual([]);
+  });
+});
+
+describe('the clock bump after a replaced photograph (D-090, P4)', () => {
+  it('moves every OTHER row pointing at the caller’s own object, anchored on the caller’s row', async () => {
+    const { repo, of } = stubbedRepo({
+      touched: [{ id: 'rec-member' }, { id: 'rec-budget' }],
+    });
+    const count = await repo.touchPhotoInheritors(PG_USER, COKE);
+    expect(count).toBe(2);
+    const [touch] = of(/UPDATE receipt_product_records r SET updated_at/);
+    // The anchor is the caller's own user-owned record of this GTIN, bound as
+    // values: a caller can only move the clock of rows that point at THEIR
+    // object, and only the clock.
+    expect(touch!.values).toEqual([PG_USER, COKE]);
+    expect(touch!.text).toContain('mine.owner_user_id =');
+    expect(touch!.text).toContain('mine.gtin =');
+    expect(touch!.text).toContain('mine.photo_object_path IS NOT NULL');
+    expect(touch!.text).toContain(
+      'r.photo_object_path = mine.photo_object_path',
+    );
+    expect(touch!.text).toContain('r.gtin = mine.gtin');
+    expect(touch!.text).toContain('r.id <> mine.id');
+    expect(touch!.text).toContain('RETURNING r.id');
+  });
+
+  it('answers 0 when nobody else points at the object', async () => {
+    const { repo } = stubbedRepo();
+    expect(await repo.touchPhotoInheritors(PG_USER, COKE)).toBe(0);
+  });
+
+  it('refuses a GTIN whose check digit does not hold, issuing nothing (B1)', async () => {
+    const { repo, statements } = stubbedRepo();
+    await expect(
+      repo.touchPhotoInheritors(PG_USER, '00049000028912'),
+    ).rejects.toThrow('check-digit-verified');
+    expect(statements).toEqual([]);
   });
 });
 

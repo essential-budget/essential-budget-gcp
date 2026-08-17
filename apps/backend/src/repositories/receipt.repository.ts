@@ -13,6 +13,7 @@ import { ReceiptAdjustLinkError } from '../errors/receipt.errors';
 import type {
   Receipt,
   ReceiptLineItem,
+  ReceiptProductRecord,
   ReceiptSummary,
   ReceiptParseStatus,
   ReceiptAttachMode,
@@ -36,17 +37,22 @@ import {
   displayNameFor,
   indexRememberedNames,
   nameIsRemembered,
+  nameIsScanned,
+  pairedNamesByLabel,
   rememberedNameQuery,
   rememberedNamesToken,
   usableKeyPart,
   withoutDisplayNameEcho,
-  NO_REMEMBERED_NAMES_BY_OWNER,
+  NO_PAIRED_NAMES,
+  NO_REMEMBERED_NAMES,
   type NameableLine,
   type RememberedNameRow,
   type RememberedNamesByOwner,
   type RememberedProductName,
   type StoredLineName,
 } from '../services/receipt-name-memory';
+import { pairedProductsByLine } from '../services/receipt-product-identity';
+import { createReceiptProductRecordRepository } from './receipt-product-record.repository';
 import {
   lineSaveChangesSharedData,
   type StoredReceiptLine,
@@ -165,6 +171,29 @@ export interface ReceiptLineItemsView {
   lines: ReceiptLineItem[];
   /** Opaque; the client only ever echoes it back. */
   nameToken: string;
+  /**
+   * The trade item each line already resolves to through a barcode pairing
+   * (R4), by line number: the same read the display resolver's third layer
+   * was built from (photo-first capture B.2, P5), handed on so the detail
+   * route ranks its scan hints over it rather than issuing a parallel read of
+   * its own. A line never paired is simply absent.
+   */
+  pairedByLine: Map<number, ReceiptProductRecord>;
+}
+
+/**
+ * What the receipt's lines resolve their names through: the two memory layers
+ * (both owners merged, and the budget's own kept apart) PLUS the paired
+ * records the receipt's labels resolve to (photo-first capture B.2, P5).
+ *
+ * `pairedByLabel` is the records themselves, by the same abbreviation key the
+ * `byPairing` layer is keyed on: the resolver reads the layer (names only) and
+ * the line view hands the records on (`pairedByLine`), so one pairing read
+ * feeds both and the name shown and the record beside it cannot come from two
+ * different answers.
+ */
+export interface ResolvedProductNames extends RememberedNamesByOwner {
+  pairedByLabel: ReadonlyMap<string, ReceiptProductRecord>;
 }
 
 export interface ReceiptLineRow {
@@ -2544,6 +2573,15 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * the household, which is precisely what B5 forbids. Callers that store a
    * resolved name take that arm; callers that display one take the merge.
    *
+   * AND A THIRD LAYER RIDES BESIDE THEM (photo-first capture B.2, P5): the
+   * name of the trade item each printed label already pairs to, read through
+   * the product-record repository's `findPairedProducts` on this repository's
+   * own client (so a save's transaction reads it inside the transaction). It
+   * is what makes an echoed scanned name an echo at the write boundary and a
+   * scan made mid-edit move the token; the records themselves come back as
+   * `pairedByLabel` for the line view to hand on. `budgetOwned` carries no
+   * pairing layer: a record's name is never persisted into a line.
+   *
    * Interpreting the rows is `indexRememberedNames`, in the pure module beside
    * the key derivation, so this method is the I/O and nothing else. It confines
    * every row to the key it was ASKED about, WHOLE: a row matched on its code
@@ -2559,11 +2597,58 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     budgetId: string,
     lines: readonly NameableLine[],
     merchant: string | null,
-  ): Promise<RememberedNamesByOwner> {
+    options: { pairingFailure: 'throw' | 'degrade' } = {
+      pairingFailure: 'throw',
+    },
+  ): Promise<ResolvedProductNames> {
+    // THE PAIRING LAYER (B.2, P5): the trade items this receipt's printed
+    // labels already resolve to, read once here so that every reader of the
+    // resolver - the line view, the line-items save's un-echo and diff, the
+    // token - sees the same third layer. The read runs on THIS repository's
+    // client, so inside a save's transaction it is the transaction's own read.
+    // Merchant-scoped by construction and short-circuited without one, exactly
+    // as the memory's label arm is.
+    //
+    // WHAT A FAILED PAIRING READ MEANS DEPENDS ON WHO IS ASKING. A READ
+    // (`getLineItemsView`) degrades: the layer is empty, the rows show the
+    // memory's or the parse's name and the hints go quiet, and the receipt is
+    // served - a page that 500s because one accessory read failed is not a
+    // page, which is the guard the detail route carried before this layer
+    // existed. A SAVE must not degrade: with the layer missing, a payload
+    // that merely echoes a record's name would read as a typed correction and
+    // be recorded as one, which is the exact false memory row P5 forbids. So
+    // the save keeps the default and the failure fails the save, and the
+    // person retries against a working read.
+    const productRecords = createReceiptProductRecordRepository({
+      transactionClient: this.transactionClient,
+      firebaseUid: this.firebaseUid,
+      correlationId: this.correlationId,
+      eventQueue: this.eventQueue,
+    });
+    let pairedByLabel: ReadonlyMap<string, ReceiptProductRecord>;
+    try {
+      pairedByLabel = await productRecords.findPairedProducts(
+        pgUserId,
+        budgetId,
+        lines,
+        merchant,
+      );
+    } catch (error) {
+      if (options.pairingFailure === 'throw') throw error;
+      console.error('[Receipts] Pairing read failed; names degrade:', error);
+      pairedByLabel = new Map();
+    }
+    const byPairing = pairedNamesByLabel(pairedByLabel);
+
     const query = rememberedNameQuery(lines, merchant);
     const { codes, merchant: merchantKey, labels } = query;
     if (codes.length === 0 && labels.length === 0) {
-      return NO_REMEMBERED_NAMES_BY_OWNER;
+      return {
+        ...NO_REMEMBERED_NAMES,
+        byPairing,
+        budgetOwned: NO_REMEMBERED_NAMES,
+        pairedByLabel,
+      };
     }
     const rows = await this.sqlClient<
       Array<RememberedNameRow & { mine: boolean }>
@@ -2616,11 +2701,16 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
     return {
       byCode: new Map([...budgets.byCode, ...mine.byCode]),
       byLabel: new Map([...budgets.byLabel, ...mine.byLabel]),
+      byPairing,
       // AND THE BUDGET'S OWN HALF STAYS REACHABLE ON ITS OWN (B5). The merged
       // view above is what a person SEES; it is not what may be written into a
       // row the whole household reads. A caller that PERSISTS a resolved name
-      // takes this arm - see `RememberedNamesByOwner`.
-      budgetOwned: budgets,
+      // takes this arm - see `RememberedNamesByOwner`. It carries NO pairing
+      // layer: a record's name is a display layer and is never persisted into
+      // `name_normalized` (that is what keeps a scanned name from turning into
+      // a stored parse read that a backup export would then claim as one).
+      budgetOwned: { ...budgets, byPairing: NO_PAIRED_NAMES },
+      pairedByLabel,
     };
   }
 
@@ -2773,7 +2863,12 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * screen is yours and not the parser's read. It is DERIVED on every read
    * rather than stored, so it can never go stale against a memory that changed
    * since the receipt was filed, and it is derived from the SAME resolver as
-   * `nm`, so the badge cannot claim a name the display does not show.
+   * `nm`, so the badge cannot claim a name the display does not show. `scn`
+   * (photo-first capture B.2, P5) is its sibling one layer down: the PAIRED
+   * PRODUCT RECORD supplied the name, because a scan named the trade item and
+   * nobody typed over it. The two are exclusive by the resolver's precedence
+   * (typed > scanned record > parse, D8), and `pairedByLine` hands the records
+   * themselves on, from the same read, for the detail route's scan hints.
    *
    * IT IS RESOLVED, NOT JOINED. Until I.4 it was a SQL `LEFT JOIN` on
    * `(budget_id, upc)`, which could only ever light on a printed product code -
@@ -2831,12 +2926,17 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       budgetId,
       identities,
       rows[0]?.receipt_merchant ?? null,
+      // A read degrades on a failed pairing read (see the resolver); the
+      // save's call above keeps the default and fails instead.
+      { pairingFailure: 'degrade' },
     );
     const lines = rows.map((row, index) => {
       const identity = identities[index]!;
-      // The name to SHOW: this budget's own where it has one, the stored column
-      // where it has none (I9, I.5). Only the label re-derives - every money
-      // column, quantity and canonical product below is the stored row.
+      // The name to SHOW: this budget's own where it has one, the paired
+      // record's where a scan named the product and nobody typed over it, the
+      // stored column where neither answers (I9, I.5; B.2, P5). Only the label
+      // re-derives - every money column, quantity and canonical product below
+      // is the stored row.
       const nm = displayNameFor(remembered, identity);
       return {
         id: row.id,
@@ -2847,6 +2947,9 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         ...(row.upc && { upc: row.upc }),
         ...(nm && { nm }),
         ...(nameIsRemembered(remembered, identity) && { rem: true }),
+        // Exclusive with `rem` by the resolver's own precedence: the paired
+        // record supplied the name shown, and no typed name outranks it.
+        ...(nameIsScanned(remembered, identity) && { scn: true as const }),
         ...(row.brand && { brand: row.brand }),
         ...(row.product_canonical && { prod: row.product_canonical }),
         ...(row.quantity !== null && { qty: Number(row.quantity) }),
@@ -2861,7 +2964,14 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         cre: row.created_at,
       };
     });
-    return { lines, nameToken: rememberedNamesToken(remembered) };
+    return {
+      lines,
+      nameToken: rememberedNamesToken(remembered),
+      pairedByLine: pairedProductsByLine(
+        remembered.pairedByLabel,
+        rows.map((row) => ({ lineNo: row.line_no, rawText: row.raw_text })),
+      ),
+    };
   }
 
   /**

@@ -191,10 +191,11 @@
   background: var(--ion-background-color);
 }
 
-// Save-in-progress spinner that replaces the toolbar Save icon. Sized to the
-// icon button's footprint (--eb-icon-button-size) so swapping icon <-> spinner
-// never shifts the toolbar layout.
-.receipt-detail__save-spinner {
+// In-flight spinner that replaces a toolbar action's icon (Save while saving,
+// Scan a product while a scan or its writes run). Sized to the icon button's
+// footprint (--eb-icon-button-size) so swapping icon <-> spinner never shifts
+// the toolbar layout.
+.receipt-detail__toolbar-spinner {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -425,11 +426,10 @@
   min-width: 0;
 }
 
-// A read group: the head row over its member rows. Each row is as tall as its
-// leading thumbnail (24px against ~19-22px of text), so with no gap the
-// pictures stack edge to edge and the list reads as one grey strip. The gap is
-// smaller than the list's own between-group gap, so a group still reads as one
-// block.
+// A read group: the head row over its member rows. A product row is as tall as
+// its leading thumbnail, so with no gap the pictures stack edge to edge and the
+// list reads as one grey strip. The gap is smaller than the list's own
+// between-group gap, so a group still reads as one block.
 .receipt-line-items__row--view {
   display: flex;
   flex-direction: column;
@@ -458,35 +458,94 @@
   font-size: $r-text-sub;
 }
 
-// The Product cell of a READ-mode row: the leading product thumbnail beside the
-// name (barcode identity D.2, R17). It is a cell inside the first grid track,
-// not a fourth track, so the Price and Ded columns stay pixel-aligned with the
-// column header and with the edit rows, which carry no thumbnail at all.
+// A read-mode row that stands for ONE product (photo-first capture P13, D9):
+// the 48px thumbnail slot beside a two-line text block, at least $r-line-row
+// tall, everything centred on the row's axis so the amount and the Ded check
+// sit level with the picture rather than with the first line alone. The
+// heading of a group that lists its printed lines beneath it, and a reduction,
+// keep the single-line shape above and carry no slot.
+.receipt-line-items__viewhead--product,
+.receipt-line-items__viewline--product {
+  min-height: $r-line-row;
+  align-items: center;
+}
+
+// The Product cell of a READ-mode product row: the leading thumbnail beside the
+// two-line text block (barcode identity D.2, R17; photo-first capture P13). It
+// is a cell inside the first grid track, not a fourth track, so the Price and
+// Ded columns stay pixel-aligned with the column header and with the edit rows,
+// which carry no thumbnail at all.
 .receipt-line-items__lead {
   display: flex;
-  // Top-aligned: a head name may wrap onto a second line under its mapping
-  // badge, and the thumbnail belongs beside the FIRST line, not centred over
-  // both.
-  align-items: flex-start;
+  align-items: center;
   gap: $r-space-2;
   min-width: 0;
 
-  // The name still fills what is left of the Product track, so every mapping
-  // badge lands at the same right edge whether or not a photo is present.
-  .receipt-line-items__namechip,
-  .receipt-line-items__subname {
+  // The text still fills what is left of the Product track, so every mapping
+  // chip lands at the same left edge whether or not a photo is present.
+  .receipt-line-items__text {
     flex: 1;
     min-width: 0;
   }
 }
 
-// The thumbnail itself: the front-of-package photo a scan stored for this trade
-// item (C.2). Small on purpose (see $r-line-thumb): the row's height is set by
-// its text, and the picture rides it. The hairline frame is on the SHARED
+// The two lines beside the thumbnail: the name and its marks, then the mapping
+// chip and the package size. Both wrap rather than overflow, and the second is
+// the quieter of the two, since it qualifies the name above it.
+.receipt-line-items__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.receipt-line-items__line1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 $r-space-1;
+  min-width: 0;
+}
+
+.receipt-line-items__line2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $r-space-1 $r-space-2;
+  min-width: 0;
+  min-height: 1em;
+  font-size: $r-text-sub;
+  color: $r-muted;
+}
+
+// The size on the second line ("12 fl oz · 6 pack"), from the record behind
+// the row: quiet, and never wrapped mid-phrase.
+.receipt-line-items__size {
+  white-space: nowrap;
+}
+
+// The thumbnail's button (P14): a pointer shortcut to the item details dialog
+// inside the row, which is itself the control. Reset to nothing but the picture
+// it holds, so the outline below is the only frame a person sees.
+.receipt-line-items__thumb-btn {
+  flex-shrink: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  border-radius: $r-radius-sm;
+  cursor: pointer;
+}
+
+// The thumbnail itself: the front-of-package photo a capture stored for this
+// trade item (C.2). Sized from the shared token, so the row's own two lines of
+// text and the picture agree on one height. The hairline frame is on the SHARED
 // class, so a photo and an empty slot are the same box in the same column - a
 // pale package on a pale card would otherwise float with no edge at all.
 // `border-box` keeps that frame inside the token size instead of adding to it.
 .receipt-line-items__thumb {
+  display: block;
   box-sizing: border-box;
   width: $r-line-thumb;
   height: $r-line-thumb;
@@ -496,12 +555,11 @@
   object-fit: cover;
 }
 
-// No photo for this row, or a head that stands for several products: the slot
-// still occupies its space, so every name in the list starts at ONE left edge
-// instead of stepping in and out as photos arrive. It is an OUTLINE holding the
-// default picture, never a filled block: a column of grey fills reads as
-// content that failed to load, while an outlined placeholder reads as the empty
-// slot it is.
+// No photo for this product yet: the slot still occupies its space, so every
+// name in the list starts at ONE left edge instead of stepping in and out as
+// photos arrive. It is an OUTLINE holding the default picture, never a filled
+// block: a column of grey fills reads as content that failed to load, while an
+// outlined placeholder reads as the empty slot it is.
 .receipt-line-items__thumb--empty {
   display: flex;
   align-items: center;
@@ -509,7 +567,7 @@
   color: rgba(var(--ion-color-medium-rgb), 0.65);
 
   ion-icon {
-    font-size: 14px;
+    font-size: 22px;
   }
 }
 
@@ -1178,6 +1236,21 @@
   color: $r-muted;
 }
 
+// The picker's head (photo-first capture P9): the confirmed package name as
+// the emphasised line, with the barcode as its caption beneath, at the same
+// inset the picker's rows sit at. A Barcode only package has no name and the
+// head is the caption alone.
+.receipt-scan-target__head {
+  padding: $r-space-3 $r-space-4 0;
+}
+
+.receipt-scan-target__name {
+  margin: 0 0 $r-space-1;
+  font-size: $r-text-strong;
+  font-weight: $r-weight-medium;
+  color: var(--ion-text-color);
+}
+
 .receipt-scan-target__skip {
   display: block;
   width: 100%;
@@ -1188,6 +1261,41 @@
   font-size: $r-text-sub;
   text-align: center;
   cursor: pointer;
+}
+
+// The item details dialog (photo-first capture C.1; P14, P15; D7, D13): the
+// package photo full width, then the product's facts and the receipt's own,
+// as inset lists, then Scan again. Read-only, so there is no input to style.
+// The photo is the focal point when there is one: it takes the dialog's width
+// inside the same 16px inset the lists sit at, on a quiet surface tint so a
+// portrait photo narrower than the frame reads as framed rather than floating.
+.receipt-item-details__photo-frame {
+  padding: $r-space-4 $r-space-4 0;
+}
+
+.receipt-item-details__photo {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  object-fit: contain;
+  border-radius: $r-radius;
+  background: rgba(var(--ion-color-medium-rgb), 0.08);
+}
+
+// The section labels above each list, at the lists' own inset.
+.receipt-item-details__section {
+  padding: $r-space-3 $r-space-4 0;
+}
+
+// A fact's value: the emphasised line of its row, so the eye reads the value
+// first and the label and its origin sentence around it.
+.receipt-item-details__value {
+  color: var(--ion-text-color);
+  font-weight: $r-weight-medium;
+}
+
+.receipt-item-details__actions {
+  padding: $r-space-2 $r-space-4 $r-space-4;
 }
 
 .receipt-association__line,

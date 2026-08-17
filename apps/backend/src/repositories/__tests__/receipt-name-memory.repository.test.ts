@@ -104,10 +104,16 @@ function repo(
   /** What this budget already calls these products, as the save's memory read
    * returns it (I.5). Default: a budget that has named nothing. */
   rememberedRows: StubConfig['rememberedRows'] = [],
+  /** What the receipt's labels already pair to (B.2). Default: nothing. */
+  pairedRows: StubConfig['pairedRows'] = [],
+  /** Make the save's pairing read fail (review finding R1-4). */
+  pairingReadFails = false,
 ) {
   const lines = storedLines(previous);
   return stubbedReceiptRepo({
     rememberedRows,
+    pairedRows,
+    pairingReadFails,
     // A receipt whose printed money matches the fixture lines below.
     current: makeReceiptRow({
       merchant_normalized: merchantNormalized,
@@ -1001,8 +1007,13 @@ describe('product name memory read path (S7b/S8/I.3)', () => {
   function lineReadingRepo(
     lines: Array<Record<string, unknown>>,
     memory: MemoryRow[],
+    /** The rows the PAIRING read returns: a label joined to its record (B.2). */
+    paired: Array<Record<string, unknown>> = [],
+    /** Make the pairing read reject, as an outage of that table would. */
+    pairingReadFails = false,
   ) {
     const asked: Array<{ values: unknown[] }> = [];
+    const pairingAsked: Array<{ values: unknown[] }> = [];
     const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
       const q = strings.join(' ');
       if (/FROM receipt_line_items rli/.test(q)) return Promise.resolve(lines);
@@ -1010,10 +1021,18 @@ describe('product name memory read path (S7b/S8/I.3)', () => {
         asked.push({ values });
         return Promise.resolve(memory);
       }
+      if (/DISTINCT ON \(p\.abbreviation\)/.test(q)) {
+        pairingAsked.push({ values });
+        if (pairingReadFails) {
+          return Promise.reject(new Error('pairing read down'));
+        }
+        return Promise.resolve(paired);
+      }
       return Promise.resolve([]);
     };
     return {
       asked,
+      pairingAsked,
       receipts: createReceiptRepository({
         transactionClient: fn as unknown as postgres.TransactionSql,
         firebaseUid: 'fb-uid',
@@ -1021,6 +1040,27 @@ describe('product name memory read path (S7b/S8/I.3)', () => {
       }),
     };
   }
+
+  /** A pairing row as the pairing read's join returns it (B.2). */
+  const pairedRow = (
+    over: Partial<Record<string, unknown>> & { abbreviation: string },
+  ): Record<string, unknown> => ({
+    merchant_normalized: WALMART,
+    id: 'rec-1',
+    owner_user_id: PG_USER,
+    gtin: '00049000028911',
+    gtin_provenance: 'decoder_verified',
+    name: null,
+    name_provenance: null,
+    size_quantity: null,
+    size_unit: null,
+    pack_count: null,
+    size_provenance: null,
+    photo_object_path: null,
+    photo_provenance: null,
+    updated_at: new Date('2026-08-16T09:30:00.000Z'),
+    ...over,
+  });
 
   /** One stored line as the receipt's line read returns it. */
   const storedLine = (
@@ -1199,6 +1239,7 @@ describe('product name memory read path (S7b/S8/I.3)', () => {
       rememberedNamesToken({
         byCode: new Map(),
         byLabel: new Map([[BEANS_LABEL, 'Greenwise Organic Black Beans']]),
+        byPairing: new Map(),
       }),
     );
 
@@ -1224,6 +1265,207 @@ describe('product name memory read path (S7b/S8/I.3)', () => {
     expect(await receipts.getLineItems(PG_USER, BUDGET, RECEIPT)).toEqual(
       view.lines,
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // The paired record's name: the resolver's third layer (photo-first capture
+  // B.2; P5, D8)
+  // -------------------------------------------------------------------------
+
+  it('shows the paired record’s name, marks it scanned, and hands the record on (P5)', async () => {
+    const { receipts, pairingAsked } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: BEANS_RAW,
+          upc: null,
+          name_normalized: 'Green Beans',
+        }),
+        storedLine({
+          id: 'li-2',
+          line_no: 2,
+          raw_text: TOWELS_RAW,
+          upc: PAPER_TOWELS,
+          name_normalized: 'Great Value Paper Towels',
+        }),
+      ],
+      [],
+      [
+        pairedRow({
+          abbreviation: BEANS_LABEL,
+          name: 'Greenwise Organic Black Beans',
+          name_provenance: 'camera_read',
+        }),
+      ],
+    );
+
+    const view = await receipts.getLineItemsView(PG_USER, BUDGET, RECEIPT);
+
+    // The name shown is the record's, marked `scn` and NOT `rem`: the two are
+    // exclusive by the resolver's precedence.
+    expect(view.lines[0]!.nm).toBe('Greenwise Organic Black Beans');
+    expect(view.lines[0]!.scn).toBe(true);
+    expect('rem' in view.lines[0]!).toBe(false);
+    // The unpaired line keeps the parse's name and neither mark.
+    expect(view.lines[1]!.nm).toBe('Great Value Paper Towels');
+    expect('scn' in view.lines[1]!).toBe(false);
+    // The records themselves ride with the lines, by line number, from the
+    // SAME read the resolver drew on, so the detail route ranks its hints
+    // over them without a parallel read of its own.
+    expect([...view.pairedByLine.keys()]).toEqual([1]);
+    expect(view.pairedByLine.get(1)?.nm).toBe('Greenwise Organic Black Beans');
+    // One pairing read for the whole receipt, keyed on the receipt's labels
+    // and merchant, under this caller's membership.
+    expect(pairingAsked).toHaveLength(1);
+    expect(pairingAsked[0]!.values).toContain(WALMART);
+    expect(pairingAsked[0]!.values).toContain(PG_USER);
+    expect(pairingAsked[0]!.values).toContain(BUDGET);
+    // And the token pins the pairing answer too: a scan mid-edit moves it.
+    expect(view.nameToken).toBe(
+      rememberedNamesToken({
+        byCode: new Map(),
+        byLabel: new Map(),
+        byPairing: new Map([[BEANS_LABEL, 'Greenwise Organic Black Beans']]),
+      }),
+    );
+  });
+
+  it('a typed name outranks the record and marks the line remembered, not scanned (D8)', async () => {
+    const { receipts } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: BEANS_RAW,
+          upc: null,
+          name_normalized: 'Green Beans',
+        }),
+      ],
+      [
+        {
+          upc: null,
+          merchant: WALMART,
+          abbreviation: BEANS_LABEL,
+          name: 'Our Beans',
+        },
+      ],
+      [pairedRow({ abbreviation: BEANS_LABEL, name: 'Greenwise Beans' })],
+    );
+
+    const view = await receipts.getLineItemsView(PG_USER, BUDGET, RECEIPT);
+    expect(view.lines[0]!.nm).toBe('Our Beans');
+    expect(view.lines[0]!.rem).toBe(true);
+    expect('scn' in view.lines[0]!).toBe(false);
+    // The record is still handed on: the line IS a known product.
+    expect(view.pairedByLine.get(1)?.nm).toBe('Greenwise Beans');
+  });
+
+  it('a paired record with NO name marks nothing and the parse shows through', async () => {
+    // A barcode-only scan of a never-photographed product: the pairing tells
+    // the hint ranking the line is known, but there is no name to show.
+    const { receipts } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: BEANS_RAW,
+          upc: null,
+          name_normalized: 'Green Beans',
+        }),
+      ],
+      [],
+      [pairedRow({ abbreviation: BEANS_LABEL })],
+    );
+
+    const view = await receipts.getLineItemsView(PG_USER, BUDGET, RECEIPT);
+    expect(view.lines[0]!.nm).toBe('Green Beans');
+    expect('scn' in view.lines[0]!).toBe(false);
+    expect(view.pairedByLine.has(1)).toBe(true);
+  });
+
+  it('the resolver read returns the pairing layer beside the memory, and never in budgetOwned', async () => {
+    const { receipts } = lineReadingRepo(
+      [],
+      [
+        {
+          upc: SABRA,
+          merchant: null,
+          abbreviation: null,
+          name: 'Sabra Hummus',
+          mine: false,
+        },
+      ],
+      [pairedRow({ abbreviation: BEANS_LABEL, name: 'Greenwise Beans' })],
+    );
+
+    const resolved = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [
+        { upc: SABRA, name: null, rawText: SABRA_RAW },
+        { upc: null, name: null, rawText: BEANS_RAW },
+      ],
+      WALMART,
+    );
+    expect(resolved.byCode.get(SABRA)).toBe('Sabra Hummus');
+    expect(resolved.byPairing.get(BEANS_LABEL)).toBe('Greenwise Beans');
+    expect(resolved.pairedByLabel.get(BEANS_LABEL)?.gtin).toBe(
+      '00049000028911',
+    );
+    // A record's name is a display layer and is never persisted into a line:
+    // the arm a parse writes from carries no pairing.
+    expect(resolved.budgetOwned.byCode.get(SABRA)).toBe('Sabra Hummus');
+    expect(resolved.budgetOwned.byPairing.size).toBe(0);
+  });
+
+  it('a READ still serves the receipt when the pairing read fails: names degrade, hints go quiet', async () => {
+    // A page that 500s because one accessory read failed is not a page. With
+    // the third layer missing the row shows the memory's or the parse's name,
+    // no line is marked scanned, and the pairing map is empty (so the detail
+    // route's hints go quiet rather than the receipt going away).
+    const { receipts } = lineReadingRepo(
+      [
+        storedLine({
+          id: 'li-1',
+          line_no: 1,
+          raw_text: BEANS_RAW,
+          upc: null,
+          name_normalized: 'Green Beans',
+        }),
+      ],
+      [],
+      [pairedRow({ abbreviation: BEANS_LABEL, name: 'Greenwise Beans' })],
+      true,
+    );
+    const view = await receipts.getLineItemsView(PG_USER, BUDGET, RECEIPT);
+    expect(view.lines[0]!.nm).toBe('Green Beans');
+    expect('scn' in view.lines[0]!).toBe(false);
+    expect(view.pairedByLine.size).toBe(0);
+  });
+
+  it('the resolver THROWS on a failed pairing read unless told to degrade', async () => {
+    // The default is what a SAVE gets: with the layer missing, a payload that
+    // merely echoes a record's name would be recorded as a typed correction,
+    // so the save fails instead and the person retries against a working read.
+    const { receipts } = lineReadingRepo([], [], [], true);
+    await expect(
+      receipts.findRememberedProductNames(
+        PG_USER,
+        BUDGET,
+        [{ upc: null, name: null, rawText: BEANS_RAW }],
+        WALMART,
+      ),
+    ).rejects.toThrow('pairing read down');
+    const degraded = await receipts.findRememberedProductNames(
+      PG_USER,
+      BUDGET,
+      [{ upc: null, name: null, rawText: BEANS_RAW }],
+      WALMART,
+      { pairingFailure: 'degrade' },
+    );
+    expect(degraded.byPairing.size).toBe(0);
+    expect(degraded.pairedByLabel.size).toBe(0);
   });
 });
 
@@ -1256,6 +1498,7 @@ describe('the save against the memory the read resolved (I.5, D-I5-c)', () => {
     rememberedNamesToken({
       byCode: new Map(),
       byLabel: name === null ? new Map() : new Map([[BEANS_LABEL, name]]),
+      byPairing: new Map(),
     });
   /** One receipt line, stored with the scanner's read, displaying the budget's
    * correction - which is the gap the save has to read across. */
@@ -1266,6 +1509,29 @@ describe('the save against the memory the read resolved (I.5, D-I5-c)', () => {
   const beansPayload = (nm: string) => [
     { line: 1, raw: BEANS_RAW, nm, tot: 100 },
   ];
+
+  it('a save whose pairing read fails does not save: no line is written, no name is remembered', async () => {
+    // With the third layer missing, a payload that echoes a scanned name would
+    // read as a typed correction; the save fails whole rather than recording
+    // one, and the person retries against a working read.
+    const { receipts, memoryWrites, lineInserts } = repo(
+      [{ upc: null, name: BEANS_STORED, raw: BEANS_RAW }],
+      PUBLIX,
+      [],
+      [],
+      true,
+    );
+    await expect(
+      receipts.replaceLineItems(
+        PG_USER,
+        BUDGET,
+        RECEIPT,
+        beansPayload('Greenwise Beans'),
+      ),
+    ).rejects.toThrow('pairing read down');
+    expect(lineInserts()).toEqual([]);
+    expect(memoryWrites()).toEqual([]);
+  });
 
   it('records an edit that returns the line to the name the ROW stores', async () => {
     // The screen showed the correction, so retyping the scanner's read IS a
@@ -1306,6 +1572,110 @@ describe('the save against the memory the read resolved (I.5, D-I5-c)', () => {
     // Nothing claimed the printed label either, and a claim DELETES the row
     // holding it.
     expect(memoryReleases()).toEqual([]);
+  });
+
+  // -------------------------------------------------------------------------
+  // The paired record's name across the save (photo-first capture B.2, P5)
+  // -------------------------------------------------------------------------
+
+  /** A pairing row: the beans label resolves to a named trade item. */
+  const beansPaired = (name: string | null): Record<string, unknown> => ({
+    merchant_normalized: PUBLIX,
+    abbreviation: BEANS_LABEL,
+    id: 'rec-1',
+    owner_user_id: PG_USER,
+    gtin: '00049000028911',
+    gtin_provenance: 'decoder_verified',
+    name,
+    name_provenance: name === null ? null : 'camera_read',
+    size_quantity: null,
+    size_unit: null,
+    pack_count: null,
+    size_provenance: null,
+    photo_object_path: null,
+    photo_provenance: null,
+    updated_at: new Date('2026-08-16T09:30:00.000Z'),
+  });
+  const SCANNED = 'Greenwise Organic Black Beans';
+  const scannedToken = () =>
+    rememberedNamesToken({
+      byCode: new Map(),
+      byLabel: new Map(),
+      byPairing: new Map([[BEANS_LABEL, SCANNED]]),
+    });
+
+  it('a save echoing the SCANNED name writes no memory row and keeps name_normalized (P5)', async () => {
+    // The card shows the record's name (`scn`) and the editor sends every
+    // line back. Without the pairing layer at the write boundary this would be
+    // read as a rename: a memory row for a name nobody typed, and the record's
+    // name written into `name_normalized`.
+    const { receipts, memoryWrites, memoryReleases, lineInserts } = repo(
+      [{ upc: null, name: BEANS_STORED, raw: BEANS_RAW }],
+      PUBLIX,
+      [],
+      [beansPaired(SCANNED)],
+    );
+
+    await receipts.replaceLineItems(
+      PG_USER,
+      BUDGET,
+      RECEIPT,
+      beansPayload(SCANNED),
+      undefined,
+      scannedToken(),
+    );
+
+    expect(memoryWrites()).toEqual([]);
+    expect(memoryReleases()).toEqual([]);
+    // The record took the STORED name back, not the record's.
+    expect(lineInserts()).toHaveLength(1);
+    expect(lineInserts()[0]).toContain(BEANS_STORED);
+    expect(lineInserts()[0]).not.toContain(SCANNED);
+  });
+
+  it('a name typed OVER the scanned one is remembered, and typed then wins (P5, D8)', async () => {
+    const { receipts, memoryWrites } = repo(
+      [{ upc: null, name: BEANS_STORED, raw: BEANS_RAW }],
+      PUBLIX,
+      [],
+      [beansPaired(SCANNED)],
+    );
+
+    await receipts.replaceLineItems(
+      PG_USER,
+      BUDGET,
+      RECEIPT,
+      beansPayload('Our Beans'),
+      undefined,
+      scannedToken(),
+    );
+
+    // One correction, under the label key, per owner.
+    expect(memoryWrites().map((v) => v[1])).toEqual(['Our Beans', 'Our Beans']);
+  });
+
+  it('refuses a save whose token predates a scan (the pairing moved it)', async () => {
+    // The editor loaded before the product was scanned; a scan since paired
+    // the label to a named record and every untouched line would now read
+    // as a rename of the record's name.
+    const { receipts, sawLineDelete } = repo(
+      [{ upc: null, name: BEANS_STORED, raw: BEANS_RAW }],
+      PUBLIX,
+      [],
+      [beansPaired(SCANNED)],
+    );
+
+    await expect(
+      receipts.replaceLineItems(
+        PG_USER,
+        BUDGET,
+        RECEIPT,
+        beansPayload(BEANS_STORED),
+        undefined,
+        tokenFor(null),
+      ),
+    ).rejects.toThrow('The names on this receipt changed');
+    expect(sawLineDelete()).toBe(false);
   });
 
   it('refuses a save whose token is older than the last correction', async () => {

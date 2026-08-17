@@ -12,20 +12,28 @@
  * controls (checkboxes, map/move pickers, AI suggest, event re-targeting);
  * the toolbar undo arrow cancels (reverting un-saved edits and un-posted
  * split state).
- * Scan items sits in the same toolbar and is deliberately NOT gated on edit
- * mode (R9): reading a package barcode changes nothing on the receipt until
- * the user acts on it, and making a shopper enter an edit session to hold a
- * box up to the camera is the friction the barcode milestone exists to
- * remove. It opens ONE camera that stays open across every scan
- * (`useReceiptCapture.scanBarcodes`), and is offered only where that session
- * can actually run (the web camera; a native build ships no scanner). It
- * ATTACHES what it reads: a barcode the receipt printed the code for lands on
- * that line with no question asked, and everything else queues for the
- * scan-target picker ("which item did you scan?"), which is the common path
- * because five of the six sampled chains print no product code at all. It was
- * a read-only check that threw every barcode away, which named an action with
- * no per-line control to find and asked the shopper to pick the line BEFORE
- * scanning; a shopper is holding a package, so the scan comes first.
+ * Scan a product sits in the same toolbar and is deliberately NOT gated on
+ * edit mode (R9): reading a package changes nothing on the receipt until the
+ * user acts on it, and making a shopper enter an edit session to hold a box
+ * up to the camera is the friction the barcode milestone exists to remove. It
+ * opens ONE photo-first camera that stays open across every package
+ * (`useReceiptCapture.scanBarcodes`; photo, the read, then the barcode saves,
+ * D1), and is offered only where that session can actually run (the web
+ * camera; a native build ships no scanner). It ATTACHES what it reads: a
+ * barcode the receipt printed the code for lands on that line with no
+ * question asked, and everything else queues for the scan-target picker
+ * ("which item did you scan?", led by the name the person confirmed in the
+ * camera), which is the common path because five of the six sampled chains
+ * print no product code at all. It was a read-only check that threw every
+ * barcode away, which named an action with no per-line control to find and
+ * asked the shopper to pick the line BEFORE scanning; a shopper is holding a
+ * package, so the scan comes first. The card's arm-then-tap **Scan an item**
+ * and the item details dialog's **Scan again** run the SAME session with the
+ * row pre-resolved (P12, P14, D11), and every write that follows goes through
+ * ONE path (`handleScanResolved`): the Keep / Use package name prompt where a
+ * typed name would otherwise be overwritten (P9, D8), the capture riding the
+ * first write of a fan-out only (D5), then the in-place refresh of the rows,
+ * the records and the photographs (P10).
  * Delete sits last in the toolbar, usable from the read-only view and
  * disabled while editing (deleting never competes with an edit session); the
  * single toolbar Save persists the field edits, any drafted line-item edits
@@ -81,6 +89,7 @@ import {
   type ReceiptLineItemsView,
   type ReceiptLinePatch,
   type ReceiptLineItemsScan,
+  type ReceiptLineScanTarget,
 } from '../components/ReceiptLineItemsCard';
 import ReceiptDeleteDialog from '../components/ReceiptDeleteDialog';
 import ReceiptScanTargetDialog from '../components/ReceiptScanTargetDialog';
@@ -94,7 +103,8 @@ import { useReceiptCapture } from '../hooks/useReceiptCapture';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { productRecordService } from '../services/productRecord.service';
-import type { CapturedStill } from '../utils/cameraCapture';
+import type { CapturedPackage } from '../components/ReceiptCameraModal';
+import type { ProductCapture } from '@my-eb-app/shared/schemas/budget-tracker';
 import '../receipts.scss';
 
 interface RouteParams {
@@ -119,6 +129,48 @@ const SCAN_ITEMS_TOAST_MS = 5000;
 const SCAN_MISMATCH_MESSAGE =
   'That barcode is not the code printed on this line, so nothing was attached.';
 
+/**
+ * The write landed and the rows could not be re-read (P10). The record is
+ * saved; only the screen is behind, and reopening the receipt reads it fresh.
+ */
+const SCAN_REFRESH_FAILED_MESSAGE =
+  'The scan was saved, but this receipt could not be refreshed. Reopen it to see the change.';
+
+/**
+ * A barcode the toolbar session read that no printed code placed, waiting in
+ * the picker's queue with the name the person confirmed for it in the camera
+ * (null for a Barcode only package), which is what leads the picker (P9).
+ */
+interface UnplacedPackage {
+  gtin: string;
+  nm: string | null;
+}
+
+/** A name with something in it, trimmed; undefined for blank or absent. */
+function usableName(name: string | null | undefined): string | undefined {
+  const trimmed = name?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+/**
+ * A toolbar slot while its action is in flight: the icon gives way to a
+ * spinner. Rendered through the item's `render` so the slot stays visibly
+ * active where a greyed-out icon alone gave no sign work was underway (the
+ * save's commit chain, a scan's photograph uploading).
+ */
+function toolbarSpinner(label: string, testId: string): React.ReactNode {
+  return (
+    <span
+      className="receipt-detail__toolbar-spinner"
+      role="status"
+      aria-label={label}
+      data-testid={testId}
+    >
+      <IonSpinner name="crescent" />
+    </span>
+  );
+}
+
 const INITIAL_ASSOC: AssociationCommitState = {
   itemized: false,
   unmappedCount: 0,
@@ -138,6 +190,12 @@ const ReceiptDetailPage: React.FC = () => {
   const { presentSuccess, presentError, presentInfo } = useAppToast();
   const { request, requestOrThrow } = useApiRequest();
   const [presentAlert] = useIonAlert();
+  // The Keep / Use package name question has its OWN alert hook. `useIonAlert`
+  // silently no-ops a `present` while an alert from the same hook is still
+  // open, and the promise below settles only from the alert's handlers: on the
+  // shared hook a discard prompt left open would leave a scan's write waiting
+  // forever. Two hooks, two overlays, no way for one to swallow the other.
+  const [presentNameAlert] = useIonAlert();
   const { scanBarcodes, canScan } = useReceiptCapture();
 
   // Slice 8 (D5): when opened from inside an event, the event rides the URL as
@@ -172,16 +230,26 @@ const ReceiptDetailPage: React.FC = () => {
   // the flag (and the Receipts page's yellow review chip) via the save.
   const [needsReview, setNeedsReview] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
-  // Barcodes this session read that no printed code matched, waiting for the
+  // Packages this session read that no printed code matched, waiting for the
   // user to say which row each belongs to. A QUEUE, not one value: a session
   // can read a whole bagful, and the picker walks them one at a time.
-  const [unplacedGtins, setUnplacedGtins] = useState<string[]>([]);
-  // True only while a scan session is on screen, so the toolbar cannot open a
-  // second camera behind the first one.
+  const [unplaced, setUnplaced] = useState<UnplacedPackage[]>([]);
+  // True while a scan session is under way: the camera on screen and, for the
+  // toolbar's session, the writes its matched packages trigger up to the
+  // picker being handed the rest. Held for the WHOLE session rather than the
+  // camera alone so no second session can open over one that is still writing
+  // (a second session's captures and picker queue would otherwise land on top
+  // of the first's).
   const [scanning, setScanning] = useState(false);
-  // True while the writes a resolved scan triggers are in flight, so the card
-  // disarms rather than taking a second scan on top of an unfinished one.
-  const [scanWriting, setScanWriting] = useState(false);
+  // How many scan writes are in flight. A COUNT, not a flag: the picker asks
+  // its next question while the previous answer's write is still uploading,
+  // so two writes can overlap, and a flag the first one clears would report
+  // "idle" with the second still running.
+  const [scanWrites, setScanWrites] = useState(0);
+  // ONE definition of "a scan is in flight" for the page: the toolbar's slot
+  // and the card's controls wait on it together, so neither can start a
+  // session on top of an unfinished one.
+  const scanBusy = scanning || scanWrites > 0;
   // The effective line items the review body reports up (Track 3 D7 state
   // lift), handed to the association column's unified line-items card so it
   // can join them with the proposal's mapping state.
@@ -322,108 +390,205 @@ const ReceiptDetailPage: React.FC = () => {
   }, [confirmDiscard]);
 
   /**
-   * Is this trade item still new to the scanner (barcode identity C.5, R11)?
-   *
-   * ASKED BEFORE THE CAMERA SHOWS ANYTHING, and that order is the requirement
-   * rather than a preference: both server-side lookups resolve this person's
-   * own record row BEFORE their budget's, so the moment a second household
-   * member records a decode-only scan, their own photo-less row outranks the
-   * budget's photographed one and a product that was visible would read as new.
-   * Asking first is what makes the second member's scan decode only.
-   */
-  const needsFrontPhoto = useCallback(
-    async (gtin: string) =>
-      !(await productRecordService.isFrontOfPackagePhotographed(
-        budgetId,
-        gtin,
-      )),
-    [budgetId],
-  );
-
-  /**
-   * The photographs the last scan session captured, by GTIN.
+   * The captures scan sessions took and no write has consumed yet, by GTIN
+   * (photo-first capture C.2). A package the session photographed carries its
+   * capture (the photograph, the held read and the confirmed values); a
+   * Barcode only package carries none and writes decode-only. A write takes
+   * its GTIN's capture out of the map as it starts (`handleScanResolved`).
    *
    * A ref rather than state because nothing renders from it and both ends of
    * its life are inside ONE user gesture: the session that fills it is awaited
    * by the card, which hands the resolved barcode straight back to the write
    * below. Rendering from it would only invite a re-render mid-session.
    */
-  const scanPhotosRef = useRef<Map<string, CapturedStill>>(new Map());
+  const scanCapturesRef = useRef<Map<string, ProductCapture>>(new Map());
 
   /**
-   * The card's scan session (B.4's `onScan`): open ONE camera, ask for the
-   * front of anything new, and hand back the verified GTINs. Which LINES those
-   * resolve to is the card's, through `resolveScan`.
+   * Keep each package's capture where the write finds it. PER GTIN, never the
+   * whole map: a session owns the packages IT read (a package photographed
+   * again takes the newer capture; a package read Barcode only this time
+   * drops an older capture of it, since this write must not carry a
+   * photograph and a held read the person did not take this time), and leaves
+   * every other GTIN alone. Replacing the map wholesale would let a later
+   * session evict the captures a still-running fan-out, or a picker queue
+   * still open, is waiting to write, and those writes would then land
+   * barcode-only with the confirmed name and the photograph silently gone.
    */
-  const handleScan = useCallback(async (): Promise<readonly string[]> => {
-    setScanning(true);
-    try {
-      const packages = await scanBarcodes(needsFrontPhoto);
-      scanPhotosRef.current = new Map(
-        packages
-          .filter((p): p is typeof p & { photo: CapturedStill } => !!p.photo)
-          .map((p) => [p.gtin, p.photo]),
-      );
-      return packages.map((p) => p.gtin);
-    } finally {
-      setScanning(false);
+  const keepCaptures = useCallback((packages: readonly CapturedPackage[]) => {
+    for (const { gtin, capture } of packages) {
+      if (capture) scanCapturesRef.current.set(gtin, capture);
+      else scanCapturesRef.current.delete(gtin);
     }
-  }, [scanBarcodes, needsFrontPhoto]);
+  }, []);
+
+  /**
+   * The card's scan session (B.4's `onScan`; photo-first capture P12, P14):
+   * open ONE photo-first camera in this budget FOR the row that was indicated
+   * (or asked to Scan again), and hand back the verified GTINs. Which LINES
+   * those resolve to is the card's, through `resolveScan`.
+   *
+   * `target.expectedGtin` is the barcode the row's product record holds, when
+   * it has one: the session then refuses any other barcode in the camera
+   * ("That barcode is not this product's. Nothing was changed.") and this
+   * page writes none either, so a Scan again on a known product can only ever
+   * replace THAT product's photo and facts (D3), never re-pair the row. The
+   * filter here is the page's own guarantee of that, not a repeat of the
+   * camera's: what reaches a write is decided where the write is.
+   */
+  const handleScan = useCallback(
+    async ({
+      expectedGtin,
+    }: ReceiptLineScanTarget): Promise<readonly string[]> => {
+      setScanning(true);
+      try {
+        const packages = await scanBarcodes(
+          expectedGtin === undefined
+            ? { budgetId }
+            : { budgetId, expectedGtin },
+        );
+        const accepted =
+          expectedGtin === undefined
+            ? packages
+            : packages.filter((p) => p.gtin === expectedGtin);
+        keepCaptures(accepted);
+        return accepted.map((p) => p.gtin);
+      } finally {
+        setScanning(false);
+      }
+    },
+    [scanBarcodes, budgetId, keepCaptures],
+  );
+
+  /**
+   * P9's ONE prompt, asked only when a write would otherwise overwrite a name
+   * the person typed for this line: "You named this line X. Keep it, or use
+   * the package name Y?" Resolves true for Use package name (the write carries
+   * `replaceLineName: true` and the server withdraws the typed name in the
+   * same transaction, P6) and false for Keep (the record is written, the row's
+   * name is left; D8: a typed name is never overwritten without asking). No
+   * backdrop dismissal: the held read behind the capture is single-use and
+   * expiring (D5), so the question is answered one way or the other rather
+   * than left hanging; a dismissal by any other route reads as Keep, the
+   * answer that changes nothing the person did.
+   */
+  const confirmPackageName = useCallback(
+    (typedName: string, packageName: string): Promise<boolean> =>
+      new Promise<boolean>((resolve) => {
+        let settled = false;
+        const settle = (usePackageName: boolean) => {
+          if (settled) return;
+          settled = true;
+          resolve(usePackageName);
+        };
+        presentNameAlert({
+          header: 'Which name?',
+          message: `You named this line "${typedName}". Keep it, or use the package name "${packageName}"?`,
+          backdropDismiss: false,
+          buttons: [
+            { text: 'Keep', role: 'cancel', handler: () => settle(false) },
+            { text: 'Use package name', handler: () => settle(true) },
+          ],
+          onDidDismiss: () => settle(false),
+        });
+      }),
+    [presentNameAlert],
+  );
 
   /**
    * Write what the scan resolved: one product record per line the collapsed
-   * entry stands for (B15).
+   * entry stands for (B15). THE ONE WRITE PATH for every way a barcode finds
+   * its line: the toolbar's printed-code match, the picker's answer, the
+   * card's armed tap and the dialog's Scan again all end here.
    *
-   * SEQUENTIALLY, AND THE PHOTOGRAPH RIDES ONLY THE FIRST. The bytes are the
+   * SEQUENTIALLY, AND THE CAPTURE RIDES ONLY THE FIRST. The bytes are the
    * same picture of the same trade item for every line in the group, and the
-   * server files one object per barcode per owner however many times it is
-   * sent (R13); sending it once is the difference between a shopper on a phone
-   * uploading a photograph and uploading it four times. The second write finds
-   * the row the first one made and inherits the path from it, which is the same
-   * mechanism that lets a household member inherit a photograph they never
-   * took.
+   * held read is single-use (D5): sending the capture once is the difference
+   * between a shopper on a phone uploading a photograph and uploading it four
+   * times, and the only way the second write is not refused for a read the
+   * first one consumed. The second write finds the row the first one made and
+   * inherits from it, which is the same mechanism that lets a household member
+   * inherit a photograph they never took. A failed first write STOPS the
+   * fan-out (the loop throws out of `request`), so the barcode-only writes
+   * behind it never run against a record that was not made.
+   *
+   * BEFORE THE WRITE, THE NAME QUESTION (P9): the entry's FIRST line drives it
+   * (an entry's lines share one display name by construction). A line the
+   * person named on this receipt or an earlier one (`rem`) whose name differs
+   * from the name confirmed in the camera asks Keep / Use package name; a line
+   * never renamed, a matching name, or a capture with no confirmed name asks
+   * nothing.
+   *
+   * AFTER IT, THE REFRESH (P10): the review body re-reads the rows, the name
+   * token, the records and the photographs in place, so the row shows the
+   * name and the photo the scan just established without leaving the page.
    *
    * No `awaitSSEConfirmation`: a product record broadcasts no SSE event, and
    * asking for a confirmation that cannot arrive would spend the timeout on
    * every scan.
    */
   const handleScanResolved = useCallback(
-    (gtin: string, lineIds: readonly string[]) => {
+    async (gtin: string, lineIds: readonly string[]): Promise<void> => {
       const byId = new Map((lineItems?.lines ?? []).map((l) => [l.id, l]));
-      const lineNos = lineIds
-        .map((id) => byId.get(id)?.line)
-        .filter((no): no is number => no !== undefined);
-      if (lineNos.length === 0) return;
-      const photo = scanPhotosRef.current.get(gtin);
-      scanPhotosRef.current.delete(gtin);
-      setScanWriting(true);
-      void request(
-        async (opts) => {
-          for (const [index, lineNo] of lineNos.entries()) {
-            await productRecordService.recordScannedProduct(
-              budgetId,
-              receiptId,
-              lineNo,
-              {
-                gtin,
-                gtinSrc: 'decoder_verified',
-                ...(index === 0 && photo ? { photoData: photo } : {}),
-              },
-              opts,
-            );
+      const resolvedLines = lineIds
+        .map((id) => byId.get(id))
+        .filter((l): l is NonNullable<typeof l> => l !== undefined);
+      if (resolvedLines.length === 0) return;
+      const capture = scanCapturesRef.current.get(gtin);
+      scanCapturesRef.current.delete(gtin);
+      setScanWrites((n) => n + 1);
+      try {
+        const first = resolvedLines[0];
+        const packageName = usableName(capture?.nm);
+        const typedName = first.rem === true ? usableName(first.nm) : undefined;
+        const replaceLineName =
+          packageName !== undefined &&
+          typedName !== undefined &&
+          typedName !== packageName
+            ? await confirmPackageName(typedName, packageName)
+            : false;
+        const written = await request(
+          async (opts) => {
+            for (const [index, line] of resolvedLines.entries()) {
+              await productRecordService.recordScannedProduct(
+                budgetId,
+                receiptId,
+                line.line,
+                {
+                  gtin,
+                  gtinSrc: 'decoder_verified',
+                  ...(index === 0 && capture ? { capture } : {}),
+                  // On EVERY write of the fan-out, not only the first: the
+                  // answer withdraws the typed name under each key a line
+                  // prints, and two lines of one entry can print two labels
+                  // that were both named the same way. Withdrawing one and
+                  // not the other would split the row the person answered
+                  // for.
+                  ...(replaceLineName ? { replaceLineName: true } : {}),
+                },
+                opts,
+              );
+            }
+          },
+          {
+            context: 'record the scanned product',
+            successMessage:
+              resolvedLines.length === 1
+                ? 'Barcode attached to this line.'
+                : `Barcode attached to ${resolvedLines.length} lines.`,
+          },
+        );
+        if (written.ok) {
+          try {
+            await contentRef.current?.reloadProducts();
+          } catch {
+            presentError(SCAN_REFRESH_FAILED_MESSAGE);
           }
-        },
-        {
-          context: 'record the scanned product',
-          successMessage:
-            lineNos.length === 1
-              ? 'Barcode attached to this line.'
-              : `Barcode attached to ${lineNos.length} lines.`,
-          onSettled: () => setScanWriting(false),
-        },
-      );
+        }
+      } finally {
+        setScanWrites((n) => n - 1);
+      }
     },
-    [budgetId, receiptId, lineItems, request],
+    [budgetId, receiptId, lineItems, request, confirmPackageName, presentError],
   );
 
   /**
@@ -436,11 +601,12 @@ const ReceiptDetailPage: React.FC = () => {
       canScan && lineItems
         ? {
             onScan: handleScan,
-            onResolved: handleScanResolved,
-            busy: scanning || scanWriting,
+            onResolved: (gtin, lineIds) =>
+              void handleScanResolved(gtin, lineIds),
+            busy: scanBusy,
           }
         : undefined,
-    [canScan, lineItems, handleScan, handleScanResolved, scanning, scanWriting],
+    [canScan, lineItems, handleScan, handleScanResolved, scanBusy],
   );
 
   /**
@@ -458,43 +624,54 @@ const ReceiptDetailPage: React.FC = () => {
    *     matches the barcode against the printed codes and attaches with no
    *     question asked. Free and exact - but rare: five of the six sampled
    *     chains print no product code at all.
-   *  2. Nothing matched, so ASK. Every unmatched barcode queues for the
-   *     picker, which lists the receipt's own product rows.
+   *  2. Nothing matched, so ASK. Every unmatched package queues for the
+   *     picker, which lists the receipt's own product rows under the name the
+   *     person confirmed for the package (P9), so a shopper matches a name to
+   *     a row rather than a barcode to a row.
    *
-   * It asks for a front photograph now (`needsFrontPhoto`), which the
-   * read-only version deliberately did not: a session that writes a product
-   * record is exactly the session whose photograph is worth taking.
-   *
-   * The session's photographs ride `scanPhotosRef`, the same way the card's
+   * The session's captures ride `scanCapturesRef`, the same way the card's
    * flow leaves them for `handleScanResolved` to pick up - including for a
-   * barcode the user places minutes later through the picker.
+   * barcode the user places minutes later through the picker. The matched
+   * packages are written ONE AT A TIME (each write may ask P9's question, and
+   * each refreshes the rows), so two prompts never stack.
+   *
+   * `scanning` is held from the camera opening to the picker being handed
+   * the rest, not for the camera alone: the writes can take seconds on a
+   * phone (a photograph is uploading), the toolbar is back on screen for all
+   * of them, and a session opened over them would read on top of captures
+   * these writes still own. What the picker cannot place is APPENDED to the
+   * queue rather than replacing it, for the same reason: a question already
+   * waiting is never dropped by a later session's.
    */
   const handleScanItems = useCallback(async () => {
     if (!lineItems) return;
     setScanning(true);
-    let packages;
     try {
-      packages = await scanBarcodes(needsFrontPhoto);
+      const packages = await scanBarcodes({ budgetId });
+      if (packages.length === 0) return;
+      keepCaptures(packages);
+      const { productGroups, lineById } = receiptRows(lineItems.lines);
+      const queue: UnplacedPackage[] = [];
+      for (const { gtin, capture } of packages) {
+        const resolved = resolveScan(productGroups, lineById, gtin);
+        if (resolved) {
+          await handleScanResolved(gtin, resolved.ids);
+        } else if (!queue.some((q) => q.gtin === gtin)) {
+          // Deduplicated: one session that read the same package twice is one
+          // question, not two identical ones in a row.
+          queue.push({ gtin, nm: capture?.nm ?? null });
+        }
+      }
+      if (queue.length > 0) {
+        setUnplaced((waiting) => [
+          ...waiting,
+          ...queue.filter((q) => !waiting.some((w) => w.gtin === q.gtin)),
+        ]);
+      }
     } finally {
       setScanning(false);
     }
-    if (packages.length === 0) return;
-    scanPhotosRef.current = new Map(
-      packages
-        .filter((p): p is typeof p & { photo: CapturedStill } => !!p.photo)
-        .map((p) => [p.gtin, p.photo]),
-    );
-    const { productGroups, lineById } = receiptRows(lineItems.lines);
-    const unplaced: string[] = [];
-    for (const { gtin } of packages) {
-      const resolved = resolveScan(productGroups, lineById, gtin);
-      if (resolved) handleScanResolved(gtin, resolved.ids);
-      else unplaced.push(gtin);
-    }
-    // Deduplicated: one session that read the same package twice is one
-    // question, not two identical ones in a row.
-    setUnplacedGtins([...new Set(unplaced)]);
-  }, [lineItems, scanBarcodes, needsFrontPhoto, handleScanResolved]);
+  }, [lineItems, scanBarcodes, budgetId, keepCaptures, handleScanResolved]);
 
   /**
    * Attach the barcode the picker is asking about to the row the user chose.
@@ -507,15 +684,15 @@ const ReceiptDetailPage: React.FC = () => {
    */
   const handleScanTargetPicked = useCallback(
     (entry: GroupMemberEntry) => {
-      const gtin = unplacedGtins[0];
+      const gtin = unplaced[0]?.gtin;
       if (!(gtin && lineItems)) return;
       const { productGroups, lineById } = receiptRows(lineItems.lines);
       const resolved = resolveScan(productGroups, lineById, gtin, entry.key);
-      if (resolved) handleScanResolved(gtin, resolved.ids);
+      if (resolved) void handleScanResolved(gtin, resolved.ids);
       else presentInfo(SCAN_MISMATCH_MESSAGE, SCAN_ITEMS_TOAST_MS);
-      setUnplacedGtins((queue) => queue.slice(1));
+      setUnplaced((queue) => queue.slice(1));
     },
-    [unplacedGtins, lineItems, handleScanResolved, presentInfo],
+    [unplaced, lineItems, handleScanResolved, presentInfo],
   );
 
   /** The rows the picker offers: the card's own product rows, in its order. */
@@ -588,23 +765,14 @@ const ReceiptDetailPage: React.FC = () => {
                 },
             // While saving, the icon slot becomes a spinner: the commit chain
             // (map -> confirm -> refetch) can run for several seconds, and a
-            // greyed-out toolbar alone gave no sign work was underway. Rendered
-            // via `render` so it stays visibly active even though every toolbar
-            // action is disabled during the save.
+            // greyed-out toolbar alone gave no sign work was underway, even
+            // though every toolbar action is disabled during the save.
             saving
               ? {
                   id: 'save',
                   label: 'Saving',
-                  render: () => (
-                    <span
-                      className="receipt-detail__save-spinner"
-                      role="status"
-                      aria-label="Saving"
-                      data-testid="receipt-detail-saving"
-                    >
-                      <IonSpinner name="crescent" />
-                    </span>
-                  ),
+                  render: () =>
+                    toolbarSpinner('Saving', 'receipt-detail-saving'),
                 }
               : {
                   id: 'save',
@@ -614,20 +782,36 @@ const ReceiptDetailPage: React.FC = () => {
                   disabled: !canSave,
                   onClick: () => void handleSave(),
                 },
-            // Scan items: reachable from the READ-ONLY view (R9). It is not
-            // disabled by `editing` either - a barcode read is not an edit,
-            // and it is equally useful while the fields are open. Absent
-            // where no scan session can run (native, or no camera provider).
+            // Scan a product: reachable from the READ-ONLY view (R9). It is
+            // not disabled by `editing` either - a scan is not an edit, and
+            // it is equally useful while the fields are open. Absent where no
+            // scan session can run (native, or no camera provider). While a
+            // scan is in flight (the camera, or the writes and refresh behind
+            // one, which can run for seconds with the toolbar back on screen)
+            // the slot is a spinner, the same as Save's: there is no action
+            // to re-tap, so no second session can open over the first, and
+            // the slot says work is underway rather than reading as an action
+            // that did nothing.
             ...(canScan
               ? [
-                  {
-                    id: 'scan-items',
-                    icon: barcodeOutline,
-                    label: 'Scan items',
-                    testId: 'receipt-detail-scan-items',
-                    disabled: saving || scanning,
-                    onClick: () => void handleScanItems(),
-                  },
+                  scanBusy
+                    ? {
+                        id: 'scan-items',
+                        label: 'Scan in progress',
+                        render: () =>
+                          toolbarSpinner(
+                            'Scan in progress',
+                            'receipt-detail-scan-busy',
+                          ),
+                      }
+                    : {
+                        id: 'scan-items',
+                        icon: barcodeOutline,
+                        label: 'Scan a product',
+                        testId: 'receipt-detail-scan-items',
+                        disabled: saving,
+                        onClick: () => void handleScanItems(),
+                      },
                 ]
               : []),
             // Delete sits LAST (far right), always visible: usable from the
@@ -651,7 +835,7 @@ const ReceiptDetailPage: React.FC = () => {
       saving,
       editing,
       canScan,
-      scanning,
+      scanBusy,
       handleCancelEdit,
       handleSave,
       handleScanItems,
@@ -722,19 +906,20 @@ const ReceiptDetailPage: React.FC = () => {
         posted={assoc.posted}
         onConfirm={handleDelete}
       />
-      {/* Asks WHICH row, for each barcode the printed codes could not place.
-          Skipping drops that one barcode and moves on; closing abandons the
-          whole queue. */}
-      {unplacedGtins.length > 0 && (
+      {/* Asks WHICH row, for each package the printed codes could not place,
+          under the name the person confirmed for it. Skipping drops that one
+          package and moves on; closing abandons the whole queue. */}
+      {unplaced.length > 0 && (
         <ReceiptScanTargetDialog
           isOpen
-          gtin={unplacedGtins[0]!}
-          remaining={unplacedGtins.length}
+          gtin={unplaced[0]!.gtin}
+          productName={unplaced[0]!.nm}
+          remaining={unplaced.length}
           entries={scanTargetEntries}
           cur={lineItems?.cur}
           onSelect={handleScanTargetPicked}
-          onSkip={() => setUnplacedGtins((queue) => queue.slice(1))}
-          onClose={() => setUnplacedGtins([])}
+          onSkip={() => setUnplaced((queue) => queue.slice(1))}
+          onClose={() => setUnplaced([])}
         />
       )}
     </IonPage>

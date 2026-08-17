@@ -5,8 +5,10 @@
  * What it owes: the rows it offers are the receipt's own, in the order it was
  * handed them; a tap reports the ROW (never just its name, which several lines
  * can share); the barcode is on screen so the package can be checked against
- * it; and skip, close and select are three DIFFERENT answers - skip drops this
- * barcode and moves on, close abandons the queue, and only select attaches.
+ * it; the name the person confirmed in the camera leads the picker when there
+ * is one (photo-first capture P9); and skip, close and select are three
+ * DIFFERENT answers - skip drops this barcode and moves on, close abandons the
+ * queue, and only select attaches.
  */
 
 import React from 'react';
@@ -102,6 +104,26 @@ it('shows the barcode, and how many are still queued behind it', () => {
   // the third identical-looking prompt reads as the app malfunctioning.
   expect(note.textContent).toContain('00049000028911');
   expect(note.textContent).toContain('3 left to place');
+});
+
+it('leads with the name confirmed in the camera, over the barcode (P9)', () => {
+  renderDialog({ productName: 'Honey Nut Cheerios' });
+  // A shopper matches a NAME to a row; the barcode stays beneath as the one
+  // fact that identifies the package for certain.
+  expect(screen.getByTestId('scan-target-name').textContent).toBe(
+    'Honey Nut Cheerios',
+  );
+  expect(screen.getByTestId('scan-target-code').textContent).toBe(
+    'Barcode 00049000028911',
+  );
+});
+
+it('shows the barcode alone for a package that confirmed no name (Barcode only)', () => {
+  renderDialog({ productName: null });
+  expect(screen.queryByTestId('scan-target-name')).toBeNull();
+  expect(screen.getByTestId('scan-target-code').textContent).toBe(
+    'Barcode 00049000028911',
+  );
 });
 
 it('names the last barcode without a queue count', () => {

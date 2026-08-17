@@ -1154,8 +1154,24 @@ it('lifts a photograph per line, keyed by line id (C.6)', async () => {
   // photograph (B8: a photo is the price of contributing, never a condition of
   // using), so it gets no thumbnail and no request.
   mockListForReceipt.mockResolvedValue([
-    { line: 1, rec: { id: 'rec-1', gtin: COKE, photoSrc: 'camera_read' } },
-    { line: 2, rec: { id: 'rec-1', gtin: COKE, photoSrc: 'camera_read' } },
+    {
+      line: 1,
+      rec: {
+        id: 'rec-1',
+        gtin: COKE,
+        photoSrc: 'camera_read',
+        photoVer: '2026-08-16T12:00:00.000Z',
+      },
+    },
+    {
+      line: 2,
+      rec: {
+        id: 'rec-1',
+        gtin: COKE,
+        photoSrc: 'camera_read',
+        photoVer: '2026-08-16T12:00:00.000Z',
+      },
+    },
     { line: 3, rec: { id: 'rec-2', gtin: '00040822346131' } },
   ]);
   mockGetProductPhotoUrl.mockResolvedValue('blob:coke-front');
@@ -1184,7 +1200,14 @@ it('lifts a photograph per line, keyed by line id (C.6)', async () => {
   // same product twice holds one photograph, and a second download would be a
   // second object URL to revoke for the same bytes.
   expect(mockGetProductPhotoUrl).toHaveBeenCalledTimes(1);
-  expect(mockGetProductPhotoUrl).toHaveBeenCalledWith('b1', COKE);
+  // ...and the request carries the record's photo version (P4), so a replaced
+  // photograph is fetched afresh rather than served from the day-long cache
+  // its unchanged path would otherwise hit.
+  expect(mockGetProductPhotoUrl).toHaveBeenCalledWith(
+    'b1',
+    COKE,
+    '2026-08-16T12:00:00.000Z',
+  );
 });
 
 it('starts the product-record read WITHOUT waiting for the detail read (C.6)', async () => {
@@ -1400,4 +1423,499 @@ it('revokes every object URL when the receipt is left before they arrive (C.6)',
     expect(revoke).toHaveBeenCalledWith('blob:receipt-segment-1');
     expect(revoke).toHaveBeenCalledWith('blob:coke-front');
   });
+});
+
+// ---------------------------------------------------------------------------
+// The in-place refresh after a scan writes a record (photo-first capture P10)
+//
+// A scan write moves what THIS body read: the row's name (the record's name now
+// shows, `scn`), the name token (the resolver's answers moved with it), the
+// records and the photograph (a replaced photo arrives under a new `photoVer`).
+// `reloadProducts()` re-reads all of it and swaps it in without leaving the
+// page, without dropping an open draft, and without pointing a row at a freed
+// object URL.
+// ---------------------------------------------------------------------------
+
+/** One receipt line, before and after a scan wrote a record for it. */
+const SCANNED_BEFORE = {
+  id: 'l1',
+  line: 1,
+  raw: 'GV TISSUE',
+  nm: 'GV TISSUE',
+  tot: 226,
+  ded: false,
+};
+const SCANNED_AFTER = {
+  ...SCANNED_BEFORE,
+  nm: 'Great Value Facial Tissue',
+  scn: true,
+};
+const OTHER_LINE = {
+  id: 'l2',
+  line: 2,
+  raw: 'BANANAS',
+  nm: 'Bananas',
+  tot: 119,
+  ded: false,
+};
+
+/** Detail reads: the rows before the scan, then the rows after it. */
+function detailBeforeThenAfter() {
+  mockGetDetail
+    .mockReset()
+    .mockResolvedValueOnce({
+      receipt: { ...cleanReceipt, lineCount: 2 },
+      lines: [SCANNED_BEFORE, OTHER_LINE],
+      nameToken: 'answers-before-the-scan', // pragma: allowlist secret
+      scanHints: [{ lineNo: 1 }],
+    })
+    .mockResolvedValue({
+      receipt: { ...cleanReceipt, lineCount: 2 },
+      lines: [SCANNED_AFTER, OTHER_LINE],
+      nameToken: 'answers-after-the-scan', // pragma: allowlist secret
+      scanHints: [],
+    });
+}
+
+/** Product reads: nothing before the scan, the record with its photo after. */
+function recordsAfterOnly() {
+  mockListForReceipt
+    .mockReset()
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([
+      {
+        line: 1,
+        rec: {
+          id: 'rec-1',
+          gtin: COKE,
+          nm: 'Great Value Facial Tissue',
+          nmSrc: 'camera_read',
+          photoSrc: 'camera_read',
+          photoVer: '2026-08-16T13:00:00.000Z',
+        },
+      },
+    ]);
+}
+
+it('reloadProducts re-reads the rows, the token, the ranking, the records and the photo, and swaps them in place (P10)', async () => {
+  detailBeforeThenAfter();
+  recordsAfterOnly();
+  mockGetProductPhotoUrl.mockResolvedValue('blob:tissue-front-v2');
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0]).toEqual(
+      expect.objectContaining({
+        lines: [
+          expect.objectContaining({ id: 'l1', nm: 'GV TISSUE' }),
+          expect.objectContaining({ id: 'l2' }),
+        ],
+        scanHintLineNos: new Set([1]),
+      }),
+    ),
+  );
+  expect(mockGetProductPhotoUrl).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await ref.current!.reloadProducts();
+  });
+
+  // Both reads ran again...
+  expect(mockGetDetail).toHaveBeenCalledTimes(2);
+  expect(mockListForReceipt).toHaveBeenCalledTimes(2);
+  // ...the photo was asked for under the record's NEW version (a replaced
+  // photograph must not be served from the day-long cache its unchanged path
+  // would otherwise hit, P4)...
+  expect(mockGetProductPhotoUrl).toHaveBeenCalledWith(
+    'b1',
+    COKE,
+    '2026-08-16T13:00:00.000Z',
+  );
+  // ...and the view the card renders from now carries the record's name and
+  // mark, the record itself, its photograph, and no "our guess" mark on the
+  // line a person just confirmed - all without the page being left.
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    expect(view.lines[0]).toEqual(
+      expect.objectContaining({
+        id: 'l1',
+        nm: 'Great Value Facial Tissue',
+        scn: true,
+      }),
+    );
+    expect(view.productByLineId.get('l1')).toEqual(
+      expect.objectContaining({ gtin: COKE, nmSrc: 'camera_read' }),
+    );
+    expect(view.photoUrlByLineId).toEqual(
+      new Map([['l1', 'blob:tissue-front-v2']]),
+    );
+    expect(view.scanHintLineNos).toEqual(new Set());
+  });
+});
+
+it('reloadProducts hands the next save the NEW name token, so an untouched line echoes and a stale editor is not manufactured', async () => {
+  detailBeforeThenAfter();
+  recordsAfterOnly();
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+  await act(async () => {
+    await ref.current!.reloadProducts();
+  });
+  // An edit made after the scan saves against the token the rows now hold,
+  // and sends the scanned line back as the screen shows it (an echo).
+  act(() => ref.current!.patchLine('l2', { nm: 'Organic Bananas' }));
+  await act(async () => {
+    await ref.current!.save();
+  });
+  expect(mockReplaceLines.mock.calls[0]![4]).toBe('answers-after-the-scan');
+  const sent = mockReplaceLines.mock.calls[0]![2] as Array<{
+    line: number;
+    nm?: string;
+  }>;
+  expect(sent.find((l) => l.line === 1)?.nm).toBe('Great Value Facial Tissue');
+  expect(sent.find((l) => l.line === 2)?.nm).toBe('Organic Bananas');
+});
+
+it('reloadProducts REBASES an open line draft: the edit survives, and the untouched line takes the scanned name (P10)', async () => {
+  detailBeforeThenAfter();
+  recordsAfterOnly();
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  const onDirtyChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+      onDirtyChange={onDirtyChange}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+  // A draft edit made BEFORE the scan: the other line's price and flag.
+  act(() => ref.current!.patchLine('l2', { tot: 129, ded: true }));
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+
+  await act(async () => {
+    await ref.current!.reloadProducts();
+  });
+
+  await waitFor(() => {
+    const view = onLineItemsViewChange.mock.lastCall![0];
+    // The scanned line shows the record's name: it was never edited, so the
+    // draft holds nothing for it and it reads exactly as saved.
+    expect(view.lines[0]).toEqual(
+      expect.objectContaining({ id: 'l1', nm: 'Great Value Facial Tissue' }),
+    );
+    // The edited line keeps the person's edits over the fresh row.
+    expect(view.lines[1]).toEqual(
+      expect.objectContaining({ id: 'l2', tot: 129, ded: true }),
+    );
+  });
+  // Still dirty: the edit is still there to save.
+  expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  // And the save sends the edit AND the scanned name (an echo, not a rename)
+  // under the new token, which is the whole point of rebasing rather than
+  // leaving a stale draft under a fresh token.
+  await act(async () => {
+    await ref.current!.save();
+  });
+  const sent = mockReplaceLines.mock.calls[0]![2] as Array<{
+    line: number;
+    nm?: string;
+    tot?: number;
+    ded?: boolean;
+  }>;
+  expect(sent.find((l) => l.line === 1)?.nm).toBe('Great Value Facial Tissue');
+  expect(sent.find((l) => l.line === 2)).toEqual(
+    expect.objectContaining({ tot: 129, ded: true }),
+  );
+  expect(mockReplaceLines.mock.calls[0]![4]).toBe('answers-after-the-scan');
+});
+
+it('a rebased draft keeps a CLEARED name cleared, and a name edited back to what it showed reads clean', async () => {
+  detailBeforeThenAfter();
+  recordsAfterOnly();
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  const onDirtyChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      editing
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+      onDirtyChange={onDirtyChange}
+    />,
+  );
+  await screen.findByLabelText('Merchant');
+  // Clearing a name is an edit the memory has to hear (I9): it must survive
+  // the rebase as a clear, not come back as the saved name.
+  act(() => ref.current!.patchLine('l2', { nm: undefined }));
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+  await act(async () => {
+    await ref.current!.reloadProducts();
+  });
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].lines[1].nm).toBeUndefined(),
+  );
+  // Typing the saved name back in reads clean again: the rule is one rule.
+  act(() => ref.current!.patchLine('l2', { nm: 'Bananas' }));
+  await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+});
+
+it('reloadProducts revokes the object URLs it replaces, and only after the new ones are in place', async () => {
+  const revoke = vi.fn();
+  global.URL.revokeObjectURL = revoke;
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 1 },
+    lines: [SCANNED_BEFORE],
+    nameToken: 't', // pragma: allowlist secret
+  });
+  mockListForReceipt.mockResolvedValue([
+    {
+      line: 1,
+      rec: {
+        id: 'rec-1',
+        gtin: COKE,
+        photoSrc: 'camera_read',
+        photoVer: '2026-08-16T12:00:00.000Z',
+      },
+    },
+  ]);
+  mockGetProductPhotoUrl
+    .mockResolvedValueOnce('blob:tissue-front-v1')
+    .mockResolvedValueOnce('blob:tissue-front-v2');
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  const { unmount } = render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].photoUrlByLineId).toEqual(
+      new Map([['l1', 'blob:tissue-front-v1']]),
+    ),
+  );
+  expect(revoke).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await ref.current!.reloadProducts();
+  });
+  // The old picture is freed once the row points at the new one, never before.
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].photoUrlByLineId).toEqual(
+      new Map([['l1', 'blob:tissue-front-v2']]),
+    ),
+  );
+  expect(revoke).toHaveBeenCalledWith('blob:tissue-front-v1');
+  expect(revoke).not.toHaveBeenCalledWith('blob:tissue-front-v2');
+  // Leaving frees whichever picture is current THEN.
+  unmount();
+  expect(revoke).toHaveBeenCalledWith('blob:tissue-front-v2');
+});
+
+it('a reload that resolves after a later one applies nothing and frees what it fetched', async () => {
+  // Two scans back to back are two reloads, and the network keeps no order:
+  // the earlier read must not land its older rows over the newer ones.
+  const revoke = vi.fn();
+  global.URL.revokeObjectURL = revoke;
+  let releaseFirst: (value: unknown) => void = () => {};
+  mockGetDetail
+    .mockReset()
+    .mockResolvedValueOnce({
+      receipt: { ...cleanReceipt, lineCount: 1 },
+      lines: [SCANNED_BEFORE],
+      nameToken: 't0', // pragma: allowlist secret
+    })
+    // The FIRST reload's detail: held open until the second has landed.
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseFirst = resolve;
+        }),
+    )
+    // The SECOND reload's detail: answers at once.
+    .mockResolvedValueOnce({
+      receipt: { ...cleanReceipt, lineCount: 1 },
+      lines: [{ ...SCANNED_AFTER, nm: 'Newest name' }],
+      nameToken: 't2', // pragma: allowlist secret
+    });
+  mockListForReceipt.mockReset().mockResolvedValue([
+    {
+      line: 1,
+      rec: {
+        id: 'rec-1',
+        gtin: COKE,
+        photoSrc: 'camera_read',
+        photoVer: 'v',
+      },
+    },
+  ]);
+  let photoCalls = 0;
+  mockGetProductPhotoUrl.mockImplementation(async () => {
+    photoCalls += 1;
+    return `blob:photo-${photoCalls}`;
+  });
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].photoUrlByLineId).toEqual(
+      new Map([['l1', 'blob:photo-1']]),
+    ),
+  );
+
+  let first: Promise<void> = Promise.resolve();
+  act(() => {
+    first = ref.current!.reloadProducts();
+  });
+  await act(async () => {
+    await ref.current!.reloadProducts();
+  });
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].lines[0].nm).toBe(
+      'Newest name',
+    ),
+  );
+  const newestPhotos = onLineItemsViewChange.mock.lastCall![0].photoUrlByLineId;
+
+  // Now the earlier read lands with OLDER rows: nothing moves, and the object
+  // URL it fetched is freed rather than kept for a row that never showed it.
+  await act(async () => {
+    releaseFirst({
+      receipt: { ...cleanReceipt, lineCount: 1 },
+      lines: [{ ...SCANNED_AFTER, nm: 'Older name' }],
+      nameToken: 't1', // pragma: allowlist secret
+    });
+    await first;
+  });
+  expect(onLineItemsViewChange.mock.lastCall![0].lines[0].nm).toBe(
+    'Newest name',
+  );
+  expect(onLineItemsViewChange.mock.lastCall![0].photoUrlByLineId).toEqual(
+    newestPhotos,
+  );
+});
+
+it('a reload that resolves after the receipt was left frees its photographs and applies nothing', async () => {
+  const revoke = vi.fn();
+  global.URL.revokeObjectURL = revoke;
+  mockGetDetail.mockResolvedValue({
+    receipt: { ...cleanReceipt, lineCount: 1 },
+    lines: [SCANNED_BEFORE],
+  });
+  mockListForReceipt.mockResolvedValue([
+    { line: 1, rec: { id: 'rec-1', gtin: COKE, photoSrc: 'camera_read' } },
+  ]);
+  // The load's photograph answers at once; the RELOAD's is held open until
+  // the receipt has been left, so the reload is superseded mid-fetch.
+  let releasePhoto: (url: string) => void = () => {};
+  mockGetProductPhotoUrl
+    .mockResolvedValueOnce('blob:photo-mount')
+    .mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          releasePhoto = resolve;
+        }),
+    );
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  const { unmount } = render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].photoUrlByLineId).toEqual(
+      new Map([['l1', 'blob:photo-mount']]),
+    ),
+  );
+  let reload: Promise<void> = Promise.resolve();
+  await act(async () => {
+    reload = ref.current!.reloadProducts();
+    // Let the reload get past its reads and into the photograph fetch.
+    await waitFor(() =>
+      expect(mockGetProductPhotoUrl).toHaveBeenCalledTimes(2),
+    );
+  });
+  unmount();
+  expect(revoke).toHaveBeenCalledWith('blob:photo-mount');
+  await act(async () => {
+    releasePhoto('blob:photo-late');
+    await reload;
+  });
+  // The picture nobody will show is freed, not kept as the "current" set.
+  expect(revoke).toHaveBeenCalledWith('blob:photo-late');
+});
+
+it('reloadProducts rejects when the detail read fails, and degrades to no records when only the product read does', async () => {
+  detailBeforeThenAfter();
+  const ref = React.createRef<ReceiptReviewContentHandle>();
+  const onLineItemsViewChange = vi.fn();
+  render(
+    <ReceiptReviewContent
+      ref={ref}
+      budgetId="b1"
+      receiptId="r1"
+      onDone={vi.fn()}
+      onLineItemsViewChange={onLineItemsViewChange}
+    />,
+  );
+  await screen.findByTestId('merchant-value');
+  // Records unreadable: the rows still refresh, with no records (as the load
+  // itself degrades), and the caller is not told anything went wrong.
+  mockListForReceipt.mockRejectedValueOnce(new Error('records down'));
+  await act(async () => {
+    await ref.current!.reloadProducts();
+  });
+  await waitFor(() =>
+    expect(onLineItemsViewChange.mock.lastCall![0].lines[0].nm).toBe(
+      'Great Value Facial Tissue',
+    ),
+  );
+  expect(onLineItemsViewChange.mock.lastCall![0].productByLineId.size).toBe(0);
+  // Rows unreadable: the caller hears it (it says so; the record was saved).
+  mockGetDetail.mockRejectedValueOnce(new Error('detail down'));
+  await expect(ref.current!.reloadProducts()).rejects.toThrow('detail down');
 });

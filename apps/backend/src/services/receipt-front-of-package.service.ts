@@ -1,69 +1,45 @@
 /**
- * The front-of-package read (barcode identity milestone, slice C.1;
- * requirement R12, locked decision B11).
+ * The front-of-package read (barcode identity milestone, slice C.1, R12;
+ * photo-first capture B.1/B.2, P1, D4, D15).
  *
- * ONE model call, two answers. The camera is already pointed at the package
- * front, so the call that reads the NAME and the SIZE off it is also the
- * cheapest place to ask "is this package the thing that receipt line is
- * about?". Asking twice would double the cost of every new product for an
- * answer the same pixels already contain.
+ * ONE model call reads the NAME and the SIZE off a photograph of a package
+ * front. Since photo-first capture the read is the FIRST step of a capture
+ * (`readPackageFront`, at the bottom of this file): the person photographs the
+ * front before any barcode or receipt line exists, the model is asked only
+ * what the front says, and the route holds what it read server-side
+ * (`receipt_package_reads`) so the write can later derive every provenance by
+ * COMPARISON with the person's confirmed values rather than by trusting the
+ * client. The model's "does this package match the receipt line" verdict is
+ * gone from the product (D4): a human confirmation replaced it, and no
+ * verdict of any kind ever RAISES a provenance (B11's surviving half).
  *
- * THE ASYMMETRY BETWEEN THOSE TWO ANSWERS IS THE POINT (B11), and it is the
- * one thing in this file that must not be smoothed out by a later edit:
+ * WHAT THIS FILE DOES NOT DO. It stores nothing (the photo store does), it
+ * writes no record (`recordProductCapture` does), it holds nothing (the
+ * package-read repository does). It reads a photograph and returns what was
+ * read, in the shapes the record stores.
  *
- *   - A DISAGREEMENT withholds the binding. The receipt line is not paired
- *     with this trade item, and the user is asked. That is right because the
- *     failure it guards against is real and silent: a shopper photographs the
- *     wrong box, or taps the wrong line, and a wrong pairing then resolves
- *     every future receipt from that store to the wrong product with no scan
- *     at all (R4). One bad pairing is not one bad row, it is a permanent
- *     wrong answer.
+ * ONE PROMPT BUILDER, AN OPTIONAL LINE (D15). `buildFrontOfPackageMessages`
+ * takes an optional receipt line. WITH one, the prompt and the wire schema
+ * (`FRONT_OF_PACKAGE_JSON_SCHEMA`, with `matchesReceiptLine`) are byte-for-byte
+ * what the benchmark (`benchmarks/ai-models/receipt-front-of-package.ts`)
+ * has always measured, so its fixture, prompt hash and schema hash are
+ * unchanged. WITHOUT one - production's capture path - there is no barcode
+ * paragraph, no receipt text and no item 4, and the wire schema is
+ * `PACKAGE_FRONT_JSON_SCHEMA` (the same object minus the verdict). Items 1 to
+ * 3 are the same characters either way, so the with-line benchmark measures
+ * the read the capture path pays for, item 4 aside (D-088).
  *
- *   - An AGREEMENT raises nothing. Not one field, not ever. Agreement is the
- *     model saying its own two reads of one photograph do not contradict each
- *     other, which is a statement about the model, not about the world: D4
- *     already settled that agreement between guesses measures determinism
- *     rather than truth. So a name the parser GUESSED off a printed
- *     abbreviation stays `model_guessed` after an agreeing verdict, and a size
- *     carried over from an older record stays `remembered`. If agreement could
- *     promote a value to `camera_read`, the promoted value would become
- *     eligible to leave the budget (B10) on the strength of a model agreeing
- *     with itself, which is precisely the claim `camera_read` is supposed to
- *     exclude.
- *
- * The rule that makes that hold is small and mechanical: `assessFrontOfPackage`
- * derives every provenance from WHERE THE VALUE CAME FROM, and reads the
- * verdict exactly once, for the binding. A field the camera actually read is
- * `camera_read` whatever the verdict says; a field the camera did not read
- * keeps the value and the provenance it already had, whatever the verdict
- * says. The tests hold both directions to the same facts.
- *
- * WHAT THIS FILE DOES NOT DO. It stores nothing (C.2 stores the photo), it
- * writes no pairing (A.5's repository does), and it decides nothing about
- * WHETHER to ask for a photo (C.5). It reads a photograph and returns what
- * was read plus one binding decision, so the storage slice has a value to
- * store and the mobile slice has a question to ask.
- *
- * WHO CALLS IT (C.7). The scan write, `POST .../lines/:lineNo/product-record`
- * in `routes/receipts.ts`, on the one scan that files a photograph: the FIRST
- * one of a trade item nothing has seen. Every other scan - decode-only, or a
- * package this budget already photographed - reaches nothing here, so the
- * shopper resolving a long receipt pays for one model call per NEW product and
- * for nothing else. Until C.7 the only caller was the benchmark, which meant
- * `camera_read` could not be produced in production at all.
- *
- * The prompt, the schema and the parser are exported because the benchmark
- * (`benchmarks/ai-models/receipt-front-of-package.ts`) runs the SAME ones,
- * exactly as `receipt-parse.service.ts` and `recipe-photo-review.core.ts`
- * already do. A benchmark that built its own prompt would produce routing
- * evidence about a prompt production never sends.
+ * The prompt, the schemas and the parsers are exported because the benchmark
+ * runs the SAME ones, exactly as `receipt-parse.service.ts` and
+ * `recipe-photo-review.core.ts` already do. A benchmark that built its own
+ * prompt would produce routing evidence about a prompt production never sends.
  */
 
 import { z } from 'zod';
+import { HTTPException } from 'hono/http-exception';
 import {
   productNameSchema,
-  type ReceiptNameOrSizeProvenance,
-  type ReceiptProductRecordFacts,
+  type PackageReadFacts,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import { toStoredProductSize } from '@my-eb-app/shared';
 import type { AIMessage, ReasoningLevel } from '../lib/ai-providers';
@@ -116,6 +92,27 @@ export const FRONT_OF_PACKAGE_JSON_SCHEMA = z.toJSONSchema(
 ) as Record<string, unknown>;
 
 /**
+ * The same read with NO receipt line to compare against (photo-first capture
+ * B.1; requirement P1, decision D15).
+ *
+ * The capture flow photographs the package BEFORE any line is chosen, so
+ * there is nothing for `matchesReceiptLine` to be about: the person sees what
+ * was read and picks the line themselves (D4). The wire schema is the same
+ * object minus that one field, derived from it rather than restated, so a
+ * field added to the read reaches both variants. `FRONT_OF_PACKAGE_JSON_SCHEMA`
+ * above is untouched: the benchmark keeps sending the with-line variant, and
+ * its fixture pins that schema's hash.
+ */
+export const packageFrontReadSchema = frontOfPackageReadSchema.omit({
+  matchesReceiptLine: true,
+});
+export type PackageFrontRead = z.infer<typeof packageFrontReadSchema>;
+
+export const PACKAGE_FRONT_JSON_SCHEMA = z.toJSONSchema(
+  packageFrontReadSchema,
+) as Record<string, unknown>;
+
+/**
  * Minimal reasoning. This is a transcription of large printed text plus one
  * comparison against a short string, not a problem that rewards deliberation,
  * and the user pays for the call out of the same monthly budget the scan
@@ -136,21 +133,20 @@ export const FRONT_OF_PACKAGE_TEMPERATURE = 0;
 export const FRONT_OF_PACKAGE_MAX_OUTPUT_TOKENS = 2048;
 
 /**
- * The deadline on the one call, because THIS ONE IS INTERACTIVE (C.7).
+ * The deadline on the one call, because THIS ONE IS INTERACTIVE (C.7, B.1).
  *
  * The receipt parse runs fire-and-forget and lands over SSE, so nothing waits
- * on it. This call cannot be deferred that way - its verdict decides whether a
- * pairing is written at all (B11), and a pairing written first and retracted
- * afterwards is the permanent wrong answer the verdict exists to prevent - so a
- * shopper stands in a shop with the request open. Twenty seconds is far beyond
- * the observed cost of a minimal-reasoning read of one photograph and far
- * inside the point at which a person decides the app has hung; past it the scan
- * records with no camera facts rather than holding the request open.
+ * on it. This call cannot be deferred that way: a shopper stands in a shop
+ * with the camera open, waiting for the confirm step to fill. Twenty seconds
+ * is far beyond the observed cost of a minimal-reasoning read of one
+ * photograph and far inside the point at which a person decides the app has
+ * hung; past it the flow offers "Try again" or "Continue without details"
+ * rather than holding the request open.
  *
  * The provider's own transient retry is turned OFF with it. Retrying would
  * double the worst case a person waits AND pay for the same photograph twice,
- * and `readFrontOfPackage` already treats a transport failure as a scan that
- * simply carries no camera read.
+ * and `readPackageFront` already answers a transport failure as a read the
+ * flow offers to try again.
  */
 export const FRONT_OF_PACKAGE_REQUEST_TIMEOUT_MS = 20_000;
 
@@ -163,40 +159,72 @@ export interface FrontOfPackageLine {
 }
 
 /**
- * The prompt.
+ * The prompt. ONE builder for both callers (D15).
  *
  * Two instructions carry weight beyond their length. The first is that the
  * name must not contain the size (B2), because the package front is exactly
  * where the two are printed together and a name with the size inside it is
- * refused by `productNameSchema` and by the column's CHECK. The second is
- * what `matchesReceiptLine` is allowed to mean: registers abbreviate past
- * recognition, so "unfamiliar abbreviation" must not read as "different
- * product" or the check would withhold the binding on the ordinary case it
- * exists to serve.
+ * refused by `productNameSchema` and by the column's CHECK. The second, in
+ * the with-line variant only, is what `matchesReceiptLine` is allowed to
+ * mean: registers abbreviate past recognition, so "unfamiliar abbreviation"
+ * must not read as "different product" (the benchmark scores that verdict
+ * both ways; the product no longer asks it, D4).
  *
- * The GTIN is stated but never asked for. The decoder already validated it
- * (B1), and inviting the model to comment on digits is how a transposed code
- * gets a second opinion it must never have.
+ * The GTIN, when a line is given, is stated but never asked for. The decoder
+ * already validated it (B1), and inviting the model to comment on digits is
+ * how a transposed code gets a second opinion it must never have.
+ *
+ * WITH a line (the benchmark; the product's with-line write path is gone
+ * since B.2, P7) the prompt is byte-for-byte what it was before the line
+ * became optional: the benchmark's prompt hash is computed live from these
+ * messages, and a changed byte would make every recorded run incomparable
+ * with the next. WITHOUT a
+ * line (the capture flow's read, P1) there is no barcode, no receipt text and
+ * no item 4: the package is photographed before any line is chosen, so the
+ * model is asked only what the front says. Items 1 to 3 are the same
+ * characters either way, so the with-line benchmark measures the read the
+ * capture path pays for.
  */
 export function buildFrontOfPackageMessages(
   imageBase64: string,
-  line: FrontOfPackageLine,
+  line?: FrontOfPackageLine,
 ): AIMessage[] {
+  const lineContext =
+    line === undefined
+      ? []
+      : [
+          '',
+          'The barcode on this package was already decoded, by a real decoder,',
+          `as ${line.gtin}. Do not read, guess, correct or comment on any`,
+          'digits. That question is settled.',
+          '',
+          'The shopper says this package is the product on this receipt line,',
+          'printed by the register exactly like this:',
+          '',
+          `    ${line.rawText}`,
+        ];
+  const lineVerdict =
+    line === undefined
+      ? []
+      : [
+          '',
+          '4. matchesReceiptLine: true if this package is plausibly the product',
+          '   that receipt line is about. BE GENEROUS. Registers abbreviate',
+          '   hard and drop the brand entirely, so "GV PREM 6M", "DISPSTORBAGS"',
+          '   and "GW ORG L/S BLK BNS" are all ordinary lines, and an',
+          '   abbreviation you cannot expand is NOT a mismatch. Answer false',
+          '   only when the two describe different things: a bag of coffee',
+          '   against a line that reads DIAPERS, a price or a size that could',
+          '   not belong to this package, a photograph that shows no package',
+          '   at all.',
+        ];
   return [
     {
       role: 'user',
       content: [
         'You are looking at a photograph of the FRONT of a grocery or retail',
         'package that a shopper just scanned. Read what is printed on it.',
-        '',
-        'The barcode on this package was already decoded, by a real decoder,',
-        `as ${line.gtin}. Do not read, guess, correct or comment on any`,
-        'digits. That question is settled.',
-        '',
-        'The shopper says this package is the product on this receipt line,',
-        'printed by the register exactly like this:',
-        '',
-        `    ${line.rawText}`,
+        ...lineContext,
         '',
         'Answer these, and nothing else.',
         '',
@@ -215,16 +243,7 @@ export function buildFrontOfPackageMessages(
         '   ("12 Pack", "24 ct", "6 Bars") - a count of ITEMS, never the net',
         '   contents. Null if the front does not state one. A single item',
         '   states no count: leave it null rather than answering 1.',
-        '',
-        '4. matchesReceiptLine: true if this package is plausibly the product',
-        '   that receipt line is about. BE GENEROUS. Registers abbreviate',
-        '   hard and drop the brand entirely, so "GV PREM 6M", "DISPSTORBAGS"',
-        '   and "GW ORG L/S BLK BNS" are all ordinary lines, and an',
-        '   abbreviation you cannot expand is NOT a mismatch. Answer false',
-        '   only when the two describe different things: a bag of coffee',
-        '   against a line that reads DIAPERS, a price or a size that could',
-        '   not belong to this package, a photograph that shows no package',
-        '   at all.',
+        ...lineVerdict,
         '',
         'Answer only with the structured result.',
       ].join('\n'),
@@ -233,8 +252,8 @@ export function buildFrontOfPackageMessages(
   ];
 }
 
-/** Parse a model response, tolerating the fenced JSON some models emit. */
-export function parseFrontOfPackageRead(raw: string): FrontOfPackageRead {
+/** The one JSON object in a model response, tolerating the fence some emit. */
+function frontOfPackageJson(raw: string): unknown {
   const unfenced = raw
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -244,86 +263,22 @@ export function parseFrontOfPackageRead(raw: string): FrontOfPackageRead {
   if (start === -1 || end === -1 || end < start) {
     throw new Error('Front-of-package response contained no JSON object');
   }
-  return frontOfPackageReadSchema.parse(
-    JSON.parse(unfenced.slice(start, end + 1)),
-  );
+  return JSON.parse(unfenced.slice(start, end + 1));
+}
+
+/** Parse a with-line response (the read that also carries the verdict). */
+export function parseFrontOfPackageRead(raw: string): FrontOfPackageRead {
+  return frontOfPackageReadSchema.parse(frontOfPackageJson(raw));
+}
+
+/** Parse a line-less response (the capture flow's read, no verdict). */
+export function parsePackageFrontRead(raw: string): PackageFrontRead {
+  return packageFrontReadSchema.parse(frontOfPackageJson(raw));
 }
 
 // ===========================================================================
-// What the read means for the record, and for the pairing
+// What the read means for the record
 // ===========================================================================
-
-/**
- * The facts a front-of-package read can touch, each beside where it came
- * from. A subset of `ReceiptProductRecordFacts`: the GTIN is the decoder's
- * and the photo is C.2's, and neither is this function's to change.
- */
-export interface ProductNameAndSizeFacts {
-  nm: string | null;
-  nmSrc: ReceiptNameOrSizeProvenance | null;
-  sizeQuantity: number | null;
-  sizeUnit: string | null;
-  packCount: number | null;
-  sizeSrc: ReceiptNameOrSizeProvenance | null;
-}
-
-/** A record that holds neither fact yet: what a brand-new product starts as. */
-export const NO_PRODUCT_NAME_OR_SIZE: ProductNameAndSizeFacts = {
-  nm: null,
-  nmSrc: null,
-  sizeQuantity: null,
-  sizeUnit: null,
-  packCount: null,
-  sizeSrc: null,
-};
-
-/**
- * The name-and-size half of a product-record payload (C.7).
- *
- * The scan write holds `ReceiptProductRecordFacts`, where every fact is
- * optional; this function holds `ProductNameAndSizeFacts`, where every fact is
- * present and may be null. They are the same six values, and the conversion is
- * here rather than at the route because it is what makes the ASYMMETRY hold
- * across the seam: a field the camera did not read comes back out of
- * `assessFrontOfPackage` carrying the value and the provenance it went in with,
- * so passing the scan's own payload in is what stops a camera read that found
- * nothing from erasing a name the person typed.
- *
- * `undefined` and `null` collapse to null deliberately: to a record that holds
- * neither, "the client sent no name" and "the client sent a null name" are the
- * same fact, and the repository treats both the same way.
- */
-export function productNameAndSizeOf(
-  facts: Partial<
-    Pick<
-      ReceiptProductRecordFacts,
-      'nm' | 'nmSrc' | 'sizeQuantity' | 'sizeUnit' | 'packCount' | 'sizeSrc'
-    >
-  >,
-): ProductNameAndSizeFacts {
-  return {
-    nm: facts.nm ?? null,
-    nmSrc: facts.nmSrc ?? null,
-    sizeQuantity: facts.sizeQuantity ?? null,
-    sizeUnit: facts.sizeUnit ?? null,
-    packCount: facts.packCount ?? null,
-    sizeSrc: facts.sizeSrc ?? null,
-  };
-}
-
-/**
- * Whether the receipt line may be paired with the scanned trade item.
- *
- * `withheld` is not a failure. It is the pipeline declining to write a pairing
- * that would answer every future receipt from this merchant, and handing the
- * question to the person holding the package (B11).
- */
-export type ProductLineBinding = 'bound' | 'withheld';
-
-export interface FrontOfPackageAssessment {
-  facts: ProductNameAndSizeFacts;
-  binding: ProductLineBinding;
-}
 
 /** The unit spelling used to route a printed item count into `packCount`. */
 const PACK_COUNT_UNIT = 'ct';
@@ -338,7 +293,7 @@ const PACK_COUNT_UNIT = 'ct';
  * guess written as `camera_read` is the exact false verified fact this
  * milestone exists to prevent.
  */
-function cameraReadName(read: FrontOfPackageRead): string | null {
+function cameraReadName(read: PackageFrontRead): string | null {
   if (read.name === null) return null;
   const trimmed = read.name.trim();
   return productNameSchema.safeParse(trimmed).success ? trimmed : null;
@@ -351,7 +306,7 @@ function cameraReadName(read: FrontOfPackageRead): string | null {
  * are merged, which is what its docstring prescribes for a caller holding
  * both. Either half alone is a size; neither is null.
  */
-function cameraReadSize(read: FrontOfPackageRead): {
+function cameraReadSize(read: PackageFrontRead): {
   sizeQuantity: number | null;
   sizeUnit: string | null;
   packCount: number | null;
@@ -366,63 +321,9 @@ function cameraReadSize(read: FrontOfPackageRead): {
   };
 }
 
-/**
- * Fold one front-of-package read into what the record already knows (R12).
- *
- * READ THIS BEFORE EDITING. Every provenance below is decided by whether the
- * CAMERA produced the value, and by nothing else. `read.matchesReceiptLine`
- * appears exactly once in this function, in the binding, and that is the whole
- * of B11's asymmetry expressed in code: run this twice over identical
- * arguments with the verdict flipped and `facts` must come back identical both
- * times. A test asserts precisely that, so an edit that makes agreement
- * promote a field reds it rather than shipping.
- *
- * The size is replaced as ONE fact, all three fields together, because that is
- * what it is: `size_provenance` covers the whole triple, and merging a
- * freshly read measure with a remembered pack count would produce a size
- * describing no package, under a single label that could not be true of both
- * halves.
- */
-export function assessFrontOfPackage(
-  existing: ProductNameAndSizeFacts,
-  read: FrontOfPackageRead,
-): FrontOfPackageAssessment {
-  const name = cameraReadName(read);
-  const size = cameraReadSize(read);
-  return {
-    facts: {
-      nm: name ?? existing.nm,
-      nmSrc: name === null ? existing.nmSrc : 'camera_read',
-      sizeQuantity: size === null ? existing.sizeQuantity : size.sizeQuantity,
-      sizeUnit: size === null ? existing.sizeUnit : size.sizeUnit,
-      packCount: size === null ? existing.packCount : size.packCount,
-      sizeSrc: size === null ? existing.sizeSrc : 'camera_read',
-    },
-    binding: read.matchesReceiptLine ? 'bound' : 'withheld',
-  };
-}
-
 // ===========================================================================
 // The call itself
 // ===========================================================================
-
-export interface FrontOfPackageJob {
-  /** The database user. Never a Firebase UID. */
-  pgUserId: string;
-  /** For the AI-quota meter event only, so the budget bar moves live. */
-  firebaseUid: string;
-  correlationId?: string;
-  /** The front-of-package photograph, base64, as the client captured it. */
-  imageBase64: string;
-  /** The receipt line the package is being checked against. */
-  line: FrontOfPackageLine;
-  /** What the record holds now, so an unread field keeps its own origin. */
-  existing?: ProductNameAndSizeFacts;
-}
-
-export type FrontOfPackageResult =
-  | { ok: true; assessment: FrontOfPackageAssessment; model: string }
-  | { ok: false; error: string; retryable: boolean };
 
 /** Injected so tests reach both outcomes without `mock.module`. */
 export const frontOfPackageDeps = {
@@ -430,93 +331,131 @@ export const frontOfPackageDeps = {
 };
 
 /**
- * What the stubbed environments read off every package (C.7).
- *
- * NOTHING, AND IT AGREES. E2E and the local dev stack run with
- * `E2E_STUB_PARSE=1` so no vision call is ever issued (`receipt-parse.stub.ts`,
- * plan section 10.1), and this call is a vision call: without a stub every e2e
- * run of the scan loop would spend real money on a real model for an answer no
- * assertion reads.
- *
- * A read that finds nothing is the ONLY honest stub value here. Inventing a
- * name would put a fact into an e2e database that no camera produced and label
- * it `camera_read`, which is the exact false verified fact this milestone
- * exists to prevent - and it would do it under the one provenance that is
- * allowed to leave a budget (B10). Agreeing, rather than withholding, keeps a
- * stubbed scan writing the pairing it wrote before this wiring existed.
+ * What the read hands the tracked provider: who pays, whose quota meter
+ * moves, and the photograph.
  */
-const STUBBED_FRONT_OF_PACKAGE_READ: FrontOfPackageRead = {
-  name: null,
-  measureQuantity: null,
-  measureUnit: null,
-  packCount: null,
-  matchesReceiptLine: true,
-};
+interface FrontOfPackageCall {
+  pgUserId: string;
+  firebaseUid: string;
+  correlationId?: string;
+  imageBase64: string;
+}
 
 /**
- * Read one package front. Exactly ONE model call, ever (R12).
- *
- * It goes through the TRACKED provider, so it draws the user's unified
- * monthly AI budget the way the scan that led here already does. The
- * alternative, the base provider, is reserved for costs the platform imposes
- * on a user rather than costs a user chose (recipe photo moderation), and
- * this one is chosen: nothing asks for a photograph of a product the user did
- * not decide to scan.
- *
- * Never throws. A transport failure billed nothing and is worth one more
- * attempt; an unusable response was already paid for and a second paid call
- * would read the same photograph the same way, so it is not retryable. The
- * split is `receipt-parse.service.ts`'s and is repeated here for the same
- * reason it exists there. NEITHER FAILURE WITHHOLDS ANYTHING (C.7): a caller
- * that got no answer has not been told the package disagrees with the line, and
- * a model outage that stopped shoppers recording scans would be this check
- * costing more than the mistake it guards against.
- *
- * STUBBED ENVIRONMENTS ISSUE NO CALL. `E2E_STUB_PARSE=1` is the flag the
- * receipt vision call already answers to, and this is a vision call.
+ * The ONE tracked model call the product issues (D15): the line-less prompt
+ * and `PACKAGE_FRONT_JSON_SCHEMA`, billed under `FRONT_OF_PACKAGE_AI_ENDPOINT`
+ * with the reasoning level, temperature, output cap, deadline and retry-off
+ * the benchmark measures, so the capture path pays for exactly the call the
+ * benchmark's with-line variant does, item 4 aside. Throws whatever the
+ * provider throws; the caller decides what a failure means to it.
  */
-export async function readFrontOfPackage(
-  job: FrontOfPackageJob,
-  deps = frontOfPackageDeps,
-): Promise<FrontOfPackageResult> {
-  if (isParseStubEnabled()) {
-    return {
-      ok: true,
-      assessment: assessFrontOfPackage(
-        job.existing ?? NO_PRODUCT_NAME_OR_SIZE,
-        STUBBED_FRONT_OF_PACKAGE_READ,
-      ),
-      model: 'stub',
-    };
-  }
-
+async function completeFrontOfPackage(
+  call: FrontOfPackageCall,
+  deps: typeof frontOfPackageDeps,
+) {
   const options: RepositoryOptions = {
-    firebaseUid: job.firebaseUid,
-    ...(job.correlationId !== undefined && {
-      correlationId: job.correlationId,
+    firebaseUid: call.firebaseUid,
+    ...(call.correlationId !== undefined && {
+      correlationId: call.correlationId,
     }),
   };
   const provider = deps.getTrackedProvider(options);
+  const response = await provider.getCompletion(
+    call.pgUserId,
+    FRONT_OF_PACKAGE_AI_ENDPOINT,
+    buildFrontOfPackageMessages(call.imageBase64),
+    FRONT_OF_PACKAGE_REASONING_LEVEL,
+    FRONT_OF_PACKAGE_TEMPERATURE,
+    call.correlationId,
+    PACKAGE_FRONT_JSON_SCHEMA,
+    { firebaseUid: call.firebaseUid, limitCents: MONTHLY_AI_BUDGET_CENTS },
+    undefined,
+    {
+      maxOutputTokens: FRONT_OF_PACKAGE_MAX_OUTPUT_TOKENS,
+      requestTimeoutMs: FRONT_OF_PACKAGE_REQUEST_TIMEOUT_MS,
+      retryTransientErrors: false,
+    },
+  );
+  return { provider, response };
+}
 
-  let response: Awaited<ReturnType<typeof provider.getCompletion>>;
+/** What a paid-for answer that fails the schema is recorded as. */
+const UNUSABLE_OUTPUT_USAGE_NOTE = 'Front-of-package output failed validation';
+
+// ===========================================================================
+// The capture flow's read: no line, no verdict, held server-side (B.1)
+// ===========================================================================
+
+/** A package read that found nothing: the stub's answer, and a real one. */
+export const NO_PACKAGE_READ_FACTS: PackageReadFacts = {
+  nm: null,
+  sizeQuantity: null,
+  sizeUnit: null,
+  packCount: null,
+};
+
+/**
+ * The facts a line-less read produced, in the shapes the record stores
+ * (P1). The same two rules the with-line read applies, through the same two
+ * functions: a name still carrying its size is REFUSED rather than trimmed
+ * (B2), and the size is one fact, so a measure the app cannot store leaves
+ * the whole triple null rather than half of it. What comes out is exactly what
+ * the held-read row stores and what the write compares a confirmed value
+ * against, so "equal to the read" is a comparison of two normalised values.
+ */
+export function packageReadFactsOf(read: PackageFrontRead): PackageReadFacts {
+  const size = cameraReadSize(read);
+  return {
+    nm: cameraReadName(read),
+    sizeQuantity: size?.sizeQuantity ?? null,
+    sizeUnit: size?.sizeUnit ?? null,
+    packCount: size?.packCount ?? null,
+  };
+}
+
+export type PackageFrontJob = FrontOfPackageCall;
+
+export type PackageFrontResult =
+  | { ok: true; facts: PackageReadFacts; model: string }
+  | { ok: false; error: string; retryable: boolean };
+
+/**
+ * Read one package front with no receipt line: the capture flow's read (P1,
+ * D15). Exactly one tracked model call, billed under
+ * `FRONT_OF_PACKAGE_AI_ENDPOINT` and drawing the unified monthly AI budget
+ * (P2, D6): no premium gate on either plan, and no cost gate beyond the
+ * provider's own.
+ *
+ * WHAT IT THROWS. The tracked provider refuses a spent monthly budget by
+ * throwing `HTTPException(429)` with the credits message and the reset date in
+ * its cause. A person waiting on this read has nothing to fall back to, and
+ * "the package could not be read" would send them to retake a photograph when
+ * the true answer is that their credits are gone. So the 429 is RETHROWN,
+ * unchanged, for the route to pass through as the tracked provider's own
+ * answer. Every other failure is `{ ok: false }` with the receipt parse's
+ * retryable split: a transport failure billed nothing; an unusable answer was
+ * paid for and is marked on the usage row.
+ *
+ * STUBBED ENVIRONMENTS ISSUE NO CALL and read nothing: all four facts null,
+ * model `'stub'`. A read of nulls is still held, so the flow after it (the
+ * confirm step, the write, the provenance derivation) runs end to end under
+ * the stub with every value the person types recorded as typed.
+ */
+export async function readPackageFront(
+  job: PackageFrontJob,
+  deps = frontOfPackageDeps,
+): Promise<PackageFrontResult> {
+  if (isParseStubEnabled()) {
+    return { ok: true, facts: NO_PACKAGE_READ_FACTS, model: 'stub' };
+  }
+
+  let call: Awaited<ReturnType<typeof completeFrontOfPackage>>;
   try {
-    response = await provider.getCompletion(
-      job.pgUserId,
-      FRONT_OF_PACKAGE_AI_ENDPOINT,
-      buildFrontOfPackageMessages(job.imageBase64, job.line),
-      FRONT_OF_PACKAGE_REASONING_LEVEL,
-      FRONT_OF_PACKAGE_TEMPERATURE,
-      job.correlationId,
-      FRONT_OF_PACKAGE_JSON_SCHEMA,
-      { firebaseUid: job.firebaseUid, limitCents: MONTHLY_AI_BUDGET_CENTS },
-      undefined,
-      {
-        maxOutputTokens: FRONT_OF_PACKAGE_MAX_OUTPUT_TOKENS,
-        requestTimeoutMs: FRONT_OF_PACKAGE_REQUEST_TIMEOUT_MS,
-        retryTransientErrors: false,
-      },
-    );
+    call = await completeFrontOfPackage(job, deps);
   } catch (error) {
+    // The tracked provider's own refusal (a spent budget, the token backstop):
+    // the caller answers with it rather than with "could not be read".
+    if (error instanceof HTTPException) throw error;
     return {
       ok: false,
       error: error instanceof Error ? error.message : 'AI call failed',
@@ -527,16 +466,13 @@ export async function readFrontOfPackage(
   try {
     return {
       ok: true,
-      assessment: assessFrontOfPackage(
-        job.existing ?? NO_PRODUCT_NAME_OR_SIZE,
-        parseFrontOfPackageRead(response.content),
-      ),
-      model: response.model,
+      facts: packageReadFactsOf(parsePackageFrontRead(call.response.content)),
+      model: call.response.model,
     };
   } catch {
-    await provider.updateUsageError(
-      response.requestId,
-      'Front-of-package output failed validation',
+    await call.provider.updateUsageError(
+      call.response.requestId,
+      UNUSABLE_OUTPUT_USAGE_NOTE,
     );
     return {
       ok: false,

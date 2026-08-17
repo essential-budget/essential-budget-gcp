@@ -25,46 +25,40 @@
  * onSweepResult and never enters the crop/review phase, so sweep segments are
  * uploaded uncropped. Native builds keep the system camera.
  *
- * `mode='scan'` is the barcode SCAN SESSION (barcode identity B.3, R9). It is
- * the one mode that captures no photograph at all: it reads package barcodes
- * off the live preview through the decoder seam
- * (`utils/decoder/selectBarcodeDecoder`) and hands back the verified GTINs.
+ * `mode='scan'` is the SCAN SESSION (barcode identity B.3, R9; photo-first
+ * capture C.2, P8/P11). It captures products, one package per pass, in the
+ * order the photo-first milestone fixed: photograph the FRONT of the package,
+ * confirm what the server read off it, then scan the barcode, which is the
+ * step that saves (D1). The steps, their controls and the decode tick live in
+ * `ReceiptPackageCapture`, which this modal draws over its live preview; the
+ * modal keeps what a camera keeps: the stream, the <video>, the frame canvas,
+ * the still capture and the decoder chunk, and it hands the flow two functions
+ * (`takeStill`, `decodeFrame`) rather than any of those.
  *
  * THE SESSION IS THE POINT. A shopper resolving a receipt has a bag of
  * packages, not one, so the stream is opened ONCE and held open across every
- * scan: nothing in this mode stops a track, re-requests getUserMedia, or
- * leaves the `preview` phase, and the <video> element is never unmounted (the
- * `review`/`crop` phases, which DO unmount it, are unreachable from here). A
- * mode that closed the camera after each read would make the second item cost
- * a fresh permission-checked camera start, which is the failure R9 exists to
- * prevent.
+ * step and every package: nothing in this mode stops a track, re-requests
+ * getUserMedia, or leaves the `preview` phase, and the <video> element is
+ * never unmounted (the `review`/`crop` phases, which DO unmount it, are
+ * unreachable from here; the flow's own review still and confirm panel are
+ * layers OVER the preview, not phases). A mode that closed the camera after
+ * each package would make the second item cost a fresh permission-checked
+ * camera start, which is the failure R9 exists to prevent, and the e2e counts
+ * `getUserMedia` calls to prove it (P11).
  *
- * Decoding is a plain interval, the same shape as the sweep tick above, with
- * one in-flight decode at a time (`scanDecodingRef`) so a slow frame cannot
- * queue up behind itself, and a session-scoped set of GTINs already reported
- * so one package held in front of the lens is one scan rather than one per
- * frame.
+ * THE DECODER RUNS ONLY IN THE BARCODE STEP (P8). The tick is the flow's
+ * effect, gated on that step, so no frame is decoded while the person is
+ * photographing the front or typing a name. This modal only decides WHICH
+ * decoder (`selectBarcodeDecoder`, once per session, R8: no other mode ever
+ * loads the WebAssembly chunk) and reads the frame the flow asks for.
  *
- * NEW VERSUS KNOWN (C.5, R11). A package whose front has never been
- * photographed for this scanner is asked for one, inside the SAME open session:
- * the user turns the package around and presses the shutter, and the still
- * rides out with that barcode. A package already visible to them - their own
- * record's photograph, or one anybody in their shared budget took - is decode
- * only: no flip, no second capture, nothing on screen. The modal never decides
- * which it is; it asks `needsFrontPhoto`, because the answer lives in the
- * product records and the camera has no business knowing about those.
- *
- * The ask holds `scanDecodingRef`, which is what pauses decoding while a
- * package is turned around: the frames arriving during the flip are of the
- * wrong side of the box, and one lens pointed at two things at once is how a
- * photograph ends up filed against the wrong barcode.
- *
- * A VERIFIED READ IS KEPT BEFORE ANY OF THAT. The barcode is what the session
- * resolved; the photograph is an enrichment that may never arrive. So a read is
- * recorded the moment it decodes, and the still is attached to it afterwards if
- * one is taken - which is what makes a session the user ends mid-lookup report
- * every barcode it read rather than silently dropping the last one into the
- * seen set.
+ * WHAT COMES BACK. `onScanResult` receives every `CapturedPackage` the flow
+ * handed up: the verified barcode and, where the front was photographed, the
+ * capture the write carries (the photograph as bytes, the held read's id, the
+ * confirmed values, and NO provenance, which the server derives). Done and the
+ * X both end the session with what was completed; a package is completed the
+ * moment its barcode is read, so nothing a person photographed, confirmed and
+ * scanned is thrown away by the one button they reach for to leave.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -105,60 +99,39 @@ import type {
   BarcodeDecoder,
   DecodedBarcode,
 } from '../utils/decoder/barcodeDecoder';
+import ReceiptPackageCapture, {
+  type CapturedPackage,
+  type ScanDecoderStatus,
+  type ScanSessionOptions,
+} from './ReceiptPackageCapture';
 import './ReceiptCameraModal.scss';
 
 export type ReceiptCameraMode = 'single' | 'sweep' | 'scan';
-
-/**
- * One package read in a scan session: the verified barcode, and the front of
- * the package where the session asked for it (R11).
- *
- * A widening of `DecodedBarcode` rather than a parallel structure, so every
- * existing reader of a scan result keeps working unchanged and only a caller
- * that wants the photograph has to know it can be there. `photo` absent means
- * one of three things that are deliberately not distinguished here: the trade
- * item was already photographed, the user declined, or the capture failed.
- * None of them changes what the scan RESOLVED, and B8 makes a photograph the
- * price of contributing rather than a condition of using.
- */
-export interface ScannedPackage extends DecodedBarcode {
-  photo?: CapturedStill;
-}
+export type {
+  CapturedPackage,
+  ScanSessionOptions,
+} from './ReceiptPackageCapture';
 
 interface ReceiptCameraModalProps {
   isOpen: boolean;
   /**
    * 'single' = one still; 'sweep' = long-receipt pan capture; 'scan' = the
-   * barcode scan session (no photograph, the stream is held open across
-   * every scan).
+   * photo-first scan session (the stream is held open across every step and
+   * every package).
    */
   mode?: ReceiptCameraMode;
   /** Single mode: resolves the still to use, or null if cancelled. */
   onResult: (image: CapturedStill | null) => void;
   /** Sweep mode: resolves the captured segments (empty = cancel). */
   onSweepResult?: (stills: CapturedStill[]) => void;
-  /** Scan mode: the packages read this session (empty = cancel). */
-  onScanResult?: (packages: ScannedPackage[]) => void;
-  /**
-   * Scan mode: does this trade item still need a front-of-package photograph
-   * (R11)? Asked once per fresh barcode, before anything is shown, and the
-   * only thing that can make the session ask for a second capture.
-   *
-   * Absent means never ask, which is what keeps every existing caller - and
-   * the single and sweep modes - exactly as they were.
-   */
-  needsFrontPhoto?: (gtin: string) => Promise<boolean>;
+  /** Scan mode: what the session was opened for (the budget, and the one
+   * barcode it expects when it is a Scan again). */
+  scan?: ScanSessionOptions;
+  /** Scan mode: the packages captured this session (empty = cancel). */
+  onScanResult?: (packages: CapturedPackage[]) => void;
 }
 
 type Phase = 'starting' | 'preview' | 'review' | 'crop' | 'error';
-
-/**
- * Whether the scan session's decoder is usable yet. Modelled explicitly
- * rather than as "decoder or null": a chunk that failed to load is not the
- * same state as one still arriving, and only one of the two may leave the
- * user looking at a spinner.
- */
-type ScanStatus = 'loading' | 'ready' | 'error';
 
 /** Downscaled width of the per-frame analysis canvas (framing + sweep). */
 const ANALYZE_WIDTH = 160;
@@ -192,22 +165,6 @@ const SWEEP_HINT: Record<SweepAction, string> = {
  */
 const SCAN_FRAME_MAX_WIDTH = 1280;
 
-/** Decode cadence. Slower than the sweep tick because a decode costs more
- * than a sharpness estimate, and a shopper needs a moment to present the next
- * package anyway. */
-const SCAN_TICK_MS = 300;
-
-/** Live scan-session guidance, keyed by what the session is waiting for. */
-const SCAN_HINT = {
-  loading: 'Getting the scanner ready.',
-  error: 'The scanner could not load. Check your connection and try again.',
-  first: 'Point the camera at the barcode on a package.',
-  next: 'Got it. Point the camera at the next package.',
-  /** The one moment this session asks for a second capture (R11). */
-  front:
-    'New product. Turn the package around and photograph the front, or skip it.',
-} as const;
-
 /** Static single-mode instruction. The live "move closer / move back" framing
  * nudge was removed: it drove users too close (clipping the receipt's top out of
  * frame) and the width guide it coloured was misleading, so single capture is now
@@ -220,8 +177,8 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   mode = 'single',
   onResult,
   onSweepResult,
+  scan,
   onScanResult,
-  needsFrontPhoto,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -247,103 +204,37 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   const [sweepCount, setSweepCount] = useState(0);
   const [sweepAction, setSweepAction] = useState<SweepAction>('align');
 
-  // Scan-mode state: the decoder this session owns, a guard so only one decode
-  // runs at a time, the GTINs already reported (one package in front of the
-  // lens is ONE scan, not one per frame), and the reads themselves. The reads
-  // live in a ref because the decode loop appends to them from an async
-  // callback; `scanCount` is the render-visible projection of that ref.
-  const scanDecoderRef = useRef<BarcodeDecoder | null>(null);
-  const scanDecodingRef = useRef(false);
-  const scanSeenRef = useRef<Set<string>>(new Set());
-  const scanResultsRef = useRef<ScannedPackage[]>([]);
-  const [scanCount, setScanCount] = useState(0);
-  /**
-   * The user has ended this session (Done, or the X): everything already read
-   * has been handed back and nothing more may be added to it.
-   *
-   * A ref set SYNCHRONOUSLY by the two enders, not the decode effect's
-   * `stopped` flag, because that one is set by an effect cleanup and a cleanup
-   * runs after React commits - which is after the microtask an awaiting decode
-   * resumes on. A read waiting on the new-versus-known lookup when Done is
-   * pressed would otherwise open a photograph ask on a session nobody is
-   * looking at, and hold `scanDecodingRef` on the promise nothing will settle.
-   */
-  const scanFinishedRef = useRef(false);
-  // The front-photo ask (R11): the GTIN currently being asked about, which is
-  // the render-visible half, and the resolver the user's answer settles.
+  // Scan-mode state: the decoder this session owns (the flow reads frames
+  // through it, and only in its barcode step), and the packages the flow has
+  // handed up. The packages live in a ref because the hand-off arrives from
+  // the flow's async decode; `scanCount` is the render-visible projection.
   //
-  // `needsFrontPhoto` is held in a ref rather than read from the closure so it
-  // stays OUT of the decode effect's dependencies. A page re-render that hands
-  // down a new function identity would otherwise tear the effect down and
-  // rebuild it mid-ask, cancelling a photograph the user was in the middle of
-  // taking - and it would do it for a change that means nothing.
-  const needsFrontPhotoRef = useRef(needsFrontPhoto);
-  const photoDecisionRef = useRef<
-    ((still: CapturedStill | null) => void) | null
-  >(null);
-  const [photoRequestGtin, setPhotoRequestGtin] = useState<string | null>(null);
-  const [scanStatus, setScanStatus] = useState<ScanStatus>('loading');
+  // Whether the decoder is usable is modelled explicitly rather than as
+  // "decoder or null": a chunk that failed to load is not the same state as
+  // one still arriving, and only one of the two may leave the user looking at
+  // a spinner.
+  const scanDecoderRef = useRef<BarcodeDecoder | null>(null);
+  const scanResultsRef = useRef<CapturedPackage[]>([]);
+  const [scanCount, setScanCount] = useState(0);
+  const [scanStatus, setScanStatus] = useState<ScanDecoderStatus>('loading');
   // Bumped by Try again, so a failed decoder load is recoverable without
   // closing and re-opening the camera (and re-asking for permission).
   const [scanAttempt, setScanAttempt] = useState(0);
 
-  useEffect(() => {
-    needsFrontPhotoRef.current = needsFrontPhoto;
-  }, [needsFrontPhoto]);
-
   /**
-   * Keep a barcode this session verified. Called the MOMENT the decode comes
-   * back, before the new-versus-known lookup and before any photograph ask.
-   *
-   * The order is the requirement, not a convenience. What the session resolved
-   * is the barcode; the photograph is an enrichment that may never arrive (the
-   * trade item is already photographed, the user skips, the capture fails), and
-   * B8 makes it the price of contributing rather than a condition of using. A
-   * read that waited for the ask to settle before being kept is a read the
-   * session can LOSE - the user presses Done while the lookup is still in
-   * flight, the results are handed back without it, and the barcode is reported
-   * nowhere.
+   * Keep a package the flow completed. A package is complete the moment its
+   * barcode is read (D1: the barcode is the step that saves), so it is kept
+   * on the spot and both session enders hand it back.
    */
-  const recordScan = useCallback((barcode: DecodedBarcode) => {
-    scanResultsRef.current = [...scanResultsRef.current, barcode];
+  const handlePackage = useCallback((pkg: CapturedPackage) => {
+    scanResultsRef.current = [...scanResultsRef.current, pkg];
     setScanCount(scanResultsRef.current.length);
   }, []);
 
-  /** Put the front-of-package still on the read it belongs to, in place. */
-  const attachFrontPhoto = useCallback((gtin: string, photo: CapturedStill) => {
-    scanResultsRef.current = scanResultsRef.current.map((p) =>
-      p.gtin === gtin ? { ...p, photo } : p,
-    );
-  }, []);
-
-  /**
-   * Ask the user to turn this package around, and resolve to what they did:
-   * the still they captured, or null for a decline. Null is not a failure -
-   * B8 makes the photograph the price of contributing, never a condition of
-   * using - so a decline records the trade item and moves on.
-   */
-  const requestFrontPhoto = useCallback(
-    (gtin: string) =>
-      new Promise<CapturedStill | null>((resolve) => {
-        photoDecisionRef.current = resolve;
-        setPhotoRequestGtin(gtin);
-      }),
+  const retryDecoder = useCallback(
+    () => setScanAttempt((attempt) => attempt + 1),
     [],
   );
-
-  /**
-   * Settle a pending ask, from any of its three ends: the shutter, Skip, and
-   * the session closing underneath it. The last one is why this is called from
-   * `finishScan` and `handleClose` too - an ask left pending there would hang
-   * the decode block that is awaiting it, holding `scanDecodingRef` forever on
-   * a session nobody is looking at.
-   */
-  const settleFrontPhoto = useCallback((still: CapturedStill | null) => {
-    const resolve = photoDecisionRef.current;
-    photoDecisionRef.current = null;
-    setPhotoRequestGtin(null);
-    resolve?.(still);
-  }, []);
 
   const stopStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -370,14 +261,9 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     setSweepCount(0);
     setSweepAction('align');
     // Reset scan accumulation for a fresh session (harmless in the other modes).
-    scanSeenRef.current = new Set();
     scanResultsRef.current = [];
-    scanDecodingRef.current = false;
-    scanFinishedRef.current = false;
-    photoDecisionRef.current = null;
     setScanCount(0);
     setScanAttempt(0);
-    setPhotoRequestGtin(null);
     void (async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -569,102 +455,44 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     };
   }, [isOpen, mode, scanAttempt]);
 
-  // Scan mode: read barcodes off the live preview until the user is done.
-  //
-  // THIS LOOP NEVER TOUCHES THE STREAM (R9). It reads frames and appends
-  // results; starting, stopping and re-binding the camera belong to the two
-  // effects above the sweep gate, and a scan session leaves both alone, which
-  // is what "the camera stays open across consecutive scans" means in code.
-  //
-  // `scanDecodingRef` keeps exactly one decode in flight: a decode slower than
-  // the tick would otherwise pile up frames behind itself, each holding a
-  // full-size ImageData. `stopped` covers the other side of the same race, a
-  // decode that resolves AFTER the session closed, which must not report a
-  // scan into a session the user has already left, and `scanFinishedRef`
-  // covers the part of it a cleanup cannot: an ender runs synchronously, this
-  // cleanup runs after the commit that follows it.
-  //
-  // Guarded on `isOpen` for the same reason the sweep gate above is: the modal
-  // renders null on close but stays mounted, with `phase`, `mode` and
-  // `scanStatus` exactly where the session left them, so a tick that tested
-  // only those would run every 300ms for the life of the provider.
-  useEffect(() => {
-    if (
-      !isOpen ||
-      mode !== 'scan' ||
-      phase !== 'preview' ||
-      scanStatus !== 'ready'
-    )
-      return;
-    let stopped = false;
-    const tick = () => {
-      if (stopped || scanDecodingRef.current) return;
-      const decoder = scanDecoderRef.current;
-      if (!decoder) return;
-      const frame = readAnalysisFrame(SCAN_FRAME_MAX_WIDTH);
-      if (!frame) return;
-      scanDecodingRef.current = true;
-      void (async () => {
-        try {
-          const found = await decoder.decode(frame);
-          if (stopped || scanFinishedRef.current) return;
-          // One package held in front of the lens decodes on every frame, so
-          // the session reports each GTIN once. A second package is a second
-          // scan; the same package again is not.
-          const fresh = found.filter(
-            (barcode) => !scanSeenRef.current.has(barcode.gtin),
-          );
-          if (fresh.length === 0) return;
-          // Marked seen BEFORE the ask below, not after: turning a box around
-          // takes seconds, its own barcode is in shot for some of them, and a
-          // GTIN that is not yet seen would be read again as a second package.
-          for (const barcode of fresh) scanSeenRef.current.add(barcode.gtin);
-          // KEPT BEFORE ANYTHING IS ASKED. Everything below this line is a
-          // round trip the user can end the session in the middle of, and a
-          // barcode this session verified must survive that: it is already in
-          // the seen set, so a read kept only afterwards would be reported
-          // nowhere and could not be scanned again either.
-          for (const barcode of fresh) recordScan(barcode);
-          // A new product asks for its front; a known one is decode only
-          // (R11). The await is what pauses this session: `scanDecodingRef`
-          // stays held for the length of the flip, so no frame of the wrong
-          // side of the box is decoded while the user turns it.
-          for (const barcode of fresh) {
-            const needs = needsFrontPhotoRef.current;
-            if (!needs || !(await needs(barcode.gtin))) continue;
-            // A session the user has already left is asked nothing: the ask
-            // renders nothing on a closed camera, and the promise behind it
-            // would never settle.
-            if (stopped || scanFinishedRef.current) return;
-            const photo = await requestFrontPhoto(barcode.gtin);
-            if (photo && !stopped && !scanFinishedRef.current) {
-              attachFrontPhoto(barcode.gtin, photo);
-            }
-          }
-        } catch {
-          // One lost frame. The decoder seam already retreats from a broken
-          // native detector on its own, so there is nothing to repair here and
-          // the next tick simply tries again.
-        } finally {
-          scanDecodingRef.current = false;
-        }
-      })();
-    };
-    const id = window.setInterval(tick, SCAN_TICK_MS);
-    return () => {
-      stopped = true;
-      window.clearInterval(id);
-    };
-  }, [
-    isOpen,
-    mode,
-    phase,
-    scanStatus,
-    readAnalysisFrame,
-    requestFrontPhoto,
-    recordScan,
-    attachFrontPhoto,
-  ]);
+  /**
+   * Decode the current preview frame for the flow's barcode step. Reads the
+   * frame at up to SCAN_FRAME_MAX_WIDTH into the shared analysis canvas and
+   * hands it to this session's decoder; null when there is no frame or no
+   * decoder yet. THIS NEVER TOUCHES THE STREAM (R9): starting, stopping and
+   * re-binding the camera belong to the effects above, and a scan session
+   * leaves both alone.
+   */
+  const decodePreviewFrame = useCallback(async (): Promise<
+    DecodedBarcode[] | null
+  > => {
+    const decoder = scanDecoderRef.current;
+    if (!decoder) return null;
+    const frame = readAnalysisFrame(SCAN_FRAME_MAX_WIDTH);
+    if (!frame) return null;
+    return decoder.decode(frame);
+  }, [readAnalysisFrame]);
+
+  /**
+   * The front-of-package still (P8 step 1). ONE still off the live preview,
+   * downscaled before it leaves the camera. It touches neither the stream nor
+   * the phase, which is what keeps it inside the session: the single-capture
+   * shutter moves to `crop`, and that phase unmounts the <video>; a scan
+   * session's camera opens once and stays open.
+   *
+   * DOWNSCALED BEFORE IT LEAVES THE CAMERA. The capture is the whole preview
+   * frame off a stream asked for at 4096px, encoded at quality 0.95, so on a
+   * phone with a good camera it is several megabytes, and the photograph
+   * travels twice (the read, then the write, whose route caps it at
+   * 1_900_000 base64 characters). Sent raw, an oversized picture does not
+   * merely fail to upload: it 400s the write, and the barcode is not attached
+   * either.
+   */
+  const takePackageStill = useCallback(async (): Promise<CapturedStill> => {
+    const v = videoRef.current;
+    if (!v) throw new Error('The preview is not on screen');
+    return preparePackagePhoto(await blobToBase64(await captureStill(v)));
+  }, []);
 
   const handleCapture = useCallback(async () => {
     const v = videoRef.current;
@@ -714,42 +542,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     [onResult, stopStream, clearReview],
   );
 
-  /**
-   * The front-of-package shutter (R11). Takes ONE still off the live preview
-   * and settles the pending ask with it.
-   *
-   * It touches neither the stream nor the phase, which is what keeps it inside
-   * B.3's session: the single-capture shutter moves to `crop`, and that phase
-   * unmounts the <video>. A scan session's camera opens once and stays open,
-   * so a photograph taken in the middle of one cannot be allowed to tear the
-   * preview down and rebuild it.
-   *
-   * A failed capture settles as a decline rather than trapping the user in the
-   * ask: the scan still records the trade item, without a photograph.
-   */
-  const handleFrontPhoto = useCallback(async () => {
-    setBusy(true);
-    try {
-      const v = videoRef.current;
-      if (!v) throw new Error('The preview is not on screen');
-      // DOWNSCALED BEFORE IT LEAVES THE CAMERA. The capture is the whole
-      // preview frame off a stream asked for at 4096px, encoded at quality
-      // 0.95, so on a phone with a good camera it is several megabytes - and
-      // the photograph travels in the SAME request as the barcode facts, whose
-      // route caps it at 1_900_000 base64 characters. Sent raw, an oversized
-      // picture does not merely fail to upload: it 400s the write, and the
-      // barcode is not attached either. The shopper would lose the scan they
-      // took the photograph for.
-      settleFrontPhoto(
-        await preparePackagePhoto(await blobToBase64(await captureStill(v))),
-      );
-    } catch {
-      settleFrontPhoto(null);
-    } finally {
-      setBusy(false);
-    }
-  }, [settleFrontPhoto]);
-
   // The optional pinch-zoom focus check, reached from the cropper (and back).
   // The crop box is kept as-is across the round trip.
   const handleCheckFocus = useCallback(() => setPhase('review'), []);
@@ -767,36 +559,25 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     onSweepResult?.(sweepSegmentsRef.current);
   }, [stopStream, onSweepResult]);
 
-  // Scan: hand back everything read this session. THIS is where the stream
-  // stops, once, at the end - not between scans.
-  //
-  // The flag is raised FIRST and synchronously, so a read still waiting on its
-  // new-versus-known lookup cannot open an ask behind this and cannot append to
-  // a list that has already been handed back.
+  // Scan: hand back every package captured this session. THIS is where the
+  // stream stops, once, at the end - not between packages.
   const finishScan = useCallback(() => {
-    scanFinishedRef.current = true;
-    settleFrontPhoto(null);
     stopStream();
     onScanResult?.(scanResultsRef.current);
-  }, [settleFrontPhoto, stopStream, onScanResult]);
+  }, [stopStream, onScanResult]);
 
+  // The X. Single and sweep cancel outright. A scan session hands back what
+  // was COMPLETED: a package is a photograph, a confirmation and a barcode
+  // read, and throwing those away on the one button a person reaches for to
+  // leave is a trap; a package in progress is dropped, and a session with
+  // nothing completed cancels exactly as before.
   const handleClose = useCallback(() => {
-    scanFinishedRef.current = true;
-    settleFrontPhoto(null);
     stopStream();
     clearReview();
     if (mode === 'sweep') onSweepResult?.([]);
-    else if (mode === 'scan') onScanResult?.([]);
+    else if (mode === 'scan') onScanResult?.(scanResultsRef.current);
     else onResult(null);
-  }, [
-    mode,
-    onResult,
-    onSweepResult,
-    onScanResult,
-    settleFrontPhoto,
-    stopStream,
-    clearReview,
-  ]);
+  }, [mode, onResult, onSweepResult, onScanResult, stopStream, clearReview]);
 
   const handleTapFocus = useCallback((e: React.PointerEvent) => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -945,92 +726,27 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
               style={{ left: reticle.x, top: reticle.y }}
             />
           )}
-          {mode === 'scan' && photoRequestGtin !== null ? (
-            /* The front-of-package ask (R11), inside the SAME open session:
-               the preview keeps running behind it and the <video> is never
-               unmounted, so the camera the user is holding does not blink.
-
-               Existing classes only. The stylesheet belongs to a slice running
-               beside this one, so the second control is placed with a local
-               layout override rather than a new rule; it is two properties and
-               a class away from being folded into the sheet later. */
-            <>
-              <div
-                className="receipt-camera__sweep-count"
-                data-testid="camera-scan-photo-chip"
-              >
-                New product
-              </div>
-              <div className="receipt-camera__hint" data-testid="camera-hint">
-                {SCAN_HINT.front}
-              </div>
-              <button
-                className="receipt-camera__shutter"
-                disabled={busy}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => void handleFrontPhoto()}
-                aria-label="Photograph the front of the package"
-                data-testid="camera-scan-photo"
-              >
-                <IonIcon icon={cameraOutline} />
-              </button>
-              <button
-                className="receipt-camera__sweep-done"
-                style={{ left: 24, transform: 'none', minWidth: 0 }}
-                disabled={busy}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => settleFrontPhoto(null)}
-                data-testid="camera-scan-photo-skip"
-              >
-                Skip
-              </button>
-            </>
-          ) : mode === 'scan' ? (
-            <>
-              {/* The sweep chip / hint / pill furniture, reused verbatim: a
-                  count, a line of guidance and one pill where the shutter
-                  would be is the same overlay, and a scan session has no
-                  shutter either. */}
-              <div
-                className="receipt-camera__sweep-count"
-                data-testid="camera-scan-count"
-              >
-                {scanCount === 0
-                  ? 'No items scanned yet'
-                  : scanCount === 1
-                    ? 'Scanned 1 item'
-                    : `Scanned ${scanCount} items`}
-              </div>
-              <div className="receipt-camera__hint" data-testid="camera-hint">
-                {scanStatus === 'error'
-                  ? SCAN_HINT.error
-                  : scanStatus === 'loading' || phase !== 'preview'
-                    ? SCAN_HINT.loading
-                    : scanCount === 0
-                      ? SCAN_HINT.first
-                      : SCAN_HINT.next}
-              </div>
-              {scanStatus === 'error' ? (
-                <button
-                  className="receipt-camera__sweep-done"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => setScanAttempt((attempt) => attempt + 1)}
-                  data-testid="camera-scan-retry"
-                >
-                  Try again
-                </button>
-              ) : (
-                <button
-                  className="receipt-camera__sweep-done"
-                  disabled={phase !== 'preview'}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={finishScan}
-                  data-testid="camera-scan-done"
-                >
-                  {scanCount > 0 ? 'Done' : 'Cancel'}
-                </button>
-              )}
-            </>
+          {mode === 'scan' ? (
+            /* The photo-first flow, drawn OVER the running preview: the
+               <video> above stays mounted through every one of its steps
+               (P11), and the decode tick is its effect, gated on its barcode
+               step (P8). A scan session is always opened with its options;
+               without them there is nothing to capture for, so nothing is
+               drawn rather than a shutter that would leave the session. */
+            scan && (
+              <ReceiptPackageCapture
+                budgetId={scan.budgetId}
+                expectedGtin={scan.expectedGtin}
+                ready={phase === 'preview'}
+                decoderStatus={scanStatus}
+                onRetryDecoder={retryDecoder}
+                takeStill={takePackageStill}
+                decodeFrame={decodePreviewFrame}
+                packageCount={scanCount}
+                onPackage={handlePackage}
+                onDone={finishScan}
+              />
+            )
           ) : mode === 'sweep' ? (
             <>
               <div

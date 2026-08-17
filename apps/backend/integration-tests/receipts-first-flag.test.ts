@@ -5,8 +5,11 @@
  * real API + database.
  *
  * Covers the slice's planned proofs:
- * 1. Migration 123 is idempotent (re-applying it changes nothing and breaks
- *    nothing).
+ * 1. The settings schema is idempotent: re-applying the migration that owns
+ *    `v_settings` changes nothing and breaks nothing. Migration 123 wrote it;
+ *    migration 141 rewrote it (Bring Your Own AI removed the column 123's
+ *    view selected), so 141 is the definition that can be re-applied on a
+ *    fully migrated database, and it is the one re-run here.
  * 2. Settings round-trip: welcomeComplete reads false for a fresh user and
  *    true after POST /api/onboarding/complete-welcome (the write path
  *    existed since migration 005; the read path is new).
@@ -63,11 +66,14 @@ describe('Receipts-first flag + welcomeComplete read path (slice 1)', () => {
     await cleanupTestUsers([owner, outsider]);
   });
 
-  describe('migration 123 idempotency', () => {
+  describe('settings schema idempotency (migration 123, rewritten by 141)', () => {
     it('re-applies cleanly on an already-migrated database', async () => {
       // migrate-local applied it once; each of these is a fresh re-run.
-      await db.applyMigrationFile('123_receipts_first_mode.sql');
-      await db.applyMigrationFile('123_receipts_first_mode.sql');
+      // Migration 123's own view text names `use_integrated_ai`, which 141
+      // dropped, so 123 itself can no longer be re-applied past 141; the
+      // idempotency claim now belongs to 141, which owns v_settings.
+      await db.applyMigrationFile('141_remove_bring_your_own_ai.sql');
+      await db.applyMigrationFile('141_remove_bring_your_own_ai.sql');
       // Schema still serves the API after the re-runs.
       const settings = await apiRequest<{ welcomeComplete?: boolean }>({
         method: 'GET',

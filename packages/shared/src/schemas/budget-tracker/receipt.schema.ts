@@ -139,6 +139,20 @@ export const ReceiptLineItemSchema = ReceiptLineItemBaseSchema.extend({
    * budget by construction (D2).
    */
   rem: z.boolean().optional(),
+  /**
+   * The name shown came from a PAIRED PRODUCT RECORD (photo-first capture P5):
+   * the record a barcode scan bound this line to, whose name a package photo
+   * was read for or a person confirmed at capture. Derived on read, exactly as
+   * `rem` is, by the ONE display resolver that ranks a line's name: this
+   * budget's typed name (`rem`) > the paired record's name (`scn`) > the
+   * parse's name, so a line carries `rem` or `scn` or neither, never both. Read
+   * only and never sent back on a save; a save that echoes the record's name
+   * is an echo (no memory row is written), because the resolver that set this
+   * flag is the same one the save inverts. Only `true` is a value: a line
+   * that shows the parse's name simply omits it, so "not scanned" has one
+   * spelling on the wire.
+   */
+  scn: z.literal(true).optional(),
 }).superRefine(refineReceiptLineProductCode);
 
 export type ReceiptLineItem = z.infer<typeof ReceiptLineItemSchema>;

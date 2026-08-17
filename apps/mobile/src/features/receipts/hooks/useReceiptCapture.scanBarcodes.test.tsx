@@ -33,15 +33,19 @@ vi.mock('@capacitor/camera', () => ({
 }));
 
 import { useReceiptCapture } from './useReceiptCapture';
-import type { DecodedBarcode } from '../utils/decoder/barcodeDecoder';
+import type { CapturedPackage } from '../components/ReceiptCameraModal';
 
-const BARCODE: DecodedBarcode = {
+const PACKAGE: CapturedPackage = {
   gtin: '00012345000065',
   format: 'ean_13',
   rawValue: '0012345000065',
+  capture: {
+    photoData: { base64: 'AAAA', mimeType: 'image/jpeg' },
+    nm: 'Coke Zero',
+  },
 };
 
-let scanned: DecodedBarcode[] | undefined;
+let scanned: CapturedPackage[] | undefined;
 
 function Consumer() {
   const { scanBarcodes, canScan } = useReceiptCapture();
@@ -50,8 +54,11 @@ function Consumer() {
       data-testid="scan"
       data-can-scan={String(canScan)}
       onClick={() => {
-        void scanBarcodes().then((barcodes) => {
-          scanned = barcodes;
+        void scanBarcodes({
+          budgetId: 'budget-1',
+          expectedGtin: PACKAGE.gtin,
+        }).then((packages) => {
+          scanned = packages;
         });
       }}
     >
@@ -78,13 +85,18 @@ beforeEach(() => {
   });
 });
 
-it('opens one scan session and returns the barcodes it read', async () => {
-  mockOpenScanSession.mockResolvedValue([BARCODE]);
+it('opens one scan session with the options and returns the packages it captured', async () => {
+  mockOpenScanSession.mockResolvedValue([PACKAGE]);
   await scan();
   expect(screen.getByTestId('scan').getAttribute('data-can-scan')).toBe('true');
-  // ONE session for the whole scan, not one call per barcode.
+  // ONE session for the whole scan, not one call per package, and the options
+  // (the budget, the expected barcode) pass through untouched.
   expect(mockOpenScanSession).toHaveBeenCalledTimes(1);
-  expect(scanned).toEqual([BARCODE]);
+  expect(mockOpenScanSession).toHaveBeenCalledWith({
+    budgetId: 'budget-1',
+    expectedGtin: PACKAGE.gtin,
+  });
+  expect(scanned).toEqual([PACKAGE]);
 });
 
 it('turns a cancelled session into an empty list', async () => {

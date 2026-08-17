@@ -1426,14 +1426,24 @@ export class ReceiptApiService {
    * NOT CACHED, deliberately, unlike `getThumbnailUrl`: the caller revokes
    * these object URLs when it unmounts, and a cache handing a second caller a
    * revoked URL would render a broken image with no way to recover it.
+   *
+   * VERSIONED BY THE RECORD (photo-first capture P4). A capture REPLACES the
+   * owner's photograph at the SAME derived path (D3), and the route serves that
+   * path with a day-long immutable cache, so the request carries the record's
+   * `photoVer` (its `updated_at`) as `?v=`: the URL changes when the bytes do,
+   * and a replaced photograph shows at once instead of a day later. The route
+   * ignores `v` beyond letting it vary the cache key. Omitted where the caller
+   * holds no version (an older read), which keeps the bare URL for it.
    */
   async getProductPhotoUrl(
     budgetId: string,
     gtin: string,
+    photoVer?: string | null,
   ): Promise<string | null> {
     try {
+      const qs = photoVer ? `?v=${encodeURIComponent(photoVer)}` : '';
       const response = await fetchWithAuth(
-        `/api/budgets/${budgetId}/receipts/product-photos/${gtin}`,
+        `/api/budgets/${budgetId}/receipts/product-photos/${gtin}${qs}`,
         { method: 'GET' },
       );
       if (!response.ok) return null;

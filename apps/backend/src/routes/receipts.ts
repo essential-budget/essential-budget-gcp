@@ -10,13 +10,14 @@
  */
 
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { authMiddleware, requirePremium } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
 import { jsonValidator } from '../utils/validation-helpers';
 import { createReceiptRepository } from '../repositories';
 import { createReceiptProductRecordRepository } from '../repositories/receipt-product-record.repository';
-import type { RepositoryOptions } from '../repositories/base.repository';
+import { createReceiptPackageReadRepository } from '../repositories/receipt-package-read.repository';
 import type { ScannerQuotaGuard } from '../repositories/receipt.repository';
 import { STUCK_PARSE_TIMEOUT_MINUTES } from '../repositories/receipt.repository';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -36,12 +37,12 @@ import {
   type ScanHint,
   type ScanHintLine,
 } from '../services/receipt-product-identity';
+import { readPackageFront } from '../services/receipt-front-of-package.service';
 import {
-  productNameAndSizeOf,
-  readFrontOfPackage,
-  type FrontOfPackageAssessment,
-  type ProductNameAndSizeFacts,
-} from '../services/receipt-front-of-package.service';
+  CAPTURE_READ_UNUSABLE_MESSAGE,
+  photoBytesOf,
+  recordProductCapture,
+} from '../services/receipt-product-capture.service';
 import {
   processReceiptImage,
   processReceiptPdf,
@@ -55,7 +56,6 @@ import {
   downloadReceiptImage,
   dHashDistance,
   PHASH_DUPLICATE_DISTANCE,
-  storeFrontOfPackagePhoto,
   productPhotoPaths,
   type ProcessedReceiptImage,
 } from '../services/receipt-image.service';
@@ -88,6 +88,7 @@ import {
 } from '../services/receipt-reports.service';
 import type {
   CommunityGeoLevel,
+  PackageReadResult,
   ReceiptLineItem,
   ReceiptProductRecord,
 } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -116,8 +117,8 @@ import { MONTHLY_AI_BUDGET_CENTS } from '../lib/config/ai-pricing.config';
 import {
   RECEIPT_PRECHECK_MAX_HASHES,
   RECEIPT_BULK_EVENT_MAX_IDS,
-  receiptProductRecordFactsFields,
-  refineReceiptProductRecordFacts,
+  RecordProductScanRequestSchema,
+  ScannedProductPhotoSchema,
   ConfirmAssociationRequestSchema,
   ProposedAssociationPreviewRequestSchema,
   ApplyReceiptSyncProposalRequestSchema,
@@ -1235,25 +1236,17 @@ receiptsApp.get(
       receiptId,
     );
     if (!receipt) return c.json({ error: 'Receipt not found' }, 404);
-    // The lines PLUS the token for the memory answers they were resolved
-    // through, which the line-items save presents back (I.5, D-I5-c) - and,
-    // concurrently, the trade items those lines already resolve to. The two
-    // reads have no dependency on each other, so they are started together:
-    // the hint costs one indexed query in parallel, not a second round trip.
-    const [{ lines, nameToken }, pairedByLine] = await Promise.all([
-      receiptRepository.getLineItemsView(pgUserId, budgetId, receiptId),
-      // A FAILED PAIRING READ MUST NOT COST THE PAGE ITS RECEIPT. The hint is
-      // an accessory to this response, so it degrades to a weaker ranking (the
-      // memory-fed signals go quiet) rather than turning a receipt anyone can
-      // open into a 500. Logged, because a persistent failure here is a defect
-      // and silence would hide it.
-      createReceiptProductRecordRepository(options)
-        .findPairedProductsForReceipt(pgUserId, budgetId, receiptId)
-        .catch((error: unknown) => {
-          console.error('[Receipts] Scan-hint pairing read failed:', error);
-          return new Map<number, unknown>();
-        }),
-    ]);
+    // The lines PLUS the token for the answers they were resolved through,
+    // which the line-items save presents back (I.5, D-I5-c), PLUS the trade
+    // items those lines already resolve to. ONE read: since photo-first
+    // capture B.2 the paired record's name is a layer of the line view's own
+    // display resolver (P5), so the pairing read happens inside
+    // `getLineItemsView` and its map comes back with the lines rather than
+    // being fetched a second time here for the hints. The lines, the `scn`
+    // mark on them and the hint ranking are therefore drawn from one answer
+    // and cannot disagree about which lines are known products.
+    const { lines, nameToken, pairedByLine } =
+      await receiptRepository.getLineItemsView(pgUserId, budgetId, receiptId);
     return c.json({
       receipt,
       lines,
@@ -1536,94 +1529,130 @@ receiptsApp.put(
 );
 
 /**
- * The front-of-package photograph a scan carries, as BYTES (barcode identity
- * C.5, R11/R13).
- *
- * NEVER A PATH. `productPhotoPaths` derives the object path from the
- * PostgreSQL user id and the trade item, and neither of those is a value a
- * client holds: `pgUserId` never leaves the server, and a client that could
- * name an object path could name somebody else's. So the wire carries the
- * photograph and the handler derives where it goes, which is why `photo` and
- * `photoSrc` are omitted from the request below rather than merely ignored.
- *
- * The base64 cap is `UploadReceiptSchema`'s, for its reason: the security
- * middleware refuses a request over 2MB outright, so a field guard well under
- * it answers with a message instead of a severed connection.
+ * What the capture flow's read takes: ONE photograph, as bytes (P1). The
+ * shared `ScannedProductPhotoSchema` is the same shape that rides the write
+ * again, so the server can hash the same bytes twice and match them.
  */
-const ScannedProductPhotoSchema = z.object({
-  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic']),
-  base64: z.string().min(100).max(1_900_000),
+const PackageReadRequestSchema = z.object({
+  photoData: ScannedProductPhotoSchema,
 });
 
-/**
- * What a scan may send: the product-record contract's own fields, minus the
- * two the client cannot know, plus the photograph itself.
- *
- * Built FROM the shared fields rather than beside them, so a field added to
- * the contract arrives here without an edit, and the same `superRefine` runs:
- * a name carrying a size, a size with no unit and a fact with no provenance
- * are all refused at the boundary with a message.
- */
-const RecordProductScanSchema = z
-  .object(receiptProductRecordFactsFields)
-  .omit({ photo: true, photoSrc: true })
-  .extend({ photoData: ScannedProductPhotoSchema.optional() })
-  .superRefine(refineReceiptProductRecordFacts);
+/** What a person is told when the model could not read the package (B.1). */
+export const PACKAGE_READ_FAILED_MESSAGE = 'The package could not be read.';
 
-// GET /api/budgets/:budgetId/receipts/product-records/:gtin - has the front of
-// this package already been photographed, for this scanner (barcode identity
-// C.5, R11)?
+// POST /api/budgets/:budgetId/receipts/package-reads - read the front of a
+// package and HOLD what was read (photo-first capture B.1; requirements P1
+// and P2, decisions D5, D6, D15).
 //
-// THIS IS THE ASK THAT HAS TO COME BEFORE THE WRITE, and it is a separate
-// request for exactly that reason: the client needs the answer while the
-// camera is open and the package is in the user's hand, to decide whether to
-// ask them to turn it around. A new product asks for the front photo; one
-// already visible to the scanner is decode only, no flip and no second
-// capture.
+// THIS IS THE FIRST STEP OF A CAPTURE, and it knows nothing about a barcode or
+// a receipt line: the person photographs the front, the model reads name, size
+// and pack count off it with NO line to compare against (item 4 of the prompt
+// is gone; the person confirms the read and picks the line themselves, D4),
+// and the read is stored in `receipt_package_reads` under the caller, the
+// budget, and the SHA-256 of the DECODED photo bytes. The answer is the held
+// row's id, the facts to prefill the confirm step with, and when the read
+// stops being usable. The write (`POST .../lines/:lineNo/product-record`, B.2)
+// then takes the same photograph back with the person's confirmed values,
+// hashes it again, locks the row and derives every provenance by COMPARISON:
+// a confirmed value equal to what is held here is `camera_read`, anything else
+// is `typed`. The client never states a provenance, and never holds the copy
+// the comparison runs against.
 //
-// ASKING AFTER THE WRITE WOULD ANSWER WRONGLY, which is why no design that
-// folds this into the POST is available. `findPairedProductsForReceipt` and
-// `findStoredPhoto` both resolve the person's row BEFORE the budget's, so once
-// a second household member has recorded a decode-only scan, their own
-// photo-less row outranks the budget's photographed one and a product that was
-// known reads as new. The order of the two requests is the guarantee.
+// THE HASH IS OVER THE BYTES, NOT THE BASE64. A client that could bind a read
+// to a different photograph by re-encoding the same one would bind a name the
+// model read off one package to a picture of another. Decoding first makes
+// "the same photograph" mean the same pixels as sent, whatever the transport
+// spelling; re-encoding the image itself is a different picture and is meant
+// to be.
 //
-// WHAT "ALREADY VISIBLE" MEANS HERE, precisely: a front-of-package photograph
-// is stored and readable by this caller, from their own record row or from
-// their shared budget's, the person's first. A record with no photograph is
-// NOT visible in this sense, and that is deliberate: the flip exists only to
-// obtain that photograph, so a trade item somebody recorded without one (B8,
-// where a photo is the price of contributing and never a condition of using)
-// is still worth asking about. `findStoredPhoto` is the authority for both
-// this answer and the storage decision that follows, so the two cannot drift.
+// EDIT-GATED, before anything else runs: a `view` member is refused by the
+// middleware before the model is asked, so a member who may not record a
+// product in this budget cannot spend on reading one either. The repository
+// embeds the same check in its INSERT, so a membership that changed between
+// the gate and the write holds no read; that answers 403 rather than 200 with
+// nothing behind it.
 //
-// Edit-gated, matching the repository read's own embedded check: the only use
-// of this answer is deciding whether to write bytes on a scan, and a member who
-// may not record a scan is told nothing.
-receiptsApp.get(
-  '/budgets/:budgetId/receipts/product-records/:gtin{[0-9]+}',
+// COST (P2, D6). Billed to the unified monthly AI budget through the tracked
+// provider under `receipt-front-of-package`, on both plans: NO premium gate,
+// and no cost gate beyond the two that already exist. The daily bound is the
+// receipt upload's own (`RATE_LIMITS.RECEIPT_UPLOAD`, 60 a day) under its own
+// key, `receipt-package-read`, so a read draws from this key and the write's
+// photo store draws from `receipt-product-photo`: a capture session takes one
+// of each, which is intended (model cost here, storage cost there). A spent
+// monthly budget is the tracked provider's own `HTTPException(429)`, passed
+// through UNCHANGED so the person is told their credits are gone rather than
+// that the package could not be read; a model that failed answers 502 with
+// `PACKAGE_READ_FAILED_MESSAGE`, and the flow offers "Try again" or
+// "Continue without details".
+//
+// The service is called with `firebaseUid` for the AI-quota meter event only;
+// the database sees `pgUserId` and nothing else. The stubbed environments
+// (`E2E_STUB_PARSE=1`) read nothing and still hold a row of nulls, so the
+// whole flow after this runs end to end without a model.
+receiptsApp.post(
+  '/budgets/:budgetId/receipts/package-reads',
   requireBudgetAccess('edit'),
+  jsonValidator(PackageReadRequestSchema),
   async (c) => {
     const budgetId = c.req.param('budgetId');
-    const gtin = c.req.param('gtin');
     const pgUserId = c.get('pgUserId') as string;
-    const productRecords = createReceiptProductRecordRepository(
-      getRepositoryOptions(c),
-    );
+    const user = c.get('user') as DecodedIdToken;
+    const { photoData } = c.req.valid('json');
+    const options = getRepositoryOptions(c);
 
     try {
-      const stored = await productRecords.findStoredPhoto(
+      const rate = await checkRateLimit(
+        `receipt-package-read:${pgUserId}`,
+        RATE_LIMITS.RECEIPT_UPLOAD,
+      );
+      if (!rate.allowed) {
+        return c.json(
+          {
+            error: 'Too many package photos today. Please try again tomorrow.',
+          },
+          429,
+        );
+      }
+
+      // The ONE hash spelling the capture write will check against (P3).
+      const { sha256: photoSha256 } = photoBytesOf(photoData);
+
+      const read = await readPackageFront({
+        pgUserId,
+        firebaseUid: user.uid,
+        ...(options.correlationId !== undefined && {
+          correlationId: options.correlationId,
+        }),
+        imageBase64: photoData.base64,
+      });
+      if (!read.ok) {
+        console.warn('[Receipts] Package read failed:', read.error);
+        return c.json({ error: PACKAGE_READ_FAILED_MESSAGE }, 502);
+      }
+
+      const held = await createReceiptPackageReadRepository(options).create(
         pgUserId,
         budgetId,
-        gtin,
+        { photoSha256, facts: read.facts, model: read.model },
       );
-      // The path itself is never returned. The client's whole question is
-      // whether to ask for a photograph, and an object path it cannot fetch is
-      // a private address handed out for nothing.
-      return c.json({ photographed: stored !== null });
+      if (held === null) {
+        // The gate admitted this caller and the INSERT's own check did not:
+        // the membership moved between the two. Nothing is held.
+        return c.json({ error: 'Forbidden' }, 403);
+      }
+      const result: PackageReadResult = {
+        readId: held.id,
+        facts: held.facts,
+        expiresAt: held.expiresAt.toISOString(),
+      };
+      return c.json(result);
     } catch (error) {
-      console.error('[Receipts] Product photo lookup failed:', error);
-      return c.json({ error: 'Failed to look up the product' }, 500);
+      // The tracked provider's refusal (a spent monthly AI budget): its own
+      // 429, message and reset date reach the client as they do everywhere
+      // else the budget is drawn.
+      if (error instanceof HTTPException) throw error;
+      console.error('[Receipts] Package read route failed:', error);
+      return c.json({ error: 'Failed to read the package' }, 500);
     }
   },
 );
@@ -1756,9 +1785,13 @@ receiptsApp.get(
       const buffer = await downloadReceiptImage(path);
       // Always JPEG: C.2 normalizes every capture to one before it stores it,
       // and re-encodes the thumbnail from that same normalized image.
-      // Cacheable for the same reason the receipt image is - the object at this
-      // address never changes, because a second capture of the same package by
-      // the same person is refused rather than stored.
+      // Cached for a day as immutable, and the CLIENT makes the URL change
+      // when the bytes do (photo-first capture B.2, P4): a capture REPLACES
+      // the owner's photograph at this same address (D3), the record read
+      // carries `photoVer` (the row's `updated_at`, bumped by every capture
+      // write) and the client requests `?v=<photoVer>`. The route reads no
+      // `v`; it only varies the cache key, so a replaced photograph shows at
+      // once and an unchanged one is served from cache.
       // A thumbnail that is not there answers 404 like any other missing
       // object: C.2 uploads the pair before the record write, so a row holding
       // a path is a row whose thumbnail was filed, and a fallback to the
@@ -1774,105 +1807,9 @@ receiptsApp.get(
   },
 );
 
-/**
- * Read the front of the package a scan just filed, and decide the pairing
- * (barcode identity C.7; requirement R12, locked decision B11).
- *
- * WHY THIS RUNS INLINE, on a request a person is waiting on. The verdict
- * decides whether the pairing is written AT ALL, and a pairing is not a row
- * about one receipt: it resolves the same printed abbreviation on every future
- * receipt from that merchant with no scan at all (R4). Deferring the read to a
- * job would mean writing the pairing first and retracting it afterwards, which
- * is precisely the permanent wrong answer B11 exists to prevent. So the wait is
- * the requirement, and it is bounded instead of removed:
- * `FRONT_OF_PACKAGE_REQUEST_TIMEOUT_MS` caps it and the provider's retry is off,
- * and a call that does not answer inside it records the scan with no camera
- * read rather than holding the request open.
- *
- * IT IS ALSO THE RAREST REQUEST THERE IS. The caller reaches this only when
- * `storeFrontOfPackagePhoto` reports it WROTE bytes, which is the first scan of
- * a trade item nobody in the budget had photographed. A shopper resolving a
- * forty-line receipt makes forty decode-only writes and none of them arrives
- * here; a second household member scanning a package the first one photographed
- * inherits the object (B6) and does not arrive here either.
- *
- * THE LINE IS READ OFF THE RECEIPT, NEVER OFF THE PAYLOAD, for the same reason
- * `recordScan` reads the pairing key off the stored row: the printed text is
- * what the model is asked to compare the package against, and a client that
- * could supply it could supply text that agrees with anything. `getLineItems`
- * carries its own access check and is the one existing read of that text.
- *
- * NULL MEANS "NOTHING WAS DECIDED", never "the package disagrees". A line this
- * receipt does not have (the write below answers that with its own 404) and a
- * model that failed both come back null, and the scan then records exactly as
- * it did before this wiring existed. A model outage must not stop a shopper
- * recording what they scanned.
- */
-async function readScannedPackageFront(args: {
-  pgUserId: string;
-  firebaseUid: string;
-  budgetId: string;
-  receiptId: string;
-  lineNo: number;
-  gtin: string;
-  imageBase64: string;
-  existing: ProductNameAndSizeFacts;
-  options: RepositoryOptions;
-}): Promise<FrontOfPackageAssessment | null> {
-  const lines = await createReceiptRepository(args.options).getLineItems(
-    args.pgUserId,
-    args.budgetId,
-    args.receiptId,
-  );
-  const line = lines.find((l) => l.line === args.lineNo);
-  if (line === undefined) return null;
-
-  const result = await readFrontOfPackage({
-    pgUserId: args.pgUserId,
-    firebaseUid: args.firebaseUid,
-    ...(args.options.correlationId !== undefined && {
-      correlationId: args.options.correlationId,
-    }),
-    imageBase64: args.imageBase64,
-    line: { rawText: line.raw, gtin: args.gtin },
-    existing: args.existing,
-  });
-  if (!result.ok) {
-    console.warn('[Receipts] Front-of-package read failed:', result.error);
-    return null;
-  }
-  return result.assessment;
-}
-
-/**
- * What a person is told when the photograph and the line disagree (B11).
- *
- * The scan is NOT recorded, and that withholds more than B11 asks for: B11
- * withholds the PAIRING, while the record of what the trade item is would still
- * be true of the package whichever line was tapped. Splitting the two is not
- * available from here - `recordScan` writes the record and the pairing in one
- * transaction, deliberately, so that a rolled-back scan leaves neither - and
- * over-withholding is the direction that cannot write a wrong permanent answer.
- * Narrowing it means giving `recordScan` a way to write the record without the
- * pairing, which is a repository change and belongs with the repository.
- *
- * The photograph stays where it was filed. That object sits under this person's
- * own prefix, unreferenced, which is the same state C.2 documents a failed
- * record write leaving; it is deleted with the rest of their prefix on account
- * deletion (R15), and the next scan of the same package overwrites it at the
- * same derived path.
- *
- * 409 rather than 200, because the client's success path says "Barcode attached
- * to this line" and nothing was attached. A conflict is never retried by the
- * client and its message reaches the user intact, so the person holding the
- * package is told what to check.
- */
-const WITHHELD_BINDING_MESSAGE =
-  'That package does not look like the product on this line. ' +
-  'Check the line, then scan it again.';
-
 // POST /api/budgets/:budgetId/receipts/:receiptId/lines/:lineNo/product-record
-// - a barcode scanned on this line (barcode identity R2/R4/R5, B1-B5).
+// - a barcode scanned on this line, with or without a capture (barcode
+// identity R2/R4/R5, B1-B5; photo-first capture B.2, P3/P4/P6, D3/D5).
 //
 // Records what the trade item IS and, when the receipt named a merchant and
 // the line prints a usable label, that this merchant's shorthand MEANS it - so
@@ -1880,56 +1817,44 @@ const WITHHELD_BINDING_MESSAGE =
 //
 // EDIT-GATED, and that is the whole of R5's route half: a `view` member of a
 // shared budget gets 403 here from the middleware, before the handler runs.
-// The repository carries the same check inside every statement it issues,
-// because a route gate is one layer and a revoked permission can move between
-// the gate and the write.
+// Every statement the write issues carries the same check inside it, because
+// a route gate is one layer and a revoked permission can move between the
+// gate and the write.
 //
-// The body is the shared product-record contract (`ReceiptProductRecordFacts`),
-// so a name carrying a size, a size with no unit, a fact with no provenance and
-// a GTIN whose check digit does not hold are all refused at the boundary with a
-// message rather than at a constraint with a constraint name.
+// THE BODY IS THE STRICT SHARED REQUEST (`RecordProductScanRequestSchema`):
+// the barcode the decoder read and, for a capture, the photograph as bytes,
+// the held read's id and the values the person confirmed. NO PROVENANCE ON
+// THE WIRE. A body naming `nmSrc` or `sizeSrc` is refused 400 rather than
+// stripped, because a stripped `nmSrc: 'camera_read'` would look like a
+// client that never claimed anything, on the one value that decides what may
+// leave a budget (B10). The server derives every provenance itself, by
+// comparing the confirmed value with the read it held for this photograph.
 //
-// THE PHOTOGRAPH ARRIVES AS BYTES AND THE HANDLER FILES IT (C.5, R11/R13).
-// `storeFrontOfPackagePhoto` is asked on EVERY scan, not only the ones
-// carrying a photograph, because it is also what makes a household member
-// INHERIT one (B6): it answers with the stored path when this barcode already
-// has a photograph the caller can see, so the second member's record points at
-// the object the first member's camera produced instead of asking them to
-// photograph a package that has already been photographed. With nothing stored
-// and nothing in hand it answers null, and the record is written with its photo
-// columns untouched (B8).
-//
-// STORE, THEN RECORD, which is C.2's documented order and the one that fails in
-// the safer direction: a failed record write leaves an unreferenced object under
-// the person's own prefix, while the reverse leaves a record pointing at a
-// photograph that does not exist.
-//
-// AND BETWEEN THE TWO, THE PHOTOGRAPH IS READ (C.7, R12/B11). See
-// `readScannedPackageFront` directly above for which scans pay for a model call
-// and which do not, and `WITHHELD_BINDING_MESSAGE` for what a disagreement
-// does.
+// THE HANDLER IS THIN. The write - lock the held read, derive the provenance,
+// replace the photograph, record, withdraw the typed name if asked, consume the
+// read, all in one transaction - is `recordProductCapture`, documented in
+// `receipt-product-capture.service.ts`. What stays here is the boundary: the
+// gate, the schema, the daily bound on the requests that write BYTES (a
+// capture draws `receipt-product-photo`, the read before it drew
+// `receipt-package-read`; a barcode-only write is unmetered, as scanning a
+// long receipt has always been), and the mapping of each refusal to its
+// status: a line the caller may not write to is 404, a held read that is
+// another's, used, expired or bound to a different photograph is 409 with a
+// message the flow shows beside "take the photo again", and nothing has moved
+// in either case.
 receiptsApp.post(
   '/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/lines/:lineNo{[0-9]+}/product-record',
   requireBudgetAccess('edit'),
-  jsonValidator(RecordProductScanSchema),
+  jsonValidator(RecordProductScanRequestSchema),
   async (c) => {
     const budgetId = c.req.param('budgetId');
     const receiptId = c.req.param('receiptId');
     const lineNo = Number(c.req.param('lineNo'));
     const pgUserId = c.get('pgUserId') as string;
-    const user = c.get('user') as DecodedIdToken;
-    const { photoData, ...facts } = c.req.valid('json');
-    const options = getRepositoryOptions(c);
-    const productRecords = createReceiptProductRecordRepository(options);
+    const request = c.req.valid('json');
 
     try {
-      // The limit is on the requests that WRITE BYTES, not on scanning. A
-      // decode-only scan stays as unmetered as A.5 left it, because a shopper
-      // resolving a long receipt makes one of these per line and the cost of
-      // that is a row; the photograph is the resource worth bounding, and it
-      // is bounded with the receipt upload's own numbers rather than a new
-      // convention invented here.
-      if (photoData) {
+      if (request.capture !== undefined) {
         const rate = await checkRateLimit(
           `receipt-product-photo:${pgUserId}`,
           RATE_LIMITS.RECEIPT_UPLOAD,
@@ -1945,65 +1870,24 @@ receiptsApp.post(
         }
       }
 
-      const stored = await storeFrontOfPackagePhoto({
+      const result = await recordProductCapture({
         pgUserId,
         budgetId,
-        gtin: facts.gtin,
-        rawUpload: photoData
-          ? Buffer.from(photoData.base64, 'base64')
-          : undefined,
-        options,
+        target: { receiptId, lineNo },
+        request,
+        options: getRepositoryOptions(c),
       });
-
-      // ONE MODEL CALL, ON THE ONE SCAN THAT FILED A PHOTOGRAPH (R12).
-      // `uploaded` is true only when THIS call wrote the object, so the read is
-      // paid for exactly once per trade item per owner - never on a decode-only
-      // scan, and never on the household member who inherited the photograph,
-      // whose bytes (if the client sent any) were discarded rather than stored.
-      // The scan's OWN payload goes in as `existing`, which is what makes an
-      // agreeing verdict leave a typed name typed: a field the camera did not
-      // read comes back out carrying the value and provenance it went in with.
-      const assessment =
-        photoData && stored?.uploaded === true
-          ? await readScannedPackageFront({
-              pgUserId,
-              firebaseUid: user.uid,
-              budgetId,
-              receiptId,
-              lineNo,
-              gtin: facts.gtin,
-              imageBase64: photoData.base64,
-              existing: productNameAndSizeOf(facts),
-              options,
-            })
-          : null;
-      if (assessment?.binding === 'withheld') {
-        return c.json(
-          { error: WITHHELD_BINDING_MESSAGE, binding: 'withheld' },
-          409,
-        );
+      if (!result.ok) {
+        return result.refusal === 'read_unusable'
+          ? c.json({ error: CAPTURE_READ_UNUSABLE_MESSAGE }, 409)
+          : c.json({ error: 'Receipt line not found' }, 404);
       }
-
-      const record = await productRecords.recordScan(
-        pgUserId,
-        budgetId,
-        { receiptId, lineNo },
-        {
-          ...facts,
-          ...(assessment !== null && assessment.facts),
-          ...(stored !== null && {
-            photo: stored.photo,
-            photoSrc: stored.photoSrc,
-          }),
-        },
-      );
-      if (!record) return c.json({ error: 'Receipt line not found' }, 404);
       // THE PHOTOGRAPH'S ADDRESS IS NOT PART OF THE ANSWER HERE EITHER (C.7).
       // Under B6 the path this write just stored names ANOTHER member of the
       // household, so returning the record unfiltered handed one person's
       // PostgreSQL id to another - the exact value the sibling read below strips
       // and the ask above refuses to say. See `withoutPhotoObjectPath`.
-      return c.json({ record: withoutPhotoObjectPath(record) });
+      return c.json({ record: withoutPhotoObjectPath(result.record) });
     } catch (error) {
       console.error('[Receipts] Product scan failed:', error);
       return c.json({ error: 'Failed to record the scanned product' }, 500);

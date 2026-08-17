@@ -20,7 +20,13 @@ const candidates = [
   resolve(process.cwd(), 'src/features/receipts/receipts.scss'),
   resolve(process.cwd(), 'apps/mobile/src/features/receipts/receipts.scss'),
 ];
-const scss = readFileSync(candidates.find(existsSync) ?? candidates[0], 'utf8');
+const scssPath = candidates.find(existsSync) ?? candidates[0];
+const scss = readFileSync(scssPath, 'utf8');
+// The token sheet beside it: the shared sizes the rules above bind to.
+const tokens = readFileSync(
+  scssPath.replace(/receipts\.scss$/, 'receipts-tokens.scss'),
+  'utf8',
+);
 
 function block(selector: string): string {
   const start = scss.indexOf(`${selector} {`);
@@ -46,15 +52,39 @@ it('drops the retired left-list styles and carries the unified card styles', () 
   expect(scss).toContain('.receipt-line-items');
 });
 
-// The read-mode line-row thumbnail (barcode identity D.2, R17). Styles are not
-// rendered in unit tests, so the two properties that decide whether this list
-// stays usable - how tall the picture is, and whether its empty slot names a
-// colour of its own - are asserted on the stylesheet source, the same way the
-// sticky card above is.
-it('sizes the read-mode line thumbnail to the row, and colours it from the theme (D.2, R17)', () => {
+// The read-mode product row and its thumbnail (barcode identity D.2, R17;
+// photo-first capture P13, D9). Styles are not rendered in unit tests, so the
+// sizes that decide the list's shape - the 48px picture, the 56px two-line row
+// - and whether the empty slot names a colour of its own are asserted on the
+// stylesheet source, the same way the sticky card above is.
+it('pins the product row to a 48px thumbnail in a 56px two-line row (P13, D9)', () => {
+  // The tokens themselves, so a drift in either is a red here rather than a
+  // list that quietly grew or shrank.
+  expect(tokens).toMatch(/^\$r-line-thumb: 48px;$/m);
+  expect(tokens).toMatch(/^\$r-line-row: 56px;$/m);
+  // The row binds to the row token, and only the rows that ARE one product
+  // (the `--product` modifier) take the height: a heading over member rows and
+  // a reduction keep the single-line shape and carry no slot.
+  // One rule for both product shapes (the head that IS the row, and a member
+  // row), so they cannot drift apart.
+  expect(scss).toContain(
+    '.receipt-line-items__viewhead--product,\n.receipt-line-items__viewline--product {',
+  );
+  const productRow = block('.receipt-line-items__viewline--product');
+  expect(productRow).toContain('min-height: $r-line-row');
+  expect(productRow).toContain('align-items: center');
+  // The thumbnail's button is a pointer shortcut inside the row: reset to the
+  // picture it holds, so the shared outline below is the only frame.
+  const btn = block('.receipt-line-items__thumb-btn');
+  expect(btn).toContain('border: none');
+  expect(btn).toContain('background: transparent');
+  expect(btn).toContain('padding: 0');
+});
+
+it('sizes the read-mode line thumbnail from the shared token, and colours it from the theme (D.2, R17)', () => {
   const thumb = block('.receipt-line-items__thumb');
-  // Sized from the shared token, never from $r-control-height: at 44px the
-  // picture would set every read row's height instead of riding it.
+  // Sized from the shared token, never from $r-control-height: the row's own
+  // two lines of text and the picture must agree on one height.
   expect(thumb).toContain('width: $r-line-thumb');
   expect(thumb).toContain('height: $r-line-thumb');
   expect(thumb).not.toContain('$r-control-height');
@@ -76,10 +106,10 @@ it('sizes the read-mode line thumbnail to the row, and colours it from the theme
   expect(empty).not.toMatch(/--ion-color-step-/);
 });
 
-// A read row is as tall as its leading thumbnail, so without a gap between the
-// head and its member rows the pictures stack edge to edge - the exact defect
-// the screenshot of D.2 showed. Styles are not rendered in unit tests, so the
-// gap is asserted on the source like the rules above.
+// A product row is as tall as its leading thumbnail, so without a gap between
+// the head and its member rows the pictures stack edge to edge - the exact
+// defect the screenshot of D.2 showed. Styles are not rendered in unit tests,
+// so the gap is asserted on the source like the rules above.
 it('separates the read rows inside a group, so stacked thumbnails never touch (D.2, R17)', () => {
   const viewRow = block('.receipt-line-items__row--view');
   expect(viewRow).toContain('flex-direction: column');
@@ -112,4 +142,23 @@ it('gives the guess mark the quiet icon treatment, from the theme (D.6, R16)', (
   // default light mode, which would void the whole declaration).
   expect(guess).not.toMatch(/#[0-9a-f]{3}/i);
   expect(guess).not.toMatch(/--ion-color-step-/);
+});
+
+// The item details dialog (photo-first capture P14): the photo is the focal
+// point and takes the dialog's width; the dialog is read-only, so its styles
+// carry no input rule. Asserted on the source like the rules above.
+it('gives the item details dialog a full-width photo from the theme (P14)', () => {
+  const photo = block('.receipt-item-details__photo');
+  expect(photo).toContain('width: 100%');
+  expect(photo).toContain('object-fit: contain');
+  // Theme variables only: no hex, no --ion-color-step-N.
+  expect(photo).toContain('var(--ion-color-medium-rgb)');
+  expect(photo).not.toMatch(/#[0-9a-f]{3}/i);
+  expect(photo).not.toMatch(/--ion-color-step-/);
+  // No rule (a horizontal line) separates the dialog's rows or sections.
+  const start = scss.indexOf('.receipt-item-details__photo-frame {');
+  const end = scss.indexOf('.receipt-item-details__actions {');
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  expect(scss.slice(start, end)).not.toMatch(/border-(top|bottom)/);
 });

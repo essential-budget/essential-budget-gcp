@@ -129,7 +129,7 @@ vi.mock('@ionic/react', () => ({
     <div data-testid={rest['data-testid']}>{children}</div>
   ),
   IonLabel: ({ children }: any) => <span>{children}</span>,
-  // The two the provenance view reaches through StandardModalLayout. Nothing
+  // The two the item details dialog reaches through StandardModalLayout. Nothing
   // else in this column renders a modal (the event picker is stubbed above), so
   // these are additive: no existing test's tree changes shape.
   IonModal: ({ children, isOpen }: any) =>
@@ -2071,24 +2071,28 @@ it('shows the photograph the lifted view resolved for a line (D.7, R17)', () => 
     />,
   );
 
-  // The line a scan photographed shows its picture...
+  // The line a scan photographed shows its picture inside its slot...
   const photo = screen.getByTestId('line-thumb-group-l-2');
-  expect(photo.tagName).toBe('IMG');
-  expect(photo.getAttribute('src')).toBe('blob:mystery-front.jpg');
+  const img = photo.querySelector('img');
+  expect(img).not.toBeNull();
+  expect(img!.getAttribute('src')).toBe('blob:mystery-front.jpg');
   // ...and the line nothing was stored for keeps its empty slot, so both names
   // still start at one left edge (R17).
-  expect(screen.getByTestId('line-thumb-group-l-1').tagName).not.toBe('IMG');
+  expect(
+    screen.getByTestId('line-thumb-group-l-1').querySelector('img'),
+  ).toBeNull();
   expect(screen.getAllByTestId(/^line-thumb-/)).toHaveLength(2);
 });
 
 // ---------------------------------------------------------------------------
-// The trade-item record reaches the rendered provenance view (D.8; C.5/D.3, R18)
+// The trade-item record reaches the rendered item details dialog (D.8; C.5/D.3,
+// R18; photo-first capture P14)
 //
 // D.3 built the view and its vocabulary, and D.8 lifted the records as far as
 // the view model. This column is the only thing between them, which is where a
 // pass-through gets silently dropped - and this is the fourth slice at this
-// seam, so it is asserted from HERE, through the REAL card and the REAL
-// provenance view, on the WORD a shopper reads. Handing the card the prop
+// seam, so it is asserted from HERE, through the REAL card and the REAL item
+// details dialog, on the WORD a shopper reads. Handing the card the prop
 // directly is what the card's own test already does.
 // ---------------------------------------------------------------------------
 
@@ -2128,22 +2132,22 @@ it('says Scanned for the line the lifted view carried a record for (D.8, R18)', 
 
   // The scanned line: a decoder read the code and a camera read the name, and
   // both say so in the one word a shopper reads.
-  fireEvent.click(screen.getByRole('button', { name: 'Where Milk came from' }));
-  expect(screen.getByTestId('provenance-origin-name').textContent).toBe(
+  fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }));
+  expect(screen.getByTestId('item-details-origin-name').textContent).toBe(
     'Scanned',
   );
-  expect(screen.getByTestId('provenance-origin-code').textContent).toBe(
+  expect(screen.getByTestId('item-details-origin-code').textContent).toBe(
     'Scanned',
   );
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
   // And the line nothing was scanned on still reads honestly: no record means
   // the parse's read of a photograph nobody has confirmed.
-  fireEvent.click(screen.getByRole('button', { name: 'Where Tuna came from' }));
-  expect(screen.getByTestId('provenance-origin-name').textContent).toBe(
+  fireEvent.click(screen.getByRole('button', { name: 'Details for Tuna' }));
+  expect(screen.getByTestId('item-details-origin-name').textContent).toBe(
     'Guessed',
   );
-  expect(screen.queryByTestId('provenance-origin-code')).toBeNull();
+  expect(screen.queryByTestId('item-details-origin-code')).toBeNull();
 });
 
 it('renders every row unmarked when the detail ranked nothing (D.6)', () => {
@@ -2167,4 +2171,64 @@ it('renders every row unmarked when the detail ranked nothing (D.6)', () => {
   );
   expect(screen.queryByTestId('scan-hint')).toBeNull();
   expect(screen.getAllByTestId(/^line-group-/)).toHaveLength(2);
+});
+
+// ---------------------------------------------------------------------------
+// The scan wiring reaches the card (barcode identity C.5; photo-first capture
+// D.1, P12/P14). This column is the only thing between the page's `scan` and
+// the card, so this is where the arm-then-tap flow and the dialog's Scan again
+// either work or are silently dropped. The card is not mocked here.
+// ---------------------------------------------------------------------------
+
+it("forwards the scan wiring to the card: the armed tap and the dialog's Scan again both reach it (D.1, P12, P14)", async () => {
+  setProposal({
+    receiptId: 'r-1',
+    buckets: [],
+    needsMapping: [],
+    totals: { attributed: 0 },
+    canConfirm: false,
+  });
+  const scan = {
+    onScan: vi.fn(async () => [SCANNED_RECORD.gtin]),
+    onResolved: vi.fn(),
+  };
+  render(
+    <ReceiptAssociation
+      budgetId="b-1"
+      receiptId="r-1"
+      editing={false}
+      lineItems={{
+        ...lineItemsView([
+          detailLine({
+            id: 'l-1',
+            line: 1,
+            nm: 'Milk',
+            raw: 'GV MLK',
+            tot: 399,
+          }),
+        ]),
+        productByLineId: new Map([['l-1', SCANNED_RECORD]]),
+      }}
+      scan={scan}
+    />,
+  );
+  // The armed tap: the session is opened for the row, expecting the barcode
+  // its record holds, and what it read resolves to the row's line.
+  fireEvent.click(screen.getByTestId('scan-item'));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Milk' }));
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
+  expect(scan.onScan).toHaveBeenLastCalledWith({
+    expectedGtin: SCANNED_RECORD.gtin,
+  });
+  expect(scan.onResolved).toHaveBeenLastCalledWith(SCANNED_RECORD.gtin, [
+    'l-1',
+  ]);
+  // The dialog's Scan again: the same session, for the same row.
+  fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(2));
+  expect(scan.onScan).toHaveBeenCalledTimes(2);
+  expect(scan.onScan).toHaveBeenLastCalledWith({
+    expectedGtin: SCANNED_RECORD.gtin,
+  });
 });

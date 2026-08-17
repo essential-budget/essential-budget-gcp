@@ -502,10 +502,15 @@ export function toReceiptIdentityLines(value: unknown): ReceiptIdentityLine[] {
 //
 // Pure, like the rest of this module: the repository does the I/O.
 
-/** One printed line, reduced to what a pairing lookup reads. */
-export interface PairableLine {
-  lineNo: number;
+/** What the pairing KEY is derived from: the printed text, and nothing else. */
+export interface PairingKeySource {
   /** The line as the register printed it; the only identity most lines carry. */
+  rawText?: string | null;
+}
+
+/** One printed line, reduced to what a pairing lookup reads and resolves to. */
+export interface PairableLine extends PairingKeySource {
+  lineNo: number;
   rawText: string | null;
 }
 
@@ -548,7 +553,7 @@ export interface ProductPairingQuery {
  * is no key at all, which `usableKeyPart` already says.
  */
 export function productPairingQuery(
-  lines: readonly PairableLine[],
+  lines: readonly PairingKeySource[],
   merchant: string | null,
 ): ProductPairingQuery {
   const merchantKey = usableKeyPart(normalizeMerchantString(merchant));

@@ -1,0 +1,170 @@
+// The photo-first package capture (photo-first capture C.2; P8, P11; D10).
+//
+// Every layer here is drawn INSIDE the camera's preview container, over the
+// running <video>, which is what keeps the stream open and the element mounted
+// through every step (P11). The camera surface is the one place in the app
+// that is always black behind white controls (`ReceiptCameraModal.scss`), so
+// the pills and the still keep its convention; the confirm panel is a page of
+// the app drawn over it (D10) and reads the theme's own surfaces and text ramp.
+@import '@/features/receipts/receipts-tokens.scss';
+
+.receipt-package-capture {
+  position: absolute;
+  inset: 0;
+  // The layer only routes taps to its own controls; the preview underneath
+  // keeps tap-to-focus for the rest of the frame.
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+
+  .receipt-camera__hint,
+  .receipt-camera__sweep-count {
+    pointer-events: none;
+  }
+}
+
+// The still under review, over the live preview: the same contain-fit as the
+// video, so what the person accepted is what was photographed.
+.receipt-package-capture__still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.receipt-package-capture__still--dim {
+  opacity: 0.45;
+}
+
+// The read in progress: the dimmed still and one spinner over it.
+.receipt-package-capture__reading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+
+  ion-spinner {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    --color: #fff;
+  }
+}
+
+// One pill, three places: beside the shutter (start / end) or where the
+// shutter would be (center). The same shape as the sweep's Done pill.
+.receipt-package-capture__pill {
+  position: absolute;
+  bottom: 40px;
+  min-width: 0;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #000;
+  font-size: $r-text-body;
+  font-weight: $r-weight-medium;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.receipt-package-capture__pill--start {
+  left: $r-space-4;
+}
+
+.receipt-package-capture__pill--end {
+  right: $r-space-4;
+}
+
+.receipt-package-capture__pill--center {
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  min-width: 120px;
+  padding: 14px 28px;
+  font-size: 1rem;
+}
+
+// The review's Use photo / Retake, at the foot of the still.
+.receipt-package-capture__actions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: $r-space-4;
+  padding: $r-space-2 $r-space-4 calc(env(safe-area-inset-bottom, 0) + 16px);
+}
+
+// The confirm step: its own scrolling page over the still-mounted preview
+// (D10). Three fields and a keyboard do not fit over a live preview, so this
+// is opaque and scrolls on its own; the preview keeps running underneath, and
+// the barcode step that follows finds it exactly where it was.
+.receipt-package-capture__confirm {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  background: var(--ion-background-color);
+  color: var(--ion-text-color);
+  padding: calc(env(safe-area-inset-top, 0) + 56px) 0
+    calc(env(safe-area-inset-bottom, 0) + 16px);
+}
+
+.receipt-package-capture__confirm-photo {
+  display: block;
+  width: calc(100% - #{$r-space-4 * 2});
+  max-height: 32vh;
+  margin: 0 $r-space-4;
+  object-fit: contain;
+  border-radius: $r-radius;
+  background: rgba(var(--ion-color-medium-rgb), 0.08);
+}
+
+.receipt-package-capture__title {
+  margin: $r-space-4 $r-space-4 0;
+  font-size: $r-text-strong;
+  font-weight: $r-weight-medium;
+  color: var(--eb-theme-text, var(--ion-text-color));
+}
+
+.receipt-package-capture__lead {
+  margin: $r-space-1 $r-space-4 0;
+  font-size: $r-text-sub;
+  color: var(--eb-theme-text-muted, var(--ion-color-medium));
+}
+
+.receipt-package-capture__form {
+  ion-select {
+    max-width: 40%;
+  }
+}
+
+.receipt-package-capture__confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: $r-space-3;
+  padding: $r-space-2 $r-space-4 0;
+}
+
+// The unit picker's popover. Ionic appends every overlay to ion-app and sets
+// its z-index INLINE (20000 plus the overlay's index), and the camera sits at
+// 100000 so it clears every modal it can be opened from; left alone, the
+// popover opens BEHIND the camera and the picker looks dead. Inline beats a
+// class, so this has to be important, and the class reaches only this popover
+// (set through the select's interfaceOptions).
+ion-popover.receipt-package-capture__unit-popover {
+  z-index: 100001 !important;
+}

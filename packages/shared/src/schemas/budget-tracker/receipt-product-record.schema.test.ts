@@ -5,6 +5,9 @@ import {
   PRODUCT_NAME_SIZE_MESSAGE,
   PRODUCT_SIZE_PAIR_MESSAGE,
   PROVENANCE_WITHOUT_FACT_MESSAGE,
+  PackageReadFactsSchema,
+  PackageReadResultSchema,
+  ProductCaptureSchema,
   ProductSizeSchema,
   ReceiptFactProvenanceSchema,
   ReceiptGtinProvenanceSchema,
@@ -12,9 +15,14 @@ import {
   ReceiptPhotoProvenanceSchema,
   ReceiptProductRecordFactsSchema,
   ReceiptProductRecordSchema,
+  RecordProductScanRequestSchema,
+  ScannedProductPhotoSchema,
   productNameCarriesSize,
   productNameSchema,
+  type PackageReadFacts,
+  type ProductCapture,
   type ReceiptProductRecordFacts,
+  type RecordProductScanRequest,
 } from './receipt-product-record.schema';
 import {
   RECEIPT_PACK_ALIASES,
@@ -538,5 +546,416 @@ describe('a stored record names its owner (R2)', () => {
         own: 'budget',
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("the record read carries the photograph's version (photo-first P4)", () => {
+  const record = (over: Record<string, unknown> = {}) => ({
+    ...facts({ nm: 'Coke', nmSrc: 'typed' }),
+    id: 'rec-1',
+    own: 'user',
+    ...over,
+  });
+
+  it('carries photoVer as a string, and lets a read leave it null or absent', () => {
+    // A capture REPLACES the photograph at the same derived path, and the photo
+    // route serves that path with a day-long immutable cache, so the version
+    // is what the client appends as `?v=` to make the URL change when the
+    // bytes do. A record with no photograph has nothing to version.
+    const versioned = ReceiptProductRecordSchema.safeParse(
+      record({ photoVer: '2026-08-16T12:00:00.000Z' }),
+    );
+    expect(versioned.success).toBe(true);
+    if (versioned.success) {
+      expect(versioned.data.photoVer).toBe('2026-08-16T12:00:00.000Z');
+    }
+    expect(
+      ReceiptProductRecordSchema.safeParse(record({ photoVer: null })).success,
+    ).toBe(true);
+    const absent = ReceiptProductRecordSchema.safeParse(record());
+    expect(absent.success).toBe(true);
+    if (absent.success) expect(absent.data.photoVer).toBeUndefined();
+    // A version is a string the client puts in a URL, not a number or a date
+    // object: either would be serialised by whichever caller got there first.
+    expect(
+      ReceiptProductRecordSchema.safeParse(record({ photoVer: 1723809600 }))
+        .success,
+    ).toBe(false);
+  });
+});
+
+/**
+ * The photo-first capture contract (A.2). The one rule that matters most here
+ * is the one that is easy to lose silently: the client can name NO provenance
+ * for a name or a size, and "cannot" has to mean refused, not stripped -
+ * `z.object` drops an unknown key by default, and a dropped `nmSrc:
+ * 'camera_read'` would look exactly like a client that never claimed anything.
+ */
+const PHOTO = { mimeType: 'image/jpeg', base64: 'a'.repeat(120) } as const;
+const READ_ID = '3f2b0f4e-6a2c-4a4e-9a1e-0f5c1c1a2b3c';
+
+describe('the photograph on the wire (ScannedProductPhotoSchema)', () => {
+  it('is bytes and a type the app can decode, within the field guard', () => {
+    expect(ScannedProductPhotoSchema.safeParse(PHOTO).success).toBe(true);
+    for (const mimeType of ['image/png', 'image/webp', 'image/heic']) {
+      expect(
+        ScannedProductPhotoSchema.safeParse({ ...PHOTO, mimeType }).success,
+      ).toBe(true);
+    }
+    expect(
+      ScannedProductPhotoSchema.safeParse({ ...PHOTO, mimeType: 'image/gif' })
+        .success,
+    ).toBe(false);
+    // Under the security middleware's 2MB body cap, so an oversized field is
+    // refused with a message rather than a severed connection; and a payload
+    // too small to be a picture is not one.
+    expect(
+      ScannedProductPhotoSchema.safeParse({ ...PHOTO, base64: 'a'.repeat(99) })
+        .success,
+    ).toBe(false);
+    expect(
+      ScannedProductPhotoSchema.safeParse({
+        ...PHOTO,
+        base64: 'a'.repeat(1_900_001),
+      }).success,
+    ).toBe(false);
+  });
+
+  it('never carries an object path', () => {
+    // A client that could name a path could name somebody else's; the server
+    // derives the location from values the client does not hold.
+    const parsed = ScannedProductPhotoSchema.safeParse({
+      ...PHOTO,
+      photo: 'receipts/u1/front.jpg',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect('photo' in parsed.data).toBe(false);
+  });
+});
+
+describe('the held read on the wire (PackageReadFactsSchema, PackageReadResultSchema)', () => {
+  it('is four nullable facts, every one present, in the shape the record stores', () => {
+    const read = PackageReadFactsSchema.parse({
+      nm: 'Sabra Roasted Pine Nut Hummus',
+      sizeQuantity: 10,
+      sizeUnit: 'oz',
+      packCount: null,
+    });
+    expect(read).toEqual({
+      nm: 'Sabra Roasted Pine Nut Hummus',
+      sizeQuantity: 10,
+      sizeUnit: 'oz',
+      packCount: null,
+    });
+    // The parse stub's answer, and a real read of a package the model could
+    // not read: a row of nulls is still a read, and it is what lets the write
+    // tell "the model saw no name and the person typed one" from "the model
+    // read this name and the person kept it".
+    const nothing = PackageReadFactsSchema.parse({
+      nm: null,
+      sizeQuantity: null,
+      sizeUnit: null,
+      packCount: null,
+    });
+    expect(nothing).toEqual({
+      nm: null,
+      sizeQuantity: null,
+      sizeUnit: null,
+      packCount: null,
+    });
+    // Nullable, not optional: an absent fact is not "the model read nothing",
+    // it is a caller that dropped the field, and the comparison downstream
+    // needs like with like.
+    expect(
+      PackageReadFactsSchema.safeParse({ nm: null, sizeQuantity: null })
+        .success,
+    ).toBe(false);
+  });
+
+  it("holds the facts to the record's own rules", () => {
+    const base = {
+      nm: null,
+      sizeQuantity: null,
+      sizeUnit: null,
+      packCount: null,
+    };
+    // A name with a size in it, a half-size, a count as a unit, a pack of one:
+    // the same refusals a record write makes, so a held read can equal the
+    // record it becomes.
+    expect(
+      PackageReadFactsSchema.safeParse({ ...base, nm: 'Sabra Hummus 10 oz' })
+        .success,
+    ).toBe(false);
+    const half = PackageReadFactsSchema.safeParse({
+      ...base,
+      sizeQuantity: 10,
+    });
+    expect(half.success).toBe(false);
+    if (!half.success) {
+      expect(half.error.issues[0]?.message).toBe(PRODUCT_SIZE_PAIR_MESSAGE);
+    }
+    expect(
+      PackageReadFactsSchema.safeParse({
+        ...base,
+        sizeQuantity: 12,
+        sizeUnit: 'ct',
+      }).success,
+    ).toBe(false);
+    expect(
+      PackageReadFactsSchema.safeParse({ ...base, packCount: 1 }).success,
+    ).toBe(false);
+    expect(
+      PackageReadFactsSchema.safeParse({ ...base, packCount: 12 }).success,
+    ).toBe(true);
+  });
+
+  it('is the shape the held-read repository holds (one definition)', () => {
+    // A compile-time assertion, proved at runtime by the parse: the backend's
+    // `HeldPackageRead.facts` is THIS type, so the row, the wire and the
+    // write's comparison cannot drift into three shapes.
+    const held: PackageReadFacts = {
+      nm: 'Coke',
+      sizeQuantity: 2,
+      sizeUnit: 'l',
+      packCount: null,
+    };
+    expect(PackageReadFactsSchema.parse(held)).toEqual(held);
+  });
+
+  it('answers with the read id, the facts and when the read expires', () => {
+    const parsed = PackageReadResultSchema.safeParse({
+      readId: READ_ID,
+      facts: { nm: null, sizeQuantity: null, sizeUnit: null, packCount: null },
+      expiresAt: '2026-08-16T13:00:00.000Z',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.readId).toBe(READ_ID);
+    // The id is the row's uuid and nothing else, and the expiry is an instant
+    // the client can compare with its clock, not a free string.
+    expect(
+      PackageReadResultSchema.safeParse({
+        readId: 'read-1',
+        facts: {
+          nm: null,
+          sizeQuantity: null,
+          sizeUnit: null,
+          packCount: null,
+        },
+        expiresAt: '2026-08-16T13:00:00.000Z',
+      }).success,
+    ).toBe(false);
+    expect(
+      PackageReadResultSchema.safeParse({
+        readId: READ_ID,
+        facts: {
+          nm: null,
+          sizeQuantity: null,
+          sizeUnit: null,
+          packCount: null,
+        },
+        expiresAt: 'in an hour',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('the capture a write may carry (ProductCaptureSchema, P3/D14)', () => {
+  const capture = (over: Record<string, unknown> = {}) => ({
+    photoData: PHOTO,
+    readId: READ_ID,
+    nm: 'Sabra Roasted Pine Nut Hummus',
+    sizeQuantity: 10,
+    sizeUnit: 'oz',
+    packCount: 2,
+    ...over,
+  });
+
+  it('parses a confirmed capture, and one with no readId (the read failed)', () => {
+    const full = ProductCaptureSchema.safeParse(capture());
+    expect(full.success).toBe(true);
+    if (full.success) {
+      expect(full.data.readId).toBe(READ_ID);
+      expect(full.data.nm).toBe('Sabra Roasted Pine Nut Hummus');
+    }
+    // "Continue without details": the photograph is still stored and every
+    // value the person confirmed is typed. `readId` is what a client omits;
+    // it cannot gain camera_read by omitting it, so it need not be required.
+    const { readId: _dropped, ...noRead } = capture();
+    const parsed = ProductCaptureSchema.safeParse(noRead);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.readId).toBeUndefined();
+    // And the photograph alone is a capture: a person who confirmed nothing.
+    expect(ProductCaptureSchema.safeParse({ photoData: PHOTO }).success).toBe(
+      true,
+    );
+  });
+
+  it('REFUSES a capture that names a provenance (strict, not stripped)', () => {
+    // THE rule of this contract. `z.object` strips an unknown key, and a
+    // stripped `nmSrc: 'camera_read'` would look like a client that never
+    // claimed anything - which is how a typed value would leak into the
+    // community pool as a machine-read one (B10). So the claim is refused.
+    for (const claim of [
+      { nmSrc: 'camera_read' },
+      { nmSrc: 'typed' },
+      { sizeSrc: 'camera_read' },
+      { photoSrc: 'camera_read' },
+      { photo: 'receipts/u1/front.jpg' },
+    ]) {
+      const parsed = ProductCaptureSchema.safeParse(capture(claim));
+      expect(parsed.success, JSON.stringify(claim)).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues[0]?.code).toBe('unrecognized_keys');
+      }
+    }
+  });
+
+  it('requires the photograph', () => {
+    // A capture IS a photograph plus what was read off it; without one there
+    // is nothing to hold a read against, and the barcode-only write is the
+    // request with no capture at all, not a capture with no photo.
+    const { photoData: _none, ...withoutPhoto } = capture();
+    expect(ProductCaptureSchema.safeParse(withoutPhoto).success).toBe(false);
+  });
+
+  it("runs the record's own rules on what the person confirmed (D14)", () => {
+    // A name carrying a size is refused with the shared message: this is what
+    // the confirm step shows inline before Next.
+    const sized = ProductCaptureSchema.safeParse(
+      capture({ nm: 'Sabra Hummus 10 oz' }),
+    );
+    expect(sized.success).toBe(false);
+    if (!sized.success) {
+      expect(sized.error.issues[0]?.path).toEqual(['nm']);
+      expect(sized.error.issues[0]?.message).toBe(PRODUCT_NAME_SIZE_MESSAGE);
+    }
+    expect(ProductCaptureSchema.safeParse(capture({ nm: '  ' })).success).toBe(
+      false,
+    );
+    // A quantity and its unit come together; a count is the pack count and
+    // never a unit; a pack is at least two; the unit is a canonical token,
+    // never a label ("fl oz" is what the select SHOWS, `floz` is what it sends).
+    const half = ProductCaptureSchema.safeParse(
+      capture({ sizeUnit: undefined }),
+    );
+    expect(half.success).toBe(false);
+    if (!half.success) {
+      expect(half.error.issues[0]?.message).toBe(PRODUCT_SIZE_PAIR_MESSAGE);
+    }
+    expect(
+      ProductCaptureSchema.safeParse(capture({ sizeUnit: 'ct' })).success,
+    ).toBe(false);
+    expect(
+      ProductCaptureSchema.safeParse(capture({ sizeUnit: 'fl oz' })).success,
+    ).toBe(false);
+    expect(
+      ProductCaptureSchema.safeParse(capture({ sizeUnit: 'floz' })).success,
+    ).toBe(true);
+    expect(
+      ProductCaptureSchema.safeParse(capture({ packCount: 1 })).success,
+    ).toBe(false);
+    expect(
+      ProductCaptureSchema.safeParse(capture({ packCount: 2.5 })).success,
+    ).toBe(false);
+    // The read id is the held row's uuid, not any string.
+    expect(
+      ProductCaptureSchema.safeParse(capture({ readId: 'read-1' })).success,
+    ).toBe(false);
+  });
+
+  it('carries no null for a confirmed value: a value is sent or it is not', () => {
+    // An absent value is "not written, the record keeps what it holds". A null
+    // would need a second meaning, and the flow has none to give it.
+    for (const field of ['nm', 'sizeQuantity', 'sizeUnit', 'packCount']) {
+      expect(
+        ProductCaptureSchema.safeParse(capture({ [field]: null })).success,
+        field,
+      ).toBe(false);
+    }
+  });
+});
+
+describe('the write request (RecordProductScanRequestSchema, P3/P4/P6)', () => {
+  const request = (over: Record<string, unknown> = {}) => ({
+    gtin: GTIN,
+    gtinSrc: 'decoder_verified',
+    ...over,
+  });
+
+  it('is a barcode with or without a capture, and an optional replace flag', () => {
+    // Barcode only (D2): identity and the pairing, nothing else.
+    const bare = RecordProductScanRequestSchema.safeParse(request());
+    expect(bare.success).toBe(true);
+    if (bare.success) {
+      expect(bare.data.capture).toBeUndefined();
+      expect(bare.data.replaceLineName).toBeUndefined();
+    }
+    const withCapture = RecordProductScanRequestSchema.safeParse(
+      request({
+        capture: { photoData: PHOTO, readId: READ_ID, nm: 'Coke' },
+        replaceLineName: true,
+      }),
+    );
+    expect(withCapture.success).toBe(true);
+    if (withCapture.success) {
+      expect(withCapture.data.capture?.nm).toBe('Coke');
+      expect(withCapture.data.replaceLineName).toBe(true);
+    }
+    expect(
+      RecordProductScanRequestSchema.safeParse(
+        request({ replaceLineName: 'yes' }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it('takes the key only from a decoder, canonical and check-digit valid', () => {
+    // The capture flow's barcode step IS the live decoder; a typed or a
+    // remembered key has no way in through this request.
+    for (const gtinSrc of ['typed', 'remembered', 'camera_read']) {
+      expect(
+        RecordProductScanRequestSchema.safeParse(request({ gtinSrc })).success,
+        gtinSrc,
+      ).toBe(false);
+    }
+    expect(
+      RecordProductScanRequestSchema.safeParse(
+        request({ gtin: '049000028911' }),
+      ).success,
+    ).toBe(false);
+    expect(
+      RecordProductScanRequestSchema.safeParse(
+        request({ gtin: '00049000082911' }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it('REFUSES a provenance at the top level too, and any facts outside the capture', () => {
+    // The old request carried the record's facts and their origins flat; the
+    // new one carries facts only inside `capture`, and an origin nowhere.
+    // Strict at both levels, so neither spelling of the claim survives.
+    for (const stray of [
+      { nmSrc: 'camera_read' },
+      { sizeSrc: 'typed' },
+      { nm: 'Coke' },
+      { photoData: PHOTO },
+      { capture: { photoData: PHOTO, nmSrc: 'camera_read' } },
+    ]) {
+      const parsed = RecordProductScanRequestSchema.safeParse(request(stray));
+      expect(parsed.success, JSON.stringify(stray)).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues[0]?.code).toBe('unrecognized_keys');
+      }
+    }
+  });
+
+  it('is the type the client sends and the route validates', () => {
+    // Compile-time: the inferred types are what C.2 and B.2 pass around.
+    const capture: ProductCapture = { photoData: PHOTO, nm: 'Coke' };
+    const body: RecordProductScanRequest = {
+      gtin: GTIN,
+      gtinSrc: 'decoder_verified',
+      capture,
+    };
+    expect(RecordProductScanRequestSchema.parse(body)).toEqual(body);
   });
 });

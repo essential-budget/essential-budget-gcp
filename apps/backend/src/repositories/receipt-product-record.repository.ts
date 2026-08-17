@@ -12,6 +12,7 @@ import {
   productPairingQuery,
   type PairableLine,
   type PairedProductRow,
+  type PairingKeySource,
 } from '../services/receipt-product-identity';
 
 /**
@@ -92,6 +93,14 @@ interface ProductRecordRow {
   size_provenance: string | null;
   photo_object_path: string | null;
   photo_provenance: string | null;
+  /**
+   * The row's clock, bumped by every write that touches it. It is what the
+   * photograph's version is read from (photo-first capture B.2, P4): a
+   * capture REPLACES the owner's photograph at the same derived path, so the
+   * bytes at one address change, and the client needs a value that changes
+   * with them to defeat the photo route's day-long cache.
+   */
+  updated_at: Date;
 }
 
 /** A pairing row joined to the trade item it resolves to. */
@@ -103,7 +112,19 @@ interface PairedProductRecordRow extends ProductRecordRow {
 /** The line a scan was made on, and the merchant that printed it. */
 interface ScannedLineRow {
   raw_text: string | null;
+  upc: string | null;
   merchant_normalized: string | null;
+}
+
+/**
+ * The line a scan is being recorded on, as the write path reads it (photo-
+ * first capture B.2): the printed text and code the two name-memory keys are
+ * derived from, and the receipt's merchant that scopes the label key.
+ */
+export interface ScannedLine {
+  rawText: string | null;
+  upc: string | null;
+  merchant: string | null;
 }
 
 /**
@@ -135,6 +156,12 @@ function toApiFormat(row: ProductRecordRow): ReceiptProductRecord {
     ...(row.photo_object_path !== null && {
       photo: row.photo_object_path,
       photoSrc: row.photo_provenance as ReceiptProductRecord['photoSrc'],
+      // The photograph's version (P4, representation decision 4): the row's
+      // `updated_at`, which every capture write bumps. The client appends it
+      // to the photo URL as `?v=`, so a replaced photograph at the same path
+      // shows at once instead of after the route's day-long cache. A record
+      // with no photograph has nothing to version.
+      photoVer: row.updated_at.toISOString(),
     }),
   };
 }
@@ -198,19 +225,7 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
       // the statement itself, so this cannot read a line the caller may not
       // write; it does NOT authorize the writes below, which carry their own
       // check for exactly the reason a check-then-act is forbidden here.
-      const [line] = await this.sqlClient<[ScannedLineRow | undefined]>`
-        SELECT rli.raw_text, r.merchant_normalized
-        FROM receipt_line_items rli
-        INNER JOIN receipts r
-          ON r.id = rli.receipt_id AND r.budget_id = rli.budget_id
-        INNER JOIN budget_access ba ON ba.budget_id = rli.budget_id
-        WHERE rli.receipt_id = ${target.receiptId}::uuid
-          AND rli.budget_id = ${budgetId}::uuid
-          AND rli.line_no = ${target.lineNo}
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-          AND ba.permission IN ('edit', 'owner')
-      `;
+      const line = await this.findScannedLine(pgUserId, budgetId, target);
       if (!line) return null;
 
       const [mine] = await this.upsertRecord(
@@ -227,10 +242,7 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
         ...size,
       });
 
-      const label = productPairingQuery(
-        [{ lineNo: target.lineNo, rawText: line.raw_text }],
-        line.merchant_normalized,
-      );
+      const label = productPairingQuery([line], line.merchant);
       if (label.merchant !== null && label.labels[0] !== undefined) {
         await this.upsertPairing(
           pgUserId,
@@ -256,6 +268,92 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
   }
 
   /**
+   * Bump the clock of every OTHER record that points at the caller's own
+   * photograph of this trade item (D-090; P4's household clause).
+   *
+   * `photoVer` is a record row's `updated_at`, and the pairing read resolves
+   * the person's own row before the budget's. A household member who scanned
+   * Barcode only earlier therefore holds a row of their OWN that INHERITED the
+   * photographer's object (B6), and its clock is what their `?v=` carries.
+   * When the photographer REPLACES the object the bytes change under an
+   * address that row still names, but its clock does not move, so the
+   * member's browser keeps the old thumbnail for the cache's whole day. This
+   * moves it. The capture write calls it only after an upload actually
+   * happened; an inherited or unchanged object bumps nobody.
+   *
+   * SCOPED BY THE CALLER'S OWN ROW, not by a path the caller supplies: the
+   * anchor is `mine`, the caller's user-owned record of this GTIN, and the
+   * rows touched are exactly those sharing ITS `photo_object_path`. A caller
+   * can therefore only ever move the clock of rows that point at their own
+   * object, and moves nothing else on them. No budget check applies because
+   * no budget's data is read or changed: the rows are the caller's object's
+   * inheritors wherever they sit, and the one column that changes is a cache
+   * version. Keyed on `gtin` too, so the update rides the record's key index
+   * rather than scanning on the path.
+   */
+  async touchPhotoInheritors(pgUserId: string, gtin: string): Promise<number> {
+    const verified = toVerifiedGtin(gtin);
+    if (verified === null) {
+      throw new Error(
+        'A product record is keyed on a check-digit-verified canonical GTIN',
+      );
+    }
+    // toctou-ignore: one UPDATE, anchored on the caller's own row in the
+    // statement itself.
+    const touched = await this.sqlClient<Array<{ id: string }>>`
+      UPDATE receipt_product_records r
+      SET updated_at = now()
+      FROM receipt_product_records mine
+      WHERE mine.owner_user_id = ${pgUserId}::uuid
+        AND mine.gtin = ${verified}
+        AND mine.photo_object_path IS NOT NULL
+        AND r.gtin = mine.gtin
+        AND r.photo_object_path = mine.photo_object_path
+        AND r.id <> mine.id
+      RETURNING r.id
+    `;
+    return touched.length;
+  }
+
+  /**
+   * The line a scan is being recorded on, or null when it is not one the
+   * caller may write to (photo-first capture B.2).
+   *
+   * Access-checked in the statement itself (`edit` or `owner`, accepted), so
+   * this cannot read a line the caller may not write. `recordScan` reads the
+   * line through it, and the capture write asks it FIRST, before any byte
+   * moves: a photograph for a line that does not exist must not be uploaded
+   * over the person's existing one. It authorizes nothing that follows - every
+   * write carries its own check - because a check-then-act across statements
+   * is exactly what an embedded check exists to make unnecessary.
+   */
+  async findScannedLine(
+    pgUserId: string,
+    budgetId: string,
+    target: ReceiptProductScanTarget,
+  ): Promise<ScannedLine | null> {
+    const [line] = await this.sqlClient<[ScannedLineRow | undefined]>`
+      SELECT rli.raw_text, rli.upc, r.merchant_normalized
+      FROM receipt_line_items rli
+      INNER JOIN receipts r
+        ON r.id = rli.receipt_id AND r.budget_id = rli.budget_id
+      INNER JOIN budget_access ba ON ba.budget_id = rli.budget_id
+      WHERE rli.receipt_id = ${target.receiptId}::uuid
+        AND rli.budget_id = ${budgetId}::uuid
+        AND rli.line_no = ${target.lineNo}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND ba.permission IN ('edit', 'owner')
+    `;
+    if (!line) return null;
+    return {
+      rawText: line.raw_text,
+      upc: line.upc,
+      merchant: line.merchant_normalized,
+    };
+  }
+
+  /**
    * The trade item each line of this receipt resolves to, with no second scan
    * (R4).
    *
@@ -267,8 +365,10 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
    * RESOLVED ON EVERY READ, NEVER STORED ON THE LINE, exactly as the name memory
    * is: a stored answer goes stale against a scan made after the receipt was
    * filed, and the abbreviation key is computed by a shared normalizer that no
-   * SQL predicate can restate. A receipt whose merchant did not parse, or whose
-   * lines yield no usable label, short-circuits without a query.
+   * SQL predicate can restate. Reads the receipt's lines under an accepted
+   * membership, then asks `findPairedProducts` for them; the receipt line view
+   * (`getLineItemsView`), which already holds the lines, asks the latter
+   * directly, so both resolve one label the same way.
    */
   async findPairedProductsForReceipt(
     pgUserId: string,
@@ -297,10 +397,33 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
       lineNo: Number(row.line_no),
       rawText: row.raw_text,
     }));
-    const query = productPairingQuery(
+    const paired = await this.findPairedProducts(
+      pgUserId,
+      budgetId,
       lines,
       rows[0]?.merchant_normalized ?? null,
     );
+    return pairedProductsByLine(paired, lines);
+  }
+
+  /**
+   * The trade item each printed LABEL among these lines resolves to, at this
+   * merchant, for this caller (R4; photo-first capture B.2).
+   *
+   * One indexed statement for both owners, the person's first, over the labels
+   * the lines print. This is the read the receipt line view feeds its display
+   * resolver from (the paired record's name is the resolver's third layer, P5)
+   * and the read `findPairedProductsForReceipt` answers a whole receipt with,
+   * so a label resolves one way wherever it is asked. A merchant that did not
+   * parse, or lines that yield no usable label, short-circuit without a query.
+   */
+  async findPairedProducts(
+    pgUserId: string,
+    budgetId: string,
+    lines: readonly PairingKeySource[],
+    merchant: string | null,
+  ): Promise<ReadonlyMap<string, ReceiptProductRecord>> {
+    const query = productPairingQuery(lines, merchant);
     if (query.merchant === null) return new Map();
 
     // BOTH OWNERS IN ONE STATEMENT, THE PERSON'S FIRST. `DISTINCT ON` keeps one
@@ -321,7 +444,7 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
              rec.name, rec.name_provenance,
              rec.size_quantity, rec.size_unit, rec.pack_count,
              rec.size_provenance,
-             rec.photo_object_path, rec.photo_provenance
+             rec.photo_object_path, rec.photo_provenance, rec.updated_at
       FROM receipt_product_pairings p
       INNER JOIN receipt_product_records rec
         ON rec.gtin = p.gtin
@@ -346,7 +469,7 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
       abbreviation: row.abbreviation,
       record: toApiFormat(row),
     }));
-    return pairedProductsByLine(indexPairedProducts(indexed, query), lines);
+    return indexPairedProducts(indexed, query);
   }
 
   /**
@@ -519,7 +642,7 @@ export class ReceiptProductRecordRepository extends BaseRepository<ReceiptProduc
         updated_at = now()
       RETURNING id, owner_user_id, gtin, gtin_provenance, name, name_provenance,
                 size_quantity, size_unit, pack_count, size_provenance,
-                photo_object_path, photo_provenance
+                photo_object_path, photo_provenance, updated_at
     `;
   }
 

@@ -100,6 +100,20 @@ export interface StubConfig {
     /** True on the person's own row, false on the budget's (R2 precedence). */
     mine?: boolean;
   }>;
+  /**
+   * Rows the PAIRING read returns inside the save (photo-first capture B.2,
+   * P5): a printed label joined to the product record a scan paired it to,
+   * as `findPairedProducts` selects it. The paired record's name is the
+   * resolver's third layer, so an echoed scanned name must read as an echo
+   * at the write boundary. Default: nothing paired.
+   */
+  pairedRows?: Array<Record<string, unknown>>;
+  /**
+   * Make the PAIRING read fail (photo-first capture, review finding R1-4).
+   * The save must not degrade around it: with the third layer missing, an
+   * echoed scanned name would read as a typed correction.
+   */
+  pairingReadFails?: boolean;
 }
 
 /**
@@ -173,6 +187,9 @@ export interface EditSqlStub {
   sawLineDelete: () => boolean;
   /** The values bound into each name-memory INSERT, in call order. */
   memoryWrites: () => unknown[][];
+  /** The values bound into each `receipt_line_items` INSERT, in call order:
+   * what the RECORD took, after the display echo was undone (I.5, B.2). */
+  lineInserts: () => unknown[][];
   /** Each name-memory INSERT with its text, for the two conflict targets. */
   memoryInserts: () => CapturedStatement[];
   /**
@@ -196,6 +213,7 @@ export function stubEditSql(cfg: StubConfig): EditSqlStub {
   let storedLineReads = 0;
   const memoryInserts: CapturedStatement[] = [];
   const memoryReleases: CapturedStatement[] = [];
+  const lineInserts: unknown[][] = [];
   const collapse = (q: string) => q.replace(/\s+/g, ' ').trim();
   const fn = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const q = strings.join(' ');
@@ -217,6 +235,13 @@ export function stubEditSql(cfg: StubConfig): EditSqlStub {
     if (/SELECT rpn\.upc/.test(q)) {
       return Promise.resolve(cfg.rememberedRows ?? []);
     }
+    // The pairing read the save's resolver draws its third layer from (B.2).
+    if (/DISTINCT ON \(p\.abbreviation\)/.test(q)) {
+      if (cfg.pairingReadFails === true) {
+        return Promise.reject(new Error('pairing read down'));
+      }
+      return Promise.resolve(cfg.pairedRows ?? []);
+    }
     if (/needs_review\s*=/.test(q) && /RETURNING r\.\*/.test(q)) {
       const bools = values.filter((v) => typeof v === 'boolean') as boolean[];
       const correctedIsLiteral = /user_corrected\s*=\s*true/.test(q);
@@ -232,8 +257,10 @@ export function stubEditSql(cfg: StubConfig): EditSqlStub {
       ]);
     }
     // insertLineItems' per-line INSERT ... RETURNING id.
-    if (/INSERT INTO receipt_line_items/.test(q))
+    if (/INSERT INTO receipt_line_items/.test(q)) {
+      lineInserts.push(captureStatement(collapse(q), values).values);
       return Promise.resolve([{ id: 'li-x' }]);
+    }
     // insertLineItems' denormalized-count UPDATE (no needs_review, no RETURNING).
     if (/UPDATE receipts r/.test(q)) return Promise.resolve([]);
     // replaceLineItems' bulk DELETE and per-line UPDATE.
@@ -268,6 +295,7 @@ export function stubEditSql(cfg: StubConfig): EditSqlStub {
     sawLineItemSelect: () => selectedLines,
     sawLineDelete: () => deletedLines,
     memoryWrites: () => memoryInserts.map((s) => s.values),
+    lineInserts: () => lineInserts,
     memoryInserts: () => memoryInserts,
     memoryReleases: () => memoryReleases,
   };
@@ -280,6 +308,7 @@ export function stubbedReceiptRepo(cfg: StubConfig): {
   sawLineItemSelect: () => boolean;
   sawLineDelete: () => boolean;
   memoryWrites: () => unknown[][];
+  lineInserts: () => unknown[][];
   memoryInserts: () => CapturedStatement[];
   memoryReleases: () => CapturedStatement[];
 } {
@@ -294,6 +323,7 @@ export function stubbedReceiptRepo(cfg: StubConfig): {
     sawLineItemSelect: s.sawLineItemSelect,
     sawLineDelete: s.sawLineDelete,
     memoryWrites: s.memoryWrites,
+    lineInserts: s.lineInserts,
     memoryInserts: s.memoryInserts,
     memoryReleases: s.memoryReleases,
   };

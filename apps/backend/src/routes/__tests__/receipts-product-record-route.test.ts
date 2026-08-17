@@ -1,28 +1,36 @@
 /**
- * In-process HTTP tests for the two product-record routes (barcode identity
- * milestone, slice A.5; requirements R1, R4, R5).
+ * In-process HTTP tests for the product-record routes (barcode identity A.5,
+ * C.5, C.6; photo-first capture B.2, P3/P4/P6).
  *
- * These cover the wiring and the boundary: that the POST hands the repository
+ * These cover the wiring and the boundary of the WRITE
+ * (`POST .../lines/:lineNo/product-record`) and the two reads beside it: that
+ * the POST validates the STRICT shared request and hands `recordProductCapture`
  * the PostgreSQL user id, the line the scan was made on and the validated
- * facts; that the shared product-record contract refuses a bad payload with a
- * message at the boundary rather than at a database constraint; and that the
- * GET returns each line's resolved trade item.
+ * request; that a body naming a provenance is refused 400 rather than stripped;
+ * that each refusal the write can answer maps to its status (404 for a line
+ * the caller may not write to, 409 with the "take the photo again" message for
+ * a held read that cannot be consumed); that the daily bound is on the requests
+ * that carry BYTES and only those; and that no answer carries the photograph's
+ * object path.
  *
- * C.5 adds the front-of-package photograph (R11, R13): the visibility ask that
- * has to come BEFORE a capture, and the write that carries the bytes. Those
- * cases run the REAL `storeFrontOfPackagePhoto` over a real temp directory with
- * only the repository stubbed, because what is worth proving is the
- * composition - that the handler asks C.2's lookup, files the bytes where C.2
- * says, and hands `recordScan` a path the client never saw.
+ * The write's collaborators are doubled through the service's OWN injection
+ * table (`productCaptureDeps`), never `mock.module`: the transaction runs the
+ * callback inline, the repositories are stubs that record what they were
+ * asked, and the photo store is the REAL `storeFrontOfPackagePhoto` over a real
+ * temp directory, so "the bytes really landed at the derived path" stays a
+ * fact this file reads. The order inside the write, the provenance derivation
+ * and the transaction seam are the service's own suite's
+ * (`receipt-product-capture.service.test.ts`); the rows, the lock and the
+ * object on disk against a real Postgres are the integration suites'.
  *
  * WHAT THEY DO NOT COVER, deliberately: `requireBudgetAccess` is stubbed here,
  * as it is in every in-process route test in this directory, so R5's "a `view`
  * member gets 403" is proven over real middleware and a real database in
- * `integration-tests/receipt-product-scan-route.test.ts`. A pass here is not a
- * claim about access at all. The PRECEDENCE these routes lean on - the person's
- * record row answering before their budget's - is SQL, and it is proven against
- * a real Postgres in `integration-tests/receipt-product-photo.test.ts` (C.2).
- * What is proven here is that the route delegates to that lookup and obeys it.
+ * `integration-tests/receipt-product-scan-route.test.ts`; what this file holds
+ * about the gate is the registration, read off the handler's own source. The
+ * PRECEDENCE these routes lean on - the person's record row answering before
+ * their budget's - is SQL, and it is proven against a real Postgres in
+ * `integration-tests/receipt-product-photo.test.ts` (C.2).
  */
 
 import {
@@ -37,11 +45,12 @@ import {
 } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
-import type { ReceiptLineItem } from '@my-eb-app/shared/schemas/budget-tracker';
-import { mkdtemp, mkdir, rm, readdir, writeFile } from 'fs/promises';
+import { mkdtemp, mkdir, rm, readdir, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type postgres from 'postgres';
 import sharp from 'sharp';
+import type { PackageReadFacts } from '@my-eb-app/shared/schemas/budget-tracker';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 process.env.FIREBASE_PROJECT_ID ||= 'test-project';
@@ -65,6 +74,7 @@ afterAll(() => {
 const PG_USER_ID = '11111111-1111-4111-8111-111111111111';
 const BUDGET = '22222222-2222-4222-8222-222222222222';
 const RECEIPT = '77777777-7777-4777-8777-777777777777';
+const READ_ID = '55555555-5555-4555-8555-555555555555';
 
 /** Coca-Cola, whose check digit holds (gtin ground truth section 2). */
 const COKE = '00049000028911';
@@ -89,12 +99,36 @@ type StoredPhotoAnswer = {
   mine: boolean;
 } | null;
 
+/** The line the scan is recorded on, as the write reads it first. */
+const SCANNED_LINE = {
+  rawText: 'COKE CLASSIC 12PK',
+  upc: null,
+  merchant: 'PUBLIX',
+};
+
 const repoStub = {
   recordScan: mock(async (): Promise<unknown> => record),
+  findScannedLine: mock(async (): Promise<unknown> => SCANNED_LINE),
   findPairedProductsForReceipt: mock(
     async (): Promise<Map<number, unknown>> => new Map([[1, record]]),
   ),
   findStoredPhoto: mock(async (): Promise<StoredPhotoAnswer> => null),
+  // The clock bump after a replace (D-090): counted, so a capture that
+  // uploaded is seen to call it and a barcode-only write is seen not to.
+  touchPhotoInheritors: mock(async (): Promise<number> => 0),
+};
+
+/** The held-read repository, doubled: what the lock answers, what was consumed. */
+const packageReadStub = {
+  lockUsable: mock(
+    async (): Promise<{ id: string; facts: PackageReadFacts } | null> => null,
+  ),
+  consume: mock(async (): Promise<unknown> => ({ id: READ_ID })),
+};
+
+/** The receipt repository, doubled for the one call the write makes (P6). */
+const receiptsStub = {
+  rememberProductNames: mock(async (): Promise<void> => {}),
 };
 
 mock.module('../../middleware/auth', () => ({
@@ -177,104 +211,46 @@ mock.module('../../repositories/receipt-product-record.repository', () => ({
 const { default: receiptsApp } = await import('../receipts');
 // Imported dynamically, like the router above: a static import would pull in
 // `db/config` before the environment at the top of this file is set.
-const { frontOfPackagePhotoDeps } = await import(
+const { frontOfPackagePhotoDeps, storeFrontOfPackagePhoto } = await import(
   '../../services/receipt-image.service'
 );
-const { frontOfPackageDeps } = await import(
-  '../../services/receipt-front-of-package.service'
-);
-const { ReceiptRepository } = await import(
-  '../../repositories/receipt.repository'
+const { productCaptureDeps, CAPTURE_READ_UNUSABLE_MESSAGE } = await import(
+  '../../services/receipt-product-capture.service'
 );
 const { redisService } = await import('../../services/redis');
 const { RATE_LIMITS } = await import('../../utils/rate-limiter');
 
 // ---------------------------------------------------------------------------
-// The front-of-package model call (C.7), doubled for the WHOLE file
-//
-// Installed at module scope rather than inside one describe, because the
-// handler now issues it on any write that files bytes: a case that forgot to
-// stub it would reach `createTrackedAIProvider` and try to bill a real model
-// from a unit test. C.1's own injection point is used, so the REAL
-// `readFrontOfPackage` and the REAL `assessFrontOfPackage` run - B11's
-// asymmetry is the thing under test here and a doubled assessment would prove
-// nothing about it.
+// The write's collaborators, doubled through the service's OWN table for the
+// WHOLE file (B.2). The transaction runs the callback inline with a marker
+// client, the two child repositories are the stubs above, and the photo store
+// is the REAL one over the temp directory each describe sets up: the route
+// test keeps proving that the bytes a client sent land at the derived path,
+// while the order and the seam are the service suite's.
 // ---------------------------------------------------------------------------
 
-/** One package front the model claims to have read, in wire form. */
-interface FrontOfPackageAnswer {
-  name: string | null;
-  measureQuantity: number | null;
-  measureUnit: string | null;
-  packCount: number | null;
-  matchesReceiptLine: boolean;
-}
-
-/** Read nothing, agree: the answer that changes no fact and binds the line. */
-const READS_NOTHING: FrontOfPackageAnswer = {
-  name: null,
-  measureQuantity: null,
-  measureUnit: null,
-  packCount: null,
-  matchesReceiptLine: true,
-};
-
-interface FrontOfPackageCall {
-  userId: string;
-  endpoint: string;
-  prompt: string;
-  imageBase64: string | undefined;
-}
-
-const frontOfPackageCalls: FrontOfPackageCall[] = [];
-let frontOfPackageAnswer: FrontOfPackageAnswer = READS_NOTHING;
-let frontOfPackageThrows: Error | null = null;
-
-const realFrontOfPackageProvider = frontOfPackageDeps.getTrackedProvider;
-frontOfPackageDeps.getTrackedProvider = (() => ({
-  getCompletion: async (
-    userId: string,
-    endpoint: string,
-    messages: Array<{ content: string; imageBase64?: string }>,
-  ) => {
-    frontOfPackageCalls.push({
-      userId,
-      endpoint,
-      prompt: messages[0]?.content ?? '',
-      imageBase64: messages[0]?.imageBase64,
-    });
-    if (frontOfPackageThrows) throw frontOfPackageThrows;
-    return {
-      content: JSON.stringify(frontOfPackageAnswer),
-      model: 'gemini-3.6-flash',
-      requestId: 'front-of-package-request',
-      tokens: { prompt: 10, completion: 5, thinking: 0, total: 15 },
-    };
-  },
-  updateUsageError: async () => {},
-})) as unknown as typeof realFrontOfPackageProvider;
+const TX = { tag: 'tx' } as unknown as postgres.TransactionSql;
+const realCaptureDeps = { ...productCaptureDeps };
+productCaptureDeps.withTransaction = (async (
+  callback: (tx: postgres.TransactionSql, options: unknown) => Promise<unknown>,
+  options?: Record<string, unknown>,
+) =>
+  callback(TX, {
+    ...options,
+    transactionClient: TX,
+    eventQueue: [],
+  })) as unknown as typeof productCaptureDeps.withTransaction;
+productCaptureDeps.productRecords = (() =>
+  repoStub) as unknown as typeof productCaptureDeps.productRecords;
+productCaptureDeps.packageReads = (() =>
+  packageReadStub) as unknown as typeof productCaptureDeps.packageReads;
+productCaptureDeps.receipts = (() =>
+  receiptsStub) as unknown as typeof productCaptureDeps.receipts;
+productCaptureDeps.storePhoto = storeFrontOfPackagePhoto;
 
 afterAll(() => {
-  frontOfPackageDeps.getTrackedProvider = realFrontOfPackageProvider;
+  Object.assign(productCaptureDeps, realCaptureDeps);
 });
-
-/** The printed line the scan was made on, as the receipt stored it. */
-const PRINTED_LINE = 'COKE CLASSIC 12PK';
-
-function storedLine(): ReceiptLineItem {
-  return {
-    id: 'line-1',
-    rcptId: RECEIPT,
-    bgt: BUDGET,
-    cre: new Date('2026-08-12T12:00:00.000Z'),
-    line: 1,
-    raw: PRINTED_LINE,
-    tot: 749,
-    disc: false,
-    ded: false,
-    taxonomyVer: 1,
-  };
-}
 
 /**
  * Pin the rate limiter's answer by pinning what its counter reads.
@@ -307,45 +283,148 @@ const post = (body: unknown, lineNo: number | string = 1) =>
     body: JSON.stringify(body),
   });
 
+/** A real, small JPEG, so the sharp pipeline runs rather than being mocked. */
+async function packageFront(seed = 1): Promise<Buffer> {
+  const width = 32;
+  const height = 40;
+  const data = Buffer.alloc(width * height * 3);
+  for (let i = 0; i < data.length; i++) data[i] = (i * 7 + seed * 31) % 256;
+  return sharp(data, { raw: { width, height, channels: 3 } })
+    .jpeg()
+    .toBuffer();
+}
+
+/** A capture carrying a real JPEG, with whatever the case confirms. */
+async function capture(
+  extra: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+  return {
+    photoData: {
+      mimeType: 'image/jpeg',
+      base64: (await packageFront()).toString('base64'),
+    },
+    ...extra,
+  };
+}
+
+/**
+ * The facts the write handed `recordScan`. Read through one helper because
+ * what every case below is really asking is the same question: what did the
+ * SERVER decide to store, given what the client sent.
+ */
+function recordedFacts(): Record<string, unknown> {
+  const call = repoStub.recordScan.mock.calls[0] as unknown as unknown[];
+  return call[3] as Record<string, unknown>;
+}
+
+const DECODE_ONLY = { gtin: COKE, gtinSrc: 'decoder_verified' };
+
 beforeEach(() => {
   repoStub.recordScan.mockClear();
+  repoStub.findScannedLine.mockClear();
   repoStub.findPairedProductsForReceipt.mockClear();
   repoStub.findStoredPhoto.mockClear();
+  repoStub.touchPhotoInheritors.mockClear();
+  packageReadStub.lockUsable.mockClear();
+  packageReadStub.consume.mockClear();
+  receiptsStub.rememberProductNames.mockClear();
   repoStub.recordScan.mockResolvedValue(record);
+  repoStub.findScannedLine.mockResolvedValue(SCANNED_LINE);
   repoStub.findPairedProductsForReceipt.mockResolvedValue(
     new Map([[1, record]]),
   );
   repoStub.findStoredPhoto.mockResolvedValue(null);
+  packageReadStub.lockUsable.mockResolvedValue(null);
+  packageReadStub.consume.mockResolvedValue({ id: READ_ID });
   deniedPermissions.clear();
-  frontOfPackageCalls.length = 0;
-  frontOfPackageAnswer = READS_NOTHING;
-  frontOfPackageThrows = null;
 });
 
 describe('POST /receipts/:receiptId/lines/:lineNo/product-record', () => {
-  it('records the scan against the line, with the PostgreSQL user id', async () => {
-    const res = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      nm: 'Coca-Cola Classic',
-      nmSrc: 'camera_read',
-    });
+  let dir: string;
+  let rateSpy: ReturnType<typeof pinRateCounter>;
+  const realStorageDir = process.env.RECEIPT_STORAGE_DIR;
+  const realProductRecords = frontOfPackagePhotoDeps.productRecords;
+
+  beforeEach(async () => {
+    // Well under the cap: these cases are about the write, not the limit.
+    rateSpy = pinRateCounter(1);
+    dir = await mkdtemp(join(tmpdir(), 'product-record-route-'));
+    process.env.RECEIPT_STORAGE_DIR = dir;
+    // C.2's OWN injection point, used rather than a second `mock.module`.
+    // `storeFrontOfPackagePhoto` captured the real repository factory when
+    // `receipt-image.service` was first imported, and in the pinned full-suite
+    // order that import can happen in an EARLIER file - before this file's
+    // module mock exists. Assigning the dep is read at call time, so it holds
+    // in either order.
+    frontOfPackagePhotoDeps.productRecords = () =>
+      repoStub as unknown as ReturnType<typeof realProductRecords>;
+  });
+
+  afterEach(async () => {
+    rateSpy.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  afterAll(() => {
+    frontOfPackagePhotoDeps.productRecords = realProductRecords;
+    if (realStorageDir === undefined) delete process.env.RECEIPT_STORAGE_DIR;
+    else process.env.RECEIPT_STORAGE_DIR = realStorageDir;
+  });
+
+  it('records a barcode-only scan against the line, with the PostgreSQL user id', async () => {
+    const res = await post(DECODE_ONLY);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ record });
-    // `pgUserId` first, never the Firebase uid, and the line the scan was made
-    // on rather than anything the body claims about identity.
+    // The line is read first, then the record written: `pgUserId` first,
+    // never the Firebase uid, and the line the scan was made on rather than
+    // anything the body claims about identity.
+    expect(repoStub.findScannedLine).toHaveBeenCalledWith(PG_USER_ID, BUDGET, {
+      receiptId: RECEIPT,
+      lineNo: 1,
+    });
     expect(repoStub.recordScan).toHaveBeenCalledWith(
       PG_USER_ID,
       BUDGET,
       { receiptId: RECEIPT, lineNo: 1 },
-      {
-        gtin: COKE,
-        gtinSrc: 'decoder_verified',
-        nm: 'Coca-Cola Classic',
-        nmSrc: 'camera_read',
-      },
+      { gtin: COKE, gtinSrc: 'decoder_verified' },
     );
+    // No read to lock or consume, no name-memory row touched, no bytes, and
+    // no clock moved (nothing was uploaded, so no inheritor refetches).
+    expect(packageReadStub.lockUsable).not.toHaveBeenCalled();
+    expect(packageReadStub.consume).not.toHaveBeenCalled();
+    expect(receiptsStub.rememberProductNames).not.toHaveBeenCalled();
+    expect(repoStub.touchPhotoInheritors).not.toHaveBeenCalled();
+    await expect(readdir(join(dir, 'products'))).rejects.toBeDefined();
+  });
+
+  it('refuses a body that names a provenance, at the top level and inside the capture (P3)', async () => {
+    // STRICT, not silent: a stripped `nmSrc: 'camera_read'` would look like a
+    // client that never claimed anything, on the one value that decides what
+    // may leave a budget (B10).
+    for (const body of [
+      { ...DECODE_ONLY, nm: 'Coca-Cola Classic', nmSrc: 'camera_read' },
+      {
+        ...DECODE_ONLY,
+        capture: await capture({
+          nm: 'Coca-Cola Classic',
+          nmSrc: 'camera_read',
+        }),
+      },
+      {
+        ...DECODE_ONLY,
+        capture: await capture({
+          sizeQuantity: 12,
+          sizeUnit: 'floz',
+          sizeSrc: 'camera_read',
+        }),
+      },
+    ]) {
+      const res = await post(body);
+      expect(res.status).toBe(400);
+    }
+    expect(repoStub.recordScan).not.toHaveBeenCalled();
+    expect(repoStub.findScannedLine).not.toHaveBeenCalled();
   });
 
   it('refuses a GTIN whose check digit does not hold, with a message', async () => {
@@ -361,12 +440,10 @@ describe('POST /receipts/:receiptId/lines/:lineNo/product-record', () => {
     expect(repoStub.recordScan).not.toHaveBeenCalled();
   });
 
-  it('refuses a name that still carries the size (B2)', async () => {
+  it('refuses a confirmed name that still carries the size (B2)', async () => {
     const res = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      nm: 'Coca-Cola 12 fl oz',
-      nmSrc: 'camera_read',
+      ...DECODE_ONLY,
+      capture: await capture({ nm: 'Coca-Cola 12 fl oz' }),
     });
 
     expect(res.status).toBe(400);
@@ -374,30 +451,258 @@ describe('POST /receipts/:receiptId/lines/:lineNo/product-record', () => {
     expect(repoStub.recordScan).not.toHaveBeenCalled();
   });
 
-  it('refuses a fact with no provenance (R1)', async () => {
-    const res = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      nm: 'Coca-Cola Classic',
-    });
-
+  it('refuses a GTIN origin other than the decoder’s', async () => {
+    const res = await post({ gtin: COKE, gtinSrc: 'typed' });
     expect(res.status).toBe(400);
     expect(repoStub.recordScan).not.toHaveBeenCalled();
   });
 
+  it('a capture: hashes the bytes, locks the read, files the photograph and derives the facts', async () => {
+    packageReadStub.lockUsable.mockResolvedValue({
+      id: READ_ID,
+      facts: {
+        nm: 'Coca-Cola Classic',
+        sizeQuantity: 12,
+        sizeUnit: 'floz',
+        packCount: null,
+      },
+    });
+    const body = {
+      ...DECODE_ONLY,
+      capture: await capture({
+        readId: READ_ID,
+        nm: 'Coca-Cola Classic',
+        sizeQuantity: 12,
+        sizeUnit: 'floz',
+        packCount: 12,
+      }),
+    };
+
+    const res = await post(body);
+
+    expect(res.status).toBe(200);
+    // The lock is asked with the SHA-256 of the decoded bytes the client sent.
+    const photoBytes = Buffer.from(
+      (body.capture as { photoData: { base64: string } }).photoData.base64,
+      'base64',
+    );
+    const { createHash } = await import('crypto');
+    expect(packageReadStub.lockUsable).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      READ_ID,
+      createHash('sha256').update(photoBytes).digest('hex'),
+    );
+    // The provenance is the SERVER'S: equal to the read is camera_read, an
+    // added pack count makes the size typed, and the photograph's address is
+    // derived from the person and the trade item (never sent).
+    const facts = recordedFacts();
+    expect(facts.nm).toBe('Coca-Cola Classic');
+    expect(facts.nmSrc).toBe('camera_read');
+    expect(facts.sizeSrc).toBe('typed');
+    expect(facts.photo).toBe(`products/${PG_USER_ID}/${COKE}.jpg`);
+    expect(facts.photoSrc).toBe('camera_read');
+    // The bytes really landed, through the real sharp pipeline, and the read
+    // was consumed.
+    const written = await readdir(join(dir, 'products', PG_USER_ID));
+    expect(written.sort()).toEqual([`${COKE}.jpg`, `${COKE}_thumb.jpg`]);
+    expect(packageReadStub.consume).toHaveBeenCalledWith(PG_USER_ID, READ_ID);
+    // The bytes changed under an address other rows may point at: their
+    // clocks move too (D-090), for this person's own record of the trade item.
+    expect(repoStub.touchPhotoInheritors).toHaveBeenCalledWith(
+      PG_USER_ID,
+      COKE,
+    );
+  });
+
+  it('a capture REPLACES the person’s existing photograph rather than reusing it (P4, D3)', async () => {
+    // The lookup that made a second purchase re-upload nothing says a photo is
+    // already there; a CAPTURE writes over it anyway, because the bytes in
+    // hand are what the person just photographed and confirmed.
+    repoStub.findStoredPhoto.mockResolvedValue({
+      path: `products/${PG_USER_ID}/${COKE}.jpg`,
+      provenance: 'camera_read',
+      mine: true,
+    });
+    await mkdir(join(dir, 'products', PG_USER_ID), { recursive: true });
+    await writeFile(
+      join(dir, 'products', PG_USER_ID, `${COKE}.jpg`),
+      Buffer.from('the old photograph'),
+    );
+
+    const res = await post({ ...DECODE_ONLY, capture: await capture() });
+
+    expect(res.status).toBe(200);
+    const bytes = await readFile(
+      join(dir, 'products', PG_USER_ID, `${COKE}.jpg`),
+    );
+    expect(bytes.equals(Buffer.from('the old photograph'))).toBe(false);
+    expect(recordedFacts().photoSrc).toBe('camera_read');
+    // Nothing was locked: a capture with no read id carries typed values.
+    expect(packageReadStub.lockUsable).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 with the message when the held read cannot be consumed, and writes nothing (P3)', async () => {
+    packageReadStub.lockUsable.mockResolvedValue(null);
+
+    const res = await post({
+      ...DECODE_ONLY,
+      capture: await capture({ readId: READ_ID, nm: 'Coca-Cola Classic' }),
+    });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: CAPTURE_READ_UNUSABLE_MESSAGE });
+    expect(repoStub.recordScan).not.toHaveBeenCalled();
+    expect(packageReadStub.consume).not.toHaveBeenCalled();
+    // No object either: the refusal happens before any byte moves.
+    await expect(readdir(join(dir, 'products'))).rejects.toBeDefined();
+  });
+
+  it('lets a household member INHERIT the photograph on a barcode-only write (B6)', async () => {
+    repoStub.findStoredPhoto.mockResolvedValue({
+      path: `products/somebody-else/${COKE}.jpg`,
+      provenance: 'camera_read',
+      mine: false,
+    });
+
+    const res = await post(DECODE_ONLY);
+
+    expect(res.status).toBe(200);
+    const facts = recordedFacts();
+    expect(facts.photo).toBe(`products/somebody-else/${COKE}.jpg`);
+    expect(facts.photoSrc).toBe('remembered');
+    await expect(readdir(join(dir, 'products'))).rejects.toBeDefined();
+  });
+
+  it('withdraws the line’s typed name when asked to use the package name (P6)', async () => {
+    const res = await post({ ...DECODE_ONLY, replaceLineName: true });
+    expect(res.status).toBe(200);
+    expect(receiptsStub.rememberProductNames).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      [
+        {
+          upc: null,
+          merchant: 'PUBLIX',
+          abbreviation: 'COKE CLASSIC 12PK',
+          name: null,
+        },
+      ],
+    );
+  });
+
   it('404s when the line is not one this caller can write to', async () => {
-    repoStub.recordScan.mockResolvedValue(null);
-    const res = await post({ gtin: COKE, gtinSrc: 'decoder_verified' });
+    repoStub.findScannedLine.mockResolvedValue(null);
+    const res = await post(DECODE_ONLY);
     expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Receipt line not found' });
+    expect(repoStub.recordScan).not.toHaveBeenCalled();
+  });
+
+  it('bounds the requests that write BYTES, and only those', async () => {
+    // The limit is on the photograph, which is the resource worth bounding: a
+    // shopper resolving a long receipt makes one barcode-only write per line
+    // and the cost of that is a row.
+    rateSpy.mockRestore();
+    rateSpy = pinRateCounter(RATE_LIMITS.RECEIPT_UPLOAD.maxRequests + 1);
+
+    const refused = await post({ ...DECODE_ONLY, capture: await capture() });
+    expect(refused.status).toBe(429);
+    expect(repoStub.recordScan).not.toHaveBeenCalled();
+
+    const allowed = await post(DECODE_ONLY);
+    expect(allowed.status).toBe(200);
+    expect(repoStub.recordScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a photograph that is not an image type we accept', async () => {
+    const res = await post({
+      ...DECODE_ONLY,
+      capture: {
+        photoData: { mimeType: 'application/pdf', base64: 'x'.repeat(200) },
+      },
+    });
+    expect(res.status).toBe(400);
+    expect(repoStub.recordScan).not.toHaveBeenCalled();
+  });
+
+  it('refuses a photograph over the upload cap', async () => {
+    const res = await post({
+      ...DECODE_ONLY,
+      capture: {
+        photoData: { mimeType: 'image/jpeg', base64: 'A'.repeat(1_900_001) },
+      },
+    });
+    expect(res.status).toBe(400);
+    expect(repoStub.recordScan).not.toHaveBeenCalled();
+  });
+
+  it('never hands the photograph’s object path back to the scanner (C.7)', async () => {
+    // THE ASSERTION IS ON THE RESPONSE BODY: under B6 the value is
+    // `products/{another member's pgUserId}/{gtin}.jpg`, so an unfiltered
+    // answer hands one person's PostgreSQL id to another.
+    const PHOTOGRAPHER = '33333333-3333-4333-8333-333333333333';
+    repoStub.findStoredPhoto.mockResolvedValue({
+      path: `products/${PHOTOGRAPHER}/${COKE}.jpg`,
+      provenance: 'camera_read',
+      mine: false,
+    });
+    repoStub.recordScan.mockResolvedValue({
+      ...record,
+      photo: `products/${PHOTOGRAPHER}/${COKE}.jpg`,
+      photoSrc: 'remembered',
+      photoVer: '2026-08-16T09:30:00.000Z',
+    });
+
+    const res = await post(DECODE_ONLY);
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { record: Record<string, unknown> };
+    expect('photo' in body.record).toBe(false);
+    // `photoSrc` and `photoVer` survive: how the client learns there IS a
+    // photograph, and which version to ask for.
+    expect(body.record.photoSrc).toBe('remembered');
+    expect(body.record.photoVer).toBe('2026-08-16T09:30:00.000Z');
+    const raw = JSON.stringify(body);
+    expect(raw).not.toContain('products/');
+    expect(raw).not.toContain(PHOTOGRAPHER);
+    expect(raw).not.toContain(PG_USER_ID);
   });
 
   it('500s rather than leaking the repository error', async () => {
     repoStub.recordScan.mockRejectedValue(new Error('boom'));
-    const res = await post({ gtin: COKE, gtinSrc: 'decoder_verified' });
+    const res = await post(DECODE_ONLY);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({
       error: 'Failed to record the scanned product',
     });
+  });
+
+  it('is registered behind the edit gate, before the validator, and reads no plan (P2)', async () => {
+    // The gate is a stub in this file, so the registration is read off the
+    // handler's own source (the real middleware answers in the integration
+    // suite): edit, ahead of the schema, and no premium or plan check anywhere
+    // near it.
+    const source = await readFile(
+      new URL('../receipts.ts', import.meta.url),
+      'utf8',
+    );
+    const start = source.indexOf(
+      "'/budgets/:budgetId/receipts/:receiptId{[0-9a-fA-F-]{36}}/lines/:lineNo{[0-9]+}/product-record'",
+    );
+    expect(start).toBeGreaterThan(-1);
+    const end = source.indexOf('receiptsApp.', start);
+    const handler = source.slice(start, end);
+    const gateAt = handler.indexOf("requireBudgetAccess('edit')");
+    expect(gateAt).toBeGreaterThan(-1);
+    expect(gateAt).toBeLessThan(handler.indexOf('jsonValidator('));
+    expect(handler).toContain('RecordProductScanRequestSchema');
+    expect(handler).not.toContain('requirePremium');
+    expect(handler).not.toContain('isPremium');
+    // And the superseded ask is gone (P7): nothing answers "photographed?".
+    expect(source).not.toContain("/receipts/product-records/:gtin{[0-9]+}'");
+    expect(source).not.toContain('readScannedPackageFront');
+    expect(source).not.toContain('WITHHELD_BINDING_MESSAGE');
   });
 });
 
@@ -429,12 +734,11 @@ describe('GET /receipts/:receiptId/product-records', () => {
     expect(await res.json()).toEqual({ error: 'Failed to resolve products' });
   });
 
-  it('never hands back the photograph’s object path (C.6)', async () => {
+  it('never hands back the photograph’s object path, and carries the version (C.6, P4)', async () => {
     // The path names the PHOTOGRAPHER (`products/{pgUserId}/{gtin}.jpg`), and
-    // under B6 that is frequently another member of the household. This read
-    // was handing it to every member of the budget while its sibling withheld
-    // the same value. What survives is `photoSrc`: the client learns there IS a
-    // photograph and fetches it by trade item.
+    // under B6 that is frequently another member of the household. What
+    // survives is `photoSrc` and `photoVer`: the client learns there IS a
+    // photograph and which version to fetch by trade item.
     repoStub.findPairedProductsForReceipt.mockResolvedValue(
       new Map([
         [
@@ -443,6 +747,7 @@ describe('GET /receipts/:receiptId/product-records', () => {
             ...record,
             photo: `products/${PG_USER_ID}/${COKE}.jpg`,
             photoSrc: 'camera_read',
+            photoVer: '2026-08-16T09:30:00.000Z',
           },
         ],
       ]),
@@ -456,473 +761,9 @@ describe('GET /receipts/:receiptId/product-records', () => {
     const rec = body.products[0]!.rec;
     expect('photo' in rec).toBe(false);
     expect(rec.photoSrc).toBe('camera_read');
+    expect(rec.photoVer).toBe('2026-08-16T09:30:00.000Z');
     const raw = JSON.stringify(body);
     expect(raw).not.toContain('products/');
-    expect(raw).not.toContain(PG_USER_ID);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The front-of-package photograph (barcode identity C.5; R11, R13)
-// ---------------------------------------------------------------------------
-
-/**
- * The facts the handler handed `recordScan`. Read through one helper because
- * what every case below is really asking is the same question: what did the
- * SERVER decide to store, given what the client sent.
- */
-function recordedFacts(): Record<string, unknown> {
-  const call = repoStub.recordScan.mock.calls[0] as unknown as unknown[];
-  return call[3] as Record<string, unknown>;
-}
-
-/** A real, small JPEG, so the sharp pipeline runs rather than being mocked. */
-async function packageFront(): Promise<Buffer> {
-  const width = 32;
-  const height = 40;
-  const data = Buffer.alloc(width * height * 3);
-  for (let i = 0; i < data.length; i++) data[i] = (i * 7) % 256;
-  return sharp(data, { raw: { width, height, channels: 3 } })
-    .jpeg()
-    .toBuffer();
-}
-
-describe('GET /receipts/product-records/:gtin - the ask before the capture (R11)', () => {
-  const url = (gtin: string) =>
-    `/api/budgets/${BUDGET}/receipts/product-records/${gtin}`;
-
-  it('reports a photograph THIS PERSON has never taken as already there, when their budget holds it', async () => {
-    // R11's own case: a second household member scans a barcode somebody else
-    // in the shared budget already photographed. Their own record row does not
-    // exist yet, so the answer comes from the BUDGET's row - `mine: false` -
-    // and it still means "do not ask this person for a photo".
-    repoStub.findStoredPhoto.mockResolvedValue({
-      path: `products/${PG_USER_ID}/${COKE}.jpg`,
-      provenance: 'camera_read',
-      mine: false,
-    });
-
-    const res = await app.request(url(COKE));
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ photographed: true });
-    // The PostgreSQL user id from the middleware, the budget from the path,
-    // and the GTIN as asked. Never a Firebase uid, and never a body value.
-    expect(repoStub.findStoredPhoto).toHaveBeenCalledWith(
-      PG_USER_ID,
-      BUDGET,
-      COKE,
-    );
-  });
-
-  it('reports a trade item nobody has photographed as needing one', async () => {
-    repoStub.findStoredPhoto.mockResolvedValue(null);
-    const res = await app.request(url(COKE));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ photographed: false });
-  });
-
-  it('never hands the object path back', async () => {
-    // The client's whole question is whether to ask for a photograph. An
-    // object path it cannot fetch is a private address given away for nothing,
-    // and it is the value C.2 derives from a PostgreSQL user id.
-    repoStub.findStoredPhoto.mockResolvedValue({
-      path: `products/${PG_USER_ID}/${COKE}.jpg`,
-      provenance: 'camera_read',
-      mine: true,
-    });
-    const body = JSON.stringify(await (await app.request(url(COKE))).json());
-    expect(body).not.toContain('products/');
-    expect(body).not.toContain(PG_USER_ID);
-  });
-
-  it('is gated on edit, not on membership', async () => {
-    // The only use of this answer is deciding whether to write bytes for a
-    // scan, so a member who may not record one is told nothing.
-    deniedPermissions.add('edit');
-    const res = await app.request(url(COKE));
-    expect(res.status).toBe(403);
-    expect(repoStub.findStoredPhoto).not.toHaveBeenCalled();
-  });
-
-  it('500s rather than leaking the repository error', async () => {
-    repoStub.findStoredPhoto.mockRejectedValue(new Error('boom'));
-    const res = await app.request(url(COKE));
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({
-      error: 'Failed to look up the product',
-    });
-  });
-});
-
-describe('POST product-record: the photograph arrives as bytes (R11, R13)', () => {
-  let dir: string;
-  let rateSpy: ReturnType<typeof pinRateCounter>;
-  const realStorageDir = process.env.RECEIPT_STORAGE_DIR;
-  const realProductRecords = frontOfPackagePhotoDeps.productRecords;
-
-  beforeEach(async () => {
-    // Well under the cap: these cases are about the photograph, not the limit.
-    rateSpy = pinRateCounter(1);
-    dir = await mkdtemp(join(tmpdir(), 'product-record-route-'));
-    process.env.RECEIPT_STORAGE_DIR = dir;
-    // C.2's OWN injection point, used rather than a second `mock.module`.
-    // `storeFrontOfPackagePhoto` captured the real repository factory when
-    // `receipt-image.service` was first imported, and in the pinned full-suite
-    // order that import can happen in an EARLIER file - before this file's
-    // module mock exists. The lookup then reached the real repository and
-    // answered null, and the inheritance case failed only in the full run.
-    // Assigning the dep is read at call time, so it holds in either order.
-    frontOfPackagePhotoDeps.productRecords = () =>
-      repoStub as unknown as ReturnType<typeof realProductRecords>;
-  });
-
-  afterAll(async () => {
-    rateSpy.mockRestore();
-    frontOfPackagePhotoDeps.productRecords = realProductRecords;
-    if (realStorageDir === undefined) delete process.env.RECEIPT_STORAGE_DIR;
-    else process.env.RECEIPT_STORAGE_DIR = realStorageDir;
-  });
-
-  it('files the photograph and records the path the client never sent', async () => {
-    repoStub.findStoredPhoto.mockResolvedValue(null);
-    const res = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      photoData: {
-        mimeType: 'image/jpeg',
-        base64: (await packageFront()).toString('base64'),
-      },
-    });
-
-    expect(res.status).toBe(200);
-    // The address is derived from the person and the trade item (C.2), so it
-    // is the handler that knows it: the request carried bytes and nothing else.
-    const facts = recordedFacts();
-    expect(facts.photo).toBe(`products/${PG_USER_ID}/${COKE}.jpg`);
-    expect(facts.photoSrc).toBe('camera_read');
-    // And the bytes really landed, through the real sharp pipeline.
-    const written = await readdir(join(dir, 'products', PG_USER_ID));
-    expect(written.sort()).toEqual([`${COKE}.jpg`, `${COKE}_thumb.jpg`]);
-
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('lets a household member INHERIT the photograph instead of taking one (B6, R11)', async () => {
-    // The second member's scan carries no photograph at all - the session did
-    // not ask for one, because the ask above said it was already there. The
-    // record still gets the path, from the budget's row, marked as inherited.
-    repoStub.findStoredPhoto.mockResolvedValue({
-      path: `products/somebody-else/${COKE}.jpg`,
-      provenance: 'camera_read',
-      mine: false,
-    });
-
-    const res = await post({ gtin: COKE, gtinSrc: 'decoder_verified' });
-
-    expect(res.status).toBe(200);
-    const facts = recordedFacts();
-    expect(facts.photo).toBe(`products/somebody-else/${COKE}.jpg`);
-    expect(facts.photoSrc).toBe('remembered');
-    // Nothing was uploaded: the shopper on a phone paid no data for a
-    // photograph that already existed.
-    await expect(readdir(join(dir, 'products'))).rejects.toBeDefined();
-
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('records a scan with no photograph anywhere, touching no photo fields (B8)', async () => {
-    repoStub.findStoredPhoto.mockResolvedValue(null);
-    const res = await post({ gtin: COKE, gtinSrc: 'decoder_verified' });
-
-    expect(res.status).toBe(200);
-    const facts = recordedFacts();
-    expect('photo' in facts).toBe(false);
-    expect('photoSrc' in facts).toBe(false);
-
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('refuses an object path offered by the client', async () => {
-    // `photo` and `photoSrc` are not fields of this request. A client that
-    // sends one is naming a location it must not be able to name, and the
-    // schema drops it rather than passing it to the write.
-    const res = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      photo: 'products/somebody-else/00049000028911.jpg',
-      photoSrc: 'camera_read',
-    });
-
-    expect(res.status).toBe(200);
-    const facts = recordedFacts();
-    expect(facts.photo).toBeUndefined();
-
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('bounds the requests that write BYTES, and only those', async () => {
-    // The limit is on the photograph, which is the resource worth bounding: a
-    // shopper resolving a long receipt makes one decode-only write per line
-    // and the cost of that is a row.
-    rateSpy.mockRestore();
-    rateSpy = pinRateCounter(RATE_LIMITS.RECEIPT_UPLOAD.maxRequests + 1);
-
-    const refused = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      photoData: {
-        mimeType: 'image/jpeg',
-        base64: (await packageFront()).toString('base64'),
-      },
-    });
-    expect(refused.status).toBe(429);
-    expect(repoStub.recordScan).not.toHaveBeenCalled();
-
-    // The same caller, over the same limit, still records a scan that carries
-    // no photograph: scanning is not what is being bounded.
-    const allowed = await post({ gtin: COKE, gtinSrc: 'decoder_verified' });
-    expect(allowed.status).toBe(200);
-    expect(repoStub.recordScan).toHaveBeenCalledTimes(1);
-
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('refuses a photograph that is not an image type we accept', async () => {
-    const res = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      photoData: { mimeType: 'application/pdf', base64: 'x'.repeat(200) },
-    });
-    expect(res.status).toBe(400);
-    expect(repoStub.recordScan).not.toHaveBeenCalled();
-
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('refuses a photograph over the upload cap', async () => {
-    const res = await post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      photoData: { mimeType: 'image/jpeg', base64: 'A'.repeat(1_900_001) },
-    });
-    expect(res.status).toBe(400);
-    expect(repoStub.recordScan).not.toHaveBeenCalled();
-
-    await rm(dir, { recursive: true, force: true });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Reading the front of the package (barcode identity C.7; R12, B11)
-//
-// C.1 built the read and C.5 built the write, and nothing joined them: the
-// scan stored a photograph and returned, so no name or size was ever read off
-// one, `camera_read` could not be produced in production at all, and the
-// verdict that is supposed to withhold a pairing was never asked for. These
-// run the REAL service over C.1's own provider injection point, because what
-// is worth proving is the composition: which scans pay for a call, what the
-// call is asked about, and what its two answers do to the write.
-// ---------------------------------------------------------------------------
-
-describe('POST product-record: the front-of-package read (C.7, R12/B11)', () => {
-  let dir: string;
-  let rateSpy: ReturnType<typeof pinRateCounter>;
-  let lineSpy: ReturnType<typeof spyOn>;
-  const realStorageDir = process.env.RECEIPT_STORAGE_DIR;
-  const realProductRecords = frontOfPackagePhotoDeps.productRecords;
-  /** The other member of the household: whoever pointed the camera (B6). */
-  const PHOTOGRAPHER = '33333333-3333-4333-8333-333333333333';
-
-  /** A scan carrying a real, small JPEG through the real sharp pipeline. */
-  async function scanWithPhoto(
-    extra: Record<string, unknown> = {},
-  ): Promise<Response> {
-    return post({
-      gtin: COKE,
-      gtinSrc: 'decoder_verified',
-      ...extra,
-      photoData: {
-        mimeType: 'image/jpeg',
-        base64: (await packageFront()).toString('base64'),
-      },
-    });
-  }
-
-  beforeEach(async () => {
-    rateSpy = pinRateCounter(1);
-    dir = await mkdtemp(join(tmpdir(), 'front-of-package-route-'));
-    process.env.RECEIPT_STORAGE_DIR = dir;
-    frontOfPackagePhotoDeps.productRecords = () =>
-      repoStub as unknown as ReturnType<typeof realProductRecords>;
-    // The printed line the model is asked to compare the package against. It
-    // is read off the RECEIPT, never off the request body, so the test has to
-    // put it where the handler looks for it.
-    lineSpy = spyOn(
-      ReceiptRepository.prototype,
-      'getLineItems',
-    ).mockResolvedValue([storedLine()]);
-  });
-
-  afterEach(async () => {
-    rateSpy.mockRestore();
-    lineSpy.mockRestore();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  afterAll(() => {
-    frontOfPackagePhotoDeps.productRecords = realProductRecords;
-    if (realStorageDir === undefined) delete process.env.RECEIPT_STORAGE_DIR;
-    else process.env.RECEIPT_STORAGE_DIR = realStorageDir;
-  });
-
-  it('reads the package it just filed, and records what the CAMERA read (R12)', async () => {
-    frontOfPackageAnswer = {
-      name: 'Coca-Cola Classic',
-      measureQuantity: 12,
-      measureUnit: 'fl oz',
-      packCount: 12,
-      matchesReceiptLine: true,
-    };
-
-    const res = await scanWithPhoto();
-
-    expect(res.status).toBe(200);
-    // ONE call, tracked against the PostgreSQL user, on C.1's endpoint.
-    expect(frontOfPackageCalls).toHaveLength(1);
-    expect(frontOfPackageCalls[0]!.userId).toBe(PG_USER_ID);
-    expect(frontOfPackageCalls[0]!.endpoint).toBe('receipt-front-of-package');
-    // Asked about the line the RECEIPT stored and the GTIN the decoder read.
-    expect(frontOfPackageCalls[0]!.prompt).toContain(PRINTED_LINE);
-    expect(frontOfPackageCalls[0]!.prompt).toContain(COKE);
-    expect(frontOfPackageCalls[0]!.imageBase64).toBeDefined();
-    expect(lineSpy).toHaveBeenCalledWith(PG_USER_ID, BUDGET, RECEIPT);
-    // And the write carries the camera's facts, under the one provenance that
-    // is allowed to leave a budget (B10) - which nothing in production could
-    // produce before this wiring existed.
-    const facts = recordedFacts();
-    expect(facts.nm).toBe('Coca-Cola Classic');
-    expect(facts.nmSrc).toBe('camera_read');
-    expect(facts.sizeQuantity).toBe(12);
-    expect(facts.sizeUnit).toBe('floz');
-    expect(facts.packCount).toBe(12);
-    expect(facts.sizeSrc).toBe('camera_read');
-  });
-
-  it('a DISAGREEMENT withholds the binding and writes nothing (B11)', async () => {
-    // The failure this guards against is silent: a shopper photographs the
-    // wrong box or taps the wrong line, and the pairing then resolves every
-    // future receipt from that merchant to the wrong product with no scan.
-    frontOfPackageAnswer = {
-      name: 'Cafe Bustelo Espresso Ground Coffee',
-      measureQuantity: 10,
-      measureUnit: 'oz',
-      packCount: null,
-      matchesReceiptLine: false,
-    };
-
-    const res = await scanWithPhoto();
-
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({
-      error:
-        'That package does not look like the product on this line. ' +
-        'Check the line, then scan it again.',
-      binding: 'withheld',
-    });
-    // Nothing was written: not the pairing, and not the record it hangs off.
-    expect(repoStub.recordScan).not.toHaveBeenCalled();
-  });
-
-  it('an AGREEMENT raises nothing the camera did not read (B11)', async () => {
-    // Agreement is the model saying its own two reads of one photograph do not
-    // contradict each other, which is a statement about the model rather than
-    // about the world. A typed name stays typed through it.
-    frontOfPackageAnswer = READS_NOTHING;
-
-    const res = await scanWithPhoto({
-      nm: 'Coke Twelve Pack',
-      nmSrc: 'typed',
-    });
-
-    expect(res.status).toBe(200);
-    const facts = recordedFacts();
-    expect(facts.nm).toBe('Coke Twelve Pack');
-    expect(facts.nmSrc).toBe('typed');
-  });
-
-  it('records the scan anyway when the model call fails', async () => {
-    // A model outage is not a disagreement. Withholding on one would mean an
-    // AI provider being down stopped shoppers recording what they scanned.
-    frontOfPackageThrows = new Error('socket hang up');
-
-    const res = await scanWithPhoto();
-
-    expect(res.status).toBe(200);
-    expect(frontOfPackageCalls).toHaveLength(1);
-    expect(repoStub.recordScan).toHaveBeenCalledTimes(1);
-    const facts = recordedFacts();
-    expect(facts.photo).toBe(`products/${PG_USER_ID}/${COKE}.jpg`);
-    expect(facts.nm ?? null).toBeNull();
-  });
-
-  it('never reads a photograph this call did not file (R13, B6)', async () => {
-    // The household member whose scan INHERITS the budget's photograph. Their
-    // bytes were discarded rather than stored, so reading them would be paying
-    // a model to look at a picture this app threw away - and re-reading a
-    // package the first member already read, once per member.
-    repoStub.findStoredPhoto.mockResolvedValue({
-      path: `products/${PHOTOGRAPHER}/${COKE}.jpg`,
-      provenance: 'camera_read',
-      mine: false,
-    });
-
-    const res = await scanWithPhoto();
-
-    expect(res.status).toBe(200);
-    expect(frontOfPackageCalls).toHaveLength(0);
-    expect(lineSpy).not.toHaveBeenCalled();
-  });
-
-  it('a decode-only scan pays for no model call at all', async () => {
-    // The common case by a wide margin: a shopper resolving a forty-line
-    // receipt makes forty of these and none of them reads a package.
-    const res = await post({ gtin: COKE, gtinSrc: 'decoder_verified' });
-
-    expect(res.status).toBe(200);
-    expect(frontOfPackageCalls).toHaveLength(0);
-    expect(lineSpy).not.toHaveBeenCalled();
-  });
-
-  it('never hands the photograph’s object path back to the scanner (C.7)', async () => {
-    // THE ASSERTION IS ON THE RESPONSE BODY, which is the whole point of this
-    // case: C.6 stripped the path from the sibling READ and left this write
-    // returning `{ record }` unfiltered, and the tests that were meant to catch
-    // it asserted on what the repository was ASKED. Under B6 the value is
-    // `products/{another member's pgUserId}/{gtin}.jpg`, so an unfiltered
-    // answer hands one person's PostgreSQL id to another.
-    repoStub.findStoredPhoto.mockResolvedValue({
-      path: `products/${PHOTOGRAPHER}/${COKE}.jpg`,
-      provenance: 'camera_read',
-      mine: false,
-    });
-    repoStub.recordScan.mockResolvedValue({
-      ...record,
-      photo: `products/${PHOTOGRAPHER}/${COKE}.jpg`,
-      photoSrc: 'remembered',
-    });
-
-    const res = await post({ gtin: COKE, gtinSrc: 'decoder_verified' });
-
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { record: Record<string, unknown> };
-    expect('photo' in body.record).toBe(false);
-    // `photoSrc` survives: it is how the client learns there IS a photograph,
-    // which it then fetches by trade item rather than by address.
-    expect(body.record.photoSrc).toBe('remembered');
-    const raw = JSON.stringify(body);
-    expect(raw).not.toContain('products/');
-    expect(raw).not.toContain(PHOTOGRAPHER);
     expect(raw).not.toContain(PG_USER_ID);
   });
 });

@@ -11,6 +11,10 @@
 import { describe, it, expect } from 'bun:test';
 import {
   applyRememberedNames,
+  nameIsScanned,
+  pairedNameFor,
+  pairedNamesByLabel,
+  NO_PAIRED_NAMES,
   collectRenamedProducts,
   displayNameFor,
   indexRememberedNames,
@@ -532,14 +536,17 @@ describe('collectRenamedProducts: the merchant + label key (I.2)', () => {
   });
 });
 
-/** A memory holding whatever the case under test needs, under either key. */
+/** A memory holding whatever the case under test needs, under either key,
+ * plus the names the paired records supply (B.2, the third layer). */
 function memory(
   byCode: Record<string, string> = {},
   byLabel: Record<string, string> = {},
+  byPairing: Record<string, string> = {},
 ): RememberedNames {
   return {
     byCode: new Map(Object.entries(byCode)),
     byLabel: new Map(Object.entries(byLabel)),
+    byPairing: new Map(Object.entries(byPairing)),
   };
 }
 
@@ -2047,6 +2054,196 @@ describe('rememberedNamesToken (I.5, D-I5-c)', () => {
     // taken after it.
     expect(empty).not.toBe(
       rememberedNamesToken(memory({ [SABRA]: 'Sabra 8oz' })),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The paired record's name: the third layer of the one resolver (photo-first
+// capture B.2; P5, D8)
+// ---------------------------------------------------------------------------
+
+describe('the pairing layer (B.2, P5): typed > scanned record > parse', () => {
+  /** A Publix line whose label a scan paired to a named trade item. */
+  const scannedBeans = { upc: null, name: 'GW Org Beans', rawText: BEANS_RAW };
+
+  it('shows the paired record’s name where nobody typed one', () => {
+    const remembered = memory(
+      {},
+      {},
+      { [BEANS_LABEL]: 'Greenwise Black Beans' },
+    );
+    expect(displayNameFor(remembered, scannedBeans)).toBe(
+      'Greenwise Black Beans',
+    );
+    expect(pairedNameFor(remembered, scannedBeans)).toBe(
+      'Greenwise Black Beans',
+    );
+    // The line itself is untouched: a display layer, never a rewrite.
+    expect(scannedBeans.name).toBe('GW Org Beans');
+  });
+
+  it('a typed name outranks the record (D8: the later deliberate act wins)', () => {
+    // Rename then scan: the person is asked (P9) and, keeping their name, sees
+    // it; scan then rename: the rename wins with no prompt. Either way the
+    // memory's answer stands above the record's, on the label key here and
+    // on the code key alike.
+    const remembered = memory(
+      {},
+      { [BEANS_LABEL]: 'My Beans' },
+      { [BEANS_LABEL]: 'Greenwise Black Beans' },
+    );
+    expect(displayNameFor(remembered, scannedBeans)).toBe('My Beans');
+    expect(
+      displayNameFor(
+        memory(
+          { [SABRA]: 'My Hummus' },
+          {},
+          { [SABRA_LABEL]: 'Sabra Classic Hummus' },
+        ),
+        { upc: SABRA, name: 'Sabra Hummus 16oz', rawText: SABRA_RAW },
+      ),
+    ).toBe('My Hummus');
+  });
+
+  it('falls through to the parse where no pairing names the line', () => {
+    const remembered = memory({}, {}, { [VEGGIE_LABEL]: 'Veggie Combo' });
+    expect(displayNameFor(remembered, scannedBeans)).toBe('GW Org Beans');
+    expect(pairedNameFor(remembered, scannedBeans)).toBeUndefined();
+    // And a line with no printed text yields no label to look up.
+    expect(
+      pairedNameFor(remembered, { upc: null, name: null, rawText: null }),
+    ).toBeUndefined();
+    expect(pairedNameFor(NO_REMEMBERED_NAMES, scannedBeans)).toBeUndefined();
+  });
+
+  it('marks the line scanned exactly when the record supplied the name', () => {
+    const paired = memory({}, {}, { [BEANS_LABEL]: 'Greenwise Black Beans' });
+    expect(nameIsScanned(paired, scannedBeans)).toBe(true);
+    // Not remembered: the two marks are exclusive by the resolver's precedence.
+    expect(nameIsRemembered(paired, scannedBeans)).toBe(false);
+    // A typed name over it: remembered, not scanned.
+    const typedOver = memory(
+      {},
+      { [BEANS_LABEL]: 'My Beans' },
+      { [BEANS_LABEL]: 'Greenwise Black Beans' },
+    );
+    expect(nameIsScanned(typedOver, scannedBeans)).toBe(false);
+    expect(nameIsRemembered(typedOver, scannedBeans)).toBe(true);
+    // No pairing: neither.
+    expect(nameIsScanned(NO_REMEMBERED_NAMES, scannedBeans)).toBe(false);
+  });
+
+  it('is built from the paired records that HAVE a name, keyed by label', () => {
+    // A barcode-only scan of a never-photographed product pairs the label to
+    // a record with no name: the line is a known product, but there is
+    // nothing to show for it, and the display falls through to the parse.
+    const layer = pairedNamesByLabel(
+      new Map([
+        [BEANS_LABEL, { nm: 'Greenwise Black Beans' }],
+        [VEGGIE_LABEL, { nm: null }],
+        [SABRA_LABEL, {}],
+        ['PADDED', { nm: '   ' }],
+      ]),
+    );
+    expect([...layer]).toEqual([[BEANS_LABEL, 'Greenwise Black Beans']]);
+    expect([...pairedNamesByLabel(new Map())]).toEqual([]);
+    expect(NO_PAIRED_NAMES.size).toBe(0);
+  });
+
+  it('an echoed scanned name is an ECHO at the write boundary, never a rename', () => {
+    // The card shows the record's name and the editor sends it back on save.
+    // Read as a record it would be a rename: a memory row written for a name
+    // nobody typed, and the record's name persisted into `name_normalized`.
+    const remembered = memory(
+      {},
+      {},
+      { [BEANS_LABEL]: 'Greenwise Black Beans' },
+    );
+    const stored: StoredLineName[] = [
+      { line: 1, upc: null, name: 'GW Org Beans', rawText: BEANS_RAW },
+    ];
+    const echoed = [{ line: 1, nm: 'Greenwise Black Beans', raw: BEANS_RAW }];
+    // The record keeps the parse's name...
+    expect(withoutDisplayNameEcho(echoed, stored, remembered)).toEqual([
+      { line: 1, nm: 'GW Org Beans', raw: BEANS_RAW },
+    ]);
+    // ...and no memory row is written for it.
+    expect(collectRenamedProducts(stored, echoed, PUBLIX, remembered)).toEqual(
+      [],
+    );
+  });
+
+  it('a name typed OVER the scanned one is a rename, and typed then wins', () => {
+    const remembered = memory(
+      {},
+      {},
+      { [BEANS_LABEL]: 'Greenwise Black Beans' },
+    );
+    const stored: StoredLineName[] = [
+      { line: 1, upc: null, name: 'GW Org Beans', rawText: BEANS_RAW },
+    ];
+    const typed = [{ line: 1, nm: 'Our Beans', raw: BEANS_RAW }];
+    expect(withoutDisplayNameEcho(typed, stored, remembered)).toEqual(typed);
+    expect(collectRenamedProducts(stored, typed, PUBLIX, remembered)).toEqual([
+      {
+        upc: null,
+        merchant: PUBLIX,
+        abbreviation: BEANS_LABEL,
+        name: 'Our Beans',
+      },
+    ]);
+    // On the next read the memory answers first (D8).
+    expect(
+      displayNameFor(
+        memory(
+          {},
+          { [BEANS_LABEL]: 'Our Beans' },
+          { [BEANS_LABEL]: 'Greenwise Black Beans' },
+        ),
+        scannedBeans,
+      ),
+    ).toBe('Our Beans');
+  });
+
+  it('a save that carries only the pairing layer is still un-echoed', () => {
+    // The short-circuit that skips the un-echo for a budget that has named
+    // nothing must not skip it for one whose only display layer is a scan.
+    const remembered = memory(
+      {},
+      {},
+      { [BEANS_LABEL]: 'Greenwise Black Beans' },
+    );
+    const stored: StoredLineName[] = [
+      { line: 1, upc: null, name: null, rawText: BEANS_RAW },
+    ];
+    const [line] = withoutDisplayNameEcho(
+      [{ line: 1, nm: 'Greenwise Black Beans', raw: BEANS_RAW }],
+      stored,
+      remembered,
+    );
+    // The row stores no name, so the record takes none: the echo is undone
+    // to what the row holds, not kept as a name nobody typed.
+    expect(line!.nm).toBeUndefined();
+    expect(line!.raw).toBe(BEANS_RAW);
+  });
+
+  it('moves the token, apart from the memory arms', () => {
+    // A scan that writes a record mid-edit moves the name the screen would
+    // show, so a save built before it is refused for exactly the reason a
+    // correction made elsewhere is (D-I5-c).
+    const before = rememberedNamesToken(memory({}, {}, {}));
+    const after = rememberedNamesToken(
+      memory({}, {}, { [BEANS_LABEL]: 'Greenwise Black Beans' }),
+    );
+    expect(after).not.toBe(before);
+    expect(after).not.toBe(
+      rememberedNamesToken(
+        memory({}, { [BEANS_LABEL]: 'Greenwise Black Beans' }),
+      ),
+    );
+    expect(after).not.toBe(
+      rememberedNamesToken(memory({ [BEANS_LABEL]: 'Greenwise Black Beans' })),
     );
   });
 });

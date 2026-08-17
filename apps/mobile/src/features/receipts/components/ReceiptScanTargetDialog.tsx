@@ -24,6 +24,14 @@
  * Skipping attaches NOTHING for that barcode - an unattached scan costs one
  * more scan later, a wrongly attached one writes a false verified fact about
  * somebody's product (B1).
+ *
+ * THE CONFIRMED NAME LEADS (photo-first capture P9, D.1). A package the
+ * session photographed carries the name the person confirmed in the camera,
+ * and that is what a shopper matches against the rows: "Honey Nut Cheerios"
+ * over a fourteen-digit barcode nobody can read a package by. The barcode
+ * stays under it, since it is the one fact that identifies the package for
+ * certain, and a Barcode only package (which confirmed no name) shows the
+ * barcode alone, exactly as before.
  */
 
 import React from 'react';
@@ -37,6 +45,11 @@ interface ReceiptScanTargetDialogProps {
   isOpen: boolean;
   /** The barcode awaiting a row, shown so the user can check the package. */
   gtin: string;
+  /**
+   * The name the person confirmed for this package in the camera (P9), shown
+   * at the head of the picker; absent or null for a Barcode only package.
+   */
+  productName?: string | null;
   /** How many barcodes (including this one) still need placing. */
   remaining: number;
   /** The receipt's product rows, in the card's own order. */
@@ -53,6 +66,7 @@ interface ReceiptScanTargetDialogProps {
 const ReceiptScanTargetDialog: React.FC<ReceiptScanTargetDialogProps> = ({
   isOpen,
   gtin,
+  productName,
   remaining,
   entries,
   cur,
@@ -66,11 +80,18 @@ const ReceiptScanTargetDialog: React.FC<ReceiptScanTargetDialogProps> = ({
     hideSave
     title="Which item did you scan?"
   >
-    <IonNote data-testid="scan-target-code">
-      {remaining > 1
-        ? `Barcode ${gtin} (${remaining} left to place)`
-        : `Barcode ${gtin}`}
-    </IonNote>
+    <div className="receipt-scan-target__head">
+      {productName && (
+        <p className="receipt-scan-target__name" data-testid="scan-target-name">
+          {productName}
+        </p>
+      )}
+      <IonNote data-testid="scan-target-code">
+        {remaining > 1
+          ? `Barcode ${gtin} (${remaining} left to place)`
+          : `Barcode ${gtin}`}
+      </IonNote>
+    </div>
     <IonList data-testid="scan-target-list">
       {entries.map((e) => (
         <IonItem

@@ -1,47 +1,43 @@
 /**
- * The product-record client (barcode identity milestone, slice C.5; R11, R13).
+ * The product-record client (barcode identity C.5, R13; photo-first capture
+ * C.2, P1, P3, P7).
  *
- * Two calls, and the ORDER BETWEEN THEM IS THE REQUIREMENT, not a convenience:
+ * The photo-first capture flow is two requests in a fixed order:
  *
- *   1. `isFrontOfPackagePhotographed` asks, while the camera is still open and
- *      the package is still in the user's hand, whether this trade item's front
- *      has already been photographed for them. A new product asks for the
- *      photo; one already visible to the scanner is decode only, no flip and no
- *      second capture (R11).
+ *   1. `readPackageFront` sends ONE photograph of the front of a package and
+ *      gets back what the model read off it (name, size, pack count), the id
+ *      of the read the server is HOLDING, and when that read stops being
+ *      usable. The person confirms or edits the values in the camera.
  *   2. `recordScannedProduct` writes what the barcode said, and carries the
- *      photograph as BYTES when one was taken.
+ *      capture with it: the SAME photograph again, the read id, and the
+ *      confirmed values. The server hashes the bytes, matches them to the held
+ *      read, and derives every provenance itself (a confirmed value equal to
+ *      the read is `camera_read`, anything else is `typed`). Without a
+ *      capture it is the barcode-only write (D2).
  *
- * THE ASK MUST PRECEDE THE WRITE. Both server-side lookups resolve the person's
- * own record row before their budget's, so the moment a second household member
- * records a decode-only scan, their own photo-less row outranks the budget's
- * photographed row and a product that WAS visible reads as new. Asking first is
- * what makes the second member's scan decode-only; asking afterwards would ask
- * them to photograph a package their household has already photographed.
+ * THE CLIENT NEVER STATES WHERE A VALUE CAME FROM. `RecordProductScanRequest`
+ * is strict and carries no `nmSrc` or `sizeSrc`; the server refuses a body
+ * that tries (P3), because a client-claimed `camera_read` is exactly the value
+ * that decides what may leave a budget (B10).
  *
  * NO OBJECT PATH AND NO USER ID CROSSES THIS SEAM in either direction. The
  * photograph's address is derived on the server from the PostgreSQL user id and
  * the trade item, neither of which a client holds, so this module sends the
  * image and never a location for it.
+ *
+ * The "is this product already photographed" ask the barcode identity milestone
+ * shipped is gone (P7): the flow photographs first, so there is no moment at
+ * which the camera needs that answer.
  */
 
 import { ApiClient } from '@/services/api/ApiClient';
 import type { CapturedStill } from '../utils/cameraCapture';
 import type {
+  PackageReadResult,
   ReceiptProductRecord,
-  ReceiptProductRecordFacts,
+  RecordProductScanRequest,
 } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
-
-/**
- * What a scan may send: the shared facts contract minus the two fields the
- * client cannot know, plus the photograph itself. `CapturedStill` is already
- * `{ base64, mimeType }`, which is the wire shape, so the camera's own result
- * travels unchanged rather than through a second type that says the same thing.
- */
-export type ScannedProductFacts = Omit<
-  ReceiptProductRecordFacts,
-  'photo' | 'photoSrc'
-> & { photoData?: CapturedStill };
 
 /**
  * One receipt line and the trade item it resolves to, as the receipt's
@@ -61,34 +57,27 @@ class ProductRecordService {
   private apiClient = ApiClient.getInstance();
 
   /**
-   * Has the front of this package already been photographed for this scanner:
-   * by them, or by anyone in the budget they are scanning in (R11)?
+   * Read the front of a package (P1): the model's name, size and pack count,
+   * the held read's id, and its expiry.
    *
-   * A false answer is what makes the camera ask for the photo, so a FAILED
-   * lookup must not be reported as false: that would ask a shopper to
-   * photograph a package the household already has, which is precisely the
-   * second capture R11 exists to prevent. A failure is therefore treated as
-   * "already photographed" - the scan still records, it simply carries no
-   * photograph, which is the same state as a user who declined (B8).
+   * `CapturedStill` is already `{ base64, mimeType }`, which is the wire shape
+   * of a photograph, so the camera's own result travels unchanged. THROWS on
+   * failure (a spent AI budget or the daily photo cap answers 429 with the
+   * server's own words, a model that could not read the package answers 502);
+   * the caller offers "Try again" or "Continue without details", and a capture
+   * that continues without a read is written with every value typed.
    */
-  async isFrontOfPackagePhotographed(
+  async readPackageFront(
     budgetId: string,
-    gtin: string,
+    photo: CapturedStill,
     opts?: ApiCallOptions,
-  ): Promise<boolean> {
-    try {
-      const { photographed } = await this.apiClient.request<{
-        photographed: boolean;
-      }>(
-        'GET',
-        `/api/budgets/${budgetId}/receipts/product-records/${gtin}`,
-        undefined,
-        { correlationId: opts?.correlationId },
-      );
-      return photographed;
-    } catch {
-      return true;
-    }
+  ): Promise<PackageReadResult> {
+    return this.apiClient.request<PackageReadResult>(
+      'POST',
+      `/api/budgets/${budgetId}/receipts/package-reads`,
+      { photoData: photo },
+      { correlationId: opts?.correlationId },
+    );
   }
 
   /**
@@ -124,12 +113,16 @@ class ProductRecordService {
     return products;
   }
 
-  /** Bind one trade item to the receipt line a barcode was scanned on. */
+  /**
+   * Bind one trade item to the receipt line a barcode was scanned on, with the
+   * capture when the session took one (P3, P4) and the "use the package name"
+   * answer when the person gave it (P6).
+   */
   async recordScannedProduct(
     budgetId: string,
     receiptId: string,
     lineNo: number,
-    facts: ScannedProductFacts,
+    request: RecordProductScanRequest,
     opts?: ApiCallOptions,
   ): Promise<ReceiptProductRecord> {
     const { record } = await this.apiClient.request<{
@@ -137,7 +130,7 @@ class ProductRecordService {
     }>(
       'POST',
       `/api/budgets/${budgetId}/receipts/${receiptId}/lines/${lineNo}/product-record`,
-      facts,
+      request,
       { correlationId: opts?.correlationId },
     );
     return record;

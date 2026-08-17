@@ -3,7 +3,7 @@
  *
  * The scoring function here is what will decide which model reads every
  * package front once an acceptance run happens, so it is pinned against the
- * SHIPPED prompt builder, wire schema and `assessFrontOfPackage`. The one
+ * SHIPPED prompt builder, wire schema and `packageReadFactsOf`. The one
  * metric that gates anything at runtime is `match_decision`, and it is pinned
  * in both directions: a model that answers "different product" whenever it
  * fails to expand a register abbreviation would score well on transcription

@@ -4,8 +4,9 @@
  * VIEW mode: mandatory alphabetical canonical ordering (D14b, against a
  * shuffled fixture), rows never leaving the list when mapped (D15), the
  * collapsed quantity note + printed-name sublines, the Deductible / Reduction
- * chips (an unmapped product shows no badge), the header counts line (D4), and
- * the deductible footer (D5).
+ * chips (an unmapped product shows no badge), the header counts line (D4), the
+ * deductible footer (D5), the two-line product row with its thumbnail slot
+ * (photo-first capture P13) and the item details dialog it opens (P14).
  *
  * EDIT mode (the Track 3 fold): the per-group Map picker (value = the current
  * item, placeholder "Map"), the per-line name / price / Deductible controls
@@ -19,7 +20,13 @@
 
 import React from 'react';
 import { it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import type { ReceiptLineItem } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { ReceiptProductRecord } from '@my-eb-app/shared/schemas/budget-tracker';
 import type {
@@ -105,21 +112,40 @@ vi.mock('@ionic/react', () => ({
   ),
 }));
 
-// The provenance view is D.3's own component with its own tests; here it stands
-// in for itself so these tests assert only WHEN the card opens it, and WITH
-// WHAT. The record it is given rides on data attributes rather than in the
-// text, so the "which line was opened" assertions stay exact.
-vi.mock('./ReceiptProvenanceModal', () => ({
-  default: ({ isOpen, line, product, onClose }: any) =>
+// The item details dialog is C.1's own component with its own tests; here it
+// stands in for itself so these tests assert only WHEN the card opens it, and
+// WITH WHAT. The record and the photo it is given ride on data attributes
+// rather than in the text, so the "which line was opened" assertions stay
+// exact, and its Scan again is a button so the hand-off can be tapped.
+vi.mock('./ReceiptItemDetailsModal', () => ({
+  default: ({
+    isOpen,
+    line,
+    product,
+    photoUrl,
+    onClose,
+    onScanAgain,
+    scanBusy,
+  }: any) =>
     isOpen ? (
       <div
-        data-testid="provenance-modal"
+        data-testid="item-details-modal"
         data-product-gtin={product?.gtin ?? ''}
         data-code-origin={product?.gtinSrc ?? ''}
         data-name-origin={product?.nmSrc ?? ''}
+        data-photo={photoUrl ?? ''}
+        data-scan-again={String(!!onScanAgain)}
+        data-scan-busy={String(!!scanBusy)}
       >
         {line.id}
-        <button type="button" aria-label="Close provenance" onClick={onClose} />
+        <button type="button" aria-label="Close details" onClick={onClose} />
+        {onScanAgain && (
+          <button
+            type="button"
+            aria-label="Scan again"
+            onClick={() => onScanAgain(line)}
+          />
+        )}
       </div>
     ) : null,
 }));
@@ -186,19 +212,24 @@ const mappedIds = new Map([
   ['t2', 'i-house'],
 ]);
 
+/** The card's default props (the fixture, unmapped avocados), overridable. */
+function cardProps(
+  over: Partial<React.ComponentProps<typeof ReceiptLineItemsCard>> = {},
+): React.ComponentProps<typeof ReceiptLineItemsCard> {
+  return {
+    lines: fixture,
+    taxCents: null,
+    cur: 'USD',
+    country: 'US',
+    mappedItemByLineId: mapped,
+    ...over,
+  };
+}
+
 function renderCard(
   over: Partial<React.ComponentProps<typeof ReceiptLineItemsCard>> = {},
 ) {
-  return render(
-    <ReceiptLineItemsCard
-      lines={fixture}
-      taxCents={null}
-      cur="USD"
-      country="US"
-      mappedItemByLineId={mapped}
-      {...over}
-    />,
-  );
+  return render(<ReceiptLineItemsCard {...cardProps(over)} />);
 }
 
 function makeEdit(
@@ -711,63 +742,216 @@ it('shows nothing when no line carries a remembered name (S8)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The provenance view (D.3, R18)
+// The item details dialog (photo-first capture P14; D.3, R18)
 // ---------------------------------------------------------------------------
 
-it('opens the read-only provenance view when a read-mode line is tapped (R18)', () => {
+it('opens the read-only item details dialog when a read-mode line is tapped (P14)', () => {
   renderCard();
-  expect(screen.queryByTestId('provenance-modal')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Where Milk came from' }));
+  expect(screen.queryByTestId('item-details-modal')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }));
   // The tapped group's own line, not the first line of the receipt.
-  expect(screen.getByTestId('provenance-modal').textContent).toBe('m1');
+  expect(screen.getByTestId('item-details-modal').textContent).toBe('m1');
   // Closing it leaves nothing selected, so the next tap opens afresh.
-  fireEvent.click(screen.getByRole('button', { name: 'Close provenance' }));
-  expect(screen.queryByTestId('provenance-modal')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+  expect(screen.queryByTestId('item-details-modal')).toBeNull();
 });
 
 it('opens the view for the tapped MEMBER line, not the group head', () => {
   renderCard();
   fireEvent.click(
-    screen.getByRole('button', { name: 'Where Whole Milk came from' }),
+    screen.getByRole('button', { name: 'Details for Whole Milk' }),
   );
-  expect(screen.getByTestId('provenance-modal').textContent).toBe('m1');
+  expect(screen.getByTestId('item-details-modal').textContent).toBe('m1');
   // A collapsed pair reports the first line it stands for.
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Where avocados came from' }),
-  );
-  expect(screen.getByTestId('provenance-modal').textContent).toBe('a1');
+  fireEvent.click(screen.getByRole('button', { name: 'Details for avocados' }));
+  expect(screen.getByTestId('item-details-modal').textContent).toBe('a1');
 });
 
 it('opens the view from the keyboard, and ignores keys that are not Enter or Space', () => {
   renderCard();
-  const row = screen.getByRole('button', { name: 'Where Milk came from' });
+  const row = screen.getByRole('button', { name: 'Details for Milk' });
   fireEvent.keyDown(row, { key: 'Tab' });
-  expect(screen.queryByTestId('provenance-modal')).toBeNull();
+  expect(screen.queryByTestId('item-details-modal')).toBeNull();
   fireEvent.keyDown(row, { key: ' ' });
-  expect(screen.getByTestId('provenance-modal').textContent).toBe('m1');
-  fireEvent.click(screen.getByRole('button', { name: 'Close provenance' }));
+  expect(screen.getByTestId('item-details-modal').textContent).toBe('m1');
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
   fireEvent.keyDown(row, { key: 'Enter' });
-  expect(screen.getByTestId('provenance-modal').textContent).toBe('m1');
+  expect(screen.getByTestId('item-details-modal').textContent).toBe('m1');
 });
 
-it('does NOT open the provenance view in edit mode (R18)', () => {
+it('does NOT open the item details dialog in edit mode (P14)', () => {
   renderCard({ edit: makeEdit() });
   // Edit-mode rows carry inputs, a checkbox and a Map picker; a tap there is
-  // aimed at one of those, so the row is not a provenance affordance at all.
-  expect(screen.queryByRole('button', { name: /came from/ })).toBeNull();
+  // aimed at one of those, so the row is not a details affordance at all, and
+  // there is no thumbnail to tap either.
+  expect(screen.queryByRole('button', { name: /^Details for / })).toBeNull();
   fireEvent.click(screen.getByTestId('line-group-m1'));
-  expect(screen.queryByTestId('provenance-modal')).toBeNull();
+  fireEvent.click(screen.getByTestId('line-group-u1'));
+  expect(screen.queryByTestId('item-details-modal')).toBeNull();
+  expect(screen.queryAllByTestId(/^line-thumb-/)).toHaveLength(0);
+});
+
+it('opens the same dialog from the thumbnail tap, and the tap reaches nothing else (P14)', () => {
+  const scan = makeScan();
+  renderCard({
+    scan,
+    photoUrlByLineId: new Map([['u1', 'blob:mystery-front.jpg']]),
+  });
+  // The thumbnail is a button INSIDE the row: its click opens the dialog for
+  // that row and stops there, so the row's own handler does not run twice.
+  fireEvent.click(screen.getByTestId('line-thumb-group-u1'));
+  const modal = screen.getByTestId('item-details-modal');
+  expect(modal.textContent).toBe('u1');
+  expect(modal.getAttribute('data-photo')).toBe('blob:mystery-front.jpg');
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+
+  // While a scan is ARMED the row indicates the line; the thumbnail still
+  // opens the details, and never runs the scan (its tap does not reach the
+  // row).
+  fireEvent.click(screen.getByTestId('scan-item'));
+  fireEvent.click(screen.getByTestId('line-thumb-group-u1'));
+  expect(screen.getByTestId('item-details-modal').textContent).toBe('u1');
+  expect(scan.onScan).not.toHaveBeenCalled();
+  // A key press on the button does not reach the row's key handler either.
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+  fireEvent.keyDown(screen.getByTestId('line-thumb-group-u1'), {
+    key: 'Enter',
+  });
+  expect(scan.onScan).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('item-details-modal')).toBeNull();
+});
+
+it("the dialog's Scan again runs the SAME scan as the armed tap, for the line's own row, closing the dialog first (P14, D11)", async () => {
+  // A row with no record: the session expects no barcode, and what it reads
+  // resolves to the row's own lines through `resolveScan`, exactly as an
+  // armed tap on that row would.
+  const scan = makeScan();
+  renderCard({ scan });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
+  );
+  expect(
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-again'),
+  ).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  // What follows is the camera: the dialog is gone before it opens.
+  expect(screen.queryByTestId('item-details-modal')).toBeNull();
+  expect(scan.onScan).toHaveBeenCalledTimes(1);
+  expect(scan.onScan).toHaveBeenCalledWith({ expectedGtin: undefined });
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
+  expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['u1']);
+});
+
+it("Scan again on a row with a record expects that record's barcode (P14)", async () => {
+  // Scan again REPLACES (D3): the session is opened for the product the row
+  // already resolves to, so it can only ever come back with that product.
+  const scan = makeScan();
+  renderCard({ scan, productByLineId: new Map([['m1', SCANNED_RECORD]]) });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for Whole Milk' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  expect(scan.onScan).toHaveBeenCalledWith({
+    expectedGtin: SCANNED_RECORD.gtin,
+  });
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
+  expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['m1']);
+});
+
+it('Scan again from a heading over member rows scans the member row the dialog is about, never the heading (B1)', async () => {
+  // "Facial tissue" heads t1 (Face Tissue) and t2 (GV Tissue 250): its dialog
+  // is t1's, so its Scan again resolves t1 alone.
+  const scan = makeScan();
+  renderCard({ scan });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for Facial tissue' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
+  expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['t1']);
+});
+
+it('offers no Scan again where the card was handed no scan wiring, and offers it exactly when scanning is on (P14)', () => {
+  renderCard();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
+  );
+  // No camera, no Scan again: the dialog still shows its facts.
+  expect(
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-again'),
+  ).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+
+  cleanup();
+  // The scan wiring alone is what offers it: there is no second callback for
+  // the dialog to reach the camera through (D11).
+  renderCard({ scan: makeScan() });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
+  );
+  expect(
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-again'),
+  ).toBe('true');
+});
+
+it('opens no session while a scan is busy: an armed row and Scan again both wait, and the dialog says so', async () => {
+  // The page reports busy for a session or write it knows about (the toolbar's
+  // session, a picker answer's write). The arm button is disabled for it; a
+  // row armed BEFORE it flipped, and the dialog's Scan again, refuse too, so
+  // no session opens over captures a running write still owns.
+  const scan = makeScan();
+  const { rerender } = renderCard({ scan });
+  fireEvent.click(screen.getByTestId('scan-item'));
+  expect(screen.getByTestId('scan-arm-note')).toBeTruthy();
+  rerender(
+    <ReceiptLineItemsCard {...cardProps({ scan: { ...scan, busy: true } })} />,
+  );
+  expect((screen.getByTestId('scan-item') as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Scan avocados' }));
+  expect(scan.onScan).not.toHaveBeenCalled();
+  // Busy over: the arming can be cancelled again, and the rows read.
+  rerender(<ReceiptLineItemsCard {...cardProps({ scan })} />);
+  fireEvent.click(screen.getByTestId('scan-item'));
+  expect(screen.queryByTestId('scan-arm-note')).toBeNull();
+
+  // Busy again, with the dialog open: Scan again is handed the busy state
+  // and refuses as well.
+  rerender(
+    <ReceiptLineItemsCard {...cardProps({ scan: { ...scan, busy: true } })} />,
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
+  );
+  expect(
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-busy'),
+  ).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  expect(scan.onScan).not.toHaveBeenCalled();
+  expect(scan.onResolved).not.toHaveBeenCalled();
+
+  // Busy over: the same Scan again opens the session.
+  rerender(<ReceiptLineItemsCard {...cardProps({ scan })} />);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
+  );
+  expect(
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-busy'),
+  ).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
 });
 
 // ---------------------------------------------------------------------------
-// The record the view reads its origins from (D.8; R18)
+// The record and the photo the dialog reads (D.8; R18; P14)
 //
 // Which WORD each value gets is `receiptLineProvenance`'s own rule, tested
-// against all four origins in D.3. What is tested here is the only thing that
-// can make two of those four reachable at all: the card handing the view the
-// trade-item record for the line that was tapped. Handed none, the view sees a
-// printed line and nothing else, and no barcode anyone ever scanned can make it
-// say "Scanned".
+// against all four origins in the dialog's own test. What is tested here is the
+// only thing that can make two of those four reachable at all: the card handing
+// the dialog the trade-item record for the row that was tapped. Handed none,
+// the dialog sees a printed line and nothing else, and no barcode anyone ever
+// scanned can make it say "Scanned".
 // ---------------------------------------------------------------------------
 
 /** A record a decoder wrote: the two origins the printed line can never carry. */
@@ -790,38 +974,44 @@ const TYPED_RECORD: ReceiptProductRecord = {
   nmSrc: 'typed',
 };
 
-const openProvenance = () => screen.getByTestId('provenance-modal');
+const openDetails = () => screen.getByTestId('item-details-modal');
 
-it('hands the tapped line its trade-item record, so the view can say Scanned (R18)', () => {
-  renderCard({ productByLineId: new Map([['m1', SCANNED_RECORD]]) });
+it('hands the tapped line its trade-item record and photo, so the dialog can say Scanned (R18, P14)', () => {
+  renderCard({
+    productByLineId: new Map([['m1', SCANNED_RECORD]]),
+    photoUrlByLineId: new Map([['m1', 'blob:milk-front.jpg']]),
+  });
   fireEvent.click(
-    screen.getByRole('button', { name: 'Where Whole Milk came from' }),
+    screen.getByRole('button', { name: 'Details for Whole Milk' }),
   );
-  const modal = openProvenance();
+  const modal = openDetails();
   expect(modal.textContent).toBe('m1');
   expect(modal.getAttribute('data-product-gtin')).toBe(SCANNED_RECORD.gtin);
   expect(modal.getAttribute('data-code-origin')).toBe('decoder_verified');
   expect(modal.getAttribute('data-name-origin')).toBe('camera_read');
+  expect(modal.getAttribute('data-photo')).toBe('blob:milk-front.jpg');
 });
 
 it('hands a typed record too: the second origin the line alone cannot carry', () => {
   renderCard({ productByLineId: new Map([['u1', TYPED_RECORD]]) });
   fireEvent.click(
-    screen.getByRole('button', { name: 'Where MYSTERY ITEM came from' }),
+    screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
   );
-  expect(openProvenance().getAttribute('data-code-origin')).toBe('typed');
+  expect(openDetails().getAttribute('data-code-origin')).toBe('typed');
 });
 
-it('hands no record for a line nothing has scanned, and says nothing instead', () => {
+it('hands no record and no photo for a line nothing has scanned, and says nothing instead (P15)', () => {
   // Not an error and not a placeholder: a line with no record IS remembered or
-  // guessed, which is what the view reports from the line itself.
-  renderCard({ productByLineId: new Map([['m1', SCANNED_RECORD]]) });
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Where avocados came from' }),
-  );
-  const modal = openProvenance();
+  // guessed, which is what the dialog reports from the line itself.
+  renderCard({
+    productByLineId: new Map([['m1', SCANNED_RECORD]]),
+    photoUrlByLineId: new Map([['m1', 'blob:milk-front.jpg']]),
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Details for avocados' }));
+  const modal = openDetails();
   expect(modal.textContent).toBe('a1');
   expect(modal.getAttribute('data-product-gtin')).toBe('');
+  expect(modal.getAttribute('data-photo')).toBe('');
 });
 
 it('looks the record up per LINE, not per canonical group', () => {
@@ -830,16 +1020,76 @@ it('looks the record up per LINE, not per canonical group', () => {
   // other: that is one trade item on two products, which is the thing B1 refuses.
   renderCard({ productByLineId: new Map([['t1', SCANNED_RECORD]]) });
   fireEvent.click(
-    screen.getByRole('button', { name: 'Where Face Tissue came from' }),
+    screen.getByRole('button', { name: 'Details for Face Tissue' }),
   );
-  expect(openProvenance().getAttribute('data-product-gtin')).toBe(
+  expect(openDetails().getAttribute('data-product-gtin')).toBe(
     SCANNED_RECORD.gtin,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Close provenance' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
   fireEvent.click(
-    screen.getByRole('button', { name: 'Where GV Tissue 250 came from' }),
+    screen.getByRole('button', { name: 'Details for GV Tissue 250' }),
   );
-  expect(openProvenance().getAttribute('data-product-gtin')).toBe('');
+  expect(openDetails().getAttribute('data-product-gtin')).toBe('');
+});
+
+it("a heading over member rows hands its FIRST member row's record and photo, never another member's (B1)", () => {
+  // "Facial tissue" heads "Face Tissue" (t1) and "GV Tissue 250" (t2), sorted
+  // by printed name, so the heading opens the dialog for t1. A record on the
+  // SECOND member must not surface there: that would be t2's name, barcode and
+  // photo shown over t1's printed text (the first record found under the
+  // heading is not the record of the line the dialog is about).
+  renderCard({
+    productByLineId: new Map([['t2', SCANNED_RECORD]]),
+    photoUrlByLineId: new Map([['t2', 'blob:gv-front']]),
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for Facial tissue' }),
+  );
+  let modal = openDetails();
+  expect(modal.textContent).toBe('t1');
+  expect(modal.getAttribute('data-product-gtin')).toBe('');
+  expect(modal.getAttribute('data-photo')).toBe('');
+  // The member row that owns the record still hands it, from its own tap.
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for GV Tissue 250' }),
+  );
+  modal = openDetails();
+  expect(modal.textContent).toBe('t2');
+  expect(modal.getAttribute('data-product-gtin')).toBe(SCANNED_RECORD.gtin);
+  expect(modal.getAttribute('data-photo')).toBe('blob:gv-front');
+});
+
+it('a heading over member rows does hand the record of the member row it opens', () => {
+  // The heading opens t1's dialog, and t1's own record travels with it: the
+  // heading is scoped to that row, not emptied.
+  renderCard({
+    productByLineId: new Map([['t1', SCANNED_RECORD]]),
+    photoUrlByLineId: new Map([['t1', 'blob:face-front']]),
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details for Facial tissue' }),
+  );
+  const modal = openDetails();
+  expect(modal.textContent).toBe('t1');
+  expect(modal.getAttribute('data-product-gtin')).toBe(SCANNED_RECORD.gtin);
+  expect(modal.getAttribute('data-photo')).toBe('blob:face-front');
+});
+
+it('a collapsed duplicate row and its dialog read the same lines, so they cannot disagree', () => {
+  // "avocados" is a1 + a2 rung up twice, one member row with one thumbnail.
+  // A photo held for the second line shows on that thumbnail (the first found
+  // over the row's lines), so the dialog opened from the row reads the same
+  // lines and shows the same photo, rather than only a1's.
+  renderCard({ photoUrlByLineId: new Map([['a2', 'blob:avocado-front']]) });
+  const img = screen
+    .getByTestId('line-thumb-line-a1')
+    .querySelector('img.receipt-line-items__thumb');
+  expect(img?.getAttribute('src')).toBe('blob:avocado-front');
+  fireEvent.click(screen.getByRole('button', { name: 'Details for avocados' }));
+  const modal = openDetails();
+  expect(modal.textContent).toBe('a1');
+  expect(modal.getAttribute('data-photo')).toBe('blob:avocado-front');
 });
 
 it('renders every row exactly as before when no records were supplied (D.8)', () => {
@@ -849,9 +1099,9 @@ it('renders every row exactly as before when no records were supplied (D.8)', ()
   const rows = container.querySelectorAll('.receipt-line-items__row');
   expect(rows.length).toBeGreaterThan(0);
   fireEvent.click(
-    screen.getByRole('button', { name: 'Where Whole Milk came from' }),
+    screen.getByRole('button', { name: 'Details for Whole Milk' }),
   );
-  expect(openProvenance().getAttribute('data-product-gtin')).toBe('');
+  expect(openDetails().getAttribute('data-product-gtin')).toBe('');
 });
 
 // ---------------------------------------------------------------------------
@@ -901,6 +1151,25 @@ it('one scan resolves the whole collapsed duplicate group (R17, B15)', async () 
   expect(screen.queryByTestId('scan-arm-note')).toBeNull();
 });
 
+it("the armed tap opens the session FOR the row: expecting its record's barcode when it has one, nothing when it has none (P12, P14)", async () => {
+  const scan = makeScan();
+  renderCard({ scan, productByLineId: new Map([['m1', SCANNED_RECORD]]) });
+  fireEvent.click(screen.getByTestId('scan-item'));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Whole Milk' }));
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
+  // The row's record names the barcode the session expects, so a scan on a
+  // known product can only replace that product (D3), never re-pair the row.
+  expect(scan.onScan).toHaveBeenLastCalledWith({
+    expectedGtin: SCANNED_RECORD.gtin,
+  });
+  expect(scan.onResolved).toHaveBeenLastCalledWith(CAN_GTIN, ['m1']);
+  // A row nothing has been recorded for expects nothing.
+  fireEvent.click(screen.getByTestId('scan-item'));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan avocados' }));
+  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(2));
+  expect(scan.onScan).toHaveBeenLastCalledWith({ expectedGtin: undefined });
+});
+
 it('does not fan a scan over a canonical group whose members differ (B1)', async () => {
   // "Face Tissue" $2.24 and "GV Tissue 250" $2.26 are ONE canonical group and
   // two trade items. Indicating one must resolve one.
@@ -940,19 +1209,17 @@ it('attaches nothing when the barcode contradicts the code printed on the line (
   expect(scan.onResolved).not.toHaveBeenCalled();
 });
 
-it('leaves the provenance view alone until a scan is armed, and restores it after', async () => {
+it('leaves the item details dialog alone until a scan is armed, and restores it after', async () => {
   const scan = makeScan();
   renderCard({ scan });
-  // Not armed: the row is still the provenance affordance (D.3, R18).
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Where avocados came from' }),
-  );
-  expect(screen.getByTestId('provenance-modal').textContent).toBe('a1');
-  fireEvent.click(screen.getByRole('button', { name: 'Close provenance' }));
+  // Not armed: the row is still the details affordance (P14).
+  fireEvent.click(screen.getByRole('button', { name: 'Details for avocados' }));
+  expect(screen.getByTestId('item-details-modal').textContent).toBe('a1');
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
   // Armed: the same row indicates the line for the scan instead.
   fireEvent.click(screen.getByTestId('scan-item'));
   expect(
-    screen.queryByRole('button', { name: 'Where avocados came from' }),
+    screen.queryByRole('button', { name: 'Details for avocados' }),
   ).toBeNull();
   expect(screen.getByTestId('scan-arm-note').textContent).toContain(
     'Tap the line',
@@ -960,7 +1227,7 @@ it('leaves the provenance view alone until a scan is armed, and restores it afte
   // Cancelling gives the rows back.
   fireEvent.click(screen.getByTestId('scan-item'));
   expect(
-    screen.getByRole('button', { name: 'Where avocados came from' }),
+    screen.getByRole('button', { name: 'Details for avocados' }),
   ).toBeTruthy();
 });
 
@@ -969,17 +1236,7 @@ it('never arms a scan in edit mode, where the rows carry controls', () => {
   const { rerender } = renderCard({ scan });
   fireEvent.click(screen.getByTestId('scan-item'));
   expect(screen.getByTestId('scan-arm-note')).toBeTruthy();
-  rerender(
-    <ReceiptLineItemsCard
-      lines={fixture}
-      taxCents={null}
-      cur="USD"
-      country="US"
-      mappedItemByLineId={mapped}
-      scan={scan}
-      edit={makeEdit()}
-    />,
-  );
+  rerender(<ReceiptLineItemsCard {...cardProps({ scan, edit: makeEdit() })} />);
   expect(screen.queryByTestId('line-items-scan-toolbar')).toBeNull();
   expect(screen.queryByRole('button', { name: /^Scan / })).toBeNull();
 });
@@ -997,51 +1254,149 @@ it('attaches only the first barcode of a session that read several, and says so'
 });
 
 // ---------------------------------------------------------------------------
-// The read-mode thumbnail (D.2, R17)
+// The two-line product row and its thumbnail (photo-first capture P13, D9;
+// barcode identity D.2, R17)
 // ---------------------------------------------------------------------------
 
-// The two densities R17 names are the SAME row in the two modes: a read row has
-// room for a leading picture beside the name, and an edit row (two inputs, a
-// checkbox and a Map picker) does not.
+// The two densities R17 names are the SAME row in the two modes: a read row
+// that stands for one product has room for a leading picture beside two lines
+// of text, and an edit row (two inputs, a checkbox and a Map picker) does not.
 
-it('gives every read-mode row a leading thumbnail, showing the photo the caller supplied (R17)', () => {
-  // "MYSTERY ITEM" is the one fixture group whose head IS the row (no member
-  // rows of its own), so it is the row a photo can belong to.
+it('gives every read-mode row that IS one product a thumbnail slot, and no other row any (P13)', () => {
   const { container } = renderCard({
     photoUrlByLineId: new Map([['u1', 'blob:mystery-front.jpg']]),
   });
 
-  // Every read-mode row - group heads AND member rows - carries the slot, so
-  // the names all start at one left edge whether or not a photo exists.
-  const rows = container.querySelectorAll(
-    '.receipt-line-items__viewhead, .receipt-line-items__viewline',
+  // The rows that are one product: a head with no member rows of its own
+  // (MYSTERY ITEM) and every member row (Whole Milk, avocados, Face Tissue,
+  // GV Tissue 250). Each carries the slot, so their names start at one left
+  // edge whether or not a photo exists.
+  const productRows = container.querySelectorAll(
+    '.receipt-line-items__viewhead--product, .receipt-line-items__viewline--product',
   );
-  expect(rows.length).toBeGreaterThan(1);
-  expect(screen.getAllByTestId(/^line-thumb-/)).toHaveLength(rows.length);
-
-  // And it LEADS: it is the first thing in the row's Product cell, before the
-  // name.
-  for (const row of rows) {
+  expect(productRows).toHaveLength(5);
+  expect(screen.getAllByTestId(/^line-thumb-/)).toHaveLength(5);
+  for (const row of productRows) {
     const lead = row.querySelector('.receipt-line-items__lead');
     expect(lead).not.toBeNull();
+    // It LEADS: the first thing in the row's Product cell, before the name.
     expect(lead!.firstElementChild!.getAttribute('data-testid')).toMatch(
       /^line-thumb-/,
     );
+    // ...and it is a button inside the row (the tap target for the dialog).
+    expect(lead!.firstElementChild!.tagName).toBe('BUTTON');
   }
 
-  // The row that is one trade item shows the photo...
+  // A canonical heading that lists printed lines beneath it (Milk, Avocados,
+  // Facial tissue) carries NO slot - not an empty one - because a picture there
+  // would be a guess about which of its products it showed...
+  for (const key of ['group-m1', 'group-a1', 'group-t1']) {
+    expect(screen.queryByTestId(`line-thumb-${key}`)).toBeNull();
+  }
+  // ...and neither does a reduction, which is a coupon and not a package.
+  expect(screen.queryByTestId('line-thumb-group-c1')).toBeNull();
+  expect(
+    screen
+      .getByTestId('line-group-c1')
+      .querySelector('[data-testid^="line-thumb-"]'),
+  ).toBeNull();
+
+  // The row that is one trade item shows the photo inside its slot...
   const photo = screen.getByTestId('line-thumb-group-u1');
-  expect(photo.tagName).toBe('IMG');
-  expect(photo.getAttribute('src')).toBe('blob:mystery-front.jpg');
+  const img = photo.querySelector('img');
+  expect(img).not.toBeNull();
+  expect(img!.getAttribute('src')).toBe('blob:mystery-front.jpg');
+  expect(img!.className).toContain('receipt-line-items__thumb');
   // ...and a row with no photo of its own keeps an empty slot, not an image:
   // the outlined placeholder holding the default picture.
   const slot = screen.getByTestId('line-thumb-line-m1');
-  expect(slot.tagName).not.toBe('IMG');
-  expect(slot.className).toContain('receipt-line-items__thumb--empty');
-  expect(slot.querySelector('ion-icon, span')).not.toBeNull();
-  // A head standing for several printed lines is not one package, so it shows
-  // no photo even where its members have one.
-  expect(screen.getByTestId('line-thumb-group-t1').tagName).not.toBe('IMG');
+  expect(slot.querySelector('img')).toBeNull();
+  const empty = slot.querySelector('.receipt-line-items__thumb--empty');
+  expect(empty).not.toBeNull();
+  expect(empty!.querySelector('ion-icon, span')).not.toBeNull();
+});
+
+it('lays a product row out as two lines: name and marks, then the mapping chip and the size (P13)', () => {
+  const { container } = renderCard({
+    lines: [
+      line({
+        id: 'k1',
+        nm: 'ketchup',
+        prod: 'ketchup',
+        tot: 399,
+        line: 1,
+        scn: true,
+      }),
+      line({ id: 'u1', raw: 'MYSTERY ITEM', tot: 199, line: 2 }),
+    ],
+    mappedItemByLineId: new Map([['k1', 'Groceries']]),
+    productByLineId: new Map([
+      [
+        'k1',
+        {
+          ...SCANNED_RECORD,
+          nm: 'Ketchup',
+          sizeQuantity: 20,
+          sizeUnit: 'floz',
+          sizeSrc: 'camera_read',
+          packCount: 2,
+        },
+      ],
+    ]),
+  });
+  // ketchup: its printed name IS the canonical, so the head is the row (shown
+  // sentence-cased, as every canonical head is).
+  const head = screen
+    .getByTestId('line-group-k1')
+    .querySelector('.receipt-line-items__viewhead--product')!;
+  const line1 = head.querySelector('.receipt-line-items__line1')!;
+  const line2 = head.querySelector('.receipt-line-items__line2')!;
+  // Line one: the name and its marks (here the scanned mark).
+  expect(line1.textContent).toContain('Ketchup');
+  expect(line1.querySelector('[data-testid="scanned-mark"]')).not.toBeNull();
+  expect(line1.querySelector('[data-testid="chip-mapped-k1"]')).toBeNull();
+  // Line two: the mapping chip and the size, the unit by its human label.
+  expect(
+    line2.querySelector('[data-testid="chip-mapped-k1"]')!.textContent,
+  ).toBe('→ Groceries');
+  expect(line2.textContent).toContain('20 fl oz · 2 pack');
+  expect(line2.textContent).not.toContain('floz');
+  // The amount still sits in its own column, outside the two lines.
+  expect(head.querySelector('.receipt-line-items__amt')!.textContent).toBe(
+    '$3.99',
+  );
+
+  // A row with no record shows no size, and no empty text for it.
+  const mystery = screen
+    .getByTestId('line-group-u1')
+    .querySelector('.receipt-line-items__line2')!;
+  expect(mystery.querySelector('.receipt-line-items__size')).toBeNull();
+  expect(mystery.textContent).toBe('');
+  // And no heading over member rows renders the two-line block at all.
+  expect(container.querySelectorAll('.receipt-line-items__text')).toHaveLength(
+    2,
+  );
+});
+
+it('marks a name the paired record supplied as scanned, on that line only (P5)', () => {
+  renderCard({
+    lines: fixture.map((l) => (l.id === 't1' ? { ...l, scn: true } : l)),
+  });
+  const marks = screen.getAllByTestId('scanned-mark');
+  expect(marks).toHaveLength(1);
+  expect(marks[0].textContent).toBe('Scanned');
+  expect(marks[0].getAttribute('title')).toContain("product's own package");
+  // On the member row it describes, not on the canonical head above it.
+  expect(
+    screen.getByText('Face Tissue').closest('.receipt-line-items__viewline'),
+  ).toContainElement(marks[0]);
+  // A scanned line is a confirmed line: the "our guess" mark never sits on it.
+  cleanup();
+  renderCard({
+    lines: fixture.map((l) => (l.line === 7 ? { ...l, scn: true } : l)),
+    scanHintLineNos: new Set([7]),
+  });
+  expect(screen.queryByTestId('scan-hint')).toBeNull();
 });
 
 it('gives an edit-mode row no thumbnail at all: its controls leave no room (R17)', () => {

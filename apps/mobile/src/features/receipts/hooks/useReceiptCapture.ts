@@ -7,12 +7,12 @@
  * nothing in legibility and cuts vision tokens. A failed downscale falls back
  * to the original bytes; the backend re-encodes everything anyway.
  *
- * Barcode scanning shares the same web camera: `scanBarcodes` opens ONE scan
- * session and resolves the verified GTINs read while it stayed open, each with
- * the front-of-package photograph where the session asked for one. It asks only
- * where the caller's `needsFrontPhoto` says the trade item is new (R11); a
- * product the scanner can already see is decode only, and then this mode
- * captures no photograph at all.
+ * Product capture shares the same web camera: `scanBarcodes` opens ONE
+ * photo-first scan session (photograph the front, confirm what was read, scan
+ * the barcode; photo-first capture C.2) and resolves every package captured
+ * while it stayed open, each with its verified GTIN and, where the front was
+ * photographed, the capture the write carries. Barcode only inside the session
+ * is the decode-only package (D2).
  *
  * A PDF (an emailed/electronic receipt) is parsed natively by the model for
  * lossless text extraction: prepareReceiptForUpload renders its first page for
@@ -31,7 +31,10 @@ import {
   UPLOAD_JPEG_QUALITY,
   UPLOAD_MAX_DIMENSION,
 } from '../utils/encodeJpeg';
-import type { ScannedPackage } from '../components/ReceiptCameraModal';
+import type {
+  CapturedPackage,
+  ScanSessionOptions,
+} from '../components/ReceiptCameraModal';
 
 export interface CapturedReceiptImage {
   base64: string;
@@ -445,9 +448,13 @@ export function useReceiptCapture() {
   }, [useWebCamera, camera]);
 
   /**
-   * The barcode scan session (barcode identity B.3, R9): ONE camera, held open
-   * while the user scans as many packages as they have, resolving every
-   * verified GTIN read in it.
+   * The photo-first scan session (barcode identity B.3, R9; photo-first
+   * capture C.2, P8/P11): ONE camera, held open while the user captures as
+   * many packages as they have, resolving every package captured in it.
+   *
+   * `options` names the budget the reads are held under and the records are
+   * written in and, for a Scan again, the one barcode the session expects
+   * (P14); both pass through untouched to the camera.
    *
    * Web camera only, and that is the whole story on this platform: the
    * milestone ships no native scanning plugin, so a native build has nothing
@@ -457,11 +464,9 @@ export function useReceiptCapture() {
    * cannot run.
    */
   const scanBarcodes = useCallback(
-    async (
-      needsFrontPhoto?: (gtin: string) => Promise<boolean>,
-    ): Promise<ScannedPackage[]> => {
+    async (options: ScanSessionOptions): Promise<CapturedPackage[]> => {
       if (!(useWebCamera && camera)) return [];
-      return (await camera.openScanSession(needsFrontPhoto)) ?? [];
+      return (await camera.openScanSession(options)) ?? [];
     },
     [useWebCamera, camera],
   );

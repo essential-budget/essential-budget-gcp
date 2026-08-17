@@ -298,6 +298,65 @@ describe('storeFrontOfPackagePhoto: one photo per barcode per owner (R13)', () =
     expect(lookups).toEqual([[PG_USER, BUDGET, COKE]]);
   });
 
+  test('a CAPTURE replaces: writes over the stored photograph without asking (P4, D3)', async () => {
+    // Photo-first capture B.2. The barcode-only path above looks the existing
+    // photograph up and re-uploads nothing; a capture is the person's
+    // deliberate act about THIS package - photographed, read, confirmed - so
+    // the bytes in hand supersede whatever the address holds. The lookup is
+    // not even asked: with `replace` there is nothing it could change.
+    const first = depsWith(null);
+    const week1 = await storeFrontOfPackagePhoto(
+      job({ rawUpload: await packageFront(1) }),
+      first.deps,
+    );
+    const bytesAfterFirst = await readFile(join(dir, week1!.photo));
+
+    const again = depsWith({
+      path: week1!.photo,
+      provenance: 'camera_read',
+      mine: true,
+    });
+    const replaced = await storeFrontOfPackagePhoto(
+      job({ rawUpload: await packageFront(2), replace: true }),
+      again.deps,
+    );
+
+    expect(replaced).toEqual({
+      photo: week1!.photo,
+      photoSrc: 'camera_read',
+      uploaded: true,
+    });
+    expect(again.uploadCount()).toBe(1);
+    expect(again.lookups).toEqual([]);
+    // One address, one object pair, NEW bytes.
+    expect(await storedObjects(PG_USER)).toEqual([
+      `${COKE}.jpg`,
+      `${COKE}_thumb.jpg`,
+    ]);
+    expect(
+      (await readFile(join(dir, week1!.photo))).equals(bytesAfterFirst),
+    ).toBe(false);
+  });
+
+  test('replace with nothing in hand is the ordinary lookup', async () => {
+    // A flag with no bytes has nothing to replace, so the existing photograph
+    // answers exactly as it does for a barcode-only write.
+    const { deps, lookups, uploadCount } = depsWith({
+      path: `products/${OTHER_USER}/${COKE}.jpg`,
+      provenance: 'camera_read',
+      mine: false,
+    });
+    expect(
+      await storeFrontOfPackagePhoto(job({ replace: true }), deps),
+    ).toEqual({
+      photo: `products/${OTHER_USER}/${COKE}.jpg`,
+      photoSrc: 'remembered',
+      uploaded: false,
+    });
+    expect(lookups).toHaveLength(1);
+    expect(uploadCount()).toBe(0);
+  });
+
   test('a stored capture is re-encoded, not passed through', async () => {
     // Every upload goes through the same sharp pipeline the receipt images
     // use, so EXIF is stripped and the dimensions are capped whatever the

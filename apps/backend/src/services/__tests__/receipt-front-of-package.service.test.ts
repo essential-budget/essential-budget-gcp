@@ -1,21 +1,21 @@
 /**
- * The front-of-package read (barcode identity C.1; requirement R12, locked
- * decision B11).
+ * The front-of-package read (barcode identity C.1, R12; photo-first capture
+ * B.1/B.2, P1, D4, D15).
  *
- * The suite is built around ONE asymmetry, because that asymmetry is the whole
- * decision the slice encodes: a disagreement withholds the pairing, and an
- * agreement changes nothing about how strongly anything is believed. Both
- * directions run over the SAME benchmark fixtures the routing evidence uses,
- * so a fixture edited to make a test pass is an edit the benchmark sees too.
- *
- * `leaves every provenance untouched when the verdict AGREES` is the load
- * bearing one. It does not merely check that a field kept its label; it runs
- * the identical read twice with the verdict flipped and requires the two fact
- * sets to be equal, so the only way to pass is for the verdict to be absent
- * from the provenance decision entirely.
+ * The suite pins the ONE prompt builder in both variants (with a line, byte-
+ * for-byte what the benchmark has always measured; without one, the capture
+ * flow's read), the two wire schemas derived from one Zod object, the two
+ * normalisers a read passes through before it is held, and the line-less
+ * tracked call: one call, the same billing envelope, an `HTTPException`
+ * rethrown, a transport failure kept apart from an unusable answer, and no
+ * call at all under the parse stub. The with-line read and its verdict were
+ * the product's until B.2 (P7); the benchmark alone still sends the with-line
+ * variant, through the builder and parser pinned here.
  */
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { createHash } from 'crypto';
+import { HTTPException } from 'hono/http-exception';
 import type { AIMessage } from '../../lib/ai-providers/base.provider';
 import {
   loadFrontOfPackageFixture,
@@ -23,18 +23,20 @@ import {
   type FrontOfPackageFixtureCase,
 } from '../../benchmarks/ai-models/receipt-shopping-fixture';
 import {
-  assessFrontOfPackage,
   buildFrontOfPackageMessages,
   FRONT_OF_PACKAGE_AI_ENDPOINT,
+  FRONT_OF_PACKAGE_JSON_SCHEMA,
   FRONT_OF_PACKAGE_MAX_OUTPUT_TOKENS,
   FRONT_OF_PACKAGE_REQUEST_TIMEOUT_MS,
   frontOfPackageReadSchema,
-  NO_PRODUCT_NAME_OR_SIZE,
+  NO_PACKAGE_READ_FACTS,
+  PACKAGE_FRONT_JSON_SCHEMA,
+  packageFrontReadSchema,
+  packageReadFactsOf,
   parseFrontOfPackageRead,
-  productNameAndSizeOf,
-  readFrontOfPackage,
+  parsePackageFrontRead,
+  readPackageFront,
   type FrontOfPackageRead,
-  type ProductNameAndSizeFacts,
 } from '../receipt-front-of-package.service';
 
 const fixture = await loadFrontOfPackageFixture();
@@ -130,29 +132,6 @@ function fakeProvider(
     }) as never;
 }
 
-function job(
-  content: string,
-  calls: RecordedCall[],
-  existing?: ProductNameAndSizeFacts,
-  usageErrors: string[] = [],
-) {
-  const fixtureCase = caseById('hummus-tub-with-net-weight');
-  return {
-    input: {
-      pgUserId: 'pg-user-1',
-      firebaseUid: 'firebase-1',
-      correlationId: 'corr-1',
-      imageBase64: 'aGVsbG8=',
-      line: {
-        rawText: fixtureCase.input.raw_text,
-        gtin: fixtureCase.input.gtin,
-      },
-      ...(existing !== undefined && { existing }),
-    },
-    deps: { getTrackedProvider: fakeProvider({ content }, calls, usageErrors) },
-  };
-}
-
 describe('the fixture the read is measured on', () => {
   test('carries both verdict directions and a real package size', async () => {
     const verdicts = fixture.cases.map(
@@ -184,6 +163,121 @@ describe('the prompt', () => {
     // B2: the size never belongs in the name.
     expect(messages[0]!.content).toContain('LEAVE THE SIZE OUT OF IT');
   });
+
+  test('WITH a line, is byte-identical to the prompt before the line became optional (D15)', () => {
+    // The benchmark computes its prompt hash live from these messages, so a
+    // changed byte would make every recorded run incomparable with the next.
+    // This digest was taken from the builder BEFORE `line` became optional
+    // (photo-first capture B.1), over exactly this input.
+    const messages = buildFrontOfPackageMessages('aGVsbG8=', {
+      rawText: 'GV PREM 6M',
+      gtin: '00078742351827',
+    });
+    const content = messages[0]!.content;
+    expect(content.length).toBe(1840);
+    expect(createHash('sha256').update(content).digest('hex')).toBe(
+      '64699f53127fc88bc39713b96e82ce688bd1b1c22cbddfe2b50659639738ad4f',
+    );
+  });
+
+  test('WITHOUT a line, carries no receipt text, no barcode and no verdict (P1, D15)', () => {
+    const fixtureCase = caseById('unexpandable-abbreviation-still-matches');
+    const withLine = buildFrontOfPackageMessages('aGVsbG8=', {
+      rawText: fixtureCase.input.raw_text,
+      gtin: fixtureCase.input.gtin,
+    })[0]!.content;
+    const messages = buildFrontOfPackageMessages('aGVsbG8=');
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.imageBase64).toBe('aGVsbG8=');
+    const content = messages[0]!.content;
+    // The package is photographed before any line or barcode exists.
+    expect(content).not.toContain(fixtureCase.input.raw_text);
+    expect(content).not.toContain(fixtureCase.input.gtin);
+    expect(content).not.toContain('receipt line');
+    expect(content).not.toContain('barcode');
+    expect(content).not.toContain('matchesReceiptLine');
+    expect(content).not.toContain('4.');
+    // Items 1 to 3 are the same characters either way, so the with-line
+    // benchmark measures the read the capture path pays for.
+    for (const item of [
+      '1. name:',
+      '2. measureQuantity and measureUnit:',
+      '3. packCount:',
+    ]) {
+      const start = withLine.indexOf(item);
+      const end = withLine.indexOf('\n\n', start);
+      expect(start).toBeGreaterThan(-1);
+      expect(content).toContain(withLine.slice(start, end));
+    }
+    expect(content).toContain('LEAVE THE SIZE OUT OF IT');
+    expect(content.endsWith('Answer only with the structured result.')).toBe(
+      true,
+    );
+  });
+});
+
+describe('the two wire schemas (D15)', () => {
+  test('the line-less schema is the with-line schema minus the verdict', () => {
+    const withLine = FRONT_OF_PACKAGE_JSON_SCHEMA as {
+      properties: Record<string, unknown>;
+      required: string[];
+      additionalProperties: boolean;
+    };
+    const lineless = PACKAGE_FRONT_JSON_SCHEMA as typeof withLine;
+    expect(Object.keys(withLine.properties)).toEqual([
+      'name',
+      'measureQuantity',
+      'measureUnit',
+      'packCount',
+      'matchesReceiptLine',
+    ]);
+    expect(Object.keys(lineless.properties)).toEqual([
+      'name',
+      'measureQuantity',
+      'measureUnit',
+      'packCount',
+    ]);
+    expect(lineless.required).toEqual([
+      'name',
+      'measureQuantity',
+      'measureUnit',
+      'packCount',
+    ]);
+    // Derived, not restated: the four shared fields are the same definitions.
+    for (const key of lineless.required) {
+      expect(lineless.properties[key]).toEqual(withLine.properties[key]);
+    }
+    expect(lineless.additionalProperties).toBe(false);
+    // And the with-line schema the benchmark fixture pins is untouched.
+    expect(withLine.required).toContain('matchesReceiptLine');
+  });
+
+  test('the line-less parser needs no verdict and refuses one', () => {
+    const parsed = parsePackageFrontRead(
+      '```json\n{"name":"Sabra Classic Hummus","measureQuantity":10,' +
+        '"measureUnit":"oz","packCount":null}\n```',
+    );
+    expect(parsed).toEqual({
+      name: 'Sabra Classic Hummus',
+      measureQuantity: 10,
+      measureUnit: 'oz',
+      packCount: null,
+    });
+    // Strict, like its parent: a key the wire schema did not ask for is a
+    // contract failure, not something to quietly keep.
+    expect(
+      packageFrontReadSchema.safeParse({
+        name: null,
+        measureQuantity: null,
+        measureUnit: null,
+        packCount: null,
+        matchesReceiptLine: true,
+      }).success,
+    ).toBe(false);
+    expect(() => parsePackageFrontRead('no json here')).toThrow(
+      'no JSON object',
+    );
+  });
 });
 
 describe('parsing a response', () => {
@@ -209,193 +303,142 @@ describe('parsing a response', () => {
   });
 });
 
-describe('the binding (B11)', () => {
-  test('a DISAGREEMENT withholds the binding', () => {
-    const assessment = assessFrontOfPackage(
-      NO_PRODUCT_NAME_OR_SIZE,
-      responseFor('coffee-package-against-a-diaper-line'),
+// ---------------------------------------------------------------------------
+// The capture flow's read: no line, no verdict (photo-first capture B.1; P1,
+// P2, D6, D15)
+// ---------------------------------------------------------------------------
+
+/** The line-less job: who pays, whose meter moves, and the photograph. */
+const PACKAGE_FRONT_JOB = {
+  pgUserId: 'pg-user-1',
+  firebaseUid: 'firebase-1',
+  correlationId: 'corr-1',
+  imageBase64: 'aGVsbG8=',
+};
+
+/** A line-less answer, in wire form: the fixture's read minus the verdict. */
+function packageFrontAnswer(caseId: string): string {
+  const { matchesReceiptLine: _verdict, ...read } = responseFor(caseId);
+  return JSON.stringify(read);
+}
+
+describe('the facts a line-less read produces (packageReadFactsOf)', () => {
+  test('normalises through the same two rules the with-line read applies', () => {
+    const { matchesReceiptLine: _v, ...read } = responseFor(
+      'water-multipack-with-count-and-measure',
     );
-    expect(assessment.binding).toBe('withheld');
-    // The facts the camera read are still facts about the scanned package:
-    // what is in doubt is the LINE, not the photograph.
-    expect(assessment.facts.nm).toBe('Cafe Bustelo Espresso Ground Coffee');
-    expect(assessment.facts.nmSrc).toBe('camera_read');
-  });
-
-  test('an AGREEMENT produces the binding', () => {
-    const assessment = assessFrontOfPackage(
-      NO_PRODUCT_NAME_OR_SIZE,
-      responseFor('hummus-tub-with-net-weight'),
-    );
-    expect(assessment.binding).toBe('bound');
-    expect(assessment.facts).toEqual({
-      nm: 'Sabra Classic Hummus',
-      nmSrc: 'camera_read',
-      sizeQuantity: 10,
-      sizeUnit: 'oz',
-      packCount: null,
-      sizeSrc: 'camera_read',
-    });
-  });
-
-  test('an abbreviation the model cannot expand is not a disagreement', () => {
-    // The fixture case that guards the ordinary grocery line: "GV PREM 6M".
-    const assessment = assessFrontOfPackage(
-      NO_PRODUCT_NAME_OR_SIZE,
-      responseFor('unexpandable-abbreviation-still-matches'),
-    );
-    expect(assessment.binding).toBe('bound');
-    expect(assessment.facts.packCount).toBe(6);
-    expect(assessment.facts.sizeSrc).toBe('camera_read');
-  });
-});
-
-describe('provenance (R12)', () => {
-  /** A record whose two facts came from the two weakest origins there are. */
-  const weaklyHeld: ProductNameAndSizeFacts = {
-    nm: 'Great Value Facial Tissue',
-    nmSrc: 'model_guessed',
-    sizeQuantity: 4,
-    sizeUnit: 'oz',
-    packCount: null,
-    sizeSrc: 'remembered',
-  };
-
-  test('leaves every provenance untouched when the verdict AGREES', () => {
-    // The photograph produced nothing readable, so nothing here came from a
-    // camera. The ONLY difference between the two calls is the verdict.
-    const unreadable: FrontOfPackageRead = {
-      name: null,
-      measureQuantity: null,
-      measureUnit: null,
-      packCount: null,
-      matchesReceiptLine: true,
-    };
-    const agreed = assessFrontOfPackage(weaklyHeld, unreadable);
-    const disagreed = assessFrontOfPackage(weaklyHeld, {
-      ...unreadable,
-      matchesReceiptLine: false,
-    });
-
-    // Agreement is corroboration by the model of its own read. It must not
-    // promote a guess or a remembered value towards camera_read, because
-    // camera_read is what may leave the budget (B10).
-    expect(agreed.facts.nmSrc).toBe('model_guessed');
-    expect(agreed.facts.sizeSrc).toBe('remembered');
-    expect(agreed.facts).toEqual(weaklyHeld);
-    // And the sharp form of the rule: the verdict changes the BINDING and
-    // nothing else at all.
-    expect(agreed.facts).toEqual(disagreed.facts);
-    expect(agreed.binding).toBe('bound');
-    expect(disagreed.binding).toBe('withheld');
-  });
-
-  test('a camera read is camera_read in BOTH verdict directions', () => {
-    const read = responseFor('water-multipack-with-count-and-measure');
-    const agreed = assessFrontOfPackage(weaklyHeld, read);
-    const disagreed = assessFrontOfPackage(weaklyHeld, {
-      ...read,
-      matchesReceiptLine: false,
-    });
-    expect(agreed.facts).toEqual({
+    expect(packageReadFactsOf(read)).toEqual({
       nm: 'Poland Spring Spring Water',
-      nmSrc: 'camera_read',
       sizeQuantity: 16.9,
       sizeUnit: 'floz',
       packCount: 24,
-      sizeSrc: 'camera_read',
     });
-    expect(disagreed.facts).toEqual(agreed.facts);
   });
 
-  test('refuses a name that still carries its size, and keeps the old one', () => {
-    const assessment = assessFrontOfPackage(weaklyHeld, {
-      ...responseFor('hummus-tub-with-net-weight'),
-      name: 'Sabra Classic Hummus 10 oz',
-    });
-    // B2: the column refuses it, so the read refuses it here rather than
-    // guessing which characters were the size.
-    expect(assessment.facts.nm).toBe('Great Value Facial Tissue');
-    expect(assessment.facts.nmSrc).toBe('model_guessed');
-    // The size half of the same response still stores: one bad field does not
-    // discard the other.
-    expect(assessment.facts.sizeQuantity).toBe(10);
-    expect(assessment.facts.sizeSrc).toBe('camera_read');
-  });
-
-  test('a size the app cannot store leaves the old size exactly as it was', () => {
-    const assessment = assessFrontOfPackage(weaklyHeld, {
-      ...responseFor('hummus-tub-with-net-weight'),
-      measureQuantity: 2,
-      measureUnit: 'bottles',
-      packCount: null,
-    });
-    expect(assessment.facts.sizeQuantity).toBe(4);
-    expect(assessment.facts.sizeUnit).toBe('oz');
-    expect(assessment.facts.sizeSrc).toBe('remembered');
-  });
-});
-
-describe('the call', () => {
-  test('makes exactly ONE model call, tracked, with the wire schema', async () => {
-    const calls: RecordedCall[] = [];
-    const { input, deps } = job(
-      JSON.stringify(responseFor('hummus-tub-with-net-weight')),
-      calls,
+  test('refuses a name that still carries its size, and keeps the size half', () => {
+    // B2, as the with-line read: refused rather than trimmed, because a
+    // trimmed guess held as the model's read would later be labelled
+    // camera_read on the strength of a comparison with a guess.
+    const { matchesReceiptLine: _v, ...read } = responseFor(
+      'hummus-tub-with-net-weight',
+      { name: 'Sabra Classic Hummus 10 oz' },
     );
-    const result = await readFrontOfPackage(input, deps);
-
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.userId).toBe('pg-user-1');
-    expect(calls[0]!.endpoint).toBe(FRONT_OF_PACKAGE_AI_ENDPOINT);
-    expect(calls[0]!.maxOutputTokens).toBe(FRONT_OF_PACKAGE_MAX_OUTPUT_TOKENS);
-    expect(calls[0]!.responseSchema).toBeDefined();
-    // BOUNDED, because a person is waiting on this one (C.7): the verdict
-    // decides whether a pairing is written, so it cannot be deferred to a job,
-    // and the provider's own retry is off - it would double the wait AND pay
-    // for the same photograph twice.
-    expect(calls[0]!.requestTimeoutMs).toBe(
-      FRONT_OF_PACKAGE_REQUEST_TIMEOUT_MS,
-    );
-    expect(calls[0]!.retryTransientErrors).toBe(false);
-    expect(result.ok).toBe(true);
-    if (!result.ok) throw new Error('expected a successful read');
-    expect(result.assessment.binding).toBe('bound');
-    expect(result.assessment.facts.nmSrc).toBe('camera_read');
-    expect(result.model).toBe('gemini-3.6-flash');
-  });
-
-  test('starts from the record it was given, not from nothing', async () => {
-    const calls: RecordedCall[] = [];
-    const existing: ProductNameAndSizeFacts = {
-      nm: 'Sabra Classic Hummus',
-      nmSrc: 'typed',
+    expect(packageReadFactsOf(read)).toEqual({
+      nm: null,
       sizeQuantity: 10,
       sizeUnit: 'oz',
       packCount: null,
-      sizeSrc: 'typed',
-    };
-    const { input, deps } = job(
-      JSON.stringify({
+    });
+  });
+
+  test('a size the app cannot store leaves the whole triple null', () => {
+    const { matchesReceiptLine: _v, ...read } = responseFor(
+      'hummus-tub-with-net-weight',
+      { measureQuantity: 2, measureUnit: 'bottles', packCount: null },
+    );
+    expect(packageReadFactsOf(read)).toEqual({
+      nm: 'Sabra Classic Hummus',
+      sizeQuantity: null,
+      sizeUnit: null,
+      packCount: null,
+    });
+  });
+
+  test('a read that found nothing is the four nulls the stub also answers', () => {
+    expect(
+      packageReadFactsOf({
         name: null,
         measureQuantity: null,
         measureUnit: null,
         packCount: null,
-        matchesReceiptLine: true,
       }),
-      calls,
-      existing,
+    ).toEqual(NO_PACKAGE_READ_FACTS);
+  });
+});
+
+describe('the line-less call (readPackageFront)', () => {
+  test('makes exactly ONE tracked call, with no line and the line-less schema', async () => {
+    const calls: RecordedCall[] = [];
+    const result = await readPackageFront(PACKAGE_FRONT_JOB, {
+      getTrackedProvider: fakeProvider(
+        { content: packageFrontAnswer('hummus-tub-with-net-weight') },
+        calls,
+      ),
+    });
+
+    expect(calls).toHaveLength(1);
+    // Billed to the same endpoint, and so to the same unified monthly budget,
+    // as the with-line read (P2, D6): one usage label, one meter.
+    expect(calls[0]!.userId).toBe('pg-user-1');
+    expect(calls[0]!.endpoint).toBe(FRONT_OF_PACKAGE_AI_ENDPOINT);
+    expect(calls[0]!.responseSchema).toBe(PACKAGE_FRONT_JSON_SCHEMA);
+    expect(calls[0]!.messages).toEqual(buildFrontOfPackageMessages('aGVsbG8='));
+    expect(calls[0]!.messages[0]!.content).not.toContain('matchesReceiptLine');
+    // The same execution envelope: a person is waiting on this one too.
+    expect(calls[0]!.maxOutputTokens).toBe(FRONT_OF_PACKAGE_MAX_OUTPUT_TOKENS);
+    expect(calls[0]!.requestTimeoutMs).toBe(
+      FRONT_OF_PACKAGE_REQUEST_TIMEOUT_MS,
     );
-    const result = await readFrontOfPackage(input, deps);
-    if (!result.ok) throw new Error('expected a successful read');
-    // A typed value is a person's deliberate act. An agreeing verdict does not
-    // relabel it either.
-    expect(result.assessment.facts).toEqual(existing);
+    expect(calls[0]!.retryTransientErrors).toBe(false);
+
+    expect(result).toEqual({
+      ok: true,
+      facts: {
+        nm: 'Sabra Classic Hummus',
+        sizeQuantity: 10,
+        sizeUnit: 'oz',
+        packCount: null,
+      },
+      model: 'gemini-3.6-flash',
+    });
+  });
+
+  test('RETHROWS the tracked provider’s HTTPException (a spent budget), unchanged', async () => {
+    // The with-line read folds every failure into { ok: false } because its
+    // caller records the scan without camera facts either way. This read has
+    // nothing to fall back to, and "could not be read" would send a person to
+    // retake a photograph when their credits are simply gone.
+    const calls: RecordedCall[] = [];
+    const spent = new HTTPException(429, {
+      message:
+        "You've used all 500 of your monthly AI credits. Resets in 3 days.",
+      cause: { limitCents: 500, usedCents: 500, remainingCents: 0 },
+    });
+    let thrown: unknown;
+    try {
+      await readPackageFront(PACKAGE_FRONT_JOB, {
+        getTrackedProvider: fakeProvider({ throws: spent }, calls),
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBe(spent);
+    expect(calls).toHaveLength(1);
   });
 
   test('a transport failure is retryable and an unusable answer is not', async () => {
     const thrown: RecordedCall[] = [];
-    const transport = await readFrontOfPackage(job('{}', thrown).input, {
+    const transport = await readPackageFront(PACKAGE_FRONT_JOB, {
       getTrackedProvider: fakeProvider(
         { throws: new Error('socket hang up') },
         thrown,
@@ -409,102 +452,64 @@ describe('the call', () => {
 
     const calls: RecordedCall[] = [];
     const usageErrors: string[] = [];
-    const { input, deps } = job(
-      'not json at all',
-      calls,
-      undefined,
-      usageErrors,
-    );
-    const unusable = await readFrontOfPackage(input, deps);
+    const unusable = await readPackageFront(PACKAGE_FRONT_JOB, {
+      getTrackedProvider: fakeProvider(
+        { content: 'not json at all' },
+        calls,
+        usageErrors,
+      ),
+    });
     expect(unusable).toEqual({
       ok: false,
       error: 'Model output failed validation',
       retryable: false,
     });
-    // The call was billed, so the usage row is marked rather than left looking
-    // like a clean success.
+    // Paid for, so the usage row is marked rather than left looking clean.
     expect(usageErrors).toEqual(['Front-of-package output failed validation']);
     expect(calls).toHaveLength(1);
   });
-});
 
-describe('the payload a scan sends, as this read sees it (C.7)', () => {
-  test('an absent fact and a null fact are the same fact', () => {
-    // The write's payload makes every fact optional; this read makes every
-    // fact present and nullable. To a record holding neither, "no name was
-    // sent" and "a null name was sent" say the same thing.
-    expect(productNameAndSizeOf({})).toEqual(NO_PRODUCT_NAME_OR_SIZE);
-    expect(
-      productNameAndSizeOf({ nm: null, sizeUnit: null, packCount: null }),
-    ).toEqual(NO_PRODUCT_NAME_OR_SIZE);
-  });
-
-  test('carries a typed fact through with its own origin', () => {
-    // This is what makes the asymmetry hold across the route seam: the payload
-    // goes IN as `existing`, so an agreeing verdict that read nothing hands the
-    // typed name back unchanged instead of erasing it.
-    const typed = productNameAndSizeOf({
-      nm: 'Coke Twelve Pack',
-      nmSrc: 'typed',
-      sizeQuantity: 12,
-      sizeUnit: 'floz',
-      packCount: 12,
-      sizeSrc: 'typed',
+  test('an answer that carries a verdict anyway is a contract failure', async () => {
+    // The wire schema did not ask for `matchesReceiptLine`; a model that
+    // volunteers one has not followed the schema, and the parse refuses it as
+    // it would any other unrequested key.
+    const calls: RecordedCall[] = [];
+    const usageErrors: string[] = [];
+    const result = await readPackageFront(PACKAGE_FRONT_JOB, {
+      getTrackedProvider: fakeProvider(
+        { content: JSON.stringify(responseFor('hummus-tub-with-net-weight')) },
+        calls,
+        usageErrors,
+      ),
     });
-    expect(typed).toEqual({
-      nm: 'Coke Twelve Pack',
-      nmSrc: 'typed',
-      sizeQuantity: 12,
-      sizeUnit: 'floz',
-      packCount: 12,
-      sizeSrc: 'typed',
-    });
-    const agreed = assessFrontOfPackage(typed, {
-      name: null,
-      measureQuantity: null,
-      measureUnit: null,
-      packCount: null,
-      matchesReceiptLine: true,
-    });
-    expect(agreed.facts).toEqual(typed);
+    expect(result.ok).toBe(false);
+    expect(usageErrors).toHaveLength(1);
   });
 });
 
-describe('the stubbed environments issue no call at all (C.7)', () => {
+describe('the line-less read under the stub (B.1)', () => {
   const realFlag = process.env.E2E_STUB_PARSE;
   afterEach(() => {
     if (realFlag === undefined) delete process.env.E2E_STUB_PARSE;
     else process.env.E2E_STUB_PARSE = realFlag;
   });
 
-  test('reads nothing, agrees, and bills no model', async () => {
+  test('issues no call and reads nothing, so a row of nulls is still held', async () => {
     process.env.E2E_STUB_PARSE = '1';
     const calls: RecordedCall[] = [];
-    const existing: ProductNameAndSizeFacts = {
-      nm: 'Great Value Facial Tissue',
-      nmSrc: 'model_guessed',
-      sizeQuantity: 4,
-      sizeUnit: 'oz',
-      packCount: null,
-      sizeSrc: 'remembered',
-    };
-    const { input, deps } = job(
-      JSON.stringify(responseFor('hummus-tub-with-net-weight')),
-      calls,
-      existing,
-    );
-
-    const result = await readFrontOfPackage(input, deps);
-
-    // E2E runs the whole scan loop; without this every run would spend real
-    // money on a real model for an answer no assertion reads.
+    const result = await readPackageFront(PACKAGE_FRONT_JOB, {
+      getTrackedProvider: fakeProvider(
+        { content: packageFrontAnswer('hummus-tub-with-net-weight') },
+        calls,
+      ),
+    });
     expect(calls).toHaveLength(0);
-    if (!result.ok) throw new Error('expected a stubbed read to succeed');
-    // Inventing a name would put a fact no camera produced into an e2e
-    // database under the one provenance allowed to leave a budget (B10).
-    expect(result.assessment.facts).toEqual(existing);
-    // Agreeing, rather than withholding, keeps a stubbed scan writing the
-    // pairing it wrote before this wiring existed.
-    expect(result.assessment.binding).toBe('bound');
+    // Nulls, never an invented name: the whole flow after this runs under the
+    // stub with every value a person types recorded as typed.
+    expect(result).toEqual({
+      ok: true,
+      facts: NO_PACKAGE_READ_FACTS,
+      model: 'stub',
+    });
   });
 });

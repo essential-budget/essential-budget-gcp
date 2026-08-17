@@ -52,12 +52,17 @@ $r-column: 720px;
 $r-control-height: 44px;
 $r-check-size: 20px;
 
-// The read-mode line row's leading product thumbnail (barcode identity D.2,
-// R17). Sized to the row's own first line of text (the group head's 1rem at a
-// 1.4 line-height is ~22px), NOT to $r-control-height: the whole row is already
-// the control, so a control-sized box would SET each row's height instead of
-// riding it, and a dense line-items list would grow by half again.
-$r-line-thumb: 24px;
+// The read-mode product row's leading thumbnail and the row it sits in
+// (photo-first capture C.1, P13, D9). The thumbnail is the tap target for the
+// item details dialog and the picture a list is read by, so it is a real
+// picture at 48px rather than the 24px glyph-sized slot the barcode identity
+// milestone shipped; the row is two lines of text beside it (the name and its
+// marks, then the mapping chip and the package size) and 56px tall. A 30-item
+// receipt is about twice as tall as it was, which D9 accepts. Neither is
+// $r-control-height: the whole row is the control, and 56px already clears the
+// 44px tap minimum with the thumbnail's own outline inside it.
+$r-line-thumb: 48px;
+$r-line-row: 56px;
 
 // The line-items card's shared Product | Price | Ded grid. The Price/Ded tracks
 // are REM, not em, on purpose: the column header (eyebrow-sized), the member

@@ -19,10 +19,10 @@
  * validated, so a stale client is never told its body was wrong when the real
  * answer is that it may not write here.
  *
- * C.5 adds the front-of-package ask to the same list. That route makes the
- * EXISTENCE of a private photograph reachable, so a stranger and a read-only
- * member are both refused it, with an editor's answer as the positive control
- * that makes those refusals about permission rather than about the route.
+ * Photo-first capture B.2 makes the write's request STRICT (P3): a body that
+ * names a provenance is refused 400 past the gate, over the real validator, so
+ * a client can never claim `camera_read` for a value the camera did not read.
+ * The "already photographed" ask C.5 added here is gone with the route (P7).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -60,9 +60,6 @@ describe('Product scan route access (R5)', () => {
     `/api/budgets/${id}/receipts/${ABSENT_RECEIPT}/lines/1/product-record`;
   const readPath = (id: string) =>
     `/api/budgets/${id}/receipts/${ABSENT_RECEIPT}/product-records`;
-  /** The visibility ask a scan session makes before it asks for a photo (C.5). */
-  const photoAskPath = (id: string) =>
-    `/api/budgets/${id}/receipts/product-records/${COKE}`;
 
   beforeAll(async () => {
     // Same opening as the other route-level receipt suites: a previous run's
@@ -204,48 +201,36 @@ describe('Product scan route access (R5)', () => {
     expect(JSON.stringify(res.data)).toContain('check digit');
   });
 
-  it('refuses a NON-MEMBER the front-of-package ask (C.5, R11)', async () => {
-    // This route makes a private photograph's EXISTENCE reachable, so it is
-    // the one on this file's tripwire list. A stranger learns nothing about
-    // what this household has photographed - not the path, which the route
-    // never returns to anyone, and not even whether there is one.
+  it('refuses an EDITOR a body that names a provenance, 400 (P3, strict)', async () => {
+    // Past the gate, the strict shared request refuses `nmSrc` rather than
+    // stripping it: a stripped `nmSrc: 'camera_read'` would look like a client
+    // that never claimed anything, on the one value that decides what may
+    // leave a budget (B10). The line does not exist, so a body that PASSED
+    // validation answers 404 (the control above); 400 here means the schema
+    // spoke first.
     const res = await apiRequest<ErrorShape>({
-      method: 'GET',
-      path: photoAskPath(budgetId),
-      user: outsider,
-      testName: 'product-photo-ask-outsider',
-    });
-    expect(res.status).toBe(403);
-  });
-
-  it('refuses a read-only member the front-of-package ask (C.5, R11)', async () => {
-    // Gated on edit rather than on membership, matching the repository read's
-    // own embedded check: the only use of this answer is deciding whether to
-    // write bytes for a scan, and a member who may not record one has no
-    // business being told a photograph is there to upload over.
-    const res = await apiRequest<ErrorShape>({
-      method: 'GET',
-      path: photoAskPath(budgetId),
-      user: viewer,
-      testName: 'product-photo-ask-viewer',
-    });
-    expect(res.status).toBe(403);
-  });
-
-  it('answers an EDITOR that an unphotographed trade item needs a photo (C.5, R11)', async () => {
-    // The positive control that makes the two refusals above about permission:
-    // the same request from a member who may record a scan is answered, and
-    // answered with the shape the scan session decides on. Nothing in this
-    // budget has been photographed, so the answer is false, which is what
-    // makes a session ask for the front of the package.
-    const res = await apiRequest<{ photographed: boolean }>({
-      method: 'GET',
-      path: photoAskPath(budgetId),
+      method: 'POST',
+      path: scanPath(budgetId),
       user: editor,
-      testName: 'product-photo-ask-editor',
+      body: {
+        gtin: COKE,
+        gtinSrc: 'decoder_verified',
+        nm: 'Coca-Cola Classic',
+        nmSrc: 'camera_read',
+      },
+      testName: 'product-scan-editor-client-provenance',
     });
-    expect(res.status).toBe(200);
-    expect(res.data).toEqual({ photographed: false });
+    expect(res.status).toBe(400);
+  });
+
+  it('the superseded "already photographed" ask no longer exists (P7)', async () => {
+    const res = await apiRequest<ErrorShape>({
+      method: 'GET',
+      path: `/api/budgets/${budgetId}/receipts/product-records/${COKE}`,
+      user: editor,
+      testName: 'product-photo-ask-gone',
+    });
+    expect(res.status).toBe(404);
   });
 
   it('lets a read-only member READ what a line resolves to', async () => {

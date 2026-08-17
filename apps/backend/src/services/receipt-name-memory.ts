@@ -435,13 +435,63 @@ export interface RememberedNames {
   byCode: ReadonlyMap<string, string>;
   /** Printed label -> the same, at THIS receipt's merchant only. */
   byLabel: ReadonlyMap<string, string>;
+  /**
+   * Printed label -> the NAME of the trade item a barcode pairing resolves
+   * that label to, at THIS receipt's merchant only (photo-first capture B.2,
+   * P5; representation decision 3).
+   *
+   * THE THIRD LAYER OF THE ONE DISPLAY RESOLVER, below the two the memory
+   * holds and above the parse. A pairing is written by a scan (a package held
+   * up to a camera), so a name it supplies is a fact about the trade item
+   * rather than a budget's judgment, and it ranks below anything a person
+   * typed for the line: typed (`byCode` / `byLabel`) > the paired record >
+   * the parse's stored name (D8). It is keyed on the same migration-134
+   * abbreviation key the pairing table uses, so a line's label looks it up the
+   * same way it looks up the memory's label arm.
+   *
+   * WHY IT LIVES HERE AND NOT ONLY IN THE READ. The line-items editor sends
+   * every displayed name back on save, so a name this layer supplied arrives
+   * at the write boundary looking like a typed one. `withoutDisplayNameEcho`
+   * and `collectRenamedProducts` both ask `displayNameFor` what the screen
+   * showed, and `rememberedNamesToken` pins the answers, so a layer that only
+   * the read knew about would turn every scanned name into a typed memory row
+   * on the next save and let a scan made mid-edit go undetected. One resolver,
+   * three layers, and every reader of it agrees.
+   *
+   * A record with NO name contributes nothing here: the pairing still tells a
+   * caller the line is a known product, but there is no name to show for it,
+   * and the display falls through to the parse.
+   */
+  byPairing: ReadonlyMap<string, string>;
 }
 
-/** A budget that has never named any of these products. */
+/** A budget that has never named any of these products, and no pairing names them. */
 export const NO_REMEMBERED_NAMES: RememberedNames = {
   byCode: new Map(),
   byLabel: new Map(),
+  byPairing: new Map(),
 };
+
+/** No pairing supplies a name: the layer every caller without pairings holds. */
+export const NO_PAIRED_NAMES: ReadonlyMap<string, string> = new Map();
+
+/**
+ * The pairing layer, built from the records a receipt's labels resolve to
+ * (`findPairedProducts` on the product-record repository): label -> the
+ * record's name, for the records that HAVE one. Pure, and structural on the
+ * record: only the name is read, so the memory module learns nothing about
+ * what a product record is.
+ */
+export function pairedNamesByLabel(
+  paired: ReadonlyMap<string, { nm?: string | null }>,
+): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const [label, record] of paired) {
+    const name = usableName(record.nm);
+    if (name !== null) names.set(label, name);
+  }
+  return names;
+}
 
 /**
  * The same answers, with the BUDGET'S OWN half kept separately (R2, B5).
@@ -589,7 +639,9 @@ export function indexRememberedNames(
       byLabel.set(row.abbreviation, row.name);
     }
   }
-  return { byCode, byLabel };
+  // The memory rows carry no pairing layer: that comes from the pairing read
+  // and is merged in by `findRememberedProductNames`, beside these two.
+  return { byCode, byLabel, byPairing: NO_PAIRED_NAMES };
 }
 
 /**
@@ -672,8 +724,10 @@ function resolveRememberedName(
 }
 
 /**
- * The name to SHOW for this line: this budget's own where it has one, and the
- * name the row stores where it does not (I9, I.5).
+ * The name to SHOW for this line: this budget's own where it has one, the
+ * paired product record's where a scan named the trade item and nobody typed
+ * over it, and the name the row stores where neither answers (I9, I.5; photo-
+ * first capture B.2, P5/D8: typed > scanned record > parse).
  *
  * A DISPLAY path always asks this rather than reading `name_normalized`
  * directly, and that is the whole of decision I9: any name edit updates the
@@ -681,7 +735,10 @@ function resolveRememberedName(
  * construction, and there is no precedence puzzle to solve at read time.
  * Correcting a product therefore changes how it reads on every past receipt in
  * the budget, which is the point - a user who fixes `GW ORG LS BLK BNS` once
- * should not have to fix it again on the twelve receipts already filed.
+ * should not have to fix it again on the twelve receipts already filed. A
+ * scanned name is the same kind of thing one layer down: the record names the
+ * trade item on every receipt whose line pairs to it, and a rename on any one
+ * of them wins because the rename is the later deliberate act (D8).
  *
  * ONLY THE LABEL MOVES. `null` in, `null` out: this returns a NAME, and every
  * money column, quantity, unit and canonical product is untouched by it. The
@@ -708,7 +765,58 @@ export function displayNameFor(
   remembered: RememberedNames,
   line: NameableLine,
 ): string | null {
-  return rememberedNameFor(remembered, line) ?? line.name;
+  return (
+    rememberedNameFor(remembered, line) ??
+    pairedNameFor(remembered, line) ??
+    line.name
+  );
+}
+
+/**
+ * The name the paired product record supplies for this line, or `undefined`
+ * when no pairing names it (photo-first capture B.2, P5).
+ *
+ * The label is the line's own printed text through the one shared normalizer,
+ * exactly as the memory's label arm looks it up: a key computed a second way
+ * would silently never match the key the scan recorded. It says nothing about
+ * precedence; `displayNameFor` ranks it below the memory and `nameIsScanned`
+ * says whether it is what the screen shows.
+ */
+export function pairedNameFor(
+  remembered: RememberedNames,
+  line: NameableLine,
+): string | undefined {
+  if (remembered.byPairing.size === 0) return undefined;
+  const label = normalizeReceiptLineAbbreviation(line.rawText);
+  return label === null ? undefined : remembered.byPairing.get(label);
+}
+
+/**
+ * Did the PAIRED RECORD supply the name this line displays (P5, `scn`)?
+ *
+ * True exactly when the memory answers nothing for the line (`rem` is false)
+ * and a pairing names it: the two marks are exclusive by the resolver's own
+ * precedence, and a line with neither shows the parse's name. Asked of the
+ * same resolver as `nm`, so the mark cannot claim a name the display does not
+ * show.
+ */
+export function nameIsScanned(
+  remembered: RememberedNames,
+  line: NameableLine,
+): boolean {
+  return (
+    rememberedNameFor(remembered, line) === undefined &&
+    pairedNameFor(remembered, line) !== undefined
+  );
+}
+
+/** True when no layer of the resolver holds an answer for anything. */
+function resolvesNothing(remembered: RememberedNames): boolean {
+  return (
+    remembered.byCode.size === 0 &&
+    remembered.byLabel.size === 0 &&
+    remembered.byPairing.size === 0
+  );
 }
 
 /**
@@ -735,11 +843,13 @@ export function displayNameFor(
  * re-derived anything.
  *
  * WHAT COUNTS AS AN ECHO. A payload name is one when it is exactly what the
- * memory currently resolves for that line's STORED identity - the answer the
- * read put on screen - and it is then replaced by the name the row actually
- * stores. The resolution is `rememberedNameFor`, the same function the display
- * asked, so the value undone here and the value shown cannot be computed two
- * ways. A name that differs from the resolved one is a correction and passes
+ * resolver currently shows for that line's STORED identity - the memory's
+ * answer, or the paired record's where the memory has none (B.2, P5) - and it
+ * is then replaced by the name the row actually stores. The resolution is
+ * `displayNameFor`, the same function the display asked, so the value undone
+ * here and the value shown cannot be computed two ways: an echoed scanned name
+ * is an echo, never a rename that would turn a record's fact into a typed
+ * memory row and claim its label key. A name that differs from the resolved one is a correction and passes
  * through untouched, so this can never swallow a real edit; a user who re-typed
  * the name already on screen changed nothing visible either, so suppressing that
  * loses no intent. A CLEARED name is a correction too, and the bluntest one, so
@@ -776,9 +886,7 @@ export function withoutDisplayNameEcho<
   previous: readonly StoredLineName[],
   remembered: RememberedNames,
 ): T[] {
-  if (remembered.byCode.size === 0 && remembered.byLabel.size === 0) {
-    return [...saved];
-  }
+  if (resolvesNothing(remembered)) return [...saved];
   const storedByLine = storedLinesByNumber(previous);
   return saved.map((line) => {
     const name = usableName(line.nm);
@@ -832,6 +940,10 @@ export function rememberedNamesToken(remembered: RememberedNames): string {
   };
   add('c', remembered.byCode);
   add('l', remembered.byLabel);
+  // The pairing layer too (B.2): a scan that writes a record mid-edit moves
+  // the name the screen would show, and a save built before it must be
+  // refused for exactly the reason a correction elsewhere is.
+  add('p', remembered.byPairing);
   return createHash('sha256').update(parts.join('\u001e')).digest('hex');
 }
 

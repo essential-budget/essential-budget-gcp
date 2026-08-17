@@ -380,6 +380,155 @@ export const ReceiptProductRecordSchema = z
     ...receiptProductRecordFactsFields,
     id: z.string(),
     own: ReceiptProductRecordOwnerSchema,
+    /**
+     * The photograph's version (photo-first capture P4): the record row's
+     * `updated_at` as an ISO string, which every capture write bumps. A
+     * capture REPLACES the owner's photograph at the SAME derived path (D3),
+     * and the photo route serves that path with a day-long immutable cache,
+     * so the client requests the photograph as `.../product-photos/:gtin?v=`
+     * this value: the URL changes when the bytes do, and a replaced photograph
+     * shows at once. The route ignores `v` beyond letting it vary the cache
+     * key. Absent or null where the read carries no version (a record with no
+     * photograph has nothing to version, and an older reader may not send it).
+     */
+    photoVer: z.string().nullable().optional(),
   })
   .superRefine(refineReceiptProductRecordFacts);
 export type ReceiptProductRecord = z.infer<typeof ReceiptProductRecordSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * The photo-first capture contract (photo-first capture, slice A.2; P1, P3,
+ * P4; decisions D5 and D14).
+ *
+ * The capture flow photographs the front of a package first, the server reads
+ * name, size and pack count off it and HOLDS that read (`receipt_package_reads`,
+ * migration 142), the person confirms or edits the values, and the barcode
+ * scan then writes the product record. Four shapes cross the wire and every
+ * one of them is stated here, once, so the read route, the write route, the
+ * camera's confirm step and the page all parse the same thing.
+ *
+ * WHAT THE CLIENT MAY NEVER SAY: where a value came from. The write derives
+ * every provenance itself by comparing the confirmed value with the held read
+ * (equal: `camera_read`; different, added, or no read at all: `typed`), so the
+ * request shapes below carry no `nmSrc` and no `sizeSrc`, and they are STRICT
+ * rather than merely silent about it: `z.object` strips an unknown key, and a
+ * stripped `nmSrc: 'camera_read'` would look like a client that never claimed
+ * anything. Refusing it is the difference between a rule and a hope, on the one
+ * value that decides what may leave a budget (B10).
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The front-of-package photograph a capture carries, as BYTES.
+ *
+ * NEVER A PATH. `productPhotoPaths` derives the object path from the
+ * PostgreSQL user id and the trade item, and neither of those is a value a
+ * client holds: `pgUserId` never leaves the server, and a client that could
+ * name an object path could name somebody else's. So the wire carries the
+ * photograph and the server derives where it goes, which is why the request
+ * shapes below have no `photo` and no `photoSrc`.
+ *
+ * The base64 cap is the receipt upload's, for its reason: the security
+ * middleware refuses a request over 2MB outright, so a field guard well under
+ * it answers with a message instead of a severed connection. The same shape
+ * goes to the read route (one photograph) and rides the write (the same
+ * photograph again, so the server can hash it and match the held read).
+ */
+export const ScannedProductPhotoSchema = z.object({
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic']),
+  base64: z.string().min(100).max(1_900_000),
+});
+export type ScannedProductPhoto = z.infer<typeof ScannedProductPhotoSchema>;
+
+/**
+ * The facts a package read produced (P1), each after the normaliser the
+ * record write applies (`productNameSchema`, `toStoredProductSize`), or null
+ * where the model read nothing.
+ *
+ * NULLABLE, NOT OPTIONAL, ON PURPOSE. The write's provenance comparison is
+ * like with like: "the model read no name" is a stored fact the write needs
+ * (a person who then types one has TYPED it), so every field is present on the
+ * wire and in the held row, null included. This is the shape the held-read
+ * repository holds and the read route returns; the size triple obeys the same
+ * both-or-neither rule the record does.
+ */
+export const PackageReadFactsSchema = z
+  .object({
+    nm: productNameSchema.nullable(),
+    sizeQuantity: productSizeQuantitySchema.nullable(),
+    sizeUnit: productSizeUnitSchema.nullable(),
+    packCount: productPackCountSchema.nullable(),
+  })
+  .superRefine(refineProductSize);
+export type PackageReadFacts = z.infer<typeof PackageReadFactsSchema>;
+
+/**
+ * What the read route answers: the id of the held read (the client carries it
+ * to the write, and nothing else about the read), the facts to prefill the
+ * confirm step with, and when the read stops being usable (`created_at` plus
+ * one hour, computed by the database from the same interval the write's lock
+ * binds), so the client can say "take the photo again" before the server has
+ * to.
+ */
+export const PackageReadResultSchema = z.object({
+  readId: z.uuid(),
+  facts: PackageReadFactsSchema,
+  expiresAt: z.iso.datetime(),
+});
+export type PackageReadResult = z.infer<typeof PackageReadResultSchema>;
+
+/**
+ * The capture a product-record write may carry (P3): the photograph, the held
+ * read it belongs to, and what the person confirmed.
+ *
+ * `readId` is OPTIONAL: when the read failed and the person continued without
+ * details, the photograph is still stored (it replaces, D3) and every
+ * confirmed value is `typed`, so a client can never gain `camera_read` by
+ * leaving it out. A confirmed field that is ABSENT is not written: the record
+ * keeps what it holds, the same rule every scan write already follows. There
+ * is no null on the wire for a confirmed value: a value is sent or it is not.
+ *
+ * The confirm step runs this schema before Next and shows its message inline
+ * (D14): the name may carry no size, the unit is one of the measure tokens (a
+ * count is the pack count), a quantity and its unit come together, and a pack
+ * is at least two. The write route runs it again.
+ */
+export const ProductCaptureSchema = z
+  .object({
+    photoData: ScannedProductPhotoSchema,
+    readId: z.uuid().optional(),
+    nm: productNameSchema.optional(),
+    sizeQuantity: productSizeQuantitySchema.optional(),
+    sizeUnit: productSizeUnitSchema.optional(),
+    packCount: productPackCountSchema.optional(),
+  })
+  .strict()
+  .superRefine(refineProductSize);
+export type ProductCapture = z.infer<typeof ProductCaptureSchema>;
+
+/**
+ * The product-record write's request (P3, P4, P6): the barcode the decoder
+ * read, with or without a capture.
+ *
+ * `gtinSrc` is the decoder's alone. The capture flow's barcode step is the
+ * live decoder, so this request never carries a typed or a remembered key;
+ * the vocabulary's other two GTIN origins stay for the record itself.
+ * `capture` absent is the barcode-only write (D2): identity and the store
+ * pairing, no photograph, no facts, and it still inherits a household
+ * photograph (B6). `replaceLineName` is the "Use the package name" answer to
+ * the conflict prompt (P9): the write deletes this line's name-memory rows for
+ * the caller in the same transaction, so the record's name shows through with
+ * its own provenance (P6).
+ */
+export const RecordProductScanRequestSchema = z
+  .object({
+    gtin: canonicalGtinSchema,
+    gtinSrc: ReceiptGtinProvenanceSchema.extract(['decoder_verified']),
+    capture: ProductCaptureSchema.optional(),
+    replaceLineName: z.boolean().optional(),
+  })
+  .strict();
+export type RecordProductScanRequest = z.infer<
+  typeof RecordProductScanRequestSchema
+>;

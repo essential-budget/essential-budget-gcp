@@ -34,7 +34,10 @@
  * imperative handle throws the in-progress edits away (re-seeds the fields,
  * drops the line draft) for the host's cancel. A parse-failed receipt reports
  * itself via `onParseFailedChange` so the host can auto-enter edit mode (the
- * fields must be typed in).
+ * fields must be typed in). `reloadProducts()` re-reads the rows, the name
+ * token, the product records and the photographs IN PLACE after a scan wrote
+ * a product record (photo-first capture P10), rebasing an open line draft on
+ * the new rows rather than discarding it.
  */
 
 import React, {
@@ -43,6 +46,7 @@ import React, {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { IonButton, IonInput, IonNote } from '@ionic/react';
@@ -177,20 +181,28 @@ async function productPhotoUrlsByLineId(
 ): Promise<ReadonlyMap<string, string>> {
   const resolved = await records;
   const idByLineNo = new Map(lines.map((l) => [l.line, l.id]));
-  const gtins = [
-    ...new Set(
-      resolved
-        .filter(
-          (p) =>
-            p.rec.photoSrc !== undefined &&
-            p.rec.photoSrc !== null &&
-            idByLineNo.has(p.line),
-        )
-        .map((p) => p.rec.gtin),
-    ),
-  ];
+  const photographed = resolved.filter(
+    (p) =>
+      p.rec.photoSrc !== undefined &&
+      p.rec.photoSrc !== null &&
+      idByLineNo.has(p.line),
+  );
+  const gtins = [...new Set(photographed.map((p) => p.rec.gtin))];
+  // The record's photo version rides the request (P4), so a replaced
+  // photograph is fetched afresh rather than served from the day-long cache
+  // its unchanged path would otherwise hit. Two lines resolving to one trade
+  // item resolve to one record, so any of them carries the GTIN's version.
+  const photoVerByGtin = new Map(
+    photographed.map((p) => [p.rec.gtin, p.rec.photoVer ?? null]),
+  );
   const fetched = await Promise.all(
-    gtins.map((gtin) => receiptApiService.getProductPhotoUrl(budgetId, gtin)),
+    gtins.map((gtin) =>
+      receiptApiService.getProductPhotoUrl(
+        budgetId,
+        gtin,
+        photoVerByGtin.get(gtin),
+      ),
+    ),
   );
   const urlByGtin = new Map<string, string>();
   gtins.forEach((gtin, i) => {
@@ -239,6 +251,15 @@ export interface ReceiptReviewContentHandle {
    * contract intact. Money stays in integer cents (the card converts).
    */
   patchLine: (id: string, patch: ReceiptLinePatch) => void;
+  /**
+   * Re-read the rows, the name token, the ranking, the product records and the
+   * photographs after a scan wrote a product record (photo-first capture P10),
+   * and swap them in WITHOUT leaving the page and WITHOUT discarding an open
+   * line draft: the draft is rebased on the new rows, keeping exactly the
+   * fields the user changed. Rejects when the detail read fails (the host says
+   * so); a failed product-record read degrades to no records, as the load does.
+   */
+  reloadProducts: () => Promise<void>;
 }
 
 interface ReceiptReviewContentProps {
@@ -303,6 +324,64 @@ function dollarsToCentsOrNull(value: string): number | null {
   }
 }
 
+/**
+ * The fields of ONE drafted line the user changed against its saved row, as
+ * the patch that would recreate them; empty when the line is untouched.
+ *
+ * ONE comparison rule for two questions: "is the draft dirty" (any line with a
+ * non-empty patch) and "what does the draft keep when the saved rows move
+ * under it" (`rebaseDraftLines`). A name is compared as displayed (`nm`, else
+ * the printed text), the same way the card renders it, so editing a name back
+ * to what it showed reads clean; a name CLEARED is a change (`nm` undefined
+ * rides the patch as an own key, so the rebase keeps the clear).
+ */
+function draftedLineEdits(
+  draft: ReceiptLineItem,
+  saved: ReceiptLineItem,
+): ReceiptLinePatch {
+  const patch: ReceiptLinePatch = {};
+  if ((draft.nm ?? draft.raw) !== (saved.nm ?? saved.raw)) patch.nm = draft.nm;
+  if (draft.tot !== saved.tot) patch.tot = draft.tot;
+  if (draft.ded !== saved.ded) patch.ded = draft.ded;
+  return patch;
+}
+
+/**
+ * Rebase an open line draft on freshly read saved rows (photo-first capture
+ * P10): every line takes the NEW saved row, and only the fields the user
+ * actually changed against the OLD saved row are laid back over it.
+ *
+ * WHY NOT LEAVE THE DRAFT ALONE. The draft is a full copy of the rows, seeded
+ * when the first edit landed, and the save echoes every line's name back with
+ * the name token the rows were read under (I.5). A scan that writes a product
+ * record moves the resolver's answer for its line (the record's name now shows,
+ * P5) and the token with it. Swapping in the new token under an unrebased draft
+ * would send the OLD parse name for the scanned line with the NEW token, which
+ * the server can only read as a rename typed by the person (a false typed
+ * memory row over the name the scan just established, the exact false rename
+ * D-I5-c exists to refuse); leaving the old token would have the save refused
+ * for stale names and the draft thrown away. Rebasing keeps the person's own
+ * edits (P10: "an open edit draft is not discarded") and makes the untouched
+ * lines what the screen now shows, so their echo is an echo again.
+ *
+ * A drafted line the new rows no longer carry is dropped (the row it edited is
+ * gone); a new row the draft never saw is taken as saved.
+ */
+function rebaseDraftLines(
+  draft: readonly ReceiptLineItem[],
+  previousSaved: readonly ReceiptLineItem[],
+  nextSaved: readonly ReceiptLineItem[],
+): ReceiptLineItem[] {
+  const previousById = new Map(previousSaved.map((l) => [l.id, l]));
+  const draftById = new Map(draft.map((l) => [l.id, l]));
+  return nextSaved.map((next) => {
+    const drafted = draftById.get(next.id);
+    const previous = previousById.get(next.id);
+    if (!drafted || !previous) return next;
+    return { ...next, ...draftedLineEdits(drafted, previous) };
+  });
+}
+
 // The replaceLines wire row for a (possibly drafted) line item.
 function toLinePayload(l: ReceiptLineItem): Record<string, unknown> {
   return {
@@ -349,7 +428,20 @@ const ReceiptReviewContent = forwardRef<
     const [receipt, setReceipt] = useState<Receipt | null>(() =>
       receiptApiService.getCachedReceipt(budgetId, receiptId),
     );
-    const [lines, setLines] = useState<ReceiptLineItem[]>([]);
+    const [lines, setLinesState] = useState<ReceiptLineItem[]>([]);
+    // The saved rows as last SET, readable without a render: `reloadProducts`
+    // rebases an open draft against the rows that draft was seeded from, and
+    // by the time its reads land those may have moved under it (a save's own
+    // background refetch regenerates the rows with new ids). A closure would
+    // hold the rows as of the render the reload was called from; this holds
+    // the rows as of the last set, which is what a draft seeded meanwhile was
+    // seeded from. Written ONLY through `setLines` below, so the two cannot
+    // disagree.
+    const linesRef = useRef<ReceiptLineItem[]>([]);
+    const setLines = useCallback((next: ReceiptLineItem[]) => {
+      linesRef.current = next;
+      setLinesState(next);
+    }, []);
     // Un-saved line edits from the inline line-items editor (null = none).
     // They ride the toolbar Save with everything else and are dropped by
     // revert()/cancel.
@@ -389,6 +481,17 @@ const ReceiptReviewContent = forwardRef<
       useState<ReadonlyMap<string, ReceiptProductRecord>>(EMPTY_PRODUCTS);
     // True while an AI re-scan is in flight (shows the pig overlay).
     const [retrying, setRetrying] = useState(false);
+    // The generation of the rows on screen: bumped by every load (a new
+    // receipt) and every `reloadProducts`, and checked after each await, so a
+    // read that resolves late applies nothing over rows read later than it
+    // (two scans back to back are two reloads, and the network keeps no
+    // order). Refs, not state: nothing renders from either.
+    const loadGenRef = useRef(0);
+    // The product-photograph object URLs currently held for the rows, so a
+    // reload can revoke the ones it replaces and the unmount cleanup can
+    // revoke whichever set is current then. The receipt's own segments stay
+    // in the load effect's closure: nothing swaps them mid-life.
+    const productPhotoUrlsRef = useRef<string[]>([]);
 
     const [merchant, setMerchant] = useState('');
     const [date, setDate] = useState('');
@@ -411,8 +514,12 @@ const ReceiptReviewContent = forwardRef<
 
     useEffect(() => {
       let cancelled = false;
-      // Object URLs created this run, revoked on cleanup (receiptId change /
-      // unmount) so a long receipt's several blobs never leak.
+      // A new receipt supersedes any reload still in flight for the last one.
+      loadGenRef.current += 1;
+      // The receipt's own image object URLs created this run, revoked on
+      // cleanup (receiptId change / unmount) so a long receipt's several blobs
+      // never leak. The product photographs are held on `productPhotoUrlsRef`
+      // instead, because a reload swaps them mid-life.
       let createdUrls: string[] = [];
       // Render the budget-scoped list cache immediately while the full detail
       // refreshes. A deep link or cache miss still starts empty. The keyed host
@@ -485,13 +592,19 @@ const ReceiptReviewContent = forwardRef<
           [...urls, ...photoUrlValues].forEach((u) => URL.revokeObjectURL(u));
           return;
         }
-        createdUrls = [...urls, ...photoUrlValues];
+        createdUrls = urls;
+        productPhotoUrlsRef.current = photoUrlValues;
         setImageUrls(urls);
         setPhotoUrlByLineId(photoUrls);
       })();
       return () => {
         cancelled = true;
+        // Leaving supersedes a reload still in flight too: it must apply
+        // nothing to a receipt no longer shown, and must free what it fetched.
+        loadGenRef.current += 1;
         createdUrls.forEach((u) => URL.revokeObjectURL(u));
+        productPhotoUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+        productPhotoUrlsRef.current = [];
       };
       // onParseFailedChange is a host callback, deliberately not a dependency:
       // a new identity must not refetch the receipt.
@@ -535,11 +648,7 @@ const ReceiptReviewContent = forwardRef<
       return draftLines.some((d) => {
         const orig = lines.find((l) => l.id === d.id);
         if (!orig) return true;
-        return (
-          (d.nm ?? d.raw) !== (orig.nm ?? orig.raw) ||
-          d.tot !== orig.tot ||
-          d.ded !== orig.ded
-        );
+        return Object.keys(draftedLineEdits(d, orig)).length > 0;
       });
     }, [draftLines, lines]);
 
@@ -754,6 +863,50 @@ const ReceiptReviewContent = forwardRef<
       [lines, editing, onRequestEditing],
     );
 
+    // reloadProducts: after a scan wrote a product record, re-read what that
+    // write can have moved and swap it in place (photo-first capture P10): the
+    // rows (a record-supplied name now shows, `scn`), the name token (the
+    // resolver's answers moved with it), the ranking (a scanned line is a
+    // confirmed line), the records and the photographs (a replaced photo
+    // arrives under a new `photoVer`, so it is fetched afresh). The receipt
+    // row itself is not re-seeded: the write does not touch it, and the field
+    // inputs are the person's. An open line draft is REBASED, not dropped
+    // (`rebaseDraftLines`). The two reads start together, exactly as the load
+    // starts them, and the records reach the rows before the photographs do.
+    const reloadProducts = useCallback(async () => {
+      const gen = ++loadGenRef.current;
+      const detailRead = receiptApiService.getDetail(budgetId, receiptId);
+      const productRead = productRecordService
+        .listForReceipt(budgetId, receiptId)
+        .catch((): ReceiptLineProductRecord[] => []);
+      const [detail, records] = await Promise.all([detailRead, productRead]);
+      if (gen !== loadGenRef.current) return;
+      const previousSaved = linesRef.current;
+      setLines(detail.lines);
+      setNameToken(detail.nameToken);
+      setScanHintLineNos(toScanHintLineNos(detail.scanHints));
+      setProductByLineId(productRecordsByLineId(records, detail.lines));
+      setDraftLines((draft) =>
+        draft ? rebaseDraftLines(draft, previousSaved, detail.lines) : draft,
+      );
+      const photoUrls = await productPhotoUrlsByLineId(
+        budgetId,
+        productRead,
+        detail.lines,
+      );
+      const photoUrlValues = [...new Set(photoUrls.values())];
+      if (gen !== loadGenRef.current) {
+        photoUrlValues.forEach((u) => URL.revokeObjectURL(u));
+        return;
+      }
+      const replaced = productPhotoUrlsRef.current;
+      productPhotoUrlsRef.current = photoUrlValues;
+      setPhotoUrlByLineId(photoUrls);
+      // Revoked AFTER the new ones are in place, so no row is ever pointed at
+      // a URL that has already been freed.
+      replaced.forEach((u) => URL.revokeObjectURL(u));
+    }, [budgetId, receiptId, setLines]);
+
     // revert: the host's cancel-editing throws the in-progress edits away by
     // re-seeding every field from the loaded row and dropping the line-edit draft.
     useImperativeHandle(
@@ -765,8 +918,9 @@ const ReceiptReviewContent = forwardRef<
           setDraftLines(null);
         },
         patchLine,
+        reloadProducts,
       }),
-      [saveFields, receipt, seedFields, patchLine],
+      [saveFields, receipt, seedFields, patchLine, reloadProducts],
     );
 
     // Render nothing while the detail loads. The host page shows ONE centered

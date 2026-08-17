@@ -435,8 +435,12 @@ describe('the receipt’s product-record read stops handing out the path (C.6)',
     const rec = body.products[0]!.rec;
     expect(rec.gtin).toBe(COKE);
     // The photograph is still announced - the client needs to know there is one
-    // to fetch - and only its address is gone.
+    // to fetch - and only its address is gone. Its VERSION rides with it
+    // (photo-first capture B.2, P4): the row's clock as an ISO string, which
+    // the client appends to the photo URL so a replaced photograph shows.
     expect(rec.photoSrc).toBe('camera_read');
+    expect(typeof rec.photoVer).toBe('string');
+    expect(Number.isNaN(Date.parse(rec.photoVer as string))).toBe(false);
     expect('photo' in rec).toBe(false);
     const raw = JSON.stringify(body);
     expect(raw).not.toContain('products/');

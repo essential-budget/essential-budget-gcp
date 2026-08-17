@@ -45,6 +45,7 @@
 import type postgres from 'postgres';
 import {
   displayNameFor,
+  NO_PAIRED_NAMES,
   type NameableLine,
   type RememberedNameRow,
   type RememberedNames,
@@ -108,12 +109,20 @@ export function indexRememberedNamesByMerchant(
 }
 
 /**
- * The one-merchant view of this memory: exactly what a per-scan read produces,
- * so the same resolver reads either.
+ * The one-merchant view of this memory: the two layers a per-scan read
+ * produces from the memory, so the same resolver reads either.
  *
  * A receipt whose merchant did not parse gets NO label arm (I5): without a
  * merchant every store would share one namespace of abbreviations. Its coded
  * lines still resolve, because a code needs no merchant.
+ *
+ * NO PAIRING LAYER HERE. The paired record's name (photo-first capture B.2,
+ * P5) is resolved by the receipt line read, which holds the receipt's labels
+ * and merchant and asks the pairing table once per receipt; a whole-budget
+ * report has no per-receipt pairing read to draw on, so its view is typed >
+ * parse. Logged as a defect candidate (a scanned name shows on the receipt's
+ * rows and not yet in the reports) rather than widened here without a
+ * bounded read.
  */
 export function rememberedNamesAt(
   index: RememberedNamesByMerchant,
@@ -125,6 +134,7 @@ export function rememberedNamesAt(
       merchant === null
         ? NO_LABELS
         : (index.byMerchant.get(merchant) ?? NO_LABELS),
+    byPairing: NO_PAIRED_NAMES,
   };
 }
 

@@ -6,11 +6,14 @@
  * it, and whether the package is the thing the receipt line is about. All
  * three are scored, and they are not equally important.
  *
- * `match_decision` is the critical metric. It is the only answer that decides
- * anything at runtime: a false verdict withholds the pairing (B11), and a
- * pairing is what resolves every FUTURE receipt from that merchant with no
- * scan at all (R4). A model that gets it wrong is not routable however well it
- * transcribes.
+ * `match_decision` was the critical metric when the product asked for the
+ * verdict: a false one withheld the pairing (B11), and a pairing resolves
+ * every FUTURE receipt from that merchant with no scan at all (R4). Since
+ * photo-first capture (D4) the product sends the line-less variant and a
+ * human confirmation replaces the verdict; the benchmark keeps measuring the
+ * with-line variant so its fixture and hashes stay comparable across runs
+ * (D-088 records the gap), and the metric still ranks a model that answers
+ * "different product" whenever it fails to expand a shorthand.
  *
  * The two directions are both in the fixture on purpose, and the third case is
  * the one worth naming: a register abbreviation the model cannot expand
@@ -20,7 +23,7 @@
  * a fixture carrying only clean matches and an obvious mismatch would never
  * see it.
  *
- * Scoring runs the SHIPPED `assessFrontOfPackage`, so the name and size
+ * Scoring runs the SHIPPED `packageReadFactsOf`, so the name and size
  * metrics measure what production would actually STORE, not what the model
  * emitted: a name with the size left inside it is refused there (B2), and a
  * unit the app cannot price becomes no size at all. Scoring the raw response
@@ -29,13 +32,12 @@
 
 import type { AIProvider } from '../../lib/ai-providers/base.provider';
 import {
-  assessFrontOfPackage,
   buildFrontOfPackageMessages,
   FRONT_OF_PACKAGE_JSON_SCHEMA,
   FRONT_OF_PACKAGE_MAX_OUTPUT_TOKENS,
   FRONT_OF_PACKAGE_REASONING_LEVEL,
   FRONT_OF_PACKAGE_TEMPERATURE,
-  NO_PRODUCT_NAME_OR_SIZE,
+  packageReadFactsOf,
   parseFrontOfPackageRead,
 } from '../../services/receipt-front-of-package.service';
 import { hashBenchmarkContract } from './hash';
@@ -111,10 +113,14 @@ export function scoreFrontOfPackageContent(
     return { contractValid: false, metrics: [] };
   }
 
-  const { facts, binding } = assessFrontOfPackage(
-    NO_PRODUCT_NAME_OR_SIZE,
-    read,
-  );
+  // The name and the size through the SHIPPED normalisers (`productNameSchema`
+  // refuses a name still carrying its size; `toStoredProductSize` makes the
+  // size one fact), so the score is over the values the product would keep.
+  // The verdict is the read's own field: the product no longer derives a
+  // binding from it (photo-first capture D4), so this benchmark reads it
+  // directly.
+  const facts = packageReadFactsOf(read);
+  const bound = read.matchesReceiptLine;
   const expected = fixtureCase.expected;
   const sizeCorrect =
     facts.sizeQuantity === expected.size_quantity &&
@@ -126,7 +132,7 @@ export function scoreFrontOfPackageContent(
     metrics: [
       createObjectiveMetric(
         MATCH_DECISION,
-        (binding === 'bound') === expected.matches_receipt_line ? 1 : 0,
+        bound === expected.matches_receipt_line ? 1 : 0,
       ),
       createObjectiveMetric(
         NAME_READ,

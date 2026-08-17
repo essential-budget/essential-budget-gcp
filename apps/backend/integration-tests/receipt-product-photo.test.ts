@@ -512,6 +512,71 @@ describe('R5: every access carries its own check', () => {
   });
 });
 
+describe('a capture REPLACES the photograph at the same address (photo-first capture B.2; P4, D3)', () => {
+  test('replace writes the second bytes over the first, at one address', async () => {
+    // The barcode-only path looks the existing photograph up and re-uploads
+    // nothing (R13, above). A CAPTURE says `replace`: the bytes in hand are
+    // what the person just photographed and confirmed, so they are written
+    // whatever the address holds. One address, one object pair, new bytes.
+    const trip = await seedReceipt(sharedBudgetId, ownerId, COKE_RAW);
+    const first = await buy(
+      ownerId,
+      sharedBudgetId,
+      trip,
+      await packageFront(1),
+    );
+    const bytesAfterFirst = await readFile(join(dir, first!.photo));
+
+    const replaced = await storeFrontOfPackagePhoto(
+      {
+        pgUserId: ownerId,
+        budgetId: sharedBudgetId,
+        gtin: COKE,
+        rawUpload: await packageFront(2),
+        replace: true,
+      },
+      photoDeps(ownerId),
+    );
+
+    expect(replaced).toEqual({
+      photo: `products/${ownerId}/${COKE}.jpg`,
+      photoSrc: 'camera_read',
+      uploaded: true,
+    });
+    expect(uploads).toBe(2);
+    expect(await storedObjects(ownerId)).toEqual([
+      `${COKE}.jpg`,
+      `${COKE}_thumb.jpg`,
+    ]);
+    expect(
+      (await readFile(join(dir, first!.photo))).equals(bytesAfterFirst),
+    ).toBe(false);
+  });
+
+  test('replace with no bytes in hand is the barcode-only lookup', async () => {
+    // Nothing to write, so nothing is replaced: the existing photograph
+    // answers as it does for any barcode-only write.
+    const trip = await seedReceipt(sharedBudgetId, ownerId, COKE_RAW);
+    await buy(ownerId, sharedBudgetId, trip, await packageFront(1));
+
+    const answer = await storeFrontOfPackagePhoto(
+      {
+        pgUserId: ownerId,
+        budgetId: sharedBudgetId,
+        gtin: COKE,
+        replace: true,
+      },
+      photoDeps(ownerId),
+    );
+    expect(answer).toEqual({
+      photo: `products/${ownerId}/${COKE}.jpg`,
+      photoSrc: 'camera_read',
+      uploaded: false,
+    });
+    expect(uploads).toBe(1);
+  });
+});
+
 describe('the default wiring', () => {
   test('the storage service reaches the real repository read', async () => {
     // Every test above injects the lookup. This one drives the DEFAULT dep

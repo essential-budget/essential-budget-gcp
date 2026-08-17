@@ -782,13 +782,7 @@ describe('productPairingQuery', () => {
     // A price-only line and a blank one carry no identity, so a receipt of
     // them costs no query at all.
     expect(
-      productPairingQuery(
-        [
-          { lineNo: 1, rawText: '2.97' },
-          { lineNo: 2, rawText: null },
-        ],
-        'PUBLIX',
-      ),
+      productPairingQuery([{ rawText: '2.97' }, { rawText: null }], 'PUBLIX'),
     ).toEqual({ merchant: null, labels: [] });
   });
 });

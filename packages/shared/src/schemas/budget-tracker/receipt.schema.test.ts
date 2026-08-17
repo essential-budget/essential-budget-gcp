@@ -69,3 +69,35 @@ describe('ReceiptLineItemSchema.upc', () => {
     ).toBe(true);
   });
 });
+
+describe('ReceiptLineItemSchema.scn (photo-first capture P5)', () => {
+  it('marks a name that came from the paired product record, and only with true', () => {
+    // Derived on read like `rem`, and read only. A line that shows the parse's
+    // name simply omits it, so "not scanned" has ONE spelling on the wire and
+    // a client never has to tell `false` from absent.
+    const scanned = ReceiptLineItemSchema.safeParse(line({ scn: true }));
+    expect(scanned.success).toBe(true);
+    if (scanned.success) expect(scanned.data.scn).toBe(true);
+    const plain = ReceiptLineItemSchema.safeParse(line());
+    expect(plain.success).toBe(true);
+    if (plain.success) expect(plain.data.scn).toBeUndefined();
+    for (const scn of [false, 'true', 1, null]) {
+      expect(
+        ReceiptLineItemSchema.safeParse(line({ scn })).success,
+        String(scn),
+      ).toBe(false);
+    }
+  });
+
+  it("sits beside rem, the budget's own typed name, as a distinct mark", () => {
+    // The resolver ranks typed > record > parse, so a line carries one mark or
+    // the other or neither; the schema keeps the two fields apart so a reader
+    // can tell "you named this" from "the package said this".
+    const both = ReceiptLineItemSchema.safeParse(line({ rem: true }));
+    expect(both.success).toBe(true);
+    if (both.success) {
+      expect(both.data.rem).toBe(true);
+      expect(both.data.scn).toBeUndefined();
+    }
+  });
+});
