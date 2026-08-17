@@ -428,12 +428,12 @@ const ReceiptDetailPage: React.FC = () => {
    * those resolve to is the card's, through `resolveScan`.
    *
    * `target.expectedGtin` is the barcode the row's product record holds, when
-   * it has one: the session then refuses any other barcode in the camera
-   * ("That barcode is not this product's. Nothing was changed.") and this
-   * page writes none either, so a Scan again on a known product can only ever
-   * replace THAT product's photo and facts (D3), never re-pair the row. The
-   * filter here is the page's own guarantee of that, not a repeat of the
-   * camera's: what reaches a write is decided where the write is.
+   * it has one: the session then decodes nothing and SAVES after the confirm
+   * panel, handing that key up with the capture (P14 as amended 2026-08-17),
+   * so a Scan again on a known product can only ever replace THAT product's
+   * photo and facts (D3), never re-pair the row. The filter here is the page's
+   * own guarantee of that, not a repeat of the camera's: what reaches a write
+   * is decided where the write is.
    */
   const handleScan = useCallback(
     async ({

@@ -199,11 +199,11 @@ export interface ReceiptLineItemsEdit {
 /**
  * What a row's scan session is opened FOR (photo-first capture P12, P14, D11):
  * the barcode the row's product record holds, when it has one. The session
- * then expects that barcode and refuses any other ("That barcode is not this
- * product's. Nothing was changed."), so a Scan again on a known product can
- * only ever replace THAT product's photo and facts. A row with no record
- * expects nothing, and the barcode read is checked against the line's printed
- * code alone, as every first scan is.
+ * then decodes nothing and SAVES against that key after the confirm panel
+ * (P14 as amended 2026-08-17), so a Scan again on a known product can only
+ * ever replace THAT product's photo and facts. A row with no record expects
+ * nothing, and the barcode read is checked against the line's printed code
+ * alone, as every first scan is.
  */
 export interface ReceiptLineScanTarget {
   expectedGtin?: string;

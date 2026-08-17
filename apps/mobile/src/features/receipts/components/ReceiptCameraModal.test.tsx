@@ -819,23 +819,42 @@ it('a failed read keeps the photograph and Continue without details hands off a 
   ]);
 }, 25000);
 
-it('a session opened for one product refuses another’s barcode and changes nothing (P14)', async () => {
+it('a session opened for one product (Scan again) saves after the confirm panel: no barcode step, the stream stopped once, the row’s key handed up (P14 as amended)', async () => {
+  // The canvas would show ANOTHER product's barcode; it never matters, because
+  // a Scan again session decodes nothing: Save hands the row's own key up.
   mockDecode.mockResolvedValue([BARCODE_B]);
   const onScanResult = renderScanSession(vi.fn(), {
     budgetId: 'budget-1',
     expectedGtin: BARCODE_A.gtin,
   });
-  await barcodeOnly();
-  await waitFor(
-    () =>
-      expect(screen.getByTestId('camera-hint').textContent).toBe(
-        "That barcode is not this product's. Nothing was changed.",
-      ),
-    { timeout: 8000 },
+  const shutter = await screen.findByTestId('camera-scan-shutter');
+  await waitFor(() =>
+    expect((shutter as HTMLButtonElement).disabled).toBe(false),
   );
-  expect(scanCountText()).toBe('No packages yet');
-  await click('camera-close');
-  expect(onScanResult).toHaveBeenCalledWith([]);
+  expect(screen.queryByTestId('camera-scan-barcode-only')).toBeNull();
+  expect(screen.queryByTestId('camera-scan-count')).toBeNull();
+  await click('camera-scan-shutter');
+  await click('camera-scan-use-photo');
+  const next = await screen.findByTestId('camera-scan-next');
+  expect(next.textContent).toBe('Save');
+  await click('camera-scan-next');
+  // The session ended in that tap: the stream stopped, the packages handed
+  // back carry the ROW's barcode with the capture, and nothing was decoded.
+  expect(onScanResult).toHaveBeenCalledWith([
+    {
+      gtin: BARCODE_A.gtin,
+      capture: {
+        photoData: { base64: PREPARED_BASE64, mimeType: 'image/jpeg' },
+        readId: HELD_READ.readId,
+        nm: 'Coke Zero',
+        sizeQuantity: 12,
+        sizeUnit: 'floz',
+        packCount: 12,
+      },
+    },
+  ]);
+  expect(currentTrack.stop).toHaveBeenCalled();
+  expect(mockDecode).not.toHaveBeenCalled();
 }, 25000);
 
 it('a failed front capture stays on the shutter rather than trapping the user', async () => {

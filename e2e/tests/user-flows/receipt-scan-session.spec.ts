@@ -33,8 +33,11 @@
  * photograph (P4/P13), and the item details dialog reports the name as
  * typed, the barcode as scanned, and shows the photo (P14). Product B is
  * skipped. Then Scan again on that row opens a session for THAT product
- * (P14): barcode B is refused in the camera and barcode A is accepted, and
- * the row keeps its name and its photo after the barcode-only write (P4).
+ * (P14 as amended 2026-08-17): no Barcode only, no count, and after the front
+ * is photographed and confirmed the button is Save, which writes against the
+ * row's own barcode with no barcode step; the capture REPLACES the photograph
+ * and the facts (P4, D3), so the row's name changes to the one confirmed and
+ * its thumbnail is fetched afresh.
  *
  * HOW A WRITE IS PROVEN, both times. The row's name, its Scanned mark and its
  * thumbnail are all already on screen BEFORE the Scan again session, so
@@ -426,8 +429,8 @@ test.describe('Receipt scan session', () => {
     await expect(details.getByRole('textbox')).toHaveCount(0);
     await captureIfEnabled(authedPage, testInfo, 'details');
 
-    // --- Scan again, for THIS product (P14): another product's barcode is
-    // refused in the camera; this product's is accepted ---
+    // --- Scan again, for THIS product (P14 as amended): photograph, confirm,
+    // Save; no barcode step, and the capture REPLACES the photo and facts ---
     // The thumbnail's object URL as it stands BEFORE the session: the refresh
     // after the write must replace it (see the header comment).
     const thumbSrcBefore = await thumb.getAttribute('src');
@@ -437,27 +440,38 @@ test.describe('Receipt scan session', () => {
     await expect(
       authedPage.locator('[data-testid="receipt-camera"]'),
     ).toBeVisible({ timeout: 10000 });
-    const barcodeOnly = authedPage.locator(
-      '[data-testid="camera-scan-barcode-only"]',
+    const scanAgainShutter = authedPage.locator(
+      '[data-testid="camera-scan-shutter"]',
     );
-    await expect(barcodeOnly).toBeEnabled({ timeout: 30000 });
-    // The canvas still shows barcode B from the previous session.
-    await barcodeOnly.click();
-    await expect(authedPage.locator('[data-testid="camera-hint"]')).toHaveText(
-      "That barcode is not this product's. Nothing was changed.",
-      { timeout: 45000 },
-    );
-    await expectScanCount(authedPage, 'No packages yet', 1000);
-    await showPackage(BARCODE_A_PNG);
-    await expectScanCount(authedPage, '1 package captured', 30000);
+    await expect(scanAgainShutter).toBeEnabled({ timeout: 30000 });
+    // A session for one known product: nothing to add barcode-only, and no
+    // package count to show.
+    await expect(
+      authedPage.locator('[data-testid="camera-scan-barcode-only"]'),
+    ).toHaveCount(0);
+    await expect(
+      authedPage.locator('[data-testid="camera-scan-count"]'),
+    ).toHaveCount(0);
+    // The canvas still shows barcode B from the previous session; it never
+    // matters, because this session decodes nothing.
+    await scanAgainShutter.click();
+    await expect(
+      authedPage.locator('[data-testid="camera-scan-still"]'),
+    ).toBeVisible({ timeout: 15000 });
+    await authedPage.locator('[data-testid="camera-scan-use-photo"]').click();
+    await expect(confirm).toBeVisible({ timeout: 30000 });
+    await expect(nameInput).toHaveValue('');
+    await nameInput.fill('Test cereal, retaken');
+    const save = authedPage.locator('[data-testid="camera-scan-next"]');
+    await expect(save).toHaveText('Save');
     await captureIfEnabled(authedPage, testInfo, 'scan-again');
     // The first write's confirmation has left the screen (a toast lives three
-    // seconds), so the one asserted after Done can only be THIS write's.
+    // seconds), so the one asserted after Save can only be THIS write's.
     await expect(attachedToast).toHaveCount(0, { timeout: 10000 });
-    await authedPage.locator('[data-testid="camera-scan-done"]').click();
-    // Done hands barcode A straight to the row's write (the session was FOR
-    // that row, so there is no picker): first the write's own confirmation
-    // (a barcode-only write, no photograph to upload)...
+    await save.click();
+    // Save hands the row's own barcode straight to the row's write (the
+    // session was FOR that row, so there is no picker and no barcode step):
+    // first the write's own confirmation...
     await expect(attachedToast).toBeVisible({ timeout: 30000 });
     await expect(
       authedPage.locator('[data-testid="receipt-camera"]'),
@@ -483,11 +497,15 @@ test.describe('Receipt scan session', () => {
       timeout: 15000,
     });
     await expect(thumbAfter).not.toHaveAttribute('src', thumbSrcBefore!);
-    // The barcode-only write leaves the name and the photograph alone (P4):
-    // the refreshed row still reads by the typed name with its Scanned mark,
-    // the card raised no note (no mismatch, no "only the first barcode"), and
-    // nothing else was re-paired.
-    await expect(paperRow).toBeVisible();
+    // The capture REPLACED the facts (P4, D3): the refreshed row reads by the
+    // name confirmed in the Scan again session (a record-supplied name, so
+    // still marked Scanned), the card raised no note, and nothing else was
+    // re-paired.
+    await expect(
+      card.locator('.receipt-line-items__viewline', {
+        hasText: 'Test cereal, retaken',
+      }),
+    ).toBeVisible({ timeout: 15000 });
     await expect(paperRow.locator('[data-testid="scanned-mark"]')).toHaveText(
       'Scanned',
     );

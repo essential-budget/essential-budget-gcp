@@ -86,6 +86,7 @@ import ReceiptPackageCapture, {
   buildCapture,
   CAPTURE_HINT,
   CONFIRM_LEAD,
+  CONFIRM_LEAD_SAVE,
   PACK_COUNT_MIN_MESSAGE,
   PACK_COUNT_NUMBER_MESSAGE,
   packageCountLabel,
@@ -422,30 +423,80 @@ describe('the barcode step', () => {
     });
   }, 15000);
 
-  it('refuses another product’s barcode when opened for one, says so once, and keeps decoding (P14)', async () => {
+  it('Scan again (P14 as amended): photograph, confirm, SAVE - no barcode step, nothing decoded', async () => {
+    // The session was opened for ONE known product: the barcode is the row's
+    // own. So there is no Barcode only, no package count, and after the
+    // confirm panel the button is Save: it hands the row's key up with the
+    // capture and ends the session in the one tap.
+    mockReadPackageFront.mockResolvedValue(READ);
     decodeFrame.mockResolvedValue([BARCODE_B]);
     renderCapture({ expectedGtin: BARCODE_A.gtin });
-    await click('camera-scan-barcode-only');
-    await waitFor(() => expect(hint()).toBe(CAPTURE_HINT.mismatch), {
-      timeout: 4000,
-    });
-    // Nothing handed up, the step is still the barcode step, and the tick
-    // is still running: the right package can still be shown.
-    expect(onPackage).not.toHaveBeenCalled();
-    expect(step()).toBe('barcode');
-    const decodesAtMismatch = decodeFrame.mock.calls.length;
-    await ticks();
-    expect(decodeFrame.mock.calls.length).toBeGreaterThan(decodesAtMismatch);
-    expect(hint()).toBe(CAPTURE_HINT.mismatch);
+    expect(screen.queryByTestId('camera-scan-barcode-only')).toBeNull();
+    expect(screen.queryByTestId('camera-scan-count')).toBeNull();
 
-    // The expected barcode, when it comes, is the one accepted, even beside
-    // the wrong one in the same frame.
-    decodeFrame.mockResolvedValue([BARCODE_B, BARCODE_A]);
-    await waitFor(() => expect(onPackage).toHaveBeenCalledTimes(1), {
-      timeout: 4000,
+    await click('camera-scan-shutter');
+    await click('camera-scan-use-photo');
+    await waitFor(() => expect(step()).toBe('confirm'));
+    expect(screen.getByTestId('camera-scan-lead').textContent).toBe(
+      CONFIRM_LEAD_SAVE.read,
+    );
+    expect(screen.getByTestId('camera-scan-next').textContent).toBe('Save');
+
+    await click('camera-scan-next');
+    // Handed up: the ROW's barcode (never a decoded one), with the capture
+    // exactly as the request states it; then Done, in the same tap.
+    expect(onPackage).toHaveBeenCalledTimes(1);
+    expect(onPackage.mock.calls[0][0]).toEqual({
+      gtin: BARCODE_A.gtin,
+      capture: {
+        photoData: STILL,
+        readId: READ_ID,
+        nm: 'Coke Zero',
+        sizeQuantity: 12,
+        sizeUnit: 'floz',
+        packCount: 12,
+      },
     });
-    expect(onPackage.mock.calls[0][0].gtin).toBe(BARCODE_A.gtin);
-    expect(step()).toBe('handed');
+    expect(onDone).toHaveBeenCalledTimes(1);
+    // The decoder was never asked: a frame with another product's barcode in
+    // it (the one on the canvas) could not have changed anything.
+    await ticks();
+    expect(decodeFrame).not.toHaveBeenCalled();
+  }, 15000);
+
+  it('Scan again: a failed read still saves the photograph with typed values, and the leads say save', async () => {
+    mockReadPackageFront.mockRejectedValue(new Error('offline'));
+    renderCapture({ expectedGtin: BARCODE_A.gtin });
+    await click('camera-scan-shutter');
+    await click('camera-scan-use-photo');
+    await waitFor(() => expect(step()).toBe('read-failed'));
+    await click('camera-scan-continue');
+    expect(screen.getByTestId('camera-scan-lead').textContent).toBe(
+      CONFIRM_LEAD_SAVE.noRead,
+    );
+    await type('camera-scan-name', 'Mystery cereal');
+    await click('camera-scan-next');
+    expect(onPackage.mock.calls[0][0]).toEqual({
+      gtin: BARCODE_A.gtin,
+      capture: { photoData: STILL, nm: 'Mystery cereal' },
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  }, 15000);
+
+  it('Scan again: a value the schema refuses stays on the panel, and nothing is saved', async () => {
+    mockReadPackageFront.mockResolvedValue(READ);
+    renderCapture({ expectedGtin: BARCODE_A.gtin });
+    await click('camera-scan-shutter');
+    await click('camera-scan-use-photo');
+    await waitFor(() => expect(step()).toBe('confirm'));
+    await type('camera-scan-name', 'Coke Zero 12 fl oz');
+    await click('camera-scan-next');
+    expect(step()).toBe('confirm');
+    expect(screen.getByTestId('camera-scan-validation').textContent).toBe(
+      PRODUCT_NAME_SIZE_MESSAGE,
+    );
+    expect(onPackage).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   }, 15000);
 
   it('shows the decoder’s own state and offers Try again when it could not load', async () => {

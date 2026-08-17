@@ -18,10 +18,19 @@
  *            prefilled from the read, validated with the shared
  *            `ProductCaptureSchema` before Next and its message shown inline
  *   barcode  the live decoder, and the STEP THAT SAVES (D1): the first barcode
- *            it reads is handed up with the capture; a session opened for one
- *            product (`expectedGtin`, Scan again in the details dialog, P14)
- *            refuses any other barcode and keeps decoding
+ *            it reads is handed up with the capture
  *   handed   Next package, or Done
+ *
+ * SCAN AGAIN IS SHORTER (P14 as amended 2026-08-17). A session opened for ONE
+ * known product (`expectedGtin`, Scan again in the details dialog) already
+ * holds a verified barcode: the row's own. So it has no barcode step at all,
+ * no Barcode only (there is nothing for it to add), no package count and no
+ * "Next package": photograph the front, confirm what was read, then SAVE,
+ * which hands the row's barcode up with the capture and ends the session in
+ * one tap. The confirm panel is the check that the right package was
+ * photographed: it shows the name that was read before anything is saved. In
+ * production the step that asked for the barcode a second time read as the
+ * app failing to close, and closing it there saved nothing.
  *
  * THE DECODER RUNS ONLY IN `barcode` (P8). The decode tick is an effect of
  * THIS component gated on that step, so a frame cannot be decoded while a
@@ -86,11 +95,21 @@ import './ReceiptPackageCapture.scss';
  * the write carries when the front was photographed (P3). `capture` absent is
  * the barcode-only package (D2).
  *
- * A widening of `DecodedBarcode` rather than a parallel structure, so every
- * reader of a decoded barcode keeps working and only a caller that wants the
- * capture has to know it can be there.
+ * A decoded barcode fits it as it is (a session that read one hands the
+ * decoder's object up whole), so every reader of a decoded barcode keeps
+ * working; a Scan again save hands up the row's own key with the capture and
+ * nothing the decoder would have said.
  */
-export interface CapturedPackage extends DecodedBarcode {
+export interface CapturedPackage {
+  /** The canonical 14-digit GTIN the record is keyed on. */
+  gtin: string;
+  /**
+   * The decoder's symbology and raw value, when a barcode was READ in this
+   * session. Absent for a Scan again save, whose barcode is the row's own
+   * record's and was verified when that record was made.
+   */
+  format?: DecodedBarcode['format'];
+  rawValue?: string;
   capture?: ProductCapture;
 }
 
@@ -99,9 +118,9 @@ export interface ScanSessionOptions {
   /** The budget the read is held under and the record is written in. */
   budgetId: string;
   /**
-   * Scan again for ONE known product (P14): the barcode the session expects.
-   * Any other barcode read in it is refused with a message and nothing is
-   * handed up.
+   * Scan again for ONE known product (P14, amended 2026-08-17): the row's own
+   * barcode. The session photographs and confirms, then SAVES against this
+   * key without a barcode step; nothing is decoded in it.
    */
   expectedGtin?: string;
 }
@@ -155,11 +174,14 @@ export const CAPTURE_HINT = {
   decoderLoading: 'Getting the scanner ready.',
   decoderError:
     'The scanner could not load. Check your connection and try again.',
-  mismatch: "That barcode is not this product's. Nothing was changed.",
   handed: 'Package captured. Scan the next one, or finish.',
 } as const;
 
-/** The confirm panel's introduction, by what the read produced (D14). */
+/**
+ * The confirm panel's introduction, by what the read produced (D14). The last
+ * clause names the step that follows: scanning the barcode in an ordinary
+ * session, saving in a Scan again session (`CONFIRM_LEAD_SAVE`).
+ */
 export const CONFIRM_LEAD = {
   /** The read found something: the fields hold it. */
   read: 'This is what was read off the front. Fix anything that is wrong, then scan the barcode.',
@@ -169,6 +191,14 @@ export const CONFIRM_LEAD = {
   /** No read at all (Continue without details). */
   noRead:
     'Type what you can read on the front, or leave it blank, then scan the barcode.',
+} as const;
+
+/** The same three leads for a Scan again session, where Save is next. */
+export const CONFIRM_LEAD_SAVE = {
+  read: 'This is what was read off the front. Fix anything that is wrong, then save.',
+  nothingRead:
+    'Nothing could be read off the front. Type what you can see, or leave it blank, then save.',
+  noRead: 'Type what you can read on the front, or leave it blank, then save.',
 } as const;
 
 /** The count chip's words. */
@@ -297,7 +327,6 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
     field: string | null;
   } | null>(null);
   const [capture, setCapture] = useState<ProductCapture | undefined>(undefined);
-  const [mismatch, setMismatch] = useState(false);
   // A read is one request per still. The sequence number and the mounted
   // flag are what let a response that arrives after the pass was restarted
   // (Retake) or the session closed under it (the X, which unmounts this) be
@@ -327,7 +356,6 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
     setForm(EMPTY_FORM);
     setValidation(null);
     setCapture(undefined);
-    setMismatch(false);
     setStep('front');
   }, []);
 
@@ -404,14 +432,20 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
       return;
     }
     setValidation(null);
+    // Scan again (P14 as amended): the barcode is the row's own and already
+    // verified, so this IS the save. The package goes up and the session
+    // ends, in the one tap; the page writes and refreshes the row.
+    if (expectedGtin !== undefined) {
+      onPackage({ gtin: expectedGtin, capture: built.capture });
+      onDone();
+      return;
+    }
     setCapture(built.capture);
-    setMismatch(false);
     setStep('barcode');
-  }, [form, still, readId]);
+  }, [form, still, readId, expectedGtin, onPackage, onDone]);
 
   const handleBarcodeOnly = useCallback(() => {
     setCapture(undefined);
-    setMismatch(false);
     setStep('barcode');
   }, []);
 
@@ -429,20 +463,9 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
         try {
           const found = await decodeFrame();
           if (stopped || !found || found.length === 0) return;
-          const accepted =
-            expectedGtin === undefined
-              ? found[0]
-              : found.find((b) => b.gtin === expectedGtin);
-          if (!accepted) {
-            // The one refusal this step makes (P14): another product's
-            // barcode in a session opened for this one. Said once, kept
-            // decoding, nothing handed up.
-            setMismatch(true);
-            return;
-          }
+          const accepted = found[0]!;
           stopped = true;
           onPackage(capture ? { ...accepted, capture } : { ...accepted });
-          setMismatch(false);
           setStep('handed');
         } catch {
           // One lost frame; the next tick simply tries again.
@@ -456,7 +479,7 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
       stopped = true;
       window.clearInterval(id);
     };
-  }, [step, decoderStatus, decodeFrame, expectedGtin, capture, onPackage]);
+  }, [step, decoderStatus, decodeFrame, capture, onPackage]);
 
   const setField = (field: keyof ConfirmForm) => (value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -466,6 +489,8 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
   /** Ionic's own invalid styling on the field the message is about. */
   const invalidClass = (field: keyof ConfirmForm) =>
     validation?.field === field ? 'ion-invalid ion-touched' : undefined;
+
+  const leads = expectedGtin === undefined ? CONFIRM_LEAD : CONFIRM_LEAD_SAVE;
 
   const hint = (() => {
     switch (step) {
@@ -482,7 +507,7 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
       case 'barcode':
         if (decoderStatus === 'error') return CAPTURE_HINT.decoderError;
         if (decoderStatus === 'loading') return CAPTURE_HINT.decoderLoading;
-        return mismatch ? CAPTURE_HINT.mismatch : CAPTURE_HINT.barcode;
+        return CAPTURE_HINT.barcode;
       case 'handed':
         return CAPTURE_HINT.handed;
     }
@@ -532,7 +557,8 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
 
       {/* The chip and the hint come AFTER the still layers above, so they
           stay readable over a photograph under review. */}
-      {step !== 'confirm' && (
+      {/* A Scan again session is for one product: no count to show. */}
+      {step !== 'confirm' && expectedGtin === undefined && (
         <div
           className="receipt-camera__sweep-count"
           data-testid="camera-scan-count"
@@ -549,16 +575,20 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
 
       {step === 'front' && (
         <>
-          <button
-            type="button"
-            className="receipt-package-capture__pill receipt-package-capture__pill--start"
-            disabled={!ready || busy}
-            onPointerDown={stop}
-            onClick={handleBarcodeOnly}
-            data-testid="camera-scan-barcode-only"
-          >
-            Barcode only
-          </button>
+          {/* Barcode only has nothing to add to a product whose barcode is
+              already known: absent in a Scan again session. */}
+          {expectedGtin === undefined && (
+            <button
+              type="button"
+              className="receipt-package-capture__pill receipt-package-capture__pill--start"
+              disabled={!ready || busy}
+              onPointerDown={stop}
+              onClick={handleBarcodeOnly}
+              data-testid="camera-scan-barcode-only"
+            >
+              Barcode only
+            </button>
+          )}
           <button
             type="button"
             className="receipt-camera__shutter"
@@ -641,10 +671,10 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
             data-testid="camera-scan-lead"
           >
             {readFoundFacts
-              ? CONFIRM_LEAD.read
+              ? leads.read
               : readId
-                ? CONFIRM_LEAD.nothingRead
-                : CONFIRM_LEAD.noRead}
+                ? leads.nothingRead
+                : leads.noRead}
           </p>
           <IonList inset lines="none" className="receipt-package-capture__form">
             <IonItem>
@@ -724,7 +754,7 @@ const ReceiptPackageCapture: React.FC<ReceiptPackageCaptureProps> = ({
               Retake
             </IonButton>
             <IonButton onClick={handleNext} data-testid="camera-scan-next">
-              Next
+              {expectedGtin === undefined ? 'Next' : 'Save'}
             </IonButton>
           </div>
         </div>
