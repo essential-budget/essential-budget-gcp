@@ -28,8 +28,9 @@
  * Cost is proportional to new information (E8):
  * - zero residue -> `ready` (the empty caught-up proposal), NO AI call;
  * - a cache hit on the residue hash -> `ready` from the cache, NO AI call;
- * - only a genuinely new residue reaches the model (pro tier,
- *   `receipt-budget-build`), through the TRACKED provider, so the call draws
+ * - only a genuinely new residue reaches the model (`receipt-budget-build`,
+ *   routed by ai-model-policy.config.ts), through the TRACKED provider, so
+ *   the call draws
  *   the user's unified AI credit budget exactly like a scan (D7/D8).
  *
  * The model call runs at the SAME parameters the benchmark measures

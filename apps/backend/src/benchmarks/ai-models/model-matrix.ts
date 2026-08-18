@@ -13,9 +13,12 @@ export interface BenchmarkModelConfig {
   baseline: boolean;
 }
 
+// The run matrix. gemini-3.6-flash left it on 2026-08-18 when the fleet's
+// flash model moved to gemini-3.7-flash (owner direction); it stays in
+// BENCHMARK_MODEL_IDS because the accepted artifact's runs carry it.
 export const BENCHMARK_MODELS: readonly BenchmarkModelConfig[] = [
   { modelId: 'gemini-3.5-flash', baseline: true },
-  { modelId: 'gemini-3.6-flash', baseline: false },
+  { modelId: 'gemini-3.7-flash', baseline: false },
   { modelId: 'gemini-3.5-flash-lite', baseline: false },
   { modelId: 'gemini-3.1-pro-preview', baseline: false },
 ];

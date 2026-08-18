@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { ICON_CATEGORY_NAMES } from '@my-eb-app/shared/schemas/budget-tracker';
 import type { AIMessage } from '../lib/ai-providers';
 
-export const ICON_METADATA_REASONING_LEVEL = 'low' as const;
+// Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+// (Was 'low'; the flash fleet's MEDIUM floor meant it ran at MEDIUM anyway.)
+export const ICON_METADATA_REASONING_LEVEL = 'high' as const;
 export const ICON_METADATA_TEMPERATURE = 0.3;
 export const ICON_METADATA_MAX_OUTPUT_TOKENS = 1024;
 export const ICON_METADATA_PARSER_CONTRACT = {

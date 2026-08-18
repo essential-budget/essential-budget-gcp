@@ -14,7 +14,7 @@ import {
   ThemeColorsFixtureSchema,
 } from '../../benchmarks/ai-models/creative-fixture';
 import { hashBenchmarkContract } from '../../benchmarks/ai-models/hash';
-import { BENCHMARK_MODEL_IDS } from '../../benchmarks/ai-models/model-matrix';
+import { BENCHMARK_MODELS } from '../../benchmarks/ai-models/model-matrix';
 import {
   buildIconMetadataBenchmarkCase,
   runIconMetadataBenchmark,
@@ -180,7 +180,8 @@ describe('creative benchmark fixtures and production contracts', () => {
       const contract = buildThemeColorsBenchmarkCase(themes, fixtureCase);
       expect(contract.promptHash).toBe(fixtureCase.prompt_hash);
       expect(contract.schemaHash).toBe(themes.schema_hash);
-      expect(contract.reasoningLevel).toBe('medium');
+      // Owner direction 2026-08-18: the whole flash fleet runs at 'high'.
+      expect(contract.reasoningLevel).toBe('high');
       expect(contract.temperature).toBe(0.7);
       expect(contract.thinkingBudget).toBe(4096);
       expect(contract.maxOutputTokens).toBe(8192);
@@ -190,7 +191,7 @@ describe('creative benchmark fixtures and production contracts', () => {
       const contract = await buildIconMetadataBenchmarkCase(icons, fixtureCase);
       expect(contract.promptHash).toBe(fixtureCase.prompt_hash);
       expect(contract.schemaHash).toBe(icons.schema_hash);
-      expect(contract.reasoningLevel).toBe('low');
+      expect(contract.reasoningLevel).toBe('high');
       expect(contract.temperature).toBe(0.3);
       expect(contract.maxOutputTokens).toBe(1024);
       expect(contract.providerResponseSchema).toBeDefined();
@@ -350,10 +351,12 @@ describe('creative objective scoring', () => {
       }),
     ]);
 
-    // One run per case per benchmarked model, so the counts follow the
-    // fixtures rather than a number that has to be edited by hand.
-    const themeRunCount = themes.cases.length * BENCHMARK_MODEL_IDS.length;
-    const iconRunCount = icons.cases.length * BENCHMARK_MODEL_IDS.length;
+    // One run per case per model in the RUN matrix (BENCHMARK_MODELS), so
+    // the counts follow the fixtures rather than a number that has to be
+    // edited by hand. Not the ID enum: that also carries retired candidates
+    // the accepted artifact still names (gemini-3.6-flash since 2026-08-18).
+    const themeRunCount = themes.cases.length * BENCHMARK_MODELS.length;
+    const iconRunCount = icons.cases.length * BENCHMARK_MODELS.length;
     expect(themeResult.runs).toHaveLength(themeRunCount);
     expect(iconResult.runs).toHaveLength(iconRunCount);
     expect(
@@ -367,30 +370,28 @@ describe('creative objective scoring', () => {
       ),
     ).toBe(true);
     expect(requests).toHaveLength(themeRunCount + iconRunCount);
-    expect(
-      requests.filter((request) => request.level === 'medium'),
-    ).toHaveLength(themeRunCount);
-    expect(requests.filter((request) => request.level === 'low')).toHaveLength(
-      iconRunCount,
+    // Both features request 'high' since 2026-08-18, so the two request
+    // shapes are told apart by their output caps, not by level.
+    expect(requests.every((request) => request.level === 'high')).toBe(true);
+    const themeRequests = requests.filter(
+      (request) => request.config?.maxOutputTokens === 8192,
     );
+    const iconRequests = requests.filter(
+      (request) => request.config?.maxOutputTokens === 1024,
+    );
+    expect(themeRequests).toHaveLength(themeRunCount);
+    expect(iconRequests).toHaveLength(iconRunCount);
     expect(
-      requests
-        .filter((request) => request.level === 'medium')
-        .every(
-          (request) =>
-            request.config?.responseSchema !== undefined &&
-            request.config.maxOutputTokens === 8192 &&
-            request.config.thinkingBudget === 4096,
-        ),
+      themeRequests.every(
+        (request) =>
+          request.config?.responseSchema !== undefined &&
+          request.config.thinkingBudget === 4096,
+      ),
     ).toBe(true);
     expect(
-      requests
-        .filter((request) => request.level === 'low')
-        .every(
-          (request) =>
-            request.config?.responseSchema !== undefined &&
-            request.config.maxOutputTokens === 1024,
-        ),
+      iconRequests.every(
+        (request) => request.config?.responseSchema !== undefined,
+      ),
     ).toBe(true);
   });
 });

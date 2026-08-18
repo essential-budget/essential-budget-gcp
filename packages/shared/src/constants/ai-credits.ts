@@ -44,7 +44,8 @@ export const ADD_AI_CREDITS_LABEL = `Add ${AI_CREDITS_PACK_CREDITS} AI Credits`;
 /**
  * Estimated AI credits one Sync build spends when new receipts reach the
  * model (receipt-based budgeting v2, slice S7; sized from the benchmark
- * matrix estimate for the pro-tier `receipt-budget-build` call). One
+ * matrix estimate for the then pro-tier `receipt-budget-build` call; the call
+ * routes to gemini-3.7-flash since 2026-08-18 and the bound is kept). One
  * definition serves the backend's pre-spend gate
  * (`RECEIPT_SYNC_EST_COST_CENTS` derives from it) and the review flow's
  * cost disclosure BEFORE the user confirms a model-calling sync. A repeat

@@ -72,13 +72,18 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
   },
   {
     id: FEATURE_IDS.AI_AUTOMATION,
-    // "Reconciliation" is banned from user-facing surfaces (see the vocabulary
-    // table in docs/user-documentation/CLAUDE.md): in personal finance it means
+    // Names only what is actually Premium: AI budget creation
+    // (`/create-with-ai`, requirePremium) and Compare Budget (the AI mode of
+    // Match Transactions). Transaction matching itself is deterministic and
+    // free on every plan (D-086); only pulling from a linked bank is Premium,
+    // and that is Bank Account Linking's line. "Reconciliation" is banned from
+    // user-facing surfaces (see the vocabulary table in
+    // docs/user-documentation/CLAUDE.md): in personal finance it means
     // comparing app balance to bank balance, which is not what this does.
-    name: 'AI Budget Creation and Transaction Matching',
-    title: 'AI Budget Creation and Transaction Matching',
+    name: 'AI Budget Creation and Compare Budget',
+    title: 'AI Budget Creation and Compare Budget',
     description:
-      'Use AI to automatically create a complete budget and match transactions to events',
+      'Use AI to build a complete budget from your files or bank data, and to compare your plan against your recent spending',
     icon: 'eb-pig', // App mascot SVG
     isPremium: true,
   },

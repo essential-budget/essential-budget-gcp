@@ -146,8 +146,11 @@ test.describe('Receipt-Based Budgeting documentation screenshots', () => {
         .click();
       const createDialog = page.locator('ion-modal.show-modal').last();
       await createDialog.getByTestId('mode-receipts').click();
+      // One sentence since Bring Your Own AI was removed (#589). Creating a
+      // receipts-first budget is open to every plan; the Premium prompt sits
+      // on the Sync button inside the budget, so the dialog no longer says it.
       await expect(createDialog.getByTestId('plan-caption')).toHaveText(
-        'The free plan includes 10 receipt scans. Building the budget from them is a Premium feature.',
+        'The free plan includes 10 receipt scans.',
         { timeout: 15_000 },
       );
       await captureDocShot(

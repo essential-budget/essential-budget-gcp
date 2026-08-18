@@ -75,7 +75,8 @@ async function callRecipeScanModel(args: {
     pgUserId,
     RECIPE_SCAN_AI_ENDPOINT,
     buildRecipeScanMessages(source),
-    'medium',
+    // Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+    'high',
     0.2, // deterministic extraction, not creativity
     correlationId,
     recipeScanJsonSchema,

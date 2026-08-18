@@ -139,11 +139,15 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 const RECEIPT_SCAN_EST_COST_CENTS = 2;
 
 /**
- * Estimated cost of one Sync build call (S4), for the pre-spend check: a
- * pro-tier call (gemini-3.1-pro-preview, $2/MTok in, $12/MTok out) with a
- * chart+residue prompt of a few thousand tokens, ~2.5k output tokens (the
- * benchmark matrix estimate), and 'high' reasoning. ~15 cents bounds the
- * realistic worst case without blocking users who can still afford a build.
+ * Estimated cost of one Sync build call (S4), for the pre-spend check. Sized
+ * on 2026-08-08 for a pro-tier call (gemini-3.1-pro-preview, $2/MTok in,
+ * $12/MTok out) with a chart+residue prompt of a few thousand tokens, ~2.5k
+ * output tokens (the benchmark matrix estimate), and 'high' reasoning; ~15
+ * cents bounded the realistic worst case without blocking users who can
+ * still afford a build. Since 2026-08-18 the call routes to gemini-3.7-flash
+ * ($1.50 / $7.50), so the same tokens cost less; the bound is kept, as HIGH
+ * thinking on flash is unmeasured and 15 is the number the review flow
+ * discloses.
  * DERIVED from the shared credits constant (S7): the number the review flow
  * discloses before a model-calling sync is by construction the number this
  * gate enforces (1 credit = 1 cent, D7).

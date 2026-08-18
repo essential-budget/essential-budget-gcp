@@ -20,11 +20,6 @@ import {
 const UpdateUserBudgetSortSchema = z.object({
   sort: z.number(),
 });
-
-const ReorderBudgetSchema = z.object({
-  budgetId: z.uuid(),
-  newPosition: z.number(),
-});
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
@@ -396,80 +391,6 @@ budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
       {
         error: 'Failed to delete budget',
         details: errorMessage,
-      },
-      500,
-    );
-  }
-});
-
-// POST /api/budgets/:id/select - Select a budget as current
-budgetRoutes.post('/:id/select', requireBudgetAccess(), async (c) => {
-  // Budget selection is handled on the frontend
-  return c.json({ message: 'Budget selected' });
-});
-
-// POST /api/budgets/reorder - Reorder budgets
-budgetRoutes.post('/reorder', jsonValidator(ReorderBudgetSchema), async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const options = getRepositoryOptions(c);
-
-  try {
-    const { budgetId } = c.req.valid('json');
-
-    const pgUser = await getAuthenticatedPgUser(c, options);
-    // Reordering would need to be implemented
-    const budgetRepository = createBudgetRepository(options);
-    // Verify user owns the budget before reordering
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
-    if (!hasAccess) {
-      return c.json({ error: 'Access denied' }, 403);
-    }
-    // TODO: Implement actual reordering logic
-    // await budgetRepository.reorderBudgets(pgUser.id, [/* budget IDs in new order */]);
-
-    return c.json({ message: 'Budget reordered successfully' });
-  } catch (error) {
-    console.error('Error reordering budgets:', error);
-    return c.json({ error: 'Failed to reorder budgets' }, 500);
-  }
-});
-
-// POST /api/budgets/:id/restore - Restore a budget with all entities (owner only)
-budgetRoutes.post('/:id/restore', requireBudgetAccess('owner'), async (c) => {
-  const budgetId = c.get('budgetId');
-  const pgUserId = c.get('pgUserId');
-
-  const options = getRepositoryOptions(c);
-
-  try {
-    const budgetRepository = createBudgetRepository(options);
-
-    // Get the budget
-    const budget = await budgetRepository.findById(budgetId);
-    if (!budget) {
-      return c.json({ error: 'Budget not found' }, 404);
-    }
-
-    // Restore the budget - remove the 'x' field as it's not in the budget schema
-    await budgetRepository.update(pgUserId, budgetId, {
-      // Restore logic will be handled differently once we have soft delete support
-    });
-
-    // TODO: Restore all related entities (items, categories, accounts)
-    // This would need to be implemented in repositories
-
-    return c.json({
-      success: true,
-      message: 'Budget restored successfully',
-    });
-  } catch (error) {
-    console.error('Error restoring budget:', error);
-    return c.json(
-      {
-        error: 'Failed to restore budget',
-        details: error instanceof Error ? error.message : 'Unknown error',
       },
       500,
     );

@@ -295,6 +295,31 @@ describe('buildGenerationConfig', () => {
     });
   });
 
+  it('treats 3.7 Flash like 3.6 Flash: level control, MEDIUM floor, no sampling', () => {
+    // 3.7 Flash has no MINIMAL level, so a 'minimal' or 'low' request must
+    // never reach the wire as MINIMAL; parity with the 3.6 floor keeps the
+    // fleet's measurements comparable.
+    for (const level of ['minimal', 'low', 'medium'] as const) {
+      const config = buildGenerationConfig({
+        ...base,
+        model: 'gemini-3.7-flash',
+        semanticReasoningLevel: level,
+        thinkingBudget: 2048,
+      });
+      expect(config.temperature).toBeUndefined();
+      expect(config.topP).toBeUndefined();
+      expect(config.topK).toBeUndefined();
+      expect(config.thinkingConfig).toEqual({ thinkingLevel: 'MEDIUM' });
+    }
+    expect(
+      buildGenerationConfig({
+        ...base,
+        model: 'gemini-3.7-flash',
+        semanticReasoningLevel: 'high',
+      }).thinkingConfig,
+    ).toEqual({ thinkingLevel: 'HIGH' });
+  });
+
   it('uses minimal thinking for low-complexity 3.5 Flash-Lite work', () => {
     const config = buildGenerationConfig({
       ...base,
@@ -316,6 +341,10 @@ describe('Gemini model capabilities', () => {
       thinkingControl: 'token-budget',
     });
     expect(getGeminiModelCapabilities('gemini-3.6-flash')).toEqual({
+      samplingParametersSupported: false,
+      thinkingControl: 'level',
+    });
+    expect(getGeminiModelCapabilities('gemini-3.7-flash')).toEqual({
       samplingParametersSupported: false,
       thinkingControl: 'level',
     });

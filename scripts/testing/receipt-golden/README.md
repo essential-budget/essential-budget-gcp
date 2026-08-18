@@ -268,7 +268,7 @@ The same guarded runner accepts one exact pinned benchmark model. Moving
 aliases and unregistered model IDs are rejected before the provider loads:
 
 ```bash
-RECEIPT_PARSE_LIVE_PROVIDER=1 bun ../../scripts/testing/receipt-golden/run-golden-receipts.ts --live --model=gemini-3.6-flash
+RECEIPT_PARSE_LIVE_PROVIDER=1 bun ../../scripts/testing/receipt-golden/run-golden-receipts.ts --live --model=gemini-3.7-flash
 ```
 
 The model override changes only provider request construction. It does not add

@@ -561,28 +561,6 @@ async function testBudgetOrdering(): Promise<void> {
       throw new Error(`Expected ${budgetsToCreate.length} budgets`);
     }
 
-    // Test reordering endpoint if it exists
-    try {
-      const reorderResponse = await apiRequest<Record<string, unknown>>({
-        method: 'POST',
-        path: '/api/budgets/reorder',
-        user,
-        body: {
-          budgetId: budgets[0].id,
-          newPosition: 2,
-        },
-      });
-
-      if (reorderResponse.status === 200) {
-        console.log('    Budget reordering endpoint works');
-      }
-    } catch (reorderError) {
-      const err = reorderError as { status?: number };
-      if (err.status === 404) {
-        console.log('    Budget reordering endpoint not implemented');
-      }
-    }
-
     done();
   } catch (error) {
     reporter.recordFailure('Budget ordering', error as Error);

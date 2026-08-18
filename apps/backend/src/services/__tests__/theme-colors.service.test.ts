@@ -301,7 +301,7 @@ describe('generateThemeColors preservation seam', () => {
       ),
     );
     expect(args.slice(3)).toEqual([
-      'medium',
+      'high', // fleet-wide 'high' since 2026-08-18
       0.7,
       'correlation-1',
       buildThemeColorsResponseSchema(),

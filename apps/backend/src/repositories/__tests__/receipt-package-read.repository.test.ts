@@ -59,7 +59,7 @@ function readRow(over: Record<string, unknown> = {}): Record<string, unknown> {
     size_quantity: '12.0000',
     size_unit: 'floz',
     pack_count: 12,
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     created_at: CREATED,
     expires_at: EXPIRES,
     ...over,
@@ -105,7 +105,7 @@ const COKE_READ: NewPackageRead = {
     sizeUnit: 'floz',
     packCount: 12,
   },
-  model: 'gemini-3.6-flash',
+  model: 'gemini-3.7-flash',
 };
 
 /** What every method hands back for the stub's default row. */
@@ -118,7 +118,7 @@ const HELD = {
     sizeUnit: 'floz',
     packCount: 12,
   },
-  model: 'gemini-3.6-flash',
+  model: 'gemini-3.7-flash',
   createdAt: CREATED,
   expiresAt: EXPIRES,
 };
@@ -153,7 +153,7 @@ describe('holding a read (P1, D5)', () => {
       12,
       'floz',
       12,
-      'gemini-3.6-flash',
+      'gemini-3.7-flash',
       // The access check's own two ids, then the usable window that
       // `expires_at` is computed from.
       BUDGET,

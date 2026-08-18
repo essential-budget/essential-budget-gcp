@@ -59,7 +59,11 @@ import type { AIMessage, ReasoningLevel } from '../lib/ai-providers';
  * against the golden suite.
  */
 export const RECEIPT_PARSE_THINKING_BUDGET = 8192;
-export const RECEIPT_PARSE_REASONING_LEVEL: ReasoningLevel = 'medium';
+// Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+// The MEDIUM history (golden floors, the 2026-08-10 3.6 evidence) was all
+// measured at 'medium'; the thinking-budget cap above does not apply to a
+// level-controlled model, so HIGH is uncapped here.
+export const RECEIPT_PARSE_REASONING_LEVEL: ReasoningLevel = 'high';
 export const RECEIPT_PARSE_TEMPERATURE = 0.2;
 
 export interface ReceiptParseJob {

@@ -66,7 +66,7 @@ describe('callRecipeScanModel (the real default callModel)', () => {
     expect(args[1]).toBe(RECIPE_SCAN_AI_ENDPOINT); // 'recipe-scan' label
     const messages = args[2] as AIMessage[];
     expect(messages[1].imageBase64).toBe('imgdata'); // the image flows through
-    expect(args[3]).toBe('medium'); // reasoning level
+    expect(args[3]).toBe('high'); // reasoning level (fleet-wide 'high' since 2026-08-18)
     expect(args[4]).toBe(0.2); // deterministic temperature
     expect(args[5]).toBe('corr-1'); // correlationId
     expect(typeof args[6]).toBe('object'); // the JSON output schema

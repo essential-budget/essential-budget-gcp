@@ -24,10 +24,20 @@ export type AIFeatureId = (typeof AI_FEATURE_IDS)[number];
 
 export const STABLE_GEMINI_MODEL_IDS = [
   'gemini-3.5-flash',
+  // The fleet's flash model 2026-08-10 to 2026-08-18. Kept because the
+  // accepted artifact's runs carry it (the artifact schema is this enum) and
+  // it is still a stable ID; it is no longer in the run matrix.
   'gemini-3.6-flash',
+  // The fleet's flash model since 2026-08-18 (owner direction). ID verified
+  // against ai.google.dev/gemini-api/docs/models on 2026-08-18: stable, same
+  // list price as gemini-3.6-flash, thinking_level low/medium/high (no
+  // minimal, see gemini.provider.ts).
+  'gemini-3.7-flash',
   'gemini-3.5-flash-lite',
   // Benchmark candidate (owner request 2026-08-05): Google's current Pro
-  // tier. ID verified against ai.google.dev/gemini-api/docs/models.
+  // tier. ID verified against ai.google.dev/gemini-api/docs/models. Routed
+  // the file-ingestion and Sync surfaces 2026-08-05 to 2026-08-18; no
+  // production route since, kept in the matrix as the comparison point.
   'gemini-3.1-pro-preview',
 ] as const;
 
@@ -53,9 +63,18 @@ interface FeatureModelSelection {
  */
 export const AI_MODEL_POLICY_OVERRIDES = {
   'budget-create': {
-    model: 'gemini-3.1-pro-preview',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash',
     reason:
+      'Owner direction 2026-08-18: moved from gemini-3.1-pro-preview to ' +
+      "gemini-3.7-flash at high thinking, on the owner's reading of " +
+      "Google's published benchmarks that 3.7 Flash outperforms 3.1 Pro. " +
+      'NOT measured on this workload in our suite: the only in-house ' +
+      'pro-vs-flash evidence is the 2026-08-05 run below, where the FLASH ' +
+      'tiers of that day (3.5 and 3.6) failed multi-account cases that ' +
+      'pro-preview passed 9/9; whether 3.7 closes that gap is exactly what ' +
+      'the next acceptance run must show, and a D-038-class collapse in ' +
+      'production is the signal to revisit. History: ' +
       'Owner direction 2026-08-05 after production D-038: gemini-3.5-flash ' +
       'collapsed multi-file uploads into one account in 3 of 5 real attempts. ' +
       'Filtered run ai-models-20260805-budget-create (digest a976747a61e4f6f5, ' +
@@ -67,9 +86,18 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'cannot be spliced; supersede this with a full 4-model acceptance run.',
   },
   'budget-analyze': {
-    model: 'gemini-3.1-pro-preview',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: moved from gemini-3.1-pro-preview to ' +
+      "gemini-3.7-flash at high thinking, on the owner's reading of " +
+      "Google's published benchmarks that 3.7 Flash outperforms 3.1 Pro. " +
+      'NOT measured on this workload in our suite: the only in-house ' +
+      'pro-vs-flash evidence is the 2026-08-05 run below, where the FLASH ' +
+      'tiers of that day (3.5 and 3.6) failed multi-account cases that ' +
+      'pro-preview passed 9/9; whether 3.7 closes that gap is exactly what ' +
+      'the next acceptance run must show, and a D-038-class collapse in ' +
+      'production is the signal to revisit. History: ' +
       'Owner direction 2026-08-05, same session as the budget-create override: ' +
       'budget-analyze is the only other feature whose model reads uploaded bank ' +
       'transaction files, and the owner wants pro-tier reasoning on both ' +
@@ -78,9 +106,14 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'with a full 4-model acceptance run.',
   },
   'receipt-parse': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner direction 2026-08-10 (receipt scan accuracy plan; D8 froze routing ' +
       'for that run and the owner lifted it on this evidence). Measured on the ' +
       'grocery identity fixture, same prompt and same fixture for both models: ' +
@@ -98,14 +131,20 @@ export const AI_MODEL_POLICY_OVERRIDES = {
   },
   // The remaining six flash-tier features, moved with receipt-parse by the
   // same owner direction (2026-08-10) to standardise the fleet on one flash
-  // model. Their reasons deliberately do NOT borrow receipt-parse's evidence:
+  // model, and moved again with it to gemini-3.7-flash on 2026-08-18. Their
+  // reasons deliberately do NOT borrow receipt-parse's evidence:
   // that measurement is one fixture on one feature, and nothing here was
   // measured. Each says so, so a reader cannot mistake a fleet decision for a
   // per-feature result.
   'product-flow-map': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
       'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
       'measured for product mapping specifically; the accepted artifact still ' +
@@ -114,9 +153,14 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'acceptance run, which is the only thing that can confirm or refute it.',
   },
   'recipe-scan': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
       'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
       'measured for recipe scanning specifically. It is the closest workload ' +
@@ -126,9 +170,14 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'acceptance run.',
   },
   'theme-colors': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
       'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
       'measured for theme colour generation, and it is the least similar ' +
@@ -137,9 +186,14 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'Costs roughly 3x per call. Supersede with a full acceptance run.',
   },
   'icon-metadata-text': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
       'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
       'measured for icon metadata. This is a bulk back-office workload, so it ' +
@@ -147,9 +201,14 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'Supersede with a full acceptance run.',
   },
   'icon-metadata-vision': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
       'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
       'measured for icon metadata vision. Same bulk back-office cost profile ' +
@@ -157,9 +216,14 @@ export const AI_MODEL_POLICY_OVERRIDES = {
       'acceptance run.',
   },
   'recipe-photo-review': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'gemini-3.5-flash-lite',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner direction 2026-08-10: standardise every flash-tier feature on ' +
       'gemini-3.6-flash alongside receipt-parse. NO benchmark evidence was ' +
       'measured for recipe photo moderation. Unlike every other entry here ' +
@@ -170,9 +234,18 @@ export const AI_MODEL_POLICY_OVERRIDES = {
   // A feature registered AHEAD of its first acceptance run: the selector has
   // produced no selection for it yet, recorded as the sentinel 'unbenchmarked'.
   'receipt-budget-build': {
-    model: 'gemini-3.1-pro-preview',
+    model: 'gemini-3.7-flash',
     selectorChose: 'unbenchmarked',
     reason:
+      'Owner direction 2026-08-18: moved from gemini-3.1-pro-preview to ' +
+      "gemini-3.7-flash at high thinking, on the owner's reading of " +
+      "Google's published benchmarks that 3.7 Flash outperforms 3.1 Pro. " +
+      'NOT measured on this workload in our suite: the only in-house ' +
+      'pro-vs-flash evidence is the 2026-08-05 run below, where the FLASH ' +
+      'tiers of that day (3.5 and 3.6) failed multi-account cases that ' +
+      'pro-preview passed 9/9; whether 3.7 closes that gap is exactly what ' +
+      'the next acceptance run must show, and a D-038-class collapse in ' +
+      'production is the signal to revisit. History: ' +
       'Owner decision E1 (receipt sync v2 plan, 2026-08-08): the rebuilt Sync ' +
       'engine ALWAYS uses pro-tier AI to place residue spending into the ' +
       "user's chart of categories - structure-writing placement across a " +
@@ -186,9 +259,14 @@ export const AI_MODEL_POLICY_OVERRIDES = {
   // NOT a routing decision: it joins the flash tier every other flash feature
   // already sits on rather than moving anything.
   'receipt-front-of-package': {
-    model: 'gemini-3.6-flash',
+    model: 'gemini-3.7-flash',
     selectorChose: 'unbenchmarked',
     reason:
+      'Owner direction 2026-08-18: the flash fleet moved from ' +
+      'gemini-3.6-flash to gemini-3.7-flash (stable ID, same list price). ' +
+      'NOTHING has been measured on gemini-3.7-flash yet; the history below ' +
+      'is the 3.6 decision and does not transfer automatically. Supersede ' +
+      'with a full acceptance run on the shipped prompts. History: ' +
       'Owner decision 2026-08-13 (barcode identity milestone, slice C.1): the ' +
       'front-of-package read is a NEW feature, and the milestone non-goal ' +
       '"no routing change" says every flash-tier feature stays on ' +
@@ -210,52 +288,55 @@ export const AI_MODEL_POLICY_OVERRIDES = {
 export const AI_MODEL_POLICY = {
   artifactDigest: ACCEPTED_AI_BENCHMARK_DIGEST,
   featureModels: {
-    // Overridden to the pro tier (see AI_MODEL_POLICY_OVERRIDES): both are
-    // the file-upload transaction-ingestion surfaces, and flash-tier models
-    // collapsed multi-file uploads in production (D-038).
+    // The two file-upload transaction-ingestion surfaces. Sat on the pro
+    // tier from 2026-08-05 (flash-tier models of that day collapsed
+    // multi-file uploads in production, D-038) until 2026-08-18, when the
+    // owner moved the whole fleet, these included, to gemini-3.7-flash at
+    // high thinking (see AI_MODEL_POLICY_OVERRIDES). A D-038 recurrence is
+    // the signal to revisit.
     'budget-create': {
-      model: 'gemini-3.1-pro-preview',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     'budget-analyze': {
-      model: 'gemini-3.1-pro-preview',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     'receipt-parse': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     'product-flow-map': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     'recipe-scan': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     'theme-colors': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     'icon-metadata-text': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     'icon-metadata-vision': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     // Recipe photo moderation. Judges food relevance and appropriateness only;
     // adult, violent and racy imagery is Vision SafeSearch's job and never
     // reaches this model. Platform cost, so it never draws a user's AI budget.
     'recipe-photo-review': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     // Sync engine build/sync placement (E1). Pre-acceptance registration via
     // AI_MODEL_POLICY_OVERRIDES: the accepted artifact predates the feature.
     'receipt-budget-build': {
-      model: 'gemini-3.1-pro-preview',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
     // The front-of-package read (barcode identity C.1). Pre-acceptance
@@ -263,7 +344,7 @@ export const AI_MODEL_POLICY = {
     // other flash feature already uses so the milestone's no-routing-change
     // non-goal holds: this ADDS a feature, it moves none.
     'receipt-front-of-package': {
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
       baselineFallback: false,
     },
   } satisfies Record<AIFeatureId, FeatureModelSelection>,

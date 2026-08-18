@@ -36,9 +36,11 @@ export const recipePhotoReviewSchema = z
 
 export type RecipePhotoReview = z.infer<typeof recipePhotoReviewSchema>;
 
-/** Minimal reasoning: this is a two-boolean verdict about what is visible, not
- *  a problem that rewards deliberation, and the app pays for every call. */
-export const RECIPE_PHOTO_REVIEW_REASONING_LEVEL: ReasoningLevel = 'minimal';
+/** Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+ *  History: 'minimal' (a two-boolean verdict about what is visible), lifted to
+ *  MEDIUM on the wire by the flash fleet's floor. Platform cost: the app pays
+ *  for every call, so this line lands on margin. */
+export const RECIPE_PHOTO_REVIEW_REASONING_LEVEL: ReasoningLevel = 'high';
 
 export const RECIPE_PHOTO_REVIEW_TEMPERATURE = 0;
 /**

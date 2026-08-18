@@ -1,7 +1,7 @@
 /**
  * Deterministic build stub for e2e and integration tests (receipt-based
  * budgeting v2, slice S7; mirrors the parse stub `receipt-parse.stub.ts`,
- * receipt plan 1 section 10.1): the Sync job's pro-tier model call is
+ * receipt plan 1 section 10.1): the Sync job's model call is
  * stubbed behind an env flag, generating a deterministic
  * `ReceiptBudgetBuildResponse` from the REAL build input, so tests are
  * deterministic and AI-free.

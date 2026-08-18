@@ -113,12 +113,14 @@ export const PACKAGE_FRONT_JSON_SCHEMA = z.toJSONSchema(
 ) as Record<string, unknown>;
 
 /**
- * Minimal reasoning. This is a transcription of large printed text plus one
- * comparison against a short string, not a problem that rewards deliberation,
- * and the user pays for the call out of the same monthly budget the scan
- * itself draws.
+ * Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+ *
+ * History: registered at 'minimal' (a transcription of large printed text plus
+ * one comparison against a short string), which the flash fleet's MEDIUM floor
+ * lifted to MEDIUM on the wire; the user pays for the call out of the same
+ * monthly budget the scan itself draws.
  */
-export const FRONT_OF_PACKAGE_REASONING_LEVEL: ReasoningLevel = 'minimal';
+export const FRONT_OF_PACKAGE_REASONING_LEVEL: ReasoningLevel = 'high';
 
 /** Transcription, so no sampling: the same package must read the same way. */
 export const FRONT_OF_PACKAGE_TEMPERATURE = 0;

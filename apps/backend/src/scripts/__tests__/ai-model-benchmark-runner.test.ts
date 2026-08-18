@@ -857,7 +857,7 @@ describe('private/public artifact integration', () => {
     const root = await createTemporaryDirectory();
     const filters = {
       featureIds: new Set(['product-flow-map'] as const),
-      modelIds: new Set(['gemini-3.5-flash', 'gemini-3.6-flash'] as const),
+      modelIds: new Set(['gemini-3.5-flash', 'gemini-3.7-flash'] as const),
       caseIds: new Set(['expense-flow-placement']),
     };
     const estimate = await estimateCompleteBenchmarkMatrix({

@@ -121,7 +121,7 @@ function fakeProvider(
         if ('throws' in outcome) throw outcome.throws;
         return {
           content: outcome.content,
-          model: 'gemini-3.6-flash',
+          model: 'gemini-3.7-flash',
           requestId: 'request-1',
           tokens: { prompt: 10, completion: 5, thinking: 0, total: 15 },
         };
@@ -409,7 +409,7 @@ describe('the line-less call (readPackageFront)', () => {
         sizeUnit: 'oz',
         packCount: null,
       },
-      model: 'gemini-3.6-flash',
+      model: 'gemini-3.7-flash',
     });
   });
 

@@ -1374,30 +1374,6 @@ describe('Real API Integration Tests', () => {
       });
     });
 
-    describe('POST /api/budgets/:id/restore', () => {
-      it('should require edit permission', async () => {
-        const response = await apiCall({
-          method: 'POST',
-          path: `/api/budgets/${lifecycleBudgetId}/restore`,
-          token: testUser2.token,
-          expectedStatus: 403,
-        });
-
-        expect(response.data.error).toBeDefined();
-      });
-
-      it('should return 403/404 for non-existent budget', async () => {
-        const response = await apiCall({
-          method: 'POST',
-          path: '/api/budgets/00000000-0000-0000-0000-000000000000/restore',
-          token: testUser1.token,
-        });
-
-        // API returns 403 to not leak budget existence
-        expect([403, 404]).toContain(response.status);
-      });
-    });
-
     describe('DELETE /api/budgets/:id/cascade', () => {
       it('should permanently delete budget and all children', async () => {
         // Create a new budget for cascade delete test
@@ -1483,70 +1459,6 @@ describe('Real API Integration Tests', () => {
         });
 
         expect(response.data.error).toContain('owner');
-      });
-    });
-
-    describe('POST /api/budgets/reorder', () => {
-      it('should reorder budgets for user', async () => {
-        // Create a couple more budgets
-        const budget2 = await apiCall({
-          method: 'POST',
-          path: '/api/budgets',
-          token: testUser1.token,
-          body: { nm: 'Reorder Budget 2' },
-          expectedStatus: 201,
-        });
-
-        const response = await apiCall({
-          method: 'POST',
-          path: '/api/budgets/reorder',
-          token: testUser1.token,
-          body: {
-            budgetId: budget2.data.id,
-            newPosition: 0,
-          },
-          expectedStatus: 200,
-        });
-
-        expect(response.data.message).toBeDefined();
-      });
-
-      it('should validate input parameters', async () => {
-        const response = await apiCall({
-          method: 'POST',
-          path: '/api/budgets/reorder',
-          token: testUser1.token,
-          body: {
-            // Missing required fields
-          },
-          expectedStatus: 400,
-        });
-
-        expect(response.data.error).toBeDefined();
-      });
-
-      it('should only affect user-owned/shared budgets', async () => {
-        // Try to reorder testUser2's budget
-        const user2Budget = await apiCall({
-          method: 'POST',
-          path: '/api/budgets',
-          token: testUser2.token,
-          body: { nm: 'User2 Reorder Budget' },
-          expectedStatus: 201,
-        });
-
-        const response = await apiCall({
-          method: 'POST',
-          path: '/api/budgets/reorder',
-          token: testUser1.token,
-          body: {
-            budgetId: user2Budget.data.id,
-            newPosition: 0,
-          },
-          expectedStatus: 403,
-        });
-
-        expect(response.data.error).toBeDefined();
       });
     });
 

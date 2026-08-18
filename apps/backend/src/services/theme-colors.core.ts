@@ -14,7 +14,8 @@ import {
 } from '@my-eb-app/shared';
 import type { AIMessage } from '../lib/ai-providers';
 
-export const THEME_COLORS_REASONING_LEVEL = 'medium' as const;
+// Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+export const THEME_COLORS_REASONING_LEVEL = 'high' as const;
 export const THEME_COLORS_TEMPERATURE = 0.7;
 
 /**

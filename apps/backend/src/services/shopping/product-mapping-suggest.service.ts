@@ -88,7 +88,8 @@ export async function suggestProductMappings(opts: {
     // A premium feature that must actually land its matches: a mid-tier model
     // classifies far better than the cheapest, and the request is small (a
     // numbered list in, a few integers out), so the cost stays low.
-    'medium',
+    // Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+    'high',
     0.2, // deterministic
     correlationId,
     suggestJsonSchema,

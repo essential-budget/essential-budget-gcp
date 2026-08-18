@@ -167,11 +167,6 @@ export interface DeleteBudgetParams {
   p_budget_id: string;
 }
 
-export interface ReorderBudgetsParams {
-  p_user_id: string;
-  p_budget_ids: string[];
-}
-
 export interface ShareBudgetParams {
   p_user_id: string;
   p_budget_id: string;

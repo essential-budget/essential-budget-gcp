@@ -336,7 +336,7 @@ async function withModelDouble<R>(
       calls.push({ userId, endpoint });
       return {
         content: JSON.stringify(answer),
-        model: 'gemini-3.6-flash',
+        model: 'gemini-3.7-flash',
         requestId: 'package-read-int',
         tokens: { prompt: 10, completion: 5, thinking: 0, total: 15 },
       };
@@ -391,7 +391,7 @@ describe('P1: who may not read, over the real middleware and real rows', () => {
         expect(Number(rows[0]!.size_quantity)).toBe(10);
         expect(rows[0]!.size_unit).toBe('oz');
         expect(rows[0]!.pack_count).toBeNull();
-        expect(rows[0]!.model).toBe('gemini-3.6-flash');
+        expect(rows[0]!.model).toBe('gemini-3.7-flash');
       },
     );
   });

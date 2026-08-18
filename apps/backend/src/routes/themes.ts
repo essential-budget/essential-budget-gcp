@@ -11,7 +11,6 @@ import { jsonValidator } from '../utils/validation-helpers';
 import {
   CreateThemeSchema,
   UpdateThemeSchema,
-  THEME_LIMITS,
   TimePeriodSchema,
   DEFAULT_TIME_PERIOD,
   type ThemeData,
@@ -31,6 +30,7 @@ import {
   guardThemePublish,
   type ThemePublishDeps,
 } from './themes-publish-gate';
+import { guardThemeCreate } from './themes-create-gate';
 
 /**
  * Check if an error is a revocation error (item is revoked and cannot be modified)
@@ -329,11 +329,21 @@ themeRoutes.post(
 
       const themeRepository = createThemeRepository(options);
 
-      // Check theme limit
-      const count = await themeRepository.countByUserId(pgUser.id);
-      const limit = THEME_LIMITS.premium; // TODO: Check user subscription
-      if (count >= limit) {
-        return c.json({ error: `Theme limit reached (${limit})` }, 400);
+      // Library-size cap, tiered by subscription (D-093)
+      const refusal = await guardThemeCreate(
+        {
+          isPremium: async (pgUserId) =>
+            (
+              await createSubscriptionService(options).getSubscriptionStatus(
+                pgUserId,
+              )
+            ).isPremium,
+          themeCount: (pgUserId) => themeRepository.countByUserId(pgUserId),
+        },
+        pgUser.id,
+      );
+      if (refusal) {
+        return c.json(refusal.body, refusal.status);
       }
 
       const theme = await themeRepository.create(pgUser.id, validated);
