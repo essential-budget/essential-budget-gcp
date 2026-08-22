@@ -20,6 +20,7 @@ cd "$(dirname "$0")"
 
 DIRS=(
   src/benchmarks/ai-models
+  src/db/__tests__
   src/middleware/__tests__
   src/jobs/__tests__
   src/lib/__tests__
