@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Repo-tracked post-merge hook (core.hooksPath .githooks). Hands the event to
+# git-lfs, which prescribes this hook for every LFS repository. git-lfs
+# honours core.hooksPath and targets this directory, so the call is merged by
+# hand here instead of letting `git lfs install` write it: that command
+# refuses on the existing pre-push ("Hook already exists") and prints advice
+# to run `git lfs update --force`, which WOULD overwrite pre-push and delete
+# the SQL scan it carries.
+#
+# Honest note: today this hook is inert. git-lfs's post-merge only maintains
+# the read-only bit of files tracked with `git lfs track --lockable`, and
+# nothing in this repository is lockable. The smudge that turns a pointer
+# into a real PNG on checkout is the filter.lfs.* filter, not this hook. It
+# exists so a future lockable pattern works without anyone remembering to
+# add it, and so the hook set matches what git-lfs documents.
+#
+# Never run `git lfs install` (or `--force`, or `git lfs update --force`,
+# or `git lfs track`) in this repository: see .githooks/pre-push. Recovery
+# from an accidental --force is `git checkout -- .githooks`, then
+# `bun run test:harness`.
+
+set -euo pipefail
+
+. "$(dirname "${BASH_SOURCE[0]}")/require-git-lfs.sh" post-merge
+
+git lfs post-merge "$@"
