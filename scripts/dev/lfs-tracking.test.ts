@@ -243,7 +243,25 @@ describe('the staged screenshots (R1, and the merge guard)', () => {
     expect(indexOids.size).toBeGreaterThan(0);
     const listedOids = new Set(listed.map((l) => l.oid));
     expect([...indexOids].filter((o) => !listedOids.has(o))).toEqual([]);
-    expect([...listedOids].filter((o) => !indexOids.has(o))).toEqual([]);
+    // git-lfs 3.7 has one more duplicate-object artifact: while an update to
+    // several byte-identical paths is staged but not yet committed, ls-files
+    // can emit a path's HEAD entry instead of its staged one (seen for the
+    // subscription-billing-page aliases of the account-billing captures in
+    // the 2026-08-23 regeneration; the index, the working tree, `git lfs
+    // status` and the object store all agreed on the new object). Tolerate
+    // exactly that: a listed OID the index does not know must be the listed
+    // path's own HEAD pointer; anything else still fails.
+    const isStaleHeadListing = (l: { oid: string; path: string }): boolean => {
+      const r = git(['cat-file', '-p', `HEAD:${l.path}`]);
+      if (r.code !== 0) return false;
+      return (
+        r.out.toString('utf8').match(/^oid sha256:([0-9a-f]{64})$/m)?.[1] ===
+        l.oid
+      );
+    };
+    expect(
+      listed.filter((l) => !indexOids.has(l.oid) && !isStaleHeadListing(l)),
+    ).toEqual([]);
   });
 });
 

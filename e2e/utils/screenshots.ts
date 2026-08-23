@@ -86,6 +86,14 @@ export async function captureScreenshot(
     // mid-animation. Best-effort: if the page closes during the wait, bail.
     await page.waitForTimeout(350).catch(() => {});
     if (page.isClosed()) return;
+    // D-104: wait for every image to be decoded so no shot catches a partial render.
+    await page.evaluate(() =>
+      Promise.all(
+        Array.from(document.images).map((img) =>
+          img.decode().catch(() => undefined),
+        ),
+      ),
+    );
     const path = screenshotPath(testInfo, options.name);
     await page.screenshot({ path, fullPage: options.fullPage ?? false });
     await testInfo.attach(options.name ?? 'screenshot', {
@@ -199,6 +207,14 @@ export async function captureDocShot(
           'ion-modal, ion-alert, ion-action-sheet, ion-popover',
         ) !== null,
     ));
+  // D-104: wait for every image to be decoded so the shot never catches a partially rendered image.
+  await page.evaluate(() =>
+    Promise.all(
+      Array.from(document.images).map((img) =>
+        img.decode().catch(() => undefined),
+      ),
+    ),
+  );
   await page.screenshot({
     path: join(dir, filename),
     // Playwright's animation fast-forward removes the rendered contents of a
