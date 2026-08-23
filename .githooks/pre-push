@@ -3,21 +3,35 @@
 #   git config core.hooksPath .githooks
 #
 # Longer gates that would slow down commits run here instead, so a push
-# that would fail CI fails locally first.
+# that would fail CI, or the suites CI does not run, fails locally first.
 #
 # Runs, in this order:
 # 1. The SQL security scan (SQL injection, row-level security, TOCTOU).
-# 2. The Git LFS upload (`git lfs pre-push`), which sends the objects behind
+# 2. The backend integration suite (`bun run test:integration`), then the
+#    critical-path e2e suite (`bun run test:e2e:critical`: e2e/tests/smoke/
+#    and e2e/tests/security/ on chromium). Neither runs in CI
+#    (the `Critical Path E2E` job left ci.yml on 2026-08-23; both need
+#    docker, postgres and the Firebase Auth emulator), so this hook is where
+#    they run. They are skipped when every commit being pushed changes only
+#    the paths ci.yml ignores (docs/, root *.md, editor settings, LICENSE,
+#    .editorconfig, .gitattributes); a ref whose range cannot be resolved
+#    locally (remote commit not fetched, or a new branch with no origin/main
+#    to compare against) runs them. Budget several minutes for a code push.
+#    Side effects: both suites stop every running Firebase emulator when
+#    they finish (D-100) and the integration runner takes docker redis down,
+#    so a `bun run dev` session on this machine restarts its emulator after
+#    the push.
+# 3. The Git LFS upload (`git lfs pre-push`), which sends the objects behind
 #    docs/user-documentation/screenshots/*.png to the remote. git-lfs honours
 #    core.hooksPath and targets THIS directory: a plain `git lfs install`
 #    refuses on this existing file ("Hook already exists: pre-push") and
 #    prints advice to run `git lfs update --force`, which WOULD overwrite
-#    this file with git-lfs's own two-line hook and delete the SQL scan, so
-#    never run either here. This file is the ONLY place that upload runs, so
-#    the call below must stay wired in. A push without it publishes pointer
-#    files with nothing behind them.
+#    this file with git-lfs's own two-line hook and delete every gate above,
+#    so never run either here. This file is the ONLY place that upload runs,
+#    so the call below must stay wired in. A push without it publishes
+#    pointer files with nothing behind them.
 #
-# Both steps read the ref list git passes on stdin, so it is captured ONCE
+# The gates read the ref list git passes on stdin, so it is captured ONCE
 # into a variable and replayed to each. A step that consumed stdin directly
 # (the old `while read` loop did) would hand `git lfs pre-push` an empty
 # list and the push would quietly upload nothing.
@@ -31,10 +45,10 @@
 #
 # Never run `git lfs install`, `git lfs install --force`, `git lfs update
 # --force` or `git lfs track` in this repository: the plain forms stop on
-# this file, the --force forms overwrite it (and with it the SQL scan). If a
-# --force form was run by accident, recover with `git checkout -- .githooks`
-# and re-run `bun run test:harness`. The LFS wiring here and in the three
-# post-* hooks is merged by hand; see
+# this file, the --force forms overwrite it (and with it every gate above).
+# If a --force form was run by accident, recover with `git checkout --
+# .githooks` and re-run `bun run test:harness`. The LFS wiring here and in
+# the three post-* hooks is merged by hand; see
 # docs/core-platform/development/screenshot-automation.md, section "Git LFS".
 
 set -euo pipefail
@@ -43,15 +57,22 @@ cd "$(git rev-parse --show-toplevel)"
 
 . "$(dirname "${BASH_SOURCE[0]}")/require-git-lfs.sh" pre-push
 
+ZERO_SHA=0000000000000000000000000000000000000000
+
+# Mirrors the paths-ignore list in .github/workflows/ci.yml: a push that
+# changes nothing outside these paths never ran a test job in CI either.
+# `*.md` there matches root-level files only, hence the anchored form.
+CI_IGNORED_PATHS='^(docs/|[^/]+\.md$|\.vscode/|\.idea/|LICENSE$|\.editorconfig$|\.gitattributes$)'
+
 # stdin lists the refs being pushed: <local ref> <local sha> <remote ref> <remote sha>.
-# Read it once; the only-deletes check and `git lfs pre-push` both need it.
+# Read it once; every gate below needs it.
 refs="$(cat)"
 
 # Skip the gates when the push only deletes remote branches.
 only_deletes=true
 while read -r _local_ref local_sha _remote_ref _remote_sha; do
   [ -n "$local_sha" ] || continue
-  if [ "$local_sha" != "0000000000000000000000000000000000000000" ]; then
+  if [ "$local_sha" != "$ZERO_SHA" ]; then
     only_deletes=false
   fi
 done <<< "$refs"
@@ -59,8 +80,40 @@ if [ "$only_deletes" = true ]; then
   exit 0
 fi
 
+# Returns 0 when a commit being pushed changes a path outside
+# CI_IGNORED_PATHS, or when that cannot be determined locally; returns 1
+# when every pushed change is one CI would ignore.
+pushed_changes_need_suites() {
+  local _local_ref local_sha _remote_ref remote_sha base files
+  while read -r _local_ref local_sha _remote_ref remote_sha; do
+    [ -n "$local_sha" ] || continue
+    [ "$local_sha" != "$ZERO_SHA" ] || continue
+    if [ "$remote_sha" != "$ZERO_SHA" ]; then
+      base="$remote_sha"
+    else
+      # New remote branch: compare against where it left origin/main.
+      base="$(git merge-base "$local_sha" origin/main 2>/dev/null)" || return 0
+    fi
+    files="$(git diff --name-only "$base" "$local_sha" 2>/dev/null)" || return 0
+    [ -n "$files" ] || continue
+    if grep -qvE "$CI_IGNORED_PATHS" <<< "$files"; then
+      return 0
+    fi
+  done <<< "$refs"
+  return 1
+}
+
 echo "pre-push: running SQL security scan..."
 bun run security:scan-sql
+
+if pushed_changes_need_suites; then
+  echo "pre-push: running backend integration suite..."
+  bun run test:integration
+  echo "pre-push: running critical-path e2e (e2e/tests/smoke + e2e/tests/security, chromium)..."
+  bun run test:e2e:critical
+else
+  echo "pre-push: pushed commits change only paths CI ignores; skipping the e2e and integration suites."
+fi
 
 echo "pre-push: uploading Git LFS objects..."
 # git-lfs reads the list with a line scanner and tolerates the trailing
