@@ -13,7 +13,7 @@
 if ! command -v git-lfs >/dev/null 2>&1; then
   printf >&2 '%s\n' \
     "${1:-hook}: git-lfs is not installed, and this repository stores its help-doc screenshots in Git LFS." \
-    "  Install it once per machine (brew install git-lfs) and run the command again." \
+    "  Install it once per machine (Homebrew on macOS: brew install git-lfs; your distribution's package manager on Linux). Until then pre-push refuses every push; the post-* hooks only report it." \
     "  Do NOT delete or bypass this hook: .githooks/pre-push also runs the SQL security scan." \
     "  See docs/core-platform/development/screenshot-automation.md, section \"Git LFS\"."
   exit 2

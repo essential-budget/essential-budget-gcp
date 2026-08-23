@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Repo-tracked post-commit hook (core.hooksPath .githooks). Hands the event to
-# git-lfs, which prescribes this hook for every LFS repository; because
-# core.hooksPath points here, the copy `git lfs install` would write under
-# .git/hooks is never consulted, so the call is merged by hand.
+# git-lfs, which prescribes this hook for every LFS repository. git-lfs
+# honours core.hooksPath and targets this directory, so the call is merged by
+# hand here instead of letting `git lfs install` write it: that command
+# refuses on the existing pre-push ("Hook already exists") and prints advice
+# to run `git lfs update --force`, which WOULD overwrite pre-push and delete
+# the SQL scan it carries.
 #
 # Honest note: today this hook is inert. git-lfs's post-commit only maintains
 # the read-only bit of files tracked with `git lfs track --lockable`, and
@@ -12,7 +15,9 @@
 # add it, and so the hook set matches what git-lfs documents.
 #
 # Never run `git lfs install` (or `--force`, or `git lfs update --force`,
-# or `git lfs track`) in this repository: see .githooks/pre-push.
+# or `git lfs track`) in this repository: see .githooks/pre-push. Recovery
+# from an accidental --force is `git checkout -- .githooks`, then
+# `bun run test:harness`.
 
 set -euo pipefail
 

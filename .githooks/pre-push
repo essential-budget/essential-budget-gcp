@@ -8,11 +8,14 @@
 # Runs, in this order:
 # 1. The SQL security scan (SQL injection, row-level security, TOCTOU).
 # 2. The Git LFS upload (`git lfs pre-push`), which sends the objects behind
-#    docs/user-documentation/screenshots/*.png to the remote. Because
-#    core.hooksPath points at this directory, the hook `git lfs install`
-#    would write under .git/hooks is never consulted; this file is the ONLY
-#    place that upload runs, so the call below must stay wired in. A push
-#    without it publishes pointer files with nothing behind them.
+#    docs/user-documentation/screenshots/*.png to the remote. git-lfs honours
+#    core.hooksPath and targets THIS directory: a plain `git lfs install`
+#    refuses on this existing file ("Hook already exists: pre-push") and
+#    prints advice to run `git lfs update --force`, which WOULD overwrite
+#    this file with git-lfs's own two-line hook and delete the SQL scan, so
+#    never run either here. This file is the ONLY place that upload runs, so
+#    the call below must stay wired in. A push without it publishes pointer
+#    files with nothing behind them.
 #
 # Both steps read the ref list git passes on stdin, so it is captured ONCE
 # into a variable and replayed to each. A step that consumed stdin directly
@@ -27,8 +30,10 @@
 # to the new commits, so it prints nothing, exits 0 and uploads nothing).
 #
 # Never run `git lfs install`, `git lfs install --force`, `git lfs update
-# --force` or `git lfs track` in this repository: they would overwrite this
-# file (and with it the SQL scan). The LFS wiring here and in the three
+# --force` or `git lfs track` in this repository: the plain forms stop on
+# this file, the --force forms overwrite it (and with it the SQL scan). If a
+# --force form was run by accident, recover with `git checkout -- .githooks`
+# and re-run `bun run test:harness`. The LFS wiring here and in the three
 # post-* hooks is merged by hand; see
 # docs/core-platform/development/screenshot-automation.md, section "Git LFS".
 
