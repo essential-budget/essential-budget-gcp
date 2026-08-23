@@ -55,10 +55,17 @@ export const E2E_BACKEND_URL = `http://localhost:${E2E_BACKEND_PORT}`;
  * so the job and the server can never disagree about which database they are
  * talking to. A job that inherited an ambient `DATABASE_URL` would quietly
  * operate on the developer's dev database instead of the e2e one.
+ *
+ * `E2E_DATABASE_URL` overrides it whole. The default derives the role from the
+ * OS user, which is right on a developer's machine (Homebrew Postgres creates a
+ * role named after you) and wrong on a CI runner, where the OS user is `runner`
+ * and the Postgres service container only knows `postgres`.
  */
-export const E2E_DATABASE_URL = `postgresql://${
-  process.env.USER || process.env.USERNAME || 'postgres'
-}@localhost:5432/my_eb_app_e2e`;
+export const E2E_DATABASE_URL =
+  process.env.E2E_DATABASE_URL ||
+  `postgresql://${
+    process.env.USER || process.env.USERNAME || 'postgres'
+  }@localhost:5432/my_eb_app_e2e`;
 
 /** Arbitrary fixed value: the e2e price pool is seeded and thrown away each run. */
 export const E2E_CONTRIBUTOR_KEY_SECRET = 'e2e-receipt-contributor-key-secret'; // pragma: allowlist secret

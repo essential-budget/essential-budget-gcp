@@ -30,9 +30,6 @@ const FRONTEND_PROTOCOL = isCI ? 'http' : 'https';
 // Project root directory (one level up from e2e/)
 const PROJECT_ROOT = resolve(__dirname, '..');
 
-// Get current username for database connection
-const currentUser = process.env.USER || process.env.USERNAME || 'postgres';
-
 // Environment variables for backend instances
 // NOTE: Use 'your-firebase-app' to match Firebase Auth Emulator project ID
 const BACKEND_ENV = {
@@ -197,6 +194,25 @@ export default defineConfig({
       dependencies: ['setup'],
     },
 
+    // Desktop companion to `chromium`, dark palette. Identical device and
+    // specs; only the palette differs, so a capture run gives light and dark
+    // desktop shots of the same screens under
+    // `e2e/screenshots/chromium{,-dark}/`. Both dark switches are set for the
+    // reason spelled out on `mobile-chrome-dark` below.
+    //
+    // Absent from CI (which selects `--project=chromium` explicitly) and from
+    // `test:e2e:matrix`: this is a design-review capture project, not a
+    // second functional run of the suite.
+    {
+      name: 'chromium-dark',
+      metadata: { docsVariant: 'dark' },
+      use: {
+        ...devices['Desktop Chrome'],
+        colorScheme: 'dark',
+      },
+      dependencies: ['setup'],
+    },
+
     // Chromium under a custom theme (receipt specs only). Pairs with the
     // default `chromium` project so each receipt test is captured twice - once
     // on the default palette, once on a community/AI-style theme - to verify the
@@ -243,6 +259,40 @@ export default defineConfig({
       name: 'mobile-chrome',
       use: {
         ...devices['Pixel 5'],
+      },
+      dependencies: ['setup'],
+    },
+
+    // Mobile Chrome, dark palette. Same specs and device as `mobile-chrome`
+    // (it inherits the root testIgnore, so docs/perf/multi stay excluded);
+    // only the palette differs, so a capture run gives light and dark shots
+    // of the same screens side by side under
+    // `e2e/screenshots/mobile-chrome{,-dark}/`.
+    //
+    // Dark mode has TWO independent inputs in this app and this project sets
+    // both, because that is the combination a real dark-mode user is in:
+    //   1. The app's own stored preference. `getInitialTheme()` in App.tsx
+    //      reads `CapacitorStorage.budgetAppTheme` and defaults to light; it
+    //      never consults `prefers-color-scheme`. `docsVariant: 'dark'` is the
+    //      hook the auth fixture already uses to seed that key before load,
+    //      so no new fixture code is needed. (The metadata key is named for
+    //      the docs pipeline that introduced it; it is a general
+    //      dark-mode switch, not docs-specific.)
+    //   2. The OS media query. A handful of components (RadioSelector,
+    //      CheckboxSelector, PlannerCalendar, ChartsPage) style themselves
+    //      from `@media (prefers-color-scheme: dark)` directly, so they follow
+    //      the browser rather than the stored preference and would render
+    //      light here if `colorScheme` were left alone.
+    //
+    // Setting only one of the two is also a useful thing to capture, since it
+    // is what surfaces the mismatch between those two mechanisms, but that is
+    // a regression test rather than a design-review capture.
+    {
+      name: 'mobile-chrome-dark',
+      metadata: { docsVariant: 'dark' },
+      use: {
+        ...devices['Pixel 5'],
+        colorScheme: 'dark',
       },
       dependencies: ['setup'],
     },

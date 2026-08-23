@@ -17,6 +17,8 @@
 import React, { useEffect, useState } from 'react';
 import { IonButton, IonChip, IonItem, IonLabel } from '@ionic/react';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   receiptApiService,
@@ -43,6 +45,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
   onChanged,
   editing = false,
 }) => {
+  const dateFormat = useDateFormatPreference();
   const { request } = useApiRequest();
   const [suggestions, setSuggestions] = useState<ReceiptSuggestion[]>([]);
   const [bnkOffer, setBnkOffer] = useState<{
@@ -194,7 +197,7 @@ const ReceiptLinkSection: React.FC<ReceiptLinkSectionProps> = ({
             <h3>
               Link to {top.flowName}
               {top.eventDate
-                ? `, ${new Date(`${top.eventDate}T12:00:00Z`).toLocaleDateString()}`
+                ? `, ${DateUtils.formatDate(new Date(`${top.eventDate}T12:00:00Z`), dateFormat)}`
                 : ''}
             </h3>
             <p>

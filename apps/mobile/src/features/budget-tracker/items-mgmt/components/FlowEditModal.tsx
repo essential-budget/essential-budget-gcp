@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useCallback,
 } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import {
   IonButton,
   IonContent,
@@ -16,7 +17,6 @@ import {
   IonAccordionGroup,
   IonAccordion,
   IonButtons,
-  useIonAlert,
 } from '@ionic/react';
 import { EBToggle } from '@/core/components/EBToggle';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -84,7 +84,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
   const { palette, backgroundColor } = useTheme();
   const { requestOrThrow } = useApiRequest();
   const dateFormat = useDateFormatPreference();
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const [isSaving, setIsSaving] = useState(false);
   const [loadedFlows, setLoadedFlows] = useState<Flow[]>([]);
 
@@ -655,22 +655,8 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (isClosingRef.current || !isDirty) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [isDirty, presentAlert, isClosingRef]);
+    return askDiscard();
+  }, [isDirty, askDiscard, isClosingRef]);
 
   return (
     <StandardModalLayout
@@ -751,7 +737,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
                       bnk: e.detail.value || undefined,
                     }))
                   }
-                  placeholder="e.g., ONLINE SHOP, MUSIC SERVICE"
+                  placeholder="e.g., online shop, music service"
                   maxlength={50}
                   disabled={isSaving}
                 />

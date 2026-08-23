@@ -51,9 +51,18 @@ vi.mock('@/core/contexts/ThemeContext', () => ({
   }),
 }));
 
+const { layoutProps, mockAskDiscard } = vi.hoisted(() => ({
+  layoutProps: {} as Record<string, any>,
+  mockAskDiscard: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@/core/contexts/DiscardDialogContext', () => ({
+  useConfirmDiscard: () => mockAskDiscard,
+}));
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: ({ children, isOpen, onSave, title, saveDisabled }: any) =>
-    isOpen ? (
+  default: (props: any) => {
+    Object.assign(layoutProps, props);
+    const { children, isOpen, onSave, title, saveDisabled } = props;
+    return isOpen ? (
       <div>
         <h1>{title}</h1>
         {onSave && (
@@ -67,7 +76,8 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
         )}
         {children}
       </div>
-    ) : null,
+    ) : null;
+  },
 }));
 
 // The conflict modal is its own tested unit - expose its two choices.
@@ -283,5 +293,25 @@ describe('CategoryEditModal - concurrent edits', () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('version-conflict')).toBeNull();
+  });
+});
+
+describe('CategoryEditModal: discard guard', () => {
+  it('asks before discarding a dirty form, and not a clean one', async () => {
+    mockAskDiscard.mockClear();
+    renderEdit(makeCategory(), vi.fn());
+    // Untouched: closes without a question.
+    await expect(layoutProps.canDismiss()).resolves.toBe(true);
+    expect(mockAskDiscard).not.toHaveBeenCalled();
+    // Edited: the shared discard dialog is asked (it answers "discard" here).
+    fireEvent.change(screen.getByPlaceholderText('Enter category name'), {
+      target: { value: 'Renamed' },
+    });
+    // "Keep editing" comes back as false, so the modal stays open and asks again.
+    mockAskDiscard.mockResolvedValueOnce(false);
+    await expect(layoutProps.canDismiss()).resolves.toBe(false);
+    expect(mockAskDiscard).toHaveBeenCalledTimes(1);
+    await expect(layoutProps.canDismiss()).resolves.toBe(true);
+    expect(mockAskDiscard).toHaveBeenCalledTimes(2);
   });
 });

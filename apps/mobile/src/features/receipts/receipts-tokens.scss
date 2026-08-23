@@ -69,7 +69,9 @@ $r-line-row: 56px;
 // rows (sub-sized), and the group heads (default-sized) all render this grid, so
 // em widths would resolve against each row's own font-size and drift the columns
 // out of alignment. One rem-based token keeps every row's columns pixel-identical.
-$r-line-items-grid: minmax(0, 1fr) 6rem 3rem;
+// The third column holds the deductible check; 4.75rem is what its spelled-out
+// column head ("Deductible", sentence case) needs without wrapping.
+$r-line-items-grid: minmax(0, 1fr) 6rem 4.75rem;
 
 // Semantic color story --------------------------------------------------------
 // Price direction: up = more expensive = danger, down = cheaper = success.

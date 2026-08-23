@@ -20,9 +20,9 @@ import { render, fireEvent } from '@testing-library/react';
 import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
-const { mockNavigate, mockPresentAlert } = vi.hoisted(() => ({
+const { mockNavigate, mockAskDiscard } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
-  mockPresentAlert: vi.fn(),
+  mockAskDiscard: vi.fn(async () => true),
 }));
 
 vi.mock('@/core/hooks/useNavigation', () => ({
@@ -96,7 +96,6 @@ vi.mock('@ionic/react', () => {
     IonButton: ({ children, onClick }: any) => (
       <button onClick={onClick}>{children}</button>
     ),
-    useIonAlert: () => [mockPresentAlert],
   };
 });
 
@@ -129,17 +128,18 @@ const categories = [
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** Drives canDismissModal's alert: invokes the button with the given role. */
-function answerDiscardPrompt(role: 'cancel' | 'destructive') {
-  mockPresentAlert.mockImplementation((opts: any) => {
-    const button = opts.buttons.find((b: any) => b.role === role);
-    button.handler();
-  });
+vi.mock('@/core/contexts/DiscardDialogContext', () => ({
+  useConfirmDiscard: () => mockAskDiscard,
+}));
+
+/** Answers the shared discard dialog for the next question. */
+function answerDiscardPrompt(answer: 'keep' | 'discard') {
+  mockAskDiscard.mockResolvedValueOnce(answer === 'discard');
 }
 
 beforeEach(() => {
   mockNavigate.mockReset();
-  mockPresentAlert.mockReset();
+  mockAskDiscard.mockClear();
 });
 
 describe('FlowEventEditModal receipt-strip navigation', () => {
@@ -159,14 +159,14 @@ describe('FlowEventEditModal receipt-strip navigation', () => {
     await flush();
 
     // No unsaved changes -> no discard prompt, straight through.
-    expect(mockPresentAlert).not.toHaveBeenCalled();
+    expect(mockAskDiscard).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith(
       '/tracker/budget/budget-1/receipts/rc-1',
     );
   });
 
-  it('with unsaved edits, "Stay" keeps the modal open and does NOT navigate', async () => {
+  it('with unsaved edits, "keep" keeps the modal open and does NOT navigate', async () => {
     const onClose = vi.fn();
     const { getByTestId, getByPlaceholderText } = render(
       <FlowEventEditModal
@@ -182,18 +182,18 @@ describe('FlowEventEditModal receipt-strip navigation', () => {
     fireEvent.change(getByPlaceholderText('Enter name'), {
       target: { value: 'Edited name' },
     });
-    answerDiscardPrompt('cancel');
+    answerDiscardPrompt('keep');
 
     fireEvent.click(getByTestId('open-receipt'));
     await flush();
 
     // The discard prompt fired and the user chose to stay: no close, no navigate.
-    expect(mockPresentAlert).toHaveBeenCalledTimes(1);
+    expect(mockAskDiscard).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it('with unsaved edits, "Discard" closes the modal and navigates', async () => {
+  it('with unsaved edits, "discard" closes the modal and navigates', async () => {
     const onClose = vi.fn();
     const { getByTestId, getByPlaceholderText } = render(
       <FlowEventEditModal
@@ -208,12 +208,12 @@ describe('FlowEventEditModal receipt-strip navigation', () => {
     fireEvent.change(getByPlaceholderText('Enter name'), {
       target: { value: 'Edited name' },
     });
-    answerDiscardPrompt('destructive');
+    answerDiscardPrompt('discard');
 
     fireEvent.click(getByTestId('open-receipt'));
     await flush();
 
-    expect(mockPresentAlert).toHaveBeenCalledTimes(1);
+    expect(mockAskDiscard).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith(
       '/tracker/budget/budget-1/receipts/rc-1',

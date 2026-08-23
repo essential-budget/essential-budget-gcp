@@ -5,7 +5,7 @@
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import { createApiClient } from '../../utils/api-factory';
+import { createApiClient, setUsername } from '../../utils/api-factory';
 import { waitForAppReady } from '../../utils/test-helpers';
 
 test.describe('Settings - User Interface', () => {
@@ -215,10 +215,7 @@ test.describe('Settings - Preferences and profile', () => {
     // 409 means it was already set - also fine.)
     const client = await createApiClient();
     const username = 'e2e-profile-user';
-    const res = await client.api.put('/api/users/username', {
-      data: { username },
-    });
-    expect([200, 201, 409]).toContain(res.status());
+    await setUsername(client, username);
     await client.dispose();
 
     await authedPage.goto('/user/profile');

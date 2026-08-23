@@ -16,6 +16,8 @@ import {
   IonNote,
 } from '@ionic/react';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import {
   receiptApiService,
   type ReceiptSettlementCandidate,
@@ -42,6 +44,7 @@ const ReceiptSettlementCards: React.FC<ReceiptSettlementCardsProps> = ({
   transactions,
   onReconciled,
 }) => {
+  const dateFormat = useDateFormatPreference();
   const { request } = useApiRequest();
   const [candidates, setCandidates] = useState<ReceiptSettlementCandidate[]>(
     [],
@@ -129,17 +132,19 @@ const ReceiptSettlementCards: React.FC<ReceiptSettlementCardsProps> = ({
               <h2>Possible duplicate</h2>
               <p>
                 New from your bank: {candidate.bankDescription},{' '}
-                {new Date(
-                  `${candidate.bankDate}T12:00:00Z`,
-                ).toLocaleDateString()}
+                {DateUtils.formatDate(
+                  new Date(`${candidate.bankDate}T12:00:00Z`),
+                  dateFormat,
+                )}
                 , {formatCents(candidate.bankAmount)}
               </p>
               <p>
                 Already on your budget from a receipt you scanned:{' '}
                 {candidate.receiptMerchant ?? 'Receipt'},{' '}
-                {new Date(
-                  `${candidate.receiptDate}T12:00:00Z`,
-                ).toLocaleDateString()}
+                {DateUtils.formatDate(
+                  new Date(`${candidate.receiptDate}T12:00:00Z`),
+                  dateFormat,
+                )}
                 , {formatCents(candidate.receiptTotal)}
               </p>
               {candidate.tipDelta > 0 && (

@@ -25,11 +25,11 @@ export const DEFAULT_FORECAST_YEARS = 1;
  * e.g., "1 Year" in July 2026 = July 2026 through Dec 31, 2027
  */
 export const FORECAST_OPTIONS = [
-  { years: 1, label: '1 Year', shortLabel: '1Y' },
-  { years: 2, label: '2 Years', shortLabel: '2Y' },
-  { years: 3, label: '3 Years', shortLabel: '3Y' },
-  { years: 4, label: '4 Years', shortLabel: '4Y' },
-  { years: 5, label: '5 Years', shortLabel: '5Y' },
+  { years: 1, label: '1 Year' },
+  { years: 2, label: '2 Years' },
+  { years: 3, label: '3 Years' },
+  { years: 4, label: '4 Years' },
+  { years: 5, label: '5 Years' },
 ] as const;
 
 /**

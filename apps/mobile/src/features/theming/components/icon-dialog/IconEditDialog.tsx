@@ -9,6 +9,7 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import { SafeSvg } from '@/core/components/SafeSvg';
 import {
   IonButton,
@@ -19,7 +20,6 @@ import {
   IonSelectOption,
   IonLabel,
   IonRange,
-  useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -49,7 +49,7 @@ export function IconEditDialog({
   onSave,
   onQualityChange,
 }: IconEditDialogProps) {
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const { present: presentToast } = useAppToast();
 
   // Capture icon at open time to prevent stale comparisons during close animation
@@ -184,25 +184,11 @@ export function IconEditDialog({
     if (!isDirty) return true;
     if (discardConfirmed) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => {
-              setDiscardConfirmed(true);
-              resolve(true);
-            },
-          },
-        ],
-      });
+    return askDiscard().then((discard) => {
+      if (discard) setDiscardConfirmed(true);
+      return discard;
     });
-  }, [isDirty, discardConfirmed, presentAlert]);
+  }, [isDirty, discardConfirmed, askDiscard]);
 
   const handleQualityChange = useCallback(
     (newQuality: ImagenQuality) => {

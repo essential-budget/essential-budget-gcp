@@ -16,6 +16,10 @@ import {
   isDeclarativeRouteShellLine,
   isGatedSourceFile,
   parseAddedLinesByFile,
+  parseDiffByFile,
+  reflowedLines,
+  stripWhitespace,
+  type FileDiff,
 } from './diff-coverage-check';
 
 describe('isGatedSourceFile', () => {
@@ -431,6 +435,24 @@ describe('isDeclarativeRouteShellLine', () => {
     expect(isDeclarativeRouteShellLine('        ),')).toBe(true);
   });
 
+  it('accepts a bare PascalCase opener (provider / router composition), not one with attributes', () => {
+    expect(
+      isDeclarativeRouteShellLine('          <DiscardDialogProvider>'),
+    ).toBe(true);
+    expect(isDeclarativeRouteShellLine('      <IonReactRouter>')).toBe(true);
+    expect(
+      isDeclarativeRouteShellLine(
+        '  <ThemeContext.Provider value={themeContextValue}>',
+      ),
+    ).toBe(false);
+    expect(isDeclarativeRouteShellLine('        <div')).toBe(false);
+    expect(
+      isDeclarativeRouteShellLine(
+        "          className={darkClasses.join(' ')}",
+      ),
+    ).toBe(false);
+  });
+
   it('does NOT accept a branch (the safety guarantee)', () => {
     expect(
       isDeclarativeRouteShellLine('  if (loadingState === "loading") {'),
@@ -625,5 +647,152 @@ describe('isBranchFreeTemplateLine', () => {
     ).toBe(false);
     // An interpolation spanning lines (unbalanced on this line).
     expect(isBranchFreeTemplateLine('    ${someExpr(')).toBe(false);
+  });
+});
+
+/**
+ * `reflowedLines` - formatter moves are not new code. A provider wrapped around
+ * the app root re-indents thirty lines and prettier re-wraps the one that no
+ * longer fits; none of that is something a test could newly exercise. Code
+ * that moved to another place in the file is NOT a formatter move.
+ */
+describe('reflowedLines', () => {
+  const PORTAL = `<div id="portal-root" className={darkClasses.join(' ')} />`;
+  const FILE = 'apps/mobile/src/core/features/app/App.tsx';
+  const diff = [
+    `--- a/${FILE}`,
+    `+++ b/${FILE}`,
+    '@@ -893,3 +898,7 @@',
+    '-          <PlatformIconProvider>',
+    '-            <AuthProvider>',
+    `-                      ${PORTAL}`,
+    '+          <DiscardDialogProvider>',
+    '+            <PlatformIconProvider>',
+    '+              <AuthProvider>',
+    '+                        <div',
+    '+                          id="portal-root"',
+    "+                          className={darkClasses.join(' ')}",
+    '+                        />',
+  ].join('\n');
+
+  it('parses added text by new line number and removed text stripped, per hunk and new path', () => {
+    const file = parseDiffByFile(diff).get(FILE)!;
+    expect([...file.added.keys()]).toEqual([898, 899, 900, 901, 902, 903, 904]);
+    expect(file.added.get(898)).toBe('          <DiscardDialogProvider>');
+    expect(file.hunks).toHaveLength(1);
+    expect(file.hunks[0].removed).toEqual([
+      '<PlatformIconProvider>',
+      '<AuthProvider>',
+      stripWhitespace(PORTAL),
+    ]);
+    // The old-path header is not a removed line.
+    expect(file.hunks[0].removed.some((r) => r.startsWith('a/'))).toBe(false);
+    // parseAddedLinesByFile still reports every added line; filtering is the caller's.
+    expect(parseAddedLinesByFile(diff).get(FILE)!.size).toBe(7);
+  });
+
+  it('drops a re-indented line and a prettier re-wrap, keeps the genuinely new opener', () => {
+    const reflow = reflowedLines(parseDiffByFile(diff).get(FILE)!);
+    // 899/900 re-indented; 901-904 are PORTAL split over four lines.
+    expect([...reflow].sort((a, b) => a - b)).toEqual([
+      899, 900, 901, 902, 903, 904,
+    ]);
+    expect(reflow.has(898)).toBe(false);
+  });
+
+  it('drops a collapse too: one added line equal to the join of consecutive removed lines', () => {
+    const collapse = [
+      `--- a/${FILE}`,
+      `+++ b/${FILE}`,
+      '@@ -10,3 +10,1 @@',
+      '-  <Foo',
+      '-    a="1"',
+      '-  />',
+      '+  <Foo a="1" />',
+    ].join('\n');
+    const reflow = reflowedLines(parseDiffByFile(collapse).get(FILE)!);
+    expect([...reflow]).toEqual([10]);
+  });
+
+  it('keeps an edited line: a changed identifier inside a re-wrapped run breaks the equality', () => {
+    const edited = diff.replace(
+      "className={darkClasses.join(' ')}",
+      "className={otherClasses.join(' ')}",
+    );
+    const reflow = reflowedLines(parseDiffByFile(edited).get(FILE)!);
+    for (const ln of [901, 902, 903, 904]) expect(reflow.has(ln)).toBe(false);
+    expect(reflow.has(899)).toBe(true);
+  });
+
+  it('keeps whitespace inside string literals: join(" ") to join("") is an edit, not a move', () => {
+    expect(stripWhitespace("  return classes.join(' ');")).toBe(
+      "returnclasses.join(' ');",
+    );
+    expect(stripWhitespace("return classes.join(' ');")).not.toBe(
+      stripWhitespace("return classes.join('');"),
+    );
+    expect(stripWhitespace(`const s = "Sign in";`)).not.toBe(
+      stripWhitespace(`const s = "Signin";`),
+    );
+    const quotes = [
+      `--- a/${FILE}`,
+      `+++ b/${FILE}`,
+      '@@ -5,1 +5,1 @@',
+      "-  return classes.join(' ');",
+      "+  return classes.join('');",
+    ].join('\n');
+    expect(reflowedLines(parseDiffByFile(quotes).get(FILE)!).size).toBe(0);
+  });
+
+  it('is scoped to the hunk: a line deleted in one place and re-added in another stays gated', () => {
+    const moved = [
+      `--- a/${FILE}`,
+      `+++ b/${FILE}`,
+      '@@ -10,1 +10,0 @@',
+      '-  setIsDeleting(false);',
+      '@@ -300,0 +300,3 @@',
+      '+function cleanup() {',
+      '+  setIsDeleting(false);',
+      '+}',
+    ].join('\n');
+    const file = parseDiffByFile(moved).get(FILE)!;
+    expect(file.hunks).toHaveLength(2);
+    expect(reflowedLines(file).size).toBe(0);
+  });
+
+  it('pins the known limit: a statement wrapped in a new if INSIDE one hunk pairs, the if line stays gated', () => {
+    const wrapped = [
+      `--- a/${FILE}`,
+      `+++ b/${FILE}`,
+      '@@ -10,1 +10,3 @@',
+      '-  foo();',
+      '+  if (cond) {',
+      '+    foo();',
+      '+  }',
+    ].join('\n');
+    const reflow = reflowedLines(parseDiffByFile(wrapped).get(FILE)!);
+    expect([...reflow]).toEqual([11]);
+  });
+
+  it('never stitches unrelated lines: a partial match stays gated, and blanks never match alone', () => {
+    const partial: FileDiff = {
+      added: new Map(),
+      hunks: [
+        {
+          added: new Map<number, string>([
+            [10, 'const total ='],
+            [11, '  a + c;'],
+            [12, ''],
+          ]),
+          removed: [stripWhitespace('const total = a + b;')],
+        },
+      ],
+    };
+    expect(reflowedLines(partial).size).toBe(0);
+    const blank: FileDiff = {
+      added: new Map(),
+      hunks: [{ added: new Map([[1, '   ']]), removed: [''] }],
+    };
+    expect(reflowedLines(blank).size).toBe(0);
   });
 });

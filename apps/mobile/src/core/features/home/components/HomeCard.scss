@@ -30,6 +30,35 @@
     flex-direction: column;
     flex: 1;
     min-height: 180px;
+    // Anchor for the fade below.
+    position: relative;
+  }
+
+  // The card is a fixed height (400px desktop, 320/300 phone - HomePage.scss)
+  // and its wrapper scrolls, so nothing is LOST at the bottom edge. The problem
+  // was that the cut looked like breakage: the last visible row was sliced
+  // through the middle of its letterforms, which reads as a rendering fault
+  // rather than as "there is more below".
+  //
+  // A fade over the last few pixels turns the same cut into an affordance. It
+  // is drawn on ion-card-content (the clipping boundary, which does not scroll)
+  // rather than on the wrapper, so it stays put while the content moves under
+  // it. pointer-events: none keeps the rows underneath tappable.
+  ion-card-content::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 1.5rem;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(
+        --ion-card-background,
+        var(--ion-item-background, var(--ion-background-color))
+      )
+    );
   }
 
   .card-content-wrapper {

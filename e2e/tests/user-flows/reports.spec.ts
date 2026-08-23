@@ -7,11 +7,26 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID, STRANGER_BUDGET_ID } from '../../fixtures/test-users';
-import { waitForModalInteractive } from '../../utils/test-helpers';
+import {
+  goToPreviousPeriod,
+  waitForModalInteractive,
+} from '../../utils/test-helpers';
 import type { Page } from '@playwright/test';
 
-async function openReports(page: Page, budgetId: string): Promise<void> {
-  await page.goto(`/tracker/budget/${budgetId}/reports`);
+async function openReports(
+  page: Page,
+  budgetId: string,
+  chartName?: string,
+): Promise<void> {
+  // Entering via /reports normalizes the URL to whichever chart was selected
+  // last (ChartsPage reads it from storage, defaulting to account-balance), so
+  // it can land on a receipt report and render no budget chart at all. Tests
+  // that assert a specific chart name it here and land deterministically.
+  await page.goto(
+    chartName
+      ? `/tracker/budget/${budgetId}/reports/charts/${chartName}`
+      : `/tracker/budget/${budgetId}/reports`,
+  );
   await expect(page.locator('ion-tab-button[tab="reports"]')).toHaveClass(
     /tab-selected/,
     { timeout: 15000 },
@@ -77,13 +92,10 @@ test.describe('Reports', () => {
 
     // Navigate one period back and return to today; the chart stays alive.
     // Some charts disable period navigation (e.g. at the history limit) -
-    // only exercise it when enabled.
-    const prev = authedPage
-      .getByRole('button', { name: /Previous Period/i })
-      .filter({ visible: true })
-      .first();
-    if (await prev.isEnabled().catch(() => false)) {
-      await prev.click();
+    // only exercise it when enabled. The helper also finds the arrow on a
+    // phone, where it lives inside the period popover; the old direct locator
+    // threw there and quietly took the else branch on every phone project.
+    if (await goToPreviousPeriod(authedPage)) {
       await expect(chartSvg).toBeVisible({ timeout: 15000 });
       const goToday = authedPage.getByText('Go to Today').first();
       if (await goToday.isVisible().catch(() => false)) {
@@ -136,18 +148,22 @@ test.describe('Reports', () => {
     ).toBeVisible({ timeout: 10000 });
   });
 
-  test('a budget without items shows the no-data state', async ({
+  test('a budget with no structure sends a budget report to the receipts Overview', async ({
     strangerPage,
   }) => {
-    await openReports(strangerPage, STRANGER_BUDGET_ID);
+    // A budget report opened on a budget with no accounts + categories + flows
+    // redirects to the receipts Overview rather than rendering the "No Data
+    // Available" wall - deliberate (ChartsPage: "lands on the receipts Overview
+    // instead of the No Data Available wall"). This test asserted the wall and
+    // so had been failing on every project since that change landed. The wall
+    // is still live code, reached when a STRUCTURED budget has no events in the
+    // selected period, which this fixture budget cannot produce.
+    await openReports(strangerPage, STRANGER_BUDGET_ID, 'account-balance');
+    await strangerPage.waitForURL(/\/reports\/charts\/insights$/, {
+      timeout: 20000,
+    });
     await expect(
-      strangerPage
-        .locator('.charts-empty-state')
-        .filter({ visible: true })
-        .first(),
+      strangerPage.locator('[data-testid="overview-this-month"]:visible'),
     ).toBeVisible({ timeout: 20000 });
-    await expect(
-      strangerPage.getByText('No Data Available').first(),
-    ).toBeVisible();
   });
 });

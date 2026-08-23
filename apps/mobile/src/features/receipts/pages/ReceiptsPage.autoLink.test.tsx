@@ -212,6 +212,7 @@ vi.mock(
 // The Add-500-AI-Credits purchase modal (D8) is out of scope for this suite.
 vi.mock('@/features/credits', () => ({ AddAiCreditsModal: () => null }));
 vi.mock('ionicons/icons', () => ({
+  receiptOutline: 'receipt-outline',
   addOutline: 'a',
   cameraOutline: 'b',
   imagesOutline: 'c',

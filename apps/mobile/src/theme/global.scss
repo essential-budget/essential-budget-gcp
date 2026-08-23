@@ -133,6 +133,11 @@ ion-alert.connection-alert {
 
 // IonButton with icon and text - add gap between icon and text
 ion-button {
+  // Sentence case: Ionic's md default uppercases and tracks the label (audit
+  // P2-7). See the alert/toast rules at the end of this file.
+  text-transform: none;
+  letter-spacing: normal;
+
   [slot='start'] {
     margin-inline-end: 0.5rem;
   }
@@ -163,4 +168,22 @@ ion-button {
       margin: 0 2px;
     }
   }
+}
+
+// Buttons are sentence case. Ionic's md mode uppercases the labels of
+// ion-button, alert buttons and toast buttons by default (with the tracking
+// that goes with caps), which put "CREATE YOUR FIRST RECIPE", "GOT IT" and
+// "CANCEL" into an app that is otherwise sentence case (audit P2-7). The
+// app's own small-caps section labels are deliberate and keep their
+// `text-transform`; only Ionic's button default is undone here (ion-button's
+// own rule is higher up in this file).
+ion-alert .alert-button {
+  // !important, like main.scss's other alert-button overrides: Ionic's scoped
+  // rule is `.alert-button.sc-ion-alert-md` (0,2,0) and beats a plain
+  // `ion-alert .alert-button` (0,1,1).
+  text-transform: none !important;
+}
+
+ion-toast::part(button) {
+  text-transform: none;
 }

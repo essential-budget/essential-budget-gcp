@@ -21,6 +21,9 @@ import {
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
+import { DateUtils } from '@my-eb-app/shared';
+import type { DateFormatType } from '@my-eb-app/shared';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   receiptApiService,
@@ -44,9 +47,12 @@ interface RefundLinkSectionProps {
   editing?: boolean;
 }
 
-function fmtDate(dt: Receipt['dt'] | undefined): string {
+function fmtDate(
+  dt: Receipt['dt'] | undefined,
+  dateFormat: DateFormatType,
+): string {
   if (!dt) return '';
-  return new Date(dt).toISOString().split('T')[0];
+  return DateUtils.formatDate(new Date(dt), dateFormat);
 }
 
 const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
@@ -55,6 +61,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
   onChanged,
   editing = false,
 }) => {
+  const dateFormat = useDateFormatPreference();
   const { request } = useApiRequest();
   const [candidates, setCandidates] = useState<Receipt[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -177,7 +184,9 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
           <IonLabel className="ion-text-wrap">
             <p data-testid="refund-for-label">
               Refund or credit for {linkedOriginal?.mer ?? 'a purchase'}
-              {linkedOriginal?.dt ? ` (${fmtDate(linkedOriginal.dt)})` : ''}
+              {linkedOriginal?.dt
+                ? ` (${fmtDate(linkedOriginal.dt, dateFormat)})`
+                : ''}
             </p>
             <IonNote className="receipt-report-note">
               The year-end report subtracts this from that purchase, same tax
@@ -295,7 +304,7 @@ const RefundLinkSection: React.FC<RefundLinkSectionProps> = ({
             >
               <IonLabel className="ion-text-wrap">
                 {r.mer ?? 'Untitled receipt'}
-                {r.dt ? ` · ${fmtDate(r.dt)}` : ''}
+                {r.dt ? ` · ${fmtDate(r.dt, dateFormat)}` : ''}
               </IonLabel>
               <IonNote slot="end">
                 {r.tot !== undefined ? formatCents(r.tot, r.cur) : ''}

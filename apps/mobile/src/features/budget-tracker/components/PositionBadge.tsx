@@ -1,10 +1,11 @@
 import React from 'react';
 import { IonBadge } from '@ionic/react';
+import { formatOccurrence } from '@/utils/itemNameUtils';
 
 interface PositionBadgeProps {
-  /** Pre-formatted badge text (e.g., "#1", "#1 2w") - displayed as-is */
+  /** Pre-formatted badge text (e.g., "1st", "1st 2 weeks") - displayed as-is */
   text?: string;
-  /** Position number - will be prefixed with "#" (for backward compatibility) */
+  /** Occurrence number, shown as an ordinal ("1st") */
   position?: string | number;
   className?: string;
   style?: React.CSSProperties;
@@ -20,8 +21,9 @@ const PositionBadge: React.FC<PositionBadgeProps> = ({
   className = 'planner-badge',
   style,
 }) => {
-  // Use text if provided, otherwise format position with "#" prefix
-  const displayText = text ?? (position !== undefined ? `#${position}` : '');
+  // Use text if provided, otherwise the occurrence as an ordinal
+  const displayText =
+    text ?? (position !== undefined ? formatOccurrence(position) : '');
 
   if (!displayText) return null;
 

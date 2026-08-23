@@ -282,7 +282,7 @@ const LoginPage: React.FC = () => {
               </div>
               <IonText>
                 <h1 className="login-page__title">Essential Budget</h1>
-                <FeaturesList variant="inline" color="#8AB4F8" />
+                <FeaturesList variant="inline" />
                 <p className="login-page__tagline">
                   Experience revolutionary budgeting where you maintain full
                   control, or let AI handle the complexity.

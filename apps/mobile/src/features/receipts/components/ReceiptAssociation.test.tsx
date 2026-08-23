@@ -2,7 +2,7 @@
  * Unit tests: ReceiptAssociation (association plan, slices 5b + 5c). Covers the
  * loading / error / empty branches, the needs-mapping single-map (maps a product
  * then refetches the split), the event-grouped cards (lines + fee + total + the
- * no-open-event label), the sticky footer (itemized total,
+ * no-open-event label), the "Added to Budget" total line (itemized total,
  * Confirm disabled-with-reason while unmapped), a successful Confirm, and (5c)
  * the per-card event re-target picker: opening it, re-targeting a card to a chosen
  * event and sending that override on Confirm, and a no-default bucket becoming

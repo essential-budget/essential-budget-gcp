@@ -345,7 +345,7 @@ test.describe('Planner and reports documentation screenshots', () => {
 
     // Leave the seeded event untouched for the tests that follow.
     await page.keyboard.press('Escape');
-    const discard = page.getByRole('button', { name: 'Discard' });
+    const discard = page.getByRole('button', { name: 'Discard changes' });
     if (await discard.isVisible().catch(() => false)) {
       await discard.click();
     }

@@ -19,7 +19,7 @@
 
 import { test, expect, type Page } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
-import { createApiClient } from '../../utils/api-factory';
+import { createApiClient, setUsername } from '../../utils/api-factory';
 import {
   waitForAppReady,
   waitForModalInteractive,
@@ -81,9 +81,7 @@ test.describe('Publishing', () => {
     // redirect. Reading the username from the redirect (rather than hardcoding
     // it) keeps this robust if a parallel spec rewrites this shared user's
     // handle; the surface is owner-scoped, so any of our handles shows it. ---
-    await client.api.put('/api/users/username', {
-      data: { username: 'e2e-publisher' },
-    });
+    await setUsername(client, 'e2e-publisher');
     await page.goto('/user/profile');
     await page.waitForURL(/\/profiles\/[^/]+$/, { timeout: 15000 });
     await page.goto(`${new URL(page.url()).pathname}/lists`);

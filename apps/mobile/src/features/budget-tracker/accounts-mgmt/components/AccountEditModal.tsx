@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import {
   IonList,
   IonItem,
@@ -7,7 +8,6 @@ import {
   IonSelect,
   IonSelectOption,
   IonNote,
-  useIonAlert,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -53,7 +53,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   className,
 }) => {
   const { request } = useApiRequest();
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly, permission } = useBudgetPermission();
   // Deleting a bank-linked account detaches its bank link, and unlinking is
@@ -235,22 +235,8 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (isClosingRef.current || !isDirty) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [isDirty, presentAlert, isClosingRef]);
+    return askDiscard();
+  }, [isDirty, askDiscard, isClosingRef]);
 
   return (
     <StandardModalLayout

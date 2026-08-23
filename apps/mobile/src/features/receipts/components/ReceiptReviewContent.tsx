@@ -68,6 +68,8 @@ import {
 } from '../services/productRecord.service';
 import { computeTaxAllocation, formatRate } from '../utils/taxAllocation';
 import { formatCents } from '../utils/receiptMoney';
+import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import type {
   ReceiptLineItemsView,
   ReceiptLinePatch,
@@ -498,6 +500,7 @@ const ReceiptReviewContent = forwardRef<
     const [subtotal, setSubtotal] = useState('');
     const [tax, setTax] = useState('');
     const [tip, setTip] = useState('');
+    const dateFormat = useDateFormatPreference();
     const [total, setTotal] = useState('');
 
     // Seed the editable field state from a receipt row, deriving each value the
@@ -986,7 +989,7 @@ const ReceiptReviewContent = forwardRef<
                     className="receipt-field__value"
                     data-testid="merchant-value"
                   >
-                    {merchant || '-'}
+                    {merchant || 'Unknown merchant'}
                   </div>
                 )}
               </div>
@@ -1009,7 +1012,9 @@ const ReceiptReviewContent = forwardRef<
                     className="receipt-field__value"
                     data-testid="date-value"
                   >
-                    {date || '-'}
+                    {receipt.dt
+                      ? DateUtils.formatDate(new Date(receipt.dt), dateFormat)
+                      : 'No date'}
                   </div>
                 )}
               </div>
@@ -1033,7 +1038,7 @@ const ReceiptReviewContent = forwardRef<
                     className="receipt-field__value"
                     data-testid="subtotal-value"
                   >
-                    {formatCents(receipt.sub, receipt.cur)}
+                    {formatCents(receipt.sub, receipt.cur, 'None')}
                   </div>
                 )}
               </div>
@@ -1064,7 +1069,7 @@ const ReceiptReviewContent = forwardRef<
                   </div>
                 ) : (
                   <div className="receipt-field__value" data-testid="tax-value">
-                    {formatCents(receipt.tax, receipt.cur)}
+                    {formatCents(receipt.tax, receipt.cur, 'None')}
                     {taxRateHint && (
                       <IonNote
                         className="receipt-field__hint receipt-field__hint--inline"
@@ -1093,7 +1098,7 @@ const ReceiptReviewContent = forwardRef<
                   />
                 ) : (
                   <div className="receipt-field__value" data-testid="tip-value">
-                    {formatCents(receipt.tip, receipt.cur)}
+                    {formatCents(receipt.tip, receipt.cur, 'None')}
                   </div>
                 )}
               </div>
@@ -1117,7 +1122,7 @@ const ReceiptReviewContent = forwardRef<
                     className="receipt-field__value"
                     data-testid="total-value"
                   >
-                    {formatCents(receipt.tot, receipt.cur)}
+                    {formatCents(receipt.tot, receipt.cur, 'None')}
                   </div>
                 )}
               </div>

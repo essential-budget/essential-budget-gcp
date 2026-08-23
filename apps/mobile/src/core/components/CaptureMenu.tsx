@@ -16,7 +16,7 @@
  * point at hardware that is not there.
  */
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IonActionSheet, IonItem, IonLabel, IonList } from '@ionic/react';
 import { cloudUploadOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -64,7 +64,25 @@ export default function CaptureMenu({
   className = 'scan-receipt-dialog',
 }: CaptureMenuProps) {
   const { isMobile } = useApp();
-  const shown = options.filter((o) => o.available !== false);
+
+  // The option list is frozen for as long as the menu is open. `available` can
+  // flip after the menu is already on screen - useHasCamera resolves
+  // enumerateDevices asynchronously, and that can land seconds later on a
+  // loaded machine - and a row appearing at the top pushes every row below it
+  // down, so a tap aimed at "Upload File or PDF" lands on "Take Photo" and
+  // opens the camera instead. Closing and reopening picks up the newest set.
+  const liveOptions = useRef(options);
+  useEffect(() => {
+    liveOptions.current = options;
+  });
+  const [openOptions, setOpenOptions] = useState<CaptureMenuOption[] | null>(
+    null,
+  );
+  useEffect(() => {
+    setOpenOptions(isOpen ? liveOptions.current : null);
+  }, [isOpen]);
+
+  const shown = (openOptions ?? options).filter((o) => o.available !== false);
 
   if (isMobile) {
     return (

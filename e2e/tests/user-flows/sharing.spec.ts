@@ -9,7 +9,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { SHARING_BUDGET_ID, STRANGER_USER } from '../../fixtures/test-users';
-import { createApiClient } from '../../utils/api-factory';
+import { createApiClient, setUsername } from '../../utils/api-factory';
 import {
   clickGridRow,
   clickIonSelectAndWaitForDialog,
@@ -305,10 +305,7 @@ test.describe('Budget sharing and permissions', () => {
     // invite tests above; this test pins the VISITOR-side contract.
     // Public requires a username and is only reachable from Private.
     const client = await createApiClient();
-    const unRes = await client.api.put('/api/users/username', {
-      data: { username: 'e2e-sharing-owner' },
-    });
-    expect([200, 201, 409]).toContain(unRes.status());
+    await setUsername(client, 'e2e-sharing-owner');
     await client.api.post(`/api/budgets/${SHARING_BUDGET_ID}/make-private`);
     const pubRes = await client.api.post(
       `/api/budgets/${SHARING_BUDGET_ID}/make-public`,

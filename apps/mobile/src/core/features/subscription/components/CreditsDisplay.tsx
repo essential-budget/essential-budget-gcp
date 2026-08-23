@@ -3,6 +3,8 @@ import { IonProgressBar, IonButton, IonSpinner } from '@ionic/react';
 import { diamondOutline, brushOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import InfoPopover from '@/core/components/InfoPopover';
+import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useCreditBalance } from '@/features/credits';
 import {
@@ -40,6 +42,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
   variant = 'compact',
   showIcons = true,
 }) => {
+  const dateFormat = useDateFormatPreference();
   const { aiQuota, hasActiveSubscription, subscriptionInfo } = useAuth();
   const {
     balance: creditBalance,
@@ -146,7 +149,7 @@ export const CreditsDisplay: React.FC<CreditsDisplayProps> = ({
                           // extra purchased credits the bar spans.
                           `${meter.monthly.creditsLimit.toLocaleString()} monthly + ${meter.extra.creditsLimit.toLocaleString()} extra`
                         : meter.monthly.creditsLimit.toLocaleString()
-                    } credits left${subscriptionInfo?.expiryDate ? ` (Resets on ${new Date(subscriptionInfo.expiryDate).toLocaleDateString()})` : ''}`
+                    } credits left${subscriptionInfo?.expiryDate ? ` (Resets on ${DateUtils.formatDate(new Date(subscriptionInfo.expiryDate), dateFormat)})` : ''}`
                   : 'Loading...'}
               </div>
             </>

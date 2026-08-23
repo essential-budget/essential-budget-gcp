@@ -246,11 +246,15 @@
   font-size: $r-text-sub;
   color: var(--ion-color-medium);
 
+  // Each entry keeps its glyph whole and lets its words wrap. The entries
+  // used to be `white-space: nowrap`, which on a phone cut the longest one
+  // mid-word at the screen edge ("each store keeps its shape and co"); the
+  // container already wraps entries as units, so only an entry wider than
+  // the panel is ever shrunk, and its text flows beside the glyph.
   &__item {
     display: inline-flex;
     align-items: center;
     gap: $r-space-1;
-    white-space: nowrap;
 
     svg {
       flex: none;

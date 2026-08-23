@@ -49,6 +49,7 @@ import {
 } from '@/features/plaid';
 import { IconButton } from '@/core/components/IconButton/IconButton';
 import { addOutline, peopleOutline } from 'ionicons/icons';
+import EmptyListMessage from '@/core/components/EmptyListMessage';
 import ReceiptShareSettings from '@/features/receipts/sharing/ReceiptShareSettings';
 import './UserSettingsPage.scss';
 
@@ -585,7 +586,16 @@ export const UserSettingsPage: React.FC = () => {
                     <IonSpinner name="crescent" />
                   </div>
                 ) : blockedUsers.length === 0 ? (
-                  <p className="empty-state">You haven't blocked anyone</p>
+                  <EmptyListMessage
+                    inline
+                    delay={0}
+                    listName="Blocked users"
+                    title="You haven't blocked anyone"
+                    description="People you block cannot see your shared budgets or send you invites."
+                    showToolbarTip={false}
+                    icon={banOutline}
+                    testId="blocked-users-empty"
+                  />
                 ) : (
                   <IonList lines="full" className="blocked-users-list">
                     {blockedUsers.map((blockedUser) => (

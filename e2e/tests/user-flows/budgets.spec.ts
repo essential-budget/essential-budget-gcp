@@ -484,12 +484,19 @@ test.describe('Budgets - Backup & Restore round trip', () => {
     await restored;
     await expect(restoreModal).not.toBeVisible({ timeout: 15000 });
 
-    // The restored budget appears under its remapped name
-    const restoredRow = await scrollGridUntilRowVisible(
+    // The restored budget appears under its remapped name. The grid
+    // virtualizes: a row found by scrolling can be recycled straight back out
+    // of the DOM when the list refetches, so re-find it until it stays put.
+    // (This is load-sensitive - it starts biting as the suite's budget list
+    // grows - so assert through toPass rather than on a single lookup.)
+    let restoredRow = await scrollGridUntilRowVisible(
       budgetsGrid,
       restoredName,
     );
-    await expect(restoredRow).toBeVisible();
+    await expect(async () => {
+      restoredRow = await scrollGridUntilRowVisible(budgetsGrid, restoredName);
+      await expect(restoredRow).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30000 });
 
     // Restore never recreates history: the restored budget's History is
     // empty even though Test Budget has entries

@@ -49,7 +49,54 @@ export async function openScanFileChooser(
  *
  * This function waits for the IonApp to be visible, indicating React has
  * fully hydrated and the app is ready.
+ *//**
+ * Step one period back in a report or planner, viewport-agnostically.
+ *
+ * DateRangeNavigator renders the prev/next arrows inline on a wide window and
+ * moves them inside the "Change time period" popover on a compact one, so a
+ * direct click on "Previous Period" finds nothing on any phone project. This
+ * opens the popover when that is where the arrow lives, clicks it, and closes
+ * the popover again so it does not sit over the content (or a screenshot).
+ *
+ * Returns false when there is no period navigation to use (some charts have
+ * none, and it is disabled at the history limit), so callers can guard on the
+ * result instead of a try/catch.
  */
+export async function goToPreviousPeriod(page: Page): Promise<boolean> {
+  const previousArrow = () =>
+    page
+      .getByRole('button', { name: /Previous Period/i })
+      .filter({ visible: true })
+      .first();
+
+  let openedPopover = false;
+  if ((await previousArrow().count()) === 0) {
+    const periodButton = page
+      .getByRole('button', { name: 'Change time period' })
+      .filter({ visible: true })
+      .first();
+    if ((await periodButton.count()) === 0) return false;
+    await periodButton.click();
+    await expect(previousArrow()).toBeVisible({ timeout: 5000 });
+    openedPopover = true;
+  }
+
+  const closePopover = async () => {
+    if (!openedPopover) return;
+    await page.keyboard.press('Escape');
+    // The popover unmounts its content, taking the arrow with it.
+    await expect(previousArrow()).toHaveCount(0, { timeout: 5000 });
+  };
+
+  if (!(await previousArrow().isEnabled())) {
+    await closePopover();
+    return false;
+  }
+  await previousArrow().click();
+  await closePopover();
+  return true;
+}
+
 export async function waitForAppReady(
   page: Page,
   timeout = 30000,
@@ -714,4 +761,39 @@ export async function clickSaveAndWaitForResponse(
         `Response: ${body.substring(0, 500)}`,
     );
   }
+}
+
+/**
+ * Scroll an `ion-content` to its TRUE end and return it.
+ *
+ * The scroller lives in shadow DOM, so this goes through the element's own
+ * API; it repeats until the position and the extent both stop moving,
+ * because a list that loads more on reaching the bottom grows as it goes.
+ * `content` scopes it (the app shell has more than one ion-content; stacked
+ * pages are display:none, so the visible last one is the page's by default).
+ */
+export async function scrollIonContentToEnd(
+  page: Page,
+  content: Locator = page
+    .locator('ion-content')
+    .filter({ visible: true })
+    .last(),
+  timeout = 15000,
+): Promise<Locator> {
+  await expect(content).toBeVisible({ timeout });
+  const deadline = Date.now() + timeout;
+  let last = '';
+  let stable = 0;
+  while (Date.now() < deadline && stable < 2) {
+    const now = await content.evaluate(async (el) => {
+      const ion = el as HTMLIonContentElement;
+      await ion.scrollToBottom(0);
+      const s = await ion.getScrollElement();
+      return `${s.scrollTop}/${s.scrollHeight}`;
+    });
+    await page.waitForTimeout(200);
+    stable = now === last ? stable + 1 : 0;
+    last = now;
+  }
+  return content;
 }

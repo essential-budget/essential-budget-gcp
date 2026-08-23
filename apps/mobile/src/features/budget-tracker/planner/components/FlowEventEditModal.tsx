@@ -8,9 +8,9 @@ import {
   IonSelectOption,
   IonTextarea,
   IonButton,
-  useIonAlert,
   IonText,
 } from '@ionic/react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest, type ApiCallOptions } from '@/core/hooks/useApiRequest';
 import { lockClosedOutline } from 'ionicons/icons';
@@ -147,7 +147,7 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
   const { presentApiError } = useAppToast();
   const { request, requestOrThrow } = useApiRequest();
   const dateFormat = useDateFormatPreference();
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const [isSaving, setIsSaving] = useState(false);
   // True while the receipt strip has a scan/parse in flight: drives the
   // standard AI wait overlay (pig) and blocks the dialog from closing until
@@ -691,28 +691,11 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
     const transactionsChanged = hasTransactionChanges();
 
     if (formChanged || transactionsChanged) {
-      return new Promise<boolean>((resolve) => {
-        presentAlert({
-          header: 'Unsaved Changes',
-          message:
-            'You have unsaved changes. Are you sure you want to discard them?',
-          buttons: [
-            {
-              text: 'Stay',
-              role: 'cancel',
-              handler: () => resolve(false),
-            },
-            {
-              text: 'Discard',
-              role: 'destructive',
-              handler: () => {
-                isClosingRef.current = true;
-                resolve(true);
-              },
-            },
-          ],
-        });
-      });
+      // The shared discard dialog; a "discard" answer latches the close so
+      // IonModal's own canDismiss cannot ask a second time.
+      const discard = await askDiscard();
+      if (discard) isClosingRef.current = true;
+      return discard;
     }
     return true;
   };

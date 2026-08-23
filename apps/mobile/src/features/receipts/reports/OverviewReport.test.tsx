@@ -122,7 +122,7 @@ describe('OverviewReport', () => {
         state: 'building',
         pct: null,
         products: 1,
-        label: 'keep scanning to unlock your price trend',
+        label: 'Keep scanning to unlock your price trend',
       },
       movers: [],
     });

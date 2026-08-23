@@ -27,6 +27,7 @@ import {
 } from '../../fixtures/test-users';
 import { createApiClient } from '../../utils/api-factory';
 import { screenshotPath } from '../../utils/screenshots';
+import { goToPreviousPeriod } from '../../utils/test-helpers';
 
 const chartRoute = (budgetId: string, chartName: string) =>
   `/tracker/budget/${budgetId}/reports/charts/${chartName}`;
@@ -65,8 +66,9 @@ test.describe('Receipt reports', () => {
     ).toBeVisible({ timeout: 10000 });
     // The report opens on the CURRENT month, which the recap fixture seeds
     // no receipts into; the standard Previous Period arrow walks back to
-    // the seeded month.
-    await authedPage.getByRole('button', { name: 'Previous Period' }).click();
+    // the seeded month. The arrow is inline on a wide window and inside the
+    // period popover on a phone, so go through the helper.
+    expect(await goToPreviousPeriod(authedPage)).toBe(true);
     await expect(
       authedPage.locator('[data-testid="recap-cover"]:visible'),
     ).toBeVisible({ timeout: 10000 });
@@ -122,9 +124,11 @@ test.describe('Receipt reports', () => {
   }, testInfo) => {
     await authedPage.goto(chartRoute(INSIGHTS_BUDGET_ID, 'receipt-prices'));
     // The product list carries unit-labeled rates (milk per gallon).
-    const milkRow = authedPage.locator(
-      '[data-testid="prices-row-milk"]:visible',
-    );
+    // `data-legend-id` (the product slug), not a testid: the reports rebuild
+    // replaced this list with TreeLegend rows, which is what
+    // receipt-community.spec was already repaired to use. There is no
+    // `prices-row-*` testid anywhere in the app.
+    const milkRow = authedPage.locator('[data-legend-id="milk"]:visible');
     await expect(milkRow).toBeVisible({ timeout: 20000 });
     await expect(milkRow).toContainText('/gal');
 
@@ -260,13 +264,17 @@ test.describe('Receipt reports', () => {
       strangerPage.locator('[data-testid="overview-this-month"]:visible'),
     ).toBeVisible();
 
-    // Free price-detail endpoint: 404 for no data, never a 403 gate.
+    // Free price-detail endpoint: 404 for no data, never a 403 gate. The slug
+    // must be one no fixture ever seeds: receipt-scan-cap.spec scans stubbed
+    // receipts into this same stranger budget, so `milk` has data whenever
+    // that spec runs first and this check read 200 (order-dependent flake,
+    // 2026-08-22).
     const free = await createApiClient(
       STRANGER_USER.EMAIL,
       STRANGER_USER.PASSWORD,
     );
     const res = await free.api.get(
-      `/api/budgets/${STRANGER_BUDGET_ID}/receipts/reports/prices/milk`,
+      `/api/budgets/${STRANGER_BUDGET_ID}/receipts/reports/prices/zzz-not-a-product`,
     );
     expect(res.status()).not.toBe(403);
     expect(res.status()).toBe(404);

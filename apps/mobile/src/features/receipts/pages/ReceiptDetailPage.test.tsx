@@ -376,6 +376,12 @@ vi.mock('../components/ReceiptReviewContent', () => ({
 }));
 
 import ReceiptDetailPage from './ReceiptDetailPage';
+const { mockAskDiscard } = vi.hoisted(() => ({
+  mockAskDiscard: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@/core/contexts/DiscardDialogContext', () => ({
+  useConfirmDiscard: () => mockAskDiscard,
+}));
 
 /** Set the children's reported state for the next render. */
 function setState(opts: {
@@ -421,6 +427,7 @@ beforeEach(() => {
   captureState.canScan = true;
   // Default: the discard prompt resolves to "Discard", and the package-name
   // prompt (P9) to "Keep", the answer that changes nothing the person did.
+  mockAskDiscard.mockClear().mockResolvedValue(true);
   mockPresentAlert.mockReset().mockImplementation((opts: any) => {
     opts.buttons
       .find((b: any) => b.text === 'Discard' || b.text === 'Keep')
@@ -587,6 +594,7 @@ it('Back does NOT prompt on an untouched needs-review receipt (nothing to lose)'
   await act(async () => {
     fireEvent.click(screen.getByLabelText('Back to receipts'));
   });
+  expect(mockAskDiscard).not.toHaveBeenCalled();
   expect(mockPresentAlert).not.toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
 });
@@ -645,6 +653,7 @@ it('Back navigates directly when there are no unsaved changes', async () => {
   await screen.findByTestId('receipt-detail-save');
   fireEvent.click(screen.getByLabelText('Back to receipts'));
   await waitFor(() => expect(mockGoBack).toHaveBeenCalled());
+  expect(mockAskDiscard).not.toHaveBeenCalled();
   expect(mockPresentAlert).not.toHaveBeenCalled();
 });
 
@@ -655,9 +664,7 @@ it('Back prompts to discard unsaved changes and leaves on confirm', async () => 
   await act(async () => {
     fireEvent.click(screen.getByLabelText('Back to receipts'));
   });
-  expect(mockPresentAlert).toHaveBeenCalledWith(
-    expect.objectContaining({ header: 'Discard Changes?' }),
-  );
+  expect(mockAskDiscard).toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
 });
 
@@ -671,6 +678,7 @@ it('Back does NOT prompt for an untouched auto-mapped receipt (canCommit, dirty=
   await act(async () => {
     fireEvent.click(screen.getByLabelText('Back to receipts'));
   });
+  expect(mockAskDiscard).not.toHaveBeenCalled();
   expect(mockPresentAlert).not.toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
 });
@@ -685,6 +693,7 @@ it('Back does NOT prompt when mappings auto-saved but the split is not postable 
   await act(async () => {
     fireEvent.click(screen.getByLabelText('Back to receipts'));
   });
+  expect(mockAskDiscard).not.toHaveBeenCalled();
   expect(mockPresentAlert).not.toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
 });
@@ -709,9 +718,7 @@ it('Back prompts when draft mapping picks are pending (they are lose-able)', asy
   await act(async () => {
     fireEvent.click(screen.getByLabelText('Back to receipts'));
   });
-  expect(mockPresentAlert).toHaveBeenCalledWith(
-    expect.objectContaining({ header: 'Discard Changes?' }),
-  );
+  expect(mockAskDiscard).toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
 });
 
@@ -724,9 +731,7 @@ it('Back prompts when the user changed the split and it is postable but unposted
   await act(async () => {
     fireEvent.click(screen.getByLabelText('Back to receipts'));
   });
-  expect(mockPresentAlert).toHaveBeenCalledWith(
-    expect.objectContaining({ header: 'Discard Changes?' }),
-  );
+  expect(mockAskDiscard).toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
 });
 
@@ -734,15 +739,14 @@ it('Back stays put when the user cancels the discard prompt', async () => {
   setState({
     assoc: { itemized: true, unmappedCount: 0, canCommit: true, dirty: true },
   });
-  mockPresentAlert.mockImplementation((opts: any) => {
-    opts.buttons.find((b: any) => b.text === 'Cancel')?.handler?.();
-  });
+  // The person keeps editing.
+  mockAskDiscard.mockResolvedValueOnce(false);
   render(<ReceiptDetailPage />);
   await screen.findByTestId('receipt-detail-save');
   await act(async () => {
     fireEvent.click(screen.getByLabelText('Back to receipts'));
   });
-  expect(mockPresentAlert).toHaveBeenCalled();
+  expect(mockAskDiscard).toHaveBeenCalled();
   expect(mockGoBack).not.toHaveBeenCalled();
 });
 
@@ -805,6 +809,7 @@ it('the toolbar X cancels edit mode, reverting the fields and resetting the spli
     fireEvent.click(screen.getByTestId('receipt-detail-cancel-edit'));
   });
   // Nothing to lose -> no discard prompt, straight out of edit mode.
+  expect(mockAskDiscard).not.toHaveBeenCalled();
   expect(mockPresentAlert).not.toHaveBeenCalled();
   expect(mockRevert).toHaveBeenCalled();
   expect(mockReset).toHaveBeenCalled();
@@ -818,17 +823,13 @@ it('cancel edit with unsaved mapping work prompts; Cancel keeps the session', as
   // Moved products = draft mapping picks the undo arrow would throw away.
   setState({ assoc: { itemized: true, hasDrafts: true } });
   // The user chooses to keep editing.
-  mockPresentAlert.mockImplementation((opts: any) => {
-    opts.buttons.find((b: any) => b.text === 'Cancel')?.handler?.();
-  });
+  mockAskDiscard.mockResolvedValueOnce(false);
   render(<ReceiptDetailPage />);
   fireEvent.click(await screen.findByTestId('receipt-detail-edit'));
   await act(async () => {
     fireEvent.click(screen.getByTestId('receipt-detail-cancel-edit'));
   });
-  expect(mockPresentAlert).toHaveBeenCalledWith(
-    expect.objectContaining({ header: 'Discard Changes?' }),
-  );
+  expect(mockAskDiscard).toHaveBeenCalled();
   // Nothing was thrown away and the edit session survives.
   expect(mockRevert).not.toHaveBeenCalled();
   expect(mockReset).not.toHaveBeenCalled();
@@ -845,9 +846,7 @@ it('cancel edit with unsaved mapping work prompts; Discard reverts and exits', a
   await act(async () => {
     fireEvent.click(screen.getByTestId('receipt-detail-cancel-edit'));
   });
-  expect(mockPresentAlert).toHaveBeenCalledWith(
-    expect.objectContaining({ header: 'Discard Changes?' }),
-  );
+  expect(mockAskDiscard).toHaveBeenCalled();
   expect(mockRevert).toHaveBeenCalled();
   expect(mockReset).toHaveBeenCalled();
   expect(

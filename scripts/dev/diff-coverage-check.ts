@@ -20,6 +20,12 @@
  *     `isDeclarativeRouteShellLine`).
  *   - Non-executable added lines (comments, types, blanks) are ignored: they never
  *     appear as DA records.
+ *   - Formatter-moved lines (a re-indent, or a prettier re-wrap whose pieces join
+ *     back into one removed line of the SAME hunk) are not new code and are not
+ *     gated (see `reflowedLines`); any edit inside the line keeps it gated, and
+ *     code moved past an unchanged line (into another hunk) does not pair and
+ *     stays gated. A move INSIDE one hunk (a statement wrapped in a new `if`)
+ *     still pairs: it is the same shape as the wrapper the rule exists for.
  *   - Lines bun's (V8) coverage provably mis-reports as DA:0 are exempted by
  *     `coverageExemptLines` (see that function). The exemption is narrow and only
  *     fires when execution provably reached the line, so real gaps still fail.
@@ -286,7 +292,70 @@ export function coverageExemptLines(
  */
 export function parseAddedLinesByFile(diff: string): Map<string, Set<number>> {
   const out = new Map<string, Set<number>>();
+  for (const [f, { added }] of parseDiffByFile(diff)) {
+    out.set(f, new Set(added.keys()));
+  }
+  return out;
+}
+
+/** One hunk of a `-U0 -M` diff for one file: the added lines by NEW line
+ * number with their text, and the whitespace-stripped text of its removed
+ * lines, in order. Reflow detection is scoped to a hunk because a formatter
+ * move (a re-indent, a re-wrap) always pairs its `-` and `+` lines inside the
+ * same contiguous change; code that moved past an unchanged line (into another
+ * hunk) does not pair, and stays gated. A move inside one hunk still pairs. */
+export interface DiffHunk {
+  added: Map<number, string>;
+  removed: string[];
+}
+
+/** One file's side of the diff: every added line (by NEW line number, with
+ * text), and the hunks they came from. */
+export interface FileDiff {
+  added: Map<number, string>;
+  hunks: DiffHunk[];
+}
+
+/** A line's text with every whitespace character OUTSIDE string literals
+ * removed: the identity a formatter cannot change. Whitespace inside quotes
+ * (' " `) is kept, so `join(' ')` and `join('')` stay different lines. Two
+ * lines (or a run of lines joined) with the same stripped text are the same
+ * code, re-indented or re-wrapped. */
+export function stripWhitespace(text: string): string {
+  let out = '';
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      out += c;
+      if (c === '\\' && i + 1 < text.length) {
+        out += text[++i];
+        continue;
+      }
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      quote = c;
+      out += c;
+      continue;
+    }
+    if (!/\s/.test(c)) out += c;
+  }
+  return out;
+}
+
+/**
+ * Parse a unified diff (as produced by `git diff -U0 -M`) into a map of
+ * NEW-path -> FileDiff. The rename-awareness note above applies: one
+ * whole-tree `-M` diff keeps a renamed file's pair together. `-` lines are
+ * kept (stripped, per hunk) so that `reflowedLines` can tell a formatter move
+ * from a real edit; a deleted file (`+++ /dev/null`) contributes nothing.
+ */
+export function parseDiffByFile(diff: string): Map<string, FileDiff> {
+  const out = new Map<string, FileDiff>();
   let cur: string | null = null; // repo-relative NEW path of the current file
+  let hunk: DiffHunk | null = null;
   let newLine = 0;
   for (const l of diff.split('\n')) {
     if (l.startsWith('+++ ')) {
@@ -296,20 +365,117 @@ export function parseAddedLinesByFile(diff: string): Map<string, Set<number>> {
         target = target.slice(1, -1); // git quotes unusual paths
       }
       cur = target === '/dev/null' ? null : target.replace(/^b\//, '');
+      hunk = null;
       continue;
     }
+    if (l.startsWith('--- ')) continue; // the old-path header, never a removed line
     const m = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (m) {
       newLine = parseInt(m[1], 10);
+      if (cur) {
+        const file = out.get(cur) ?? { added: new Map(), hunks: [] };
+        hunk = { added: new Map(), removed: [] };
+        file.hunks.push(hunk);
+        out.set(cur, file);
+      }
       continue;
     }
+    if (!cur || !hunk) continue;
     // -U0 diffs carry no context lines, so ONLY `+` lines advance the counter
     // (mirrors the pre-rename-aware parser); headers/`-` lines never do.
-    if (cur && l.startsWith('+') && !l.startsWith('+++')) {
-      const set = out.get(cur) ?? new Set<number>();
-      set.add(newLine);
-      out.set(cur, set);
+    if (l.startsWith('+') && !l.startsWith('+++')) {
+      hunk.added.set(newLine, l.slice(1));
+      out.get(cur)!.added.set(newLine, l.slice(1));
       newLine++;
+    } else if (l.startsWith('-')) {
+      hunk.removed.push(stripWhitespace(l.slice(1)));
+    }
+  }
+  return out;
+}
+
+/** A prettier re-wrap rarely spans more than a handful of lines; the window is
+ * capped so the check stays linear and cannot stitch unrelated lines together. */
+const REFLOW_MAX_RUN = 12;
+
+/** Every join of 2..REFLOW_MAX_RUN consecutive entries of `parts`. */
+function windowJoins(parts: string[]): Set<string> {
+  const out = new Set<string>();
+  for (let i = 0; i < parts.length; i++) {
+    let joined = parts[i];
+    for (
+      let len = 2;
+      len <= REFLOW_MAX_RUN && i + len - 1 < parts.length;
+      len++
+    ) {
+      joined += parts[i + len - 1];
+      if (joined !== '') out.add(joined);
+    }
+  }
+  return out;
+}
+
+/**
+ * Added lines a formatter MOVED rather than anyone wrote, decided per hunk by
+ * whitespace-stripped text equality against that hunk's removed lines:
+ *  - a re-indent: one added line whose stripped text is a removed line's;
+ *  - a re-wrap: a run of consecutive added lines whose stripped texts, joined,
+ *    are one removed line's (prettier breaking `<div a b />` over four lines
+ *    once a wrapper pushed it past the print width);
+ *  - the reverse, a collapse: one added line equal to the join of consecutive
+ *    removed lines.
+ * Such lines carry no new code and are dropped from the changed set, so a
+ * provider wrapped around a subtree does not demand tests for every line it
+ * re-indented. Scope is the hunk, so a statement deleted in one place and
+ * re-added past an unchanged line (a moved body, an extracted helper) does not
+ * pair and stays gated; a statement re-wrapped inside the same hunk (wrapped
+ * in a new `if` or `try`) still pairs, which is the same shape as the wrapper
+ * the rule exists for, and the new `if` line itself stays gated. Any edit
+ * inside a line, whitespace inside a string literal included, breaks the
+ * equality and keeps that line gated. Exported for direct unit testing
+ * (diff-coverage-check.test.ts).
+ */
+export function reflowedLines(file: FileDiff): Set<number> {
+  const out = new Set<number>();
+  for (const hunk of file.hunks) {
+    if (hunk.removed.length === 0 || hunk.added.size === 0) continue;
+    const removedSet = new Set(hunk.removed.filter((r) => r !== ''));
+    const removedJoins = windowJoins(hunk.removed);
+    const nums = [...hunk.added.keys()].sort((a, b) => a - b);
+    // Split into runs of consecutive line numbers.
+    const runs: number[][] = [];
+    for (const n of nums) {
+      const last = runs[runs.length - 1];
+      if (last && last[last.length - 1] === n - 1) last.push(n);
+      else runs.push([n]);
+    }
+    for (const run of runs) {
+      const stripped = run.map((n) => stripWhitespace(hunk.added.get(n) ?? ''));
+      for (let i = 0; i < run.length; i++) {
+        // Single-line re-indent, or a collapse of several removed lines.
+        if (
+          stripped[i] !== '' &&
+          (removedSet.has(stripped[i]) || removedJoins.has(stripped[i]))
+        ) {
+          out.add(run[i]);
+          continue;
+        }
+        // Re-wrap: the shortest window starting here that joins back into one
+        // removed line. Start at 2 so a blank line can never match by itself.
+        let joined = stripped[i];
+        for (
+          let len = 2;
+          len <= REFLOW_MAX_RUN && i + len - 1 < run.length;
+          len++
+        ) {
+          joined += stripped[i + len - 1];
+          if (joined !== '' && removedSet.has(joined)) {
+            for (let k = 0; k < len; k++) out.add(run[i + k]);
+            i += len - 1;
+            break;
+          }
+        }
+      }
     }
   }
   return out;
@@ -388,6 +554,11 @@ export function isDeclarativeRouteShellLine(line: string): boolean {
     return true;
   if (/^render=\{\(\)\s*=>\s*\(?$/.test(t)) return true;
   if (/^<[A-Z][\w.]*\s*\/>$/.test(t)) return true; // <RecipesPage />
+  // A bare PascalCase opener with no attributes: `<AuthProvider>`,
+  // `<IonReactRouter>`. Pure composition (a context provider or router wrapped
+  // around a subtree) carries no logic of its own; an opener WITH attributes
+  // (`<Foo value={x}>`) does not match and stays gated.
+  if (/^<[A-Z][\w.]*>$/.test(t)) return true;
 
   // Branch-free SERVER route registration on a Hono-style router. The opener
   // `app.get(` / `router.post(` / `.route(` etc. - a method call on a router
@@ -517,16 +688,27 @@ if (import.meta.main) {
   // `git mv`-ed file with its old path (see parseAddedLinesByFile). Prefixes
   // are pinned so the parser never depends on local git prefix config.
   const DIFF_FLAGS = '-U0 -M --no-color --src-prefix=a/ --dst-prefix=b/';
+  const reflowNote = new Map<string, number>();
   for (const diffText of [
     sh(`git diff ${DIFF_FLAGS} ${base}`),
     sh(`git diff ${DIFF_FLAGS} --cached`),
   ]) {
-    for (const [f, lines] of parseAddedLinesByFile(diffText)) {
+    for (const [f, fileDiff] of parseDiffByFile(diffText)) {
       if (!isSource(f)) continue;
+      const { added } = fileDiff;
+      // Formatter moves (re-indents, re-wraps) are not new code: see reflowedLines.
+      const reflow = reflowedLines(fileDiff);
+      if (reflow.size)
+        reflowNote.set(f, (reflowNote.get(f) ?? 0) + reflow.size);
       const set = changed.get(f) ?? new Set<number>();
-      for (const ln of lines) set.add(ln);
+      for (const ln of added.keys()) if (!reflow.has(ln)) set.add(ln);
       if (set.size) changed.set(f, set);
     }
+  }
+  for (const [f, n] of reflowNote) {
+    console.log(
+      `   reflow: ${n} formatter-moved line(s) in ${f} carry no new code; not gated`,
+    );
   }
 
   // untracked new files: every line is added

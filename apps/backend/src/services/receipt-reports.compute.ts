@@ -903,7 +903,7 @@ export function computeOverview(
       state: 'building',
       pct: null,
       products: qualifying.length,
-      label: 'keep scanning to unlock your price trend',
+      label: 'Keep scanning to unlock your price trend',
     };
   } else {
     const weightSum = qualifying.reduce((s, q) => s + q.weight, 0);

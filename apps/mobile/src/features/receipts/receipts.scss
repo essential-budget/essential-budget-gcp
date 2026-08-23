@@ -135,7 +135,7 @@
 .receipt-detail {
   max-width: $r-column;
   margin: 0 auto;
-  // Bottom padding clears the sticky Confirm footer so the last card is reachable.
+  // Extra bottom padding so the last card ends clear of the tab bar.
   padding: $r-space-4 $r-space-4 $r-space-6;
   display: flex;
   flex-direction: column;
@@ -896,8 +896,8 @@
   margin-bottom: $r-space-1;
   font-size: $r-text-eyebrow;
   font-weight: $r-weight-medium;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  // Sentence case, not the eyebrow's caps: "Deductible" spelled out (it was
+  // "DED", a cryptic label in visible UI) only fits its column as a word.
   color: $r-muted;
 }
 
@@ -907,13 +907,19 @@
 
 .receipt-line-items__colhead-ded {
   text-align: center;
+  white-space: nowrap;
 }
 
-// The canonical group label reads as a header in edit mode (D3): the primary
-// accent + heading font of FieldLabel, so it stands above its printed member
-// rows instead of blending into them.
+// The canonical product name heads its group in both modes: the row head in
+// view mode (inside the tappable row) and the group label above the mapping
+// controls in edit mode (D3). It is a heading over muted member lines, so it
+// takes the heading font and the TEXT colour, the binding the Settings section
+// headings took when they left the accent (presentation pass, 1.4). On the
+// accent it read as a link; on the muted ramp it matched the lines beneath it
+// and the hierarchy hung on weight alone. The themed token exists only under a
+// custom theme; the fallback is what renders under the default one (D-056).
 .receipt-line-items__canonical {
-  color: var(--ion-color-primary);
+  color: var(--eb-theme-text, var(--ion-text-color));
   font-family: var(
     --eb-theme-font-heading,
     var(--ion-font-family, system-ui, sans-serif)
@@ -1130,7 +1136,7 @@
 }
 
 // Itemized event-association panel (slice 5b): one event-grouped card per
-// budget Item and the sticky footer. (The needs-mapping checklist folded into
+// budget Item and the "Added to Budget" total line. (The needs-mapping checklist folded into
 // the unified line-items card - Track 3 fold - so its styling is gone.) Theme
 // vars only (no hex fallbacks) so it tracks light/dark; no separator lines.
 .receipt-association {
@@ -1356,23 +1362,18 @@
   font-weight: $r-weight-medium;
 }
 
-// Sticky Confirm footer: pinned to the bottom of the column, lifted off the
-// scrolling content with a hairline + shadow so it always reads as the action bar.
+// The "Added to Budget" total line at the end of the split. It was a sticky
+// Confirm footer once; the Confirm button is long gone and nothing here is
+// actionable, so it sits below the last card in the column's flow and scrolls
+// with it, set off by spacing alone (no separator line, like the rest of the
+// panel). Pinned, it rose into view over the receipt's fields and the Receipt
+// Line Items heading on a phone (screenshot audit P1-4, slice 2.2, confirmed
+// on a device).
 .receipt-association__footer {
-  position: sticky;
-  bottom: 0;
-  // Lift above the scrolling rows so the Select-all checkbox (and other
-  // interactive controls) pass behind the footer instead of over it.
-  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: $r-space-2;
-  margin: 0 calc(-1 * #{$r-space-4});
-  padding: $r-space-3 $r-space-4
-    calc(#{$r-space-3} + env(safe-area-inset-bottom, 0px));
-  background: var(--ion-background-color);
-  border-top: 1px solid var(--ion-color-step-100, rgba(0, 0, 0, 0.08));
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+  margin-top: $r-space-2;
 }
 
 .receipt-association__total-row {

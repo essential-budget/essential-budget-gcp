@@ -20,7 +20,7 @@
 import { resolve } from 'path';
 import { test, expect } from '../../fixtures/auth.fixture';
 import { createApiClient, createBudget } from '../../utils/api-factory';
-import { parkCursor } from '../../utils/test-helpers';
+import { openScanFileChooser, parkCursor } from '../../utils/test-helpers';
 
 const FAIL_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample-fail.jpg');
 
@@ -44,12 +44,7 @@ test.describe('Receipt parse failure (stubbed)', () => {
         response.url().endsWith('/receipts') &&
         response.request().method() === 'POST',
     );
-    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    const chooser = authedPage.waitForEvent('filechooser');
-    await authedPage
-      .locator('[data-testid="scan-upload-dropzone"]:visible')
-      .click();
-    await (await chooser).setFiles(FAIL_IMAGE);
+    await (await openScanFileChooser(authedPage)).setFiles(FAIL_IMAGE);
     const uploadResponse = await uploadResponsePromise;
     expect(uploadResponse.status()).toBe(201);
 

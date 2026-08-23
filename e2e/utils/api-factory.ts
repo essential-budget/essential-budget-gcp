@@ -89,6 +89,31 @@ export interface CreatedEntity {
   [key: string]: unknown;
 }
 
+/**
+ * Give the signed-in user a profile handle.
+ *
+ * A handle is a precondition for the public-budget, published-list, and
+ * `/user/profile` surfaces, so several specs set one up front. It lives on
+ * `PUT /api/users/profile/me` as `un`; the standalone `PUT /api/users/username`
+ * route was deleted in #563, and the three specs still calling it silently took
+ * a 404 (the suite does not run in CI, so nothing caught it).
+ *
+ * 409 is accepted: it means another user holds the handle, and every caller
+ * only needs SOME handle, not this exact one.
+ */
+export async function setUsername(
+  client: ApiClient,
+  username: string,
+): Promise<void> {
+  const res = await client.api.put('/api/users/profile/me', {
+    data: { un: username },
+  });
+  expect(
+    [200, 409],
+    `setUsername(${username}) -> ${res.status()}: ${await res.text()}`,
+  ).toContain(res.status());
+}
+
 export async function createBudget(
   client: ApiClient,
   name: string,

@@ -27,6 +27,7 @@ import { resolve } from 'path';
 import { readFileSync } from 'fs';
 import { test, expect } from '../../fixtures/auth.fixture';
 import { createApiClient, createBudgetWithData } from '../../utils/api-factory';
+import { openScanFileChooser } from '../../utils/test-helpers';
 
 const FIX = (name: string) => resolve(__dirname, '../../fixtures', name);
 const SAMPLE_A = FIX('receipt-sample.jpg'); // Walmart $14.93 (fallback stub)
@@ -90,13 +91,8 @@ test.describe('Receipt bulk backfill (UI + triage)', () => {
     });
 
     // --- Multi-file capture -> batch flow (>= 5 files selected). ---
-    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    const chooser = authedPage.waitForEvent('filechooser');
-    await authedPage
-      .locator('[data-testid="scan-upload-dropzone"]:visible')
-      .click();
     await (
-      await chooser
+      await openScanFileChooser(authedPage)
     ).setFiles([
       SAMPLE_A, // already uploaded -> layer-1 skip
       NEAR_DUP, // near-dup of A -> held

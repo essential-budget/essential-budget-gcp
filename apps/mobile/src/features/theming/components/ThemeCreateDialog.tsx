@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import {
   IonItem,
   IonLabel,
@@ -185,6 +186,7 @@ export function ThemeCreateDialog({
   const themeApi = ThemeApiService.getInstance();
   const userIsPremium = subscriptionService.isPremium();
   const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const { presentApiError } = useAppToast();
   const { request } = useApiRequest();
 
@@ -405,22 +407,8 @@ export function ThemeCreateDialog({
 
     if (!hasDirty) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [name, presentAlert]);
+    return askDiscard();
+  }, [name, askDiscard]);
 
   // AI generation is Premium: free users see the upgrade panel instead
   const showPremiumGate = creationMode === 'ai' && !userIsPremium;

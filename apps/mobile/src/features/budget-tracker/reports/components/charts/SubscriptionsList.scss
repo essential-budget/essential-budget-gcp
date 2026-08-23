@@ -89,11 +89,17 @@
     gap: 8px;
   }
 
+  // Border, no fill: `warning-tint` under `warning-shade` text puts the
+  // foreground and background in the same token family, so they move together
+  // in every palette and the ratio never resolves (the same defect as
+  // PlaidCancellationWarning, measured there at 1.36:1). The text returns to
+  // the contrast-enforced ramp; the border carries the semantic colour.
   .stale-badge {
     font-size: 0.75rem;
+    line-height: 1.4;
     padding: 2px 8px;
-    background: var(--ion-color-warning-tint);
-    color: var(--ion-color-warning-shade);
+    border: 1px solid var(--ion-color-warning);
+    color: var(--ion-text-color);
     border-radius: 4px;
   }
 

@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import {
   IonItem,
   IonInput,
@@ -18,7 +19,6 @@ import {
   IonRange,
   IonLabel,
   IonToggle,
-  useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -58,7 +58,7 @@ export function IconSetEditModal({
   onClose,
   onSave,
 }: IconSetEditModalProps) {
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
 
   // State
   const [isDirty, setIsDirty] = useState(false);
@@ -89,22 +89,8 @@ export function IconSetEditModal({
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (!isDirty) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [isDirty, presentAlert]);
+    return askDiscard();
+  }, [isDirty, askDiscard]);
 
   // Reset form when modal opens
   useEffect(() => {

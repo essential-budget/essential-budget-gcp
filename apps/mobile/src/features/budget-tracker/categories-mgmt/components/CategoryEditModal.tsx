@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useCallback,
 } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import {
   IonList,
   IonItem,
@@ -12,7 +13,6 @@ import {
   IonButton,
   IonSelect,
   IonSelectOption,
-  useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -71,7 +71,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 }) => {
   const { presentWarning } = useAppToast();
   const { request } = useApiRequest();
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const { budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly } = useBudgetPermission();
   const { palette, backgroundColor } = useTheme();
@@ -381,22 +381,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (isClosingRef.current || !isDirty) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [isDirty, presentAlert, isClosingRef]);
+    return askDiscard();
+  }, [isDirty, askDiscard, isClosingRef]);
 
   return (
     <StandardModalLayout

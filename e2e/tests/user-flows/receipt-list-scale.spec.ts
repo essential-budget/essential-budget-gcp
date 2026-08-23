@@ -13,7 +13,7 @@
 import { test, expect } from '../../fixtures/auth.fixture';
 import type { Page } from '@playwright/test';
 import { LARGE_LIST_BUDGET_ID } from '../../fixtures/test-users';
-import { parkCursor } from '../../utils/test-helpers';
+import { scrollIonContentToEnd, parkCursor } from '../../utils/test-helpers';
 
 // The hook fetches RECEIPT_LIST_PAGE_SIZE (50) rows per page; the budget holds
 // ~80, so a second page is reachable only by scrolling.
@@ -26,19 +26,19 @@ async function openFilterPanel(page: Page): Promise<void> {
   await expect(page.getByTestId('filter-apply')).toBeVisible();
 }
 
-/** Scroll the receipts list's own IonContent to the bottom, arming the
- * IonInfiniteScroll that lives in it (the app shell has other ion-content
- * elements, so scope to the one that holds the list). */
+/** The receipts list's own IonContent (the app shell has others). */
+const receiptsContent = (page: Page) =>
+  page
+    .locator('ion-content', {
+      has: page.locator('[data-testid="receipts-list"]'),
+    })
+    // The shell's ion-content contains the list too; the last match is the
+    // page's own (innermost) one.
+    .last();
+
+/** Scroll the receipts list to its end, arming the IonInfiniteScroll in it. */
 async function scrollReceiptsToBottom(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const list = document.querySelector('[data-testid="receipts-list"]');
-    const content = (list?.closest('ion-content') ??
-      document.querySelector('ion-content')) as
-      | (HTMLElement & { getScrollElement?: () => Promise<HTMLElement> })
-      | null;
-    const el = await content?.getScrollElement?.();
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
-  });
+  await scrollIonContentToEnd(page, receiptsContent(page));
 }
 
 test.describe('Receipts list at scale', () => {

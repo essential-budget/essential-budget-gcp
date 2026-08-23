@@ -25,6 +25,7 @@ import { readFileSync, existsSync } from 'fs';
 import { test, expect } from '../../fixtures/auth.fixture';
 import { createApiClient } from '../../utils/api-factory';
 import { PDF_IMPORT_BUDGET_ID } from '../../fixtures/test-users';
+import { openScanFileChooser } from '../../utils/test-helpers';
 
 const STORAGE_DIR = '/tmp/eb-e2e-receipt-storage';
 const FIXTURE_PDF = resolve(__dirname, '../../fixtures/receipt-sample.pdf');
@@ -112,17 +113,11 @@ test.describe('Electronic receipt (PDF) import', () => {
         response.url().includes('/receipts') &&
         response.request().method() === 'POST',
     );
-    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    // On desktop the capture sheet is a dialog whose drop zone IS the
-    // "Upload File or PDF" action (click to browse); on the phone drawer the
-    // same action is the "Upload File or PDF" button. This spec is Chromium-only.
-    const importButton = authedPage.locator(
-      '[data-testid="scan-upload-dropzone"]:visible',
-    );
-    await expect(importButton).toBeVisible();
-    const fileChooserPromise = authedPage.waitForEvent('filechooser');
-    await importButton.click();
-    await (await fileChooserPromise).setFiles(FIXTURE_PDF);
+    // The "Upload File or PDF" action is a drop zone in the desktop dialog and
+    // a drawer row on a phone; openScanFileChooser clicks whichever rendered.
+    // `browserName` is chromium for the phone-emulation projects too, so the
+    // skip above does not keep this off Pixel-sized viewports.
+    await (await openScanFileChooser(authedPage)).setFiles(FIXTURE_PDF);
 
     // The browser renders the PDF's first page (pdfjs) and sends the document.
     const uploadResponse = await uploadResponsePromise;

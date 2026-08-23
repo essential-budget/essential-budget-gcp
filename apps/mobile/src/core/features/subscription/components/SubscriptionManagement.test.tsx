@@ -15,6 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { DateUtils } from '@my-eb-app/shared';
 import { render, screen, act } from '@testing-library/react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 
@@ -134,7 +135,9 @@ describe('Pending cancellation row (D-061)', () => {
 
     expect(screen.getByText('Cancellation')).toBeInTheDocument();
     expect(
-      screen.getByText(`Will cancel on ${NEXT_BILLING.toLocaleDateString()}`),
+      screen.getByText(
+        `Will cancel on ${DateUtils.formatDate(NEXT_BILLING, 'medium')}`,
+      ),
     ).toBeInTheDocument();
   });
 

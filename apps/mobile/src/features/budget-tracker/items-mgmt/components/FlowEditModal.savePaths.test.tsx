@@ -22,7 +22,7 @@ const {
   mockService,
   mockRequestOrThrow,
   mockProductMappingApi,
-  mockPresentAlert,
+  dismissResults,
 } = vi.hoisted(() => {
   // Minimal synchronous observable (rxjs `of`) - vi.hoisted runs before
   // imports. Reads the payload at subscribe time so tests can vary it.
@@ -73,7 +73,8 @@ const {
       getMappings: vi.fn(async () => [] as Array<{ itemId: string }>),
       reassignMappings: vi.fn(async (..._args: unknown[]) => undefined),
     },
-    mockPresentAlert: vi.fn(),
+    // What each try-dismiss resolved to, so a test can assert the keep path.
+    dismissResults: [] as boolean[],
   };
 });
 
@@ -127,7 +128,12 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
           close
         </button>
         {canDismiss && (
-          <button data-testid="try-dismiss" onClick={() => void canDismiss()}>
+          <button
+            data-testid="try-dismiss"
+            onClick={() =>
+              void canDismiss().then((ok: boolean) => dismissResults.push(ok))
+            }
+          >
             dismiss
           </button>
         )}
@@ -356,11 +362,16 @@ vi.mock('@ionic/react', () => {
         {children}
       </button>
     ),
-    useIonAlert: () => [mockPresentAlert],
   };
 });
 
 import FlowEditModal from './FlowEditModal';
+const { mockAskDiscard } = vi.hoisted(() => ({
+  mockAskDiscard: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@/core/contexts/DiscardDialogContext', () => ({
+  useConfirmDiscard: () => mockAskDiscard,
+}));
 
 const accounts: Account[] = [
   { id: 'acc-1', bgt: 'b1', nm: 'Checking', bal: 0, typ: 'checking', sort: 1 },
@@ -390,6 +401,7 @@ function makeFlow(overrides: Partial<Flow> = {}): Flow {
 }
 
 beforeEach(() => {
+  mockAskDiscard.mockClear();
   vi.clearAllMocks();
   mockProductMappingApi.getMappings.mockResolvedValue([]);
   mockData.flows = [];
@@ -673,7 +685,7 @@ describe('FlowEditModal - schedules and secondary fields', () => {
       target: { value: 'pay online' },
     });
     fireEvent.change(
-      screen.getByPlaceholderText('e.g., ONLINE SHOP, MUSIC SERVICE'),
+      screen.getByPlaceholderText('e.g., online shop, music service'),
       { target: { value: 'CITY POWER' } },
     );
     fireEvent.click(screen.getByLabelText('Auto Pay'));
@@ -752,11 +764,7 @@ describe('FlowEditModal - schedules and secondary fields', () => {
       expect(screen.getByTestId('save').dataset.disabled).toBe('false'),
     );
     fireEvent.click(screen.getByTestId('try-dismiss'));
-    await waitFor(() =>
-      expect(mockPresentAlert).toHaveBeenCalledWith(
-        expect.objectContaining({ header: 'Discard Changes?' }),
-      ),
-    );
+    await waitFor(() => expect(mockAskDiscard).toHaveBeenCalled());
 
     // Open then close the delete dialog (resets the mapped-product count).
     fireEvent.click(screen.getByText('Delete Flow'));
@@ -924,12 +932,15 @@ describe('FlowEditModal - guards, pickers, and timers', () => {
     });
     // Dirty detection arms ~50ms after open; give it a beat.
     await new Promise((resolve) => setTimeout(resolve, 120));
+    dismissResults.length = 0;
+    // "Keep editing" comes back as false: the modal stays open and asks again.
+    mockAskDiscard.mockResolvedValueOnce(false);
     fireEvent.click(screen.getByTestId('try-dismiss'));
-    await waitFor(() => expect(mockPresentAlert).toHaveBeenCalled());
-    const [{ buttons }] = mockPresentAlert.mock.calls.at(-1)!;
-    // Both alert choices resolve their promise paths.
-    buttons.find((b: any) => b.text === 'Cancel').handler();
-    buttons.find((b: any) => b.text === 'Discard').handler();
+    await waitFor(() => expect(dismissResults).toEqual([false]));
+    // The harness's default answer is "discard".
+    fireEvent.click(screen.getByTestId('try-dismiss'));
+    await waitFor(() => expect(dismissResults).toEqual([false, true]));
+    expect(mockAskDiscard).toHaveBeenCalledTimes(2);
 
     fireEvent.click(screen.getByTestId('close-modal'));
     expect(onClose).toHaveBeenCalled();
@@ -1077,12 +1088,12 @@ describe('FlowEditModal - guards, pickers, and timers', () => {
     // Untouched form: not dirty despite the exotic date representations.
     fireEvent.click(screen.getByTestId('try-dismiss'));
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(mockPresentAlert).not.toHaveBeenCalled();
+    expect(mockAskDiscard).not.toHaveBeenCalled();
 
     // A schedule edit flips it dirty.
     fireEvent.click(screen.getAllByTestId('bump-schedule')[0]);
     fireEvent.click(screen.getByTestId('try-dismiss'));
-    await waitFor(() => expect(mockPresentAlert).toHaveBeenCalled());
+    await waitFor(() => expect(mockAskDiscard).toHaveBeenCalled());
   });
 
   it('runs the focus and accordion timers for a new flow', async () => {

@@ -162,6 +162,12 @@ vi.mock('@/core/components/FormError', () => ({
   default: ({ message, show }: any) =>
     show ? <div data-testid="form-error">{message}</div> : null,
 }));
+const { mockAskDiscard } = vi.hoisted(() => ({
+  mockAskDiscard: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@/core/contexts/DiscardDialogContext', () => ({
+  useConfirmDiscard: () => mockAskDiscard,
+}));
 vi.mock('@/core/components/StandardModalLayout', () => ({
   default: (props: any) => {
     Object.assign(layoutProps, props);
@@ -535,5 +541,29 @@ describe('the classic paths are untouched', () => {
     expect(saved.nm).toBe('Classic');
     expect('receiptsFirst' in saved).toBe(false);
     expect(saveBudget).not.toHaveBeenCalled();
+  });
+});
+
+describe('BudgetCreateDialog: discard guard', () => {
+  it('asks before discarding a typed name, and not an untouched form', async () => {
+    mockAskDiscard.mockClear();
+    renderDialog();
+    await act(async () => {});
+    fireEvent.click(screen.getByTestId('segment-manual'));
+    // Untouched: no question.
+    await expect(layoutProps.canDismiss()).resolves.toBe(true);
+    expect(mockAskDiscard).not.toHaveBeenCalled();
+    // A typed manual name is unsaved work: the shared dialog is asked.
+    // The harness's IonInput stub drops placeholders; the manual form's only
+    // input is the name.
+    fireEvent.change(screen.getAllByTestId('ion-input')[0], {
+      target: { value: 'Groceries' },
+    });
+    // "Keep editing" comes back as false, so the modal stays open and asks again.
+    mockAskDiscard.mockResolvedValueOnce(false);
+    await expect(layoutProps.canDismiss()).resolves.toBe(false);
+    expect(mockAskDiscard).toHaveBeenCalledTimes(1);
+    await expect(layoutProps.canDismiss()).resolves.toBe(true);
+    expect(mockAskDiscard).toHaveBeenCalledTimes(2);
   });
 });

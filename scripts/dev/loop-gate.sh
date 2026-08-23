@@ -96,6 +96,11 @@ if bun run verify; then pass "static checks"; else fail "static checks (verify.s
 # ---- G2  unit tests (+ coverage once configured) ----
 hr "G2  unit tests"
 if bun run test; then pass "unit tests"; else fail "unit tests"; fi
+# The e2e/capture harness self-tests live outside every workspace (they test
+# e2e/global-setup.ts and scripts/testing/capture-screenshots.sh), so
+# `turbo run test` never reaches them; without this leg they ran only from
+# inside the capture script itself.
+if bun run test:harness; then pass "harness self-tests"; else fail "harness self-tests"; fi
 
 # ---- G2b  diff coverage: every new/changed line of source must be tested ----
 hr "G2b  diff coverage (every new line is tested)"

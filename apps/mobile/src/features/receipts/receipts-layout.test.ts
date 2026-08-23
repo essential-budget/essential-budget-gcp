@@ -11,7 +11,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { ruleBody } from '@/test/stylesheet';
 
 // Vitest's jsdom transform rewrites import.meta.url to a non-file scheme, so
 // resolve from the runner's cwd (apps/mobile, or the repo root in a workspace
@@ -28,14 +29,8 @@ const tokens = readFileSync(
   'utf8',
 );
 
-function block(selector: string): string {
-  const start = scss.indexOf(`${selector} {`);
-  expect(
-    start,
-    `selector "${selector}" exists in receipts.scss`,
-  ).toBeGreaterThan(-1);
-  return scss.slice(start, scss.indexOf('}', start));
-}
+/** The first rule for `selector` (brace-balanced; throws when absent). */
+const block = (selector: string): string => ruleBody(scss, `${selector} {`);
 
 it('keeps the desktop receipt card pinned (sticky) with NO internal scrollbar (D14a)', () => {
   const receiptCard = block('> .receipt-review');
@@ -161,4 +156,49 @@ it('gives the item details dialog a full-width photo from the theme (P14)', () =
   expect(start).toBeGreaterThan(-1);
   expect(end).toBeGreaterThan(start);
   expect(scss.slice(start, end)).not.toMatch(/border-(top|bottom)/);
+});
+
+it('paints the canonical product name with the heading text colour, never the accent', () => {
+  // Presentation pass, slice 1.4: static headings leave the accent so they
+  // stop reading as links, and they take the TEXT colour (not the muted ramp,
+  // which is what the member lines beneath this heading already use). The
+  // fallback half is load-bearing - the themed token exists only under a
+  // custom theme (D-056).
+  // The top-level rule (line start), not the nested size overrides above it.
+  const b = ruleBody(scss, '\n.receipt-line-items__canonical {');
+  expect(b).toContain('var(--eb-theme-text, var(--ion-text-color))');
+  expect(b).not.toContain('--ion-color-primary');
+  expect(b).not.toContain('--ion-color-medium');
+});
+
+/**
+ * The "Added to Budget" footer of the association panel (slice 2.2, audit
+ * P1-4, confirmed on a device). jsdom applies no CSS and the defect was pure
+ * CSS: `position: sticky; bottom: 0` with a z-index lift, a leftover of the
+ * Confirm button the footer once held, so on a phone it rose into view over
+ * the receipt's fields and the Receipt Line Items heading while the page
+ * scrolled. Nothing in it is actionable; it is the split's total line and
+ * belongs in the column's flow, set off by spacing, with no separator line
+ * (the panel draws none). The wrong fixes this fails: pinning it again (with
+ * or without a z-index lift), hiding the overlap behind padding while the
+ * pin stays, or bringing back a painted bar (background, shadow, rule).
+ * Reads the one top-level rule; a re-pin through another selector would
+ * only be caught by the e2e computed-position check in tab-bar-inset.spec.
+ */
+describe('.receipt-association__footer', () => {
+  const footer = ruleBody(scss, '.receipt-association__footer {');
+
+  it('is in the flow of its column, not pinned over the content below it', () => {
+    expect(footer).not.toContain('position: sticky');
+    expect(footer).not.toContain('position: fixed');
+    expect(footer).not.toMatch(/bottom:\s*0/);
+    expect(footer).not.toContain('z-index');
+  });
+
+  it('is set off by spacing alone: no painted bar, no separator line', () => {
+    expect(footer).not.toContain('box-shadow');
+    expect(footer).not.toContain('background');
+    expect(footer).not.toContain('border');
+    expect(footer).toContain('margin-top');
+  });
 });

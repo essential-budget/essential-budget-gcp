@@ -156,7 +156,11 @@ describe('areaLevelLabel', () => {
     expect(areaLevelLabel('C', area)).toBe('Boise');
     expect(areaLevelLabel('S', area)).toBe('ID');
     expect(areaLevelLabel('N', area)).toBe('the country');
-    expect(areaLevelLabel('P', null)).toBe('the country');
+    // A served level whose field is missing still names the level, so the
+    // label never claims "the country" for a city-level number.
+    expect(areaLevelLabel('P', null)).toBe('your ZIP code');
+    expect(areaLevelLabel('C', null)).toBe('your city');
+    expect(areaLevelLabel('S', null)).toBe('your state');
   });
 });
 
@@ -334,4 +338,23 @@ describe('AreaReport', () => {
       '+4.2%',
     );
   });
+});
+
+it('says "nationwide" when the served level is the whole country, not "in the country"', async () => {
+  // The card is headed Area Prices; when no local level has data the report
+  // falls back to the national one, and the stat label must say so plainly
+  // (audit P2-12 read "PRICES IN THE COUNTRY" under "Area Prices" as a
+  // contradiction).
+  mockService.getAreaReport.mockReset().mockResolvedValue({
+    ...REPORT,
+    level: 'N',
+  });
+  mockService.getAreaSeries.mockReset().mockResolvedValue(SERIES);
+  render(<AreaReport budgetId="b1" currency="USD" />);
+  expect(await screen.findByTestId('area-summary')).toHaveTextContent(
+    'Prices nationwide',
+  );
+  expect(screen.getByTestId('area-summary')).not.toHaveTextContent(
+    'in the country',
+  );
 });

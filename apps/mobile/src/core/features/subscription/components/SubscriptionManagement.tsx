@@ -18,6 +18,7 @@ import {
   IonToast,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import {
   closeCircleOutline,
   cardOutline,
@@ -33,7 +34,7 @@ import {
   imagesOutline,
 } from 'ionicons/icons';
 import { Landmark } from 'lucide-react';
-import { PREMIUM_FEATURES } from '@my-eb-app/shared';
+import { DateUtils, PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
 import { paymentService } from '@/core/services/payment';
 import type { SubscriptionTier } from '../types';
@@ -86,6 +87,7 @@ export const getIconForFeature = (iconName: string): string | undefined => {
 };
 
 export const SubscriptionManagement: React.FC = () => {
+  const dateFormat = useDateFormatPreference();
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -229,9 +231,10 @@ export const SubscriptionManagement: React.FC = () => {
                     <h3>Next Billing Date</h3>
                     <p>
                       {status?.billing?.nextBillingDate
-                        ? new Date(
-                            status.billing.nextBillingDate,
-                          ).toLocaleDateString()
+                        ? DateUtils.formatDate(
+                            new Date(status.billing.nextBillingDate),
+                            dateFormat,
+                          )
                         : 'Not available'}
                     </p>
                   </IonLabel>
@@ -248,9 +251,10 @@ export const SubscriptionManagement: React.FC = () => {
                           user infer it from Next Billing Date. */}
                       <p>
                         {status?.billing?.nextBillingDate
-                          ? `Will cancel on ${new Date(
-                              status.billing.nextBillingDate,
-                            ).toLocaleDateString()}`
+                          ? `Will cancel on ${DateUtils.formatDate(
+                              new Date(status.billing.nextBillingDate),
+                              dateFormat,
+                            )}`
                           : 'Will cancel at period end'}
                       </p>
                     </IonLabel>

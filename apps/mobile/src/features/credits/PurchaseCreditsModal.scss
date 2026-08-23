@@ -121,7 +121,7 @@
     margin-top: 16px;
     padding-top: 16px;
     border-top: 1px solid var(--ion-color-light-shade);
-    text-align: center;
+    text-align: left;
 
     p {
       margin: 4px 0;
@@ -179,7 +179,7 @@
     background: var(--ion-color-light);
     border-radius: 12px;
     padding: 20px;
-    text-align: center;
+    text-align: left;
     margin-bottom: 16px;
 
     h3 {
@@ -202,7 +202,7 @@
   }
 
   &__info {
-    text-align: center;
+    text-align: left;
 
     p {
       margin: 0;

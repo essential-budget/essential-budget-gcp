@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES } from '@/core/features/app/Routes';
 import {
@@ -8,7 +9,6 @@ import {
   IonButton,
   IonNote,
   IonLabel,
-  useIonAlert,
 } from '@ionic/react';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -59,7 +59,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const { guardOffline, presentApiError } = useAppToast();
   const { request } = useApiRequest();
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const { budgetTrackerService, settings, canAccessPremiumFeatures } = useApp();
   const { navigate } = useNavigation();
 
@@ -374,22 +374,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (!isDirty) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [isDirty, presentAlert]);
+    return askDiscard();
+  }, [isDirty, askDiscard]);
 
   const handleClose = () => {
     // Only restore original theme if user CANCELS (not after successful save)

@@ -56,6 +56,7 @@ import {
   barChartOutline,
   documentTextOutline,
   funnelOutline,
+  receiptOutline,
 } from 'ionicons/icons';
 import { EBToolbar, type EBToolbarItem } from '@/core/components/EBToolbar';
 import { IconButton } from '@/core/components/IconButton';
@@ -774,6 +775,8 @@ const ReceiptsPage: React.FC = () => {
   // Premium with no AI credits left to finish a scan: hard-disable the button.
   // Free at cap stays tappable so the tap opens the conversion paywall.
   const scanDisabled = quota?.isPremium === true && !quota.canScan;
+  // The reason a disabled Scan shows, on the toolbar button and the empty state alike.
+  const scanDisabledTitle = scanDisabled ? OUT_OF_AI_CREDITS_NOTICE : undefined;
 
   // A free user who has exhausted their lifetime allowance sees the upgrade
   // paywall instead of the capture sheet (the conversion moment).
@@ -936,7 +939,7 @@ const ReceiptsPage: React.FC = () => {
                 <IconButton
                   ionIcon={addOutline}
                   ariaLabel="Scan receipt"
-                  title={scanDisabled ? OUT_OF_AI_CREDITS_NOTICE : undefined}
+                  title={scanDisabledTitle}
                   testId="scan-fab"
                   onClick={handleScanTap}
                   disabled={scanDisabled}
@@ -1041,10 +1044,19 @@ const ReceiptsPage: React.FC = () => {
                 : 'Snap a photo of any receipt and it files itself. Cash receipts can become real transactions on your budget.'
             }
             showToolbarTip={false}
-            userInstructions={
-              isFiltered
-                ? 'Open the filter panel and tap Clear all, or change a filter.'
-                : 'Tap the + button to scan or upload a receipt.'
+            icon={receiptOutline}
+            // The same gates as the toolbar's Scan button: a read-only viewer
+            // gets no scan entry point, and premium with no AI credits left is
+            // disabled (free at cap stays tappable: the paywall speaks).
+            action={
+              isFiltered || isReadOnly
+                ? undefined
+                : {
+                    label: 'Scan a receipt',
+                    onClick: handleScanTap,
+                    disabled: scanDisabled,
+                    title: scanDisabledTitle,
+                  }
             }
           />
         ) : (

@@ -15,6 +15,59 @@ const apiErrorHandler = new ApiErrorHandler();
 export const APP_TOAST_POSITION = 'top' as const;
 export const APP_TOAST_CSS_CLASS = 'app-toast-top-left';
 
+/**
+ * Longest toast message that stays on one line.
+ *
+ * The toast sits in the header strip beside the logo, so it gets about one
+ * line: ~337px on a Pixel 5, which is roughly 55-60 characters. Past that it
+ * wraps, and a two-line toast is taller than the 60px header, so it overhangs
+ * onto the content below (measured at CSS y=8->76 on a Pixel 5 capture).
+ */
+export const TOAST_MESSAGE_MAX = 56;
+
+/**
+ * Bound a toast message to one line, shortening the user-authored NAME rather
+ * than the sentence.
+ *
+ * Applied centrally in `present()` rather than at each call site. Doing it at
+ * the call sites meant editing four large page components that no test loads,
+ * to bound a value in one; here it is one tested function that every toast
+ * gets for free, including ones nobody has written yet.
+ *
+ * Names reach a toast quoted (`Icon set "Foo" downloaded`), and the quoted
+ * span is exactly the part the user already knows - they just typed it. The
+ * sentence around it carries the verb ("downloaded", "backup created"), which
+ * is the only part they cannot reconstruct, so that is what survives.
+ *
+ * A message with no quoted name is left whole, and so is one whose sentence
+ * alone already exceeds the line. Truncating the tail of a sentence drops the
+ * part the user cannot reconstruct: the first version of this cut the
+ * receipt-sync toast to "Your budget was built from your receipts: 2 budget
+ * lin..." and the e2e journey spec caught it. Bound the NAME, never the
+ * message (run-state decision D5); a long sentence wraps, as it did before.
+ *
+ * Schema caps names at 50 (`validation-helpers.ts:251`), so a name near that
+ * cap is what pushes a message over the line.
+ */
+export function boundToastMessage(message: string): string {
+  if (message.length <= TOAST_MESSAGE_MAX) return message;
+
+  const opened = message.indexOf('"');
+  const closed = opened === -1 ? -1 : message.lastIndexOf('"');
+  if (opened !== -1 && closed > opened + 1) {
+    const before = message.slice(0, opened + 1);
+    const name = message.slice(opened + 1, closed);
+    const after = message.slice(closed);
+    // What the name may spend once the sentence around it is paid for.
+    const budget = TOAST_MESSAGE_MAX - before.length - after.length;
+    if (budget >= 2) {
+      return `${before}${name.slice(0, budget - 1)}…${after}`;
+    }
+  }
+
+  return message;
+}
+
 // ============================================================================
 // Toast stacking
 // ============================================================================
@@ -157,6 +210,11 @@ export function useAppToast() {
 
       return presentIonToast({
         ...rest,
+        // Bounds the quoted NAME only (D5); a long sentence wraps. Applied
+        // here so every toast gets it, including ones added later.
+        ...(typeof rest.message === 'string'
+          ? { message: boundToastMessage(rest.message) }
+          : {}),
         buttons: toastButtons,
         position: APP_TOAST_POSITION,
         cssClass: `${APP_TOAST_CSS_CLASS} ${cssClass || ''}`.trim(),

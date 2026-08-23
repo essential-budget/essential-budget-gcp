@@ -145,6 +145,32 @@ it('shows only the drop zone on a desktop with no camera', () => {
   expect(screen.queryByText('Long Receipt (several photos)')).toBeNull();
 });
 
+it('keeps the drawer rows put when the camera check resolves late', () => {
+  // useHasCamera starts false on the web and flips when enumerateDevices
+  // resolves, which can be seconds later on a loaded machine. If the drawer
+  // rebuilt itself then, "Take Photo" would appear above "Upload File or PDF"
+  // and a tap already aimed at Upload would open the camera instead (seen for
+  // real: an e2e capture run tapped Upload and got the camera error screen).
+  mockUseApp.mockReturnValue({ isMobile: true });
+  mockIsNative.mockReturnValue(false);
+  mockUseHasCamera.mockReturnValue(false);
+  const p = props();
+  const { rerender } = render(<ScanReceiptMenu {...p} />);
+  expect(screen.queryByText('Take Photo')).toBeNull();
+  expect(screen.getByText('Upload File or PDF')).toBeTruthy();
+
+  // The camera check resolves while the drawer is already on screen.
+  mockUseHasCamera.mockReturnValue(true);
+  rerender(<ScanReceiptMenu {...p} />);
+  expect(screen.queryByText('Take Photo')).toBeNull();
+  expect(screen.getByText('Upload File or PDF')).toBeTruthy();
+
+  // Reopening picks up the camera options.
+  rerender(<ScanReceiptMenu {...p} isOpen={false} />);
+  rerender(<ScanReceiptMenu {...p} isOpen />);
+  expect(screen.getByText('Take Photo')).toBeTruthy();
+});
+
 it('invokes the upload handler when "Upload File or PDF" is chosen on mobile', () => {
   mockUseApp.mockReturnValue({ isMobile: true });
   mockIsNative.mockReturnValue(true);

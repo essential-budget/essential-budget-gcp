@@ -10,6 +10,8 @@ import React, { useEffect, useState } from 'react';
 import { IonBadge, IonItem, IonLabel, IonNote, IonSpinner } from '@ionic/react';
 import { chevronForwardOutline } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
+import { DateUtils } from '@my-eb-app/shared';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import { receiptApiService } from '../services/ReceiptApiService';
 import { formatCents } from '../utils/receiptMoney';
@@ -61,6 +63,7 @@ const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
   isNew = false,
   linkedTo,
 }) => {
+  const dateFormat = useDateFormatPreference();
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -116,7 +119,9 @@ const ReceiptListItem: React.FC<ReceiptListItemProps> = ({
       <IonLabel className="ion-text-wrap">
         <h2>{receipt.mer ?? 'Unknown merchant'}</h2>
         <p>
-          {receipt.dt ? new Date(receipt.dt).toLocaleDateString() : 'No date'}
+          {receipt.dt
+            ? DateUtils.formatDate(new Date(receipt.dt), dateFormat)
+            : 'No date'}
           {' · '}
           {receipt.lineCount > 0
             ? `${receipt.lineCount} items`

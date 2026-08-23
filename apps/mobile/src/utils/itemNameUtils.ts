@@ -1,3 +1,4 @@
+import { getOrdinal } from '@/core/utils/IntlUtils';
 /**
  * Utility functions for parsing and formatting item names with index numbers
  */
@@ -31,39 +32,6 @@ export function parseItemName(displayName: string): {
  */
 export function stripItemNumber(displayName: string): string {
   return parseItemName(displayName).name;
-}
-
-/**
- * Formats period days into appropriate unit (d, w, m, q, y)
- * @param days - Number of days in the period
- * @returns Formatted period string, e.g., "2w", "1m", "1q", "1y"
- */
-export function formatPeriod(days: number): string {
-  // Years (365 days, allow ±3 days tolerance)
-  const years = Math.round(days / 365);
-  if (years >= 1 && Math.abs(days - years * 365) <= 3) {
-    return `${years}y`;
-  }
-
-  // Quarters (~91 days, allow ±4 days tolerance)
-  const quarters = Math.round(days / 91);
-  if (quarters >= 1 && Math.abs(days - quarters * 91) <= 4) {
-    return `${quarters}q`;
-  }
-
-  // Months (~30 days, allow ±2 days tolerance)
-  const months = Math.round(days / 30);
-  if (months >= 1 && Math.abs(days - months * 30) <= 2) {
-    return `${months}m`;
-  }
-
-  // Weeks (exactly 7 days)
-  if (days % 7 === 0) {
-    return `${days / 7}w`;
-  }
-
-  // Default to days
-  return `${days}d`;
 }
 
 /**
@@ -101,23 +69,31 @@ export function formatPeriodLong(days: number): string {
 }
 
 /**
- * Builds badge text combining position number and period
- * @param number - Optional position number (e.g., "1", "2")
+ * The occurrence badge's words. A "#1" pill read as a rank and said nothing
+ * about what it counted (audit P2-8); the occurrence is an ordinal now.
+ * @param number - Optional occurrence number (e.g., "1", "2")
  * @param periodDays - Optional number of days in the period
- * @returns Badge text like "#1", "#1 2w", "2w", or empty string
+ * @returns Badge text like "1st", "1st 2 weeks", "2 weeks", or empty string
  */
+/** "1" -> "1st"; anything that is not a whole number is shown as given. */
+export function formatOccurrence(position: string | number): string {
+  const n = typeof position === 'number' ? position : Number(position);
+  return Number.isInteger(n) && n > 0 ? getOrdinal(n) : String(position);
+}
+
 export function formatBadgeText(number?: string, periodDays?: number): string {
   const hasPeriod = periodDays && periodDays > 1;
 
   if (number) {
+    const ordinal = formatOccurrence(number);
     if (hasPeriod) {
-      return `#${number} ${formatPeriod(periodDays)}`;
+      return `${ordinal} ${formatPeriodLong(periodDays)}`;
     }
-    return `#${number}`;
+    return ordinal;
   }
 
   if (hasPeriod) {
-    return formatPeriod(periodDays);
+    return formatPeriodLong(periodDays);
   }
 
   return '';

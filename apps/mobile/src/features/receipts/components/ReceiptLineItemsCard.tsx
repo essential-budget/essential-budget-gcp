@@ -1065,7 +1065,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       >
         <span>Product</span>
         <span className="receipt-line-items__colhead-price">Price</span>
-        <span className="receipt-line-items__colhead-ded">Ded</span>
+        <span className="receipt-line-items__colhead-ded">Deductible</span>
       </div>
       <ul className="receipt-line-items__list">
         {productGroups.map((g) => renderGroup(g, false))}

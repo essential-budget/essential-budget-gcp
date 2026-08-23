@@ -13,7 +13,7 @@ import { chevronForwardOutline, settingsOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { IconButton } from '@/core/components/IconButton';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
-import EmptyCardPlaceholder from './EmptyCardPlaceholder';
+import EmptyListMessage from '@/core/components/EmptyListMessage';
 import './HomeCard.scss';
 
 export interface HomeCardItem {
@@ -99,20 +99,34 @@ const HomeCard: React.FC<HomeCardProps> = ({
       <IonCardContent>
         <div className="card-content-wrapper">
           {hasError ? (
-            <EmptyCardPlaceholder
+            <EmptyListMessage
+              inline
+              delay={0}
+              listName={title}
               title={errorTitle ?? 'Could not load'}
-              message={errorMessage!}
-              actionLabel={onRetry ? 'Try Again' : undefined}
-              onAction={onRetry}
+              description={errorMessage!}
+              showToolbarTip={false}
+              action={
+                onRetry ? { label: 'Try again', onClick: onRetry } : undefined
+              }
+              testId="home-card-error"
             />
           ) : isLoading ? (
             <DelayedSpinner delay={200} inline />
           ) : isEmpty ? (
-            <EmptyCardPlaceholder
+            <EmptyListMessage
+              inline
+              delay={0}
+              listName={title}
               title={emptyTitle}
-              message={emptyMessage}
-              actionLabel={emptyActionLabel}
-              onAction={onEmptyAction}
+              description={emptyMessage}
+              showToolbarTip={false}
+              action={
+                emptyActionLabel && onEmptyAction
+                  ? { label: emptyActionLabel, onClick: onEmptyAction }
+                  : undefined
+              }
+              testId="home-card-empty"
             />
           ) : (
             <IonList lines="full">

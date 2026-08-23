@@ -13,9 +13,10 @@
  * handlers, and the draft state; it passes them into the card (`edit`). There
  * is NO separate "Transaction mapping" card. Below the
  * card sit the event-grouped bucket cards per budget Flow (its product lines +
- * the synthetic "Receipt taxes/fees" line + a card total), and a sticky footer
- * with the running itemized total and the not-committable reason (the page's
- * toolbar Save commits the split into event transactions).
+ * the synthetic "Receipt taxes/fees" line + a card total), and the "Added to
+ * Budget" total line with the running itemized total and the not-committable
+ * reason, in the column's flow (the page's toolbar Save commits the split into
+ * event transactions).
  *
  * Mapping picks are DRAFTS (the page edit-mode contract: nothing persists until
  * the toolbar Save): a pick lands in local draft state and the split preview

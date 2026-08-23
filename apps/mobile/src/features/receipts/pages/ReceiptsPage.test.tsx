@@ -12,6 +12,7 @@ import {
   fireEvent,
   waitFor,
   act,
+  cleanup,
 } from '@testing-library/react';
 
 const {
@@ -107,8 +108,9 @@ vi.mock('../sharing/useReceiptSharing', () => ({
 vi.mock('@/core/hooks/useApiRequest', () => ({
   useApiRequest: () => ({ request: vi.fn() }),
 }));
+const permissionState = vi.hoisted(() => ({ isReadOnly: false }));
 vi.mock('@/features/budget-tracker/hooks/useBudgetPermission', () => ({
-  useBudgetPermission: () => ({ isReadOnly: false }),
+  useBudgetPermission: () => ({ isReadOnly: permissionState.isReadOnly }),
 }));
 vi.mock('@/core/components/AppHeader/AppHeaderContext', () => ({
   useAppHeaderConfig: () => ({ setConfig: vi.fn() }),
@@ -153,7 +155,29 @@ vi.mock('@/core/components/IconButton', () => ({
   ),
 }));
 vi.mock('@/core/components/EmptyListMessage/EmptyListMessage', () => ({
-  default: () => <div data-testid="empty" />,
+  default: ({
+    action,
+  }: {
+    action?: {
+      label: string;
+      onClick: () => void;
+      disabled?: boolean;
+      title?: string;
+    };
+  }) => (
+    <div data-testid="empty">
+      {action && (
+        <button
+          data-testid="empty-action"
+          disabled={action.disabled}
+          title={action.title}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      )}
+    </div>
+  ),
 }));
 vi.mock('../components/ReceiptListItem', () => ({
   default: ({
@@ -224,6 +248,7 @@ vi.mock('@/features/credits', () => ({
     ) : null,
 }));
 vi.mock('ionicons/icons', () => ({
+  receiptOutline: 'receipt-outline',
   addOutline: 'a',
   cloudUploadOutline: 'b',
   barChartOutline: 'e',
@@ -262,6 +287,7 @@ vi.mock('@ionic/react', () => ({
 }));
 
 import ReceiptsPage from './ReceiptsPage';
+import { OUT_OF_AI_CREDITS_NOTICE } from '../utils/scanQuota';
 import { receiptApiService } from '../services/ReceiptApiService';
 
 const detailPath = (id: string) => `/tracker/budget/b1/receipts/${id}`;
@@ -315,6 +341,50 @@ it('shows the empty message only when loaded and error-free', () => {
   render(<ReceiptsPage />);
   expect(screen.getByTestId('empty')).toBeTruthy();
   expect(screen.queryByTestId('receipts-loading')).toBeNull();
+});
+
+it('the empty state offers Scan a receipt with the toolbar gates: hidden read-only, disabled out of credits', async () => {
+  receiptsState.current = { receipts: [] };
+  // Editor with credits: the action is there and enabled.
+  render(<ReceiptsPage />);
+  await act(async () => {});
+  expect(screen.getByTestId('empty-action')).not.toBeDisabled();
+  expect(screen.getByTestId('empty-action').textContent).toBe('Scan a receipt');
+  cleanup();
+
+  // Premium with no AI credits: present but disabled, like the Scan button.
+  quotaState.current = {
+    limit: null,
+    remaining: null,
+    attemptsRemaining: null,
+    isPremium: true,
+    canScan: false,
+  };
+  render(<ReceiptsPage />);
+  await act(async () => {});
+  expect(screen.getByTestId('empty-action')).toBeDisabled();
+  // ...and says why, like the toolbar button.
+  expect(screen.getByTestId('empty-action')).toHaveAttribute(
+    'title',
+    OUT_OF_AI_CREDITS_NOTICE,
+  );
+  cleanup();
+
+  // A read-only viewer of a shared budget gets no scan entry point at all.
+  quotaState.current = {
+    ...quotaState.current,
+    isPremium: false,
+    canScan: true,
+  };
+  permissionState.isReadOnly = true;
+  try {
+    render(<ReceiptsPage />);
+    await act(async () => {});
+    expect(screen.getByTestId('empty')).toBeTruthy();
+    expect(screen.queryByTestId('empty-action')).toBeNull();
+  } finally {
+    permissionState.isReadOnly = false;
+  }
 });
 
 it('pins the sync button in the toolbar with the route budget, and carries no journey card', () => {

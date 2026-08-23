@@ -58,6 +58,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import { useLocation, useParams } from 'react-router';
 import {
   IonContent,
@@ -189,12 +190,10 @@ const ReceiptDetailPage: React.FC = () => {
   const setConfig = useSetAppHeaderConfig();
   const { presentSuccess, presentError, presentInfo } = useAppToast();
   const { request, requestOrThrow } = useApiRequest();
-  const [presentAlert] = useIonAlert();
-  // The Keep / Use package name question has its OWN alert hook. `useIonAlert`
-  // silently no-ops a `present` while an alert from the same hook is still
-  // open, and the promise below settles only from the alert's handlers: on the
-  // shared hook a discard prompt left open would leave a scan's write waiting
-  // forever. Two hooks, two overlays, no way for one to swallow the other.
+  const askDiscard = useConfirmDiscard();
+  // The Keep / Use package name question is an ion-alert of its own; the
+  // discard question goes through the shared dialog above, so the two
+  // overlays can never swallow each other.
   const [presentNameAlert] = useIonAlert();
   const { scanBarcodes, canScan } = useReceiptCapture();
 
@@ -361,22 +360,8 @@ const ReceiptDetailPage: React.FC = () => {
   // nothing to lose or the user confirms the discard.
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (!hasUnsavedChanges) return true;
-    return new Promise<boolean>((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [hasUnsavedChanges, presentAlert]);
+    return askDiscard();
+  }, [hasUnsavedChanges, askDiscard]);
 
   // The toolbar undo arrow: throw away un-saved edits (fields re-seed from the
   // loaded row, the split drops un-posted re-targets/selection) and leave edit

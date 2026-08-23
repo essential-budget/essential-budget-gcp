@@ -34,8 +34,10 @@ export const ForecastPeriodButton: React.FC<ForecastPeriodButtonProps> = ({
     budgetTrackerService.setForecastYears(years);
   };
 
+  // The full label ("1 Year"), not the "1Y" glyph: a cryptic abbreviation in
+  // visible UI (audit P2-8). The menu lists the same labels.
   const label =
-    FORECAST_OPTIONS.find((o) => o.years === forecastYears)?.shortLabel || '1Y';
+    FORECAST_OPTIONS.find((o) => o.years === forecastYears)?.label || '1 Year';
 
   return (
     <>

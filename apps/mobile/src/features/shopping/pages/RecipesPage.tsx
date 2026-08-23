@@ -62,6 +62,7 @@ import type {
   RecipeIngredientInput,
   UpdateRecipe,
 } from '@my-eb-app/shared/schemas/budget-tracker';
+import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { useRecipes } from '@/features/recipes/hooks/useRecipes';
 import { recipeApiService } from '@/features/recipes/services/RecipeApiService';
 import RecipeEditor from '../components/RecipeEditor';
@@ -386,35 +387,40 @@ const RecipesPage: React.FC = () => {
             )}
 
             {shown.length === 0 ? (
-              <div className="shopping-empty">
-                {searchHits ? (
-                  <IonText color="medium">
-                    <p>No recipes match your search.</p>
-                  </IonText>
-                ) : segment === 'archived' ? (
-                  <IonText color="medium">
-                    <p>No archived recipes.</p>
-                  </IonText>
-                ) : (
-                  <>
-                    <IonIcon
-                      icon={restaurantOutline}
-                      className="shopping-empty__icon"
-                    />
-                    <h2>No recipes yet</h2>
-                    <IonText color="medium">
-                      <p>
-                        Save a meal as a recipe and see what it costs to make at
-                        your prices. Turn any recipe into a priced list in one
-                        tap.
-                      </p>
-                    </IonText>
-                    <IonButton onClick={() => setCreating(true)}>
-                      Create your first recipe
-                    </IonButton>
-                  </>
-                )}
-              </div>
+              searchHits ? (
+                <EmptyListMessage
+                  inline
+                  delay={0}
+                  listName="Recipes"
+                  title="No recipes match your search."
+                  showToolbarTip={false}
+                  testId="recipes-empty"
+                />
+              ) : segment === 'archived' ? (
+                <EmptyListMessage
+                  inline
+                  delay={0}
+                  listName="Recipes"
+                  title="No archived recipes."
+                  showToolbarTip={false}
+                  testId="recipes-empty"
+                />
+              ) : (
+                <EmptyListMessage
+                  inline
+                  delay={0}
+                  listName="Recipes"
+                  title="No recipes yet"
+                  description="Save a meal as a recipe and see what it costs to make at your prices. Turn any recipe into a priced list in one tap."
+                  showToolbarTip={false}
+                  icon={restaurantOutline}
+                  action={{
+                    label: 'Create your first recipe',
+                    onClick: () => setCreating(true),
+                  }}
+                  testId="recipes-empty"
+                />
+              )
             ) : (
               <IonList className="eb-lined-list">
                 {shown.map((r) => recipeRow(r, !r.arch))}

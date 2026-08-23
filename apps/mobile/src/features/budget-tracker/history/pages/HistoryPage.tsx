@@ -8,7 +8,7 @@ import React, {
 import { IonContent, IonList, IonItem, IonLabel } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useVisibilityGate } from '@/core/hooks/useVisibilityGate';
-import { checkmarkOutline } from 'ionicons/icons';
+import { checkmarkOutline, timeOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
 import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
@@ -524,6 +524,7 @@ const HistoryPage: React.FC = () => {
           {/* Empty state message */}
           {isEmpty && (
             <EmptyListMessage
+              icon={timeOutline}
               listName={
                 searchQuery.trim()
                   ? 'Results'

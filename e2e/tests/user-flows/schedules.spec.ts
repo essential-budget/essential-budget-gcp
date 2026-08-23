@@ -87,13 +87,13 @@ function daysFromNowIso(days: number): string {
 }
 
 /**
- * Row matcher for the Nth occurrence of an item. The #N suffix renders as
- * a separate badge node, so the row's textContent reads "Item#2" with no
- * space; plain-string hasText can never match it. The (?!\d) guard stops
- * #1 from matching #10.
+ * Row matcher for the Nth occurrence of an item. The occurrence renders as
+ * a separate ordinal badge node ("2nd"), so the row's textContent reads
+ * "Item2nd" with no space; plain-string hasText can never match it. The
+ * suffix guard stops "1st" from matching "10th".
  */
 function occurrence(itemName: string, n: number): RegExp {
-  return new RegExp(`${itemName}\\s*#${n}(?!\\d)`);
+  return new RegExp(`${itemName}\\s*${n}(?:st|nd|rd|th)(?!\\d)`);
 }
 
 // Serial + dedicated budget: see planner-resolve.spec.ts.

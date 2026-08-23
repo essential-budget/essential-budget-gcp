@@ -1532,3 +1532,15 @@ it('marks no row in edit mode: scanning is a read-mode act (D.5, B16)', () => {
   renderCard({ edit: makeEdit(), scanHintLineNos: HINTED });
   expect(screen.queryByTestId('scan-hint')).toBeNull();
 });
+
+it('spells the deductible column head out instead of the DED glyph', () => {
+  // A cryptic three-letter column head in visible UI (audit P2-8); the
+  // summary line already says "Deductible", and so does the head now.
+  renderCard();
+  expect(screen.getByTestId('line-items-colhead')).toHaveTextContent(
+    'Deductible',
+  );
+  expect(screen.getByTestId('line-items-colhead')).not.toHaveTextContent(
+    /\bDed\b/,
+  );
+});

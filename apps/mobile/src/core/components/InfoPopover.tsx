@@ -96,7 +96,16 @@ const InfoPopover: React.FC<InfoPopoverProps> = ({
           ariaLabel="More information"
           className="info-popover-button"
           onMouseDown={(e) => e.preventDefault()}
-          iconStyle={{ fontSize: `${scaledIconSize}px` }}
+          // Explicit accent, NOT inherited. This trigger is tappable, and the
+          // accent is what says so. It used to inherit whatever its parent
+          // painted, which meant moving FieldLabel's text off the accent (so
+          // labels stopped reading as links) silently demoted every info
+          // circle beside them to the same muted grey - taking the affordance
+          // off a control while fixing the colour of static text next to it.
+          iconStyle={{
+            fontSize: `${scaledIconSize}px`,
+            color: 'var(--ion-color-primary)',
+          }}
           style={{
             height: `${scaledButtonSize}px`,
             width: `${scaledButtonSize}px`,

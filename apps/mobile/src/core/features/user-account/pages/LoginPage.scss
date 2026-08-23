@@ -466,15 +466,31 @@
     color: #2d3748 !important;
   }
 
+  // The login screen deliberately suspends the user's custom theme so signed-out
+  // branding stays consistent, which also means these colours never pass through
+  // `ensureContrastOnSurfaces`. Nothing enforces them, and the LIGHT half was the
+  // worst text contrast in the app: measured on the shipped pixels, the tagline
+  // ran 2.04:1 and this subhead 2.11:1 against the near-white card, where text
+  // needs 4.5:1. Dark was always fine (5.85:1 / 9.34:1) because a mid-tone on
+  // near-black has headroom that the same colour on white does not.
+  //
+  // Values below are measured against the card at #fdfdfe, not picked by eye.
   &__subtitle {
-    // Light theme: gray text
-    color: #718096 !important;
+    // 5.35:1 on the light card (was #718096, 3.95:1 - under AA for 17.6px text)
+    color: #5a6b82 !important;
   }
 
   &__tagline {
-    // Light theme: light gray text
-    color: #a0aec0 !important;
+    // 5.35:1 on the light card (was #a0aec0, 2.22:1)
+    color: #5a6b82 !important;
   }
+
+  // The PLAN / ADAPT / RELAX line. `--navy-light` is already a brand token
+  // (:root, top of this file) and measures 5.08:1 on the light card; the dark
+  // scope keeps #8AB4F8, which measures 6.24:1 on the navy hero and would drop
+  // to 2.07:1 here. One value cannot serve both, which is why this moved out of
+  // a hardcoded prop in LoginPage.tsx and into the palette that owns it.
+  --features-list-color: var(--navy-light);
 
   &__body {
     // Light theme: dark text on white card
@@ -515,8 +531,11 @@
   }
 
   &__divider {
-    // Light theme: light gray
-    color: #a0aec0 !important;
+    // The "SIGN IN" label. 5.35:1 on the light card (was #a0aec0, 2.22:1).
+    // Not in the audit: it was found by the contrast test in this slice, which
+    // checks every literal hex in this scope rather than the two that were
+    // reported.
+    color: #5a6b82 !important;
 
     &::before,
     &::after {
@@ -567,6 +586,10 @@
 // Dark theme overrides (when using dark palette class)
 .ion-palette-dark {
   .login-page {
+    // 6.24:1 on the navy hero. The light scope uses --navy-light instead,
+    // which would be 2.54:1 here.
+    --features-list-color: #8ab4f8;
+
     &__content {
       // Dark theme: dark navy background
       --background: linear-gradient(

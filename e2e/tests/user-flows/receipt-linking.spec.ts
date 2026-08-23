@@ -16,6 +16,7 @@ import { resolve } from 'path';
 import { test, expect, getFirebaseAuthData } from '../../fixtures/auth.fixture';
 import { RECEIPTS_BUDGET_ID, TEST_USER } from '../../fixtures/test-users';
 import { E2E_BACKEND_URL } from '../../fixtures/test-env';
+import { openScanFileChooser } from '../../utils/test-helpers';
 
 const WALMART_ITEM_ID = 'd0000000-0000-4000-8000-00000000000c';
 
@@ -31,12 +32,7 @@ async function uploadFixture(
       response.url().endsWith('/receipts') &&
       response.request().method() === 'POST',
   );
-  await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-  const chooser = authedPage.waitForEvent('filechooser');
-  await authedPage
-    .locator('[data-testid="scan-upload-dropzone"]:visible')
-    .click();
-  await (await chooser).setFiles(fixturePath);
+  await (await openScanFileChooser(authedPage)).setFiles(fixturePath);
   const response = await uploadResponse;
   expect(response.status()).toBe(201);
   return (await response.json()).receipt.id as string;

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import EmptyListMessage from '@/core/components/EmptyListMessage';
 import {
   IonInput,
   IonSelect,
@@ -911,11 +912,14 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                       <p>Loading shares...</p>
                     </div>
                   ) : !isAddingShare && shares.length === 0 ? (
-                    <div className="empty-state">
-                      <IonNote>
-                        No one else has access to this budget yet.
-                      </IonNote>
-                    </div>
+                    <EmptyListMessage
+                      inline
+                      delay={0}
+                      listName="Members"
+                      title="No one else has access to this budget yet."
+                      showToolbarTip={false}
+                      testId="sharing-empty"
+                    />
                   ) : (
                     <div className="shares-list">
                       {/* Inline add row */}

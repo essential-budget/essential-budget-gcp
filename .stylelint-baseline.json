@@ -1,0 +1,777 @@
+{
+  "apps/mobile/src/core/components/AiPigLoader.scss": [
+    ".ai-pig-loader__message"
+  ],
+  "apps/mobile/src/core/components/AppHeader/AppHeader.scss": [
+    ".app-header-toolbar .title-wrapper > .context-action-button ion-icon",
+    ".app-header-toolbar .title-wrapper > .context-action-link",
+    ".app-header-toolbar @media (max-width: 380px) .app-title",
+    ".app-header-toolbar @media (max-width: 380px) .budget-name.mobile-only .budget-chip"
+  ],
+  "apps/mobile/src/core/components/CheckboxSelector/CheckboxSelector.scss": [
+    ".checkbox-selector .checkbox-label"
+  ],
+  "apps/mobile/src/core/components/ColorPicker/ColorPicker.scss": [
+    ".color-group-item .expand-icon",
+    ".color-picker .color-picker-name"
+  ],
+  "apps/mobile/src/core/components/CustomDialog/CustomDialog.scss": [
+    ".custom-dialog .dialog-title &__icon",
+    ".custom-dialog .dialog-title &__text",
+    "@media (max-width: 768px) .custom-dialog .dialog-body .warning-icon",
+    "@media (max-width: 768px) .custom-dialog .dialog-title &__icon",
+    "@media (max-width: 768px) .custom-dialog .dialog-title &__text"
+  ],
+  "apps/mobile/src/core/components/DataGrid/DataGrid.scss": [
+    ".custom-grid-theme",
+    ".custom-grid-theme .account-balance-header-content .account-name",
+    ".custom-grid-theme .ag-cell",
+    ".custom-grid-theme .ag-cell.header-cell .group-header &.mobile-header .mobile-stats-trigger",
+    ".custom-grid-theme .ag-cell.header-cell .group-header .group-stats",
+    ".custom-grid-theme .ag-cell.header-cell .group-header .group-title",
+    ".custom-grid-theme .ag-cell.icon-cell .item-cell .drag-handle svg, ion-icon",
+    ".custom-grid-theme .ag-cell.row-header-cell",
+    ".custom-grid-theme .ag-header .ag-header-viewport .ag-header-container .ag-header-row .ag-header-cell &.account-balance-header .account-balance-header-content .account-balance",
+    ".custom-grid-theme .ag-header-cell .ag-sort-indicator-container .ag-icon-asc::after",
+    ".custom-grid-theme .ag-header-cell .ag-sort-indicator-container .ag-icon-desc::after",
+    ".custom-grid-theme .ag-header-cell-text",
+    ".custom-grid-theme .ag-root-wrapper",
+    ".custom-grid-theme .pinned-actions-header .pin-icon",
+    ".custom-grid-theme .popover-stat",
+    ".planner-badge"
+  ],
+  "apps/mobile/src/core/components/DataGrid/GridSettingsDialog.scss": [
+    ".grid-settings-dialog ion-item > ion-icon[slot='start']",
+    ".grid-settings-dialog ion-list-header"
+  ],
+  "apps/mobile/src/core/components/DatePicker/DatePicker.scss": [
+    ".date-picker-clear"
+  ],
+  "apps/mobile/src/core/components/EBToolbar/EBToolbar.scss": [
+    ".eb-toolbar-overflow-modal ion-item .forecast-period-button .forecast-period-label",
+    ".eb-toolbar-text-button",
+    ".eb-toolbar-text-button .eb-icon",
+    ".eb-toolbar-title"
+  ],
+  "apps/mobile/src/core/components/EmptyListMessage/EmptyListMessage.scss": [
+    ".empty-list-message & .description",
+    ".empty-list-message & .icon-sample",
+    ".empty-list-message &__icon"
+  ],
+  "apps/mobile/src/core/components/FeaturesList.scss": [
+    ".features-list &__item &::marker",
+    ".features-list &__item strong",
+    ".features-list--inline"
+  ],
+  "apps/mobile/src/core/components/ForecastPeriodButton/ForecastPeriodButton.scss": [
+    ".forecast-period-button .forecast-period-label"
+  ],
+  "apps/mobile/src/core/components/IconPicker/IconPicker.scss": [
+    ".icon-picker .custom-icons-container .create-custom-icon-btn",
+    ".icon-picker .custom-icons-container .create-custom-icon-btn ion-icon",
+    ".icon-picker .custom-icons-container .custom-icons-empty .empty-icon",
+    ".icon-picker .custom-icons-container .custom-icons-empty p",
+    ".icon-picker .custom-icons-container .selected-icon-name",
+    ".icon-picker .icon-picker-preview .icon-picker-name"
+  ],
+  "apps/mobile/src/core/components/InfoPopover.css": [
+    ".info-popover-floating .info-popover-close-button ion-icon"
+  ],
+  "apps/mobile/src/core/components/InstallAppModal/InstallAppModal.scss": [
+    ".install-app-modal .inline-icon",
+    ".install-app-modal .install-prompt .install-note",
+    ".install-app-modal .instructions h3",
+    ".install-app-modal .step-number"
+  ],
+  "apps/mobile/src/core/components/OfflineMessage.scss": [
+    ".offline-message &__icon",
+    ".offline-message &__title"
+  ],
+  "apps/mobile/src/core/components/SelectionModal/SelectionModal.scss": [
+    ".selection-modal .selection-modal__add-button",
+    ".selection-modal .selection-modal__checkmark",
+    ".selection-modal .selection-modal__icon",
+    ".selection-modal .selection-modal__item h2",
+    ".selection-modal .selection-modal__item p"
+  ],
+  "apps/mobile/src/core/components/SortableTree/Item/Item.module.scss": [
+    ".Item"
+  ],
+  "apps/mobile/src/core/components/SortableTree/SortableTree.scss": [
+    ".sortable-tree-wrapper .sortable-tree-header .sortable-tree-header-text"
+  ],
+  "apps/mobile/src/core/components/SortableTree/TreeItem/TreeItem.scss": [
+    ".tree-wrapper .count"
+  ],
+  "apps/mobile/src/core/components/StaleDataIndicator/StaleDataIndicator.scss": [
+    ".stale-data-indicator"
+  ],
+  "apps/mobile/src/core/components/StandardModalLayout.scss": [
+    ".standard-modal-layout .eb-toolbar .eb-toolbar-title, .eb-toolbar ion-title",
+    ".standard-modal-layout ion-content",
+    ".standard-modal-layout ion-item, ion-label, ion-input, ion-textarea, ion-select",
+    ".standard-modal-layout.readable-fonts .eb-toolbar .eb-toolbar-title, .eb-toolbar ion-title",
+    ".standard-modal-layout.readable-fonts ion-content, ion-item, ion-label, ion-input, ion-textarea, ion-select"
+  ],
+  "apps/mobile/src/core/components/ToolbarOverflow/ToolbarOverflow.scss": [
+    ".toolbar-overflow",
+    ".toolbar-overflow .toolbar-overflow-button ion-icon",
+    ".toolbar-overflow .toolbar-overflow-trigger ion-icon",
+    ".toolbar-overflow-popover",
+    ".toolbar-overflow-popover ion-item",
+    ".toolbar-overflow-popover ion-item ion-icon",
+    ".toolbar-overflow-popover ion-item ion-label"
+  ],
+  "apps/mobile/src/core/components/UGCConsentContent/UGCConsentContent.scss": [
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') .#{$prefix}__accept-button",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') .#{$prefix}__body .#{$prefix}__disclaimer",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') .#{$prefix}__body .#{$prefix}__notice ion-icon",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') .#{$prefix}__body .#{$prefix}__notice p",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') .#{$prefix}__body .#{$prefix}__terms",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') .#{$prefix}__header .#{$prefix}__icon-container .#{$prefix}__icon",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') .#{$prefix}__header h2",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') @media (max-width: 480px) .#{$prefix}__body .#{$prefix}__notice p",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') @media (max-width: 480px) .#{$prefix}__body p",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') @media (max-width: 480px) .#{$prefix}__header .#{$prefix}__icon-container .#{$prefix}__icon",
+    "@mixin ugc-consent-content($prefix: 'ugc-consent') @media (max-width: 480px) .#{$prefix}__header h2"
+  ],
+  "apps/mobile/src/core/components/VersionConflictModal.scss": [
+    ".version-conflict-modal &__icon",
+    ".version-conflict-modal &__preview-content",
+    ".version-conflict-modal &__preview-label",
+    ".version-conflict-modal &__title"
+  ],
+  "apps/mobile/src/core/contexts/FullscreenOverlay.scss": [
+    ".fullscreen-overlay-close-button ion-icon"
+  ],
+  "apps/mobile/src/core/features/about/pages/AboutPage.scss": [
+    ".about-page .app-info p",
+    ".about-page .section-header .eb-icon",
+    ".about-page ion-item .eb-icon[slot='start']"
+  ],
+  "apps/mobile/src/core/features/app/components/HamburgerMenu.scss": [
+    ".popover-menu-content .user-profile-header .user-info p.user-email",
+    ".popover-menu-content .user-profile-header .user-info p.username",
+    ".popover-menu-content .version-item .version-label",
+    ".popover-menu-content ion-item ion-icon[slot='start']"
+  ],
+  "apps/mobile/src/core/features/home/components/MysteryFeatureCard.scss": [
+    ".mystery-feature-card .mystery-content .mystery-icon-container .mystery-icon",
+    ".mystery-feature-card .mystery-content .progress-section .progress-text",
+    "@media (max-width: 768px) .mystery-feature-card .mystery-content .mystery-icon-container .mystery-icon",
+    "@media (max-width: 768px) .mystery-feature-card .mystery-content .mystery-subtitle",
+    "@media (max-width: 768px) .mystery-feature-card .mystery-content .mystery-title"
+  ],
+  "apps/mobile/src/core/features/home/pages/HomePage.scss": [
+    ".home-page .home-cards-grid .home-card ion-card-header ion-card-title .card-header-icon",
+    ".home-page .home-cards-grid .home-card ion-card-header ion-card-title .card-title-badge"
+  ],
+  "apps/mobile/src/core/features/notifications/components/BillReminderDiscoveryCard.scss": [
+    ".bill-reminder-discovery-card .discovery-card-icon",
+    ".bill-reminder-discovery-card .discovery-card-text h3",
+    ".bill-reminder-discovery-card .discovery-card-text p"
+  ],
+  "apps/mobile/src/core/features/notifications/components/FlagBudgetDialog.scss": [
+    ".flag-budget-dialog ion-header ion-toolbar ion-title .title-icon",
+    ".flag-budget-dialog ion-list ion-item ion-label"
+  ],
+  "apps/mobile/src/core/features/notifications/components/NotificationActions.scss": [
+    ".app-update-actions ion-button",
+    ".app-update-actions ion-button .update-icon",
+    ".invite-actions .invite-actions-block",
+    ".invite-actions .invite-actions-block ion-icon",
+    ".invite-actions .invite-actions-primary ion-button",
+    ".notification-actioned",
+    ".notification-actioned ion-icon"
+  ],
+  "apps/mobile/src/core/features/notifications/components/NotificationBillBreakdown.scss": [
+    ".bill-digest .bill-digest-group .bill-digest-group-header .bill-digest-budget-name",
+    ".bill-digest .bill-digest-group .bill-digest-group-header .bill-digest-budget-total",
+    ".bill-digest .bill-digest-list .bill-digest-row .bill-digest-amount",
+    ".bill-digest .bill-digest-list .bill-digest-row .bill-digest-due",
+    ".bill-digest .bill-digest-list .bill-digest-row .bill-digest-name",
+    ".bill-digest.bill-digest--detail .bill-digest-group .bill-digest-group-header .bill-digest-budget-name",
+    ".bill-digest.bill-digest--detail .bill-digest-group .bill-digest-group-header .bill-digest-budget-total",
+    ".bill-digest.bill-digest--detail .bill-digest-list .bill-digest-row .bill-digest-amount",
+    ".bill-digest.bill-digest--detail .bill-digest-list .bill-digest-row .bill-digest-due",
+    ".bill-digest.bill-digest--detail .bill-digest-list .bill-digest-row .bill-digest-name"
+  ],
+  "apps/mobile/src/core/features/notifications/components/NotificationPanel.scss": [
+    ".notification-item .notification-content .bill-digest-inline .bill-digest-toggle",
+    ".notification-item .notification-content .notification-time",
+    ".notification-item .notification-content .notification-time ion-icon",
+    ".notification-item .notification-icon",
+    ".notification-panel-content .bulk-invite-actions ion-button",
+    ".notification-panel-content .mark-all-read-container .mark-all-read-button",
+    ".notification-panel-content .notification-list ion-item-divider",
+    ".notification-panel-content .notification-loading, .notification-empty ion-icon",
+    ".notification-panel-content .notification-loading, .notification-empty p"
+  ],
+  "apps/mobile/src/core/features/notifications/components/NotificationSettingsModal.scss": [
+    "ion-modal.notification-settings-modal .notification-blocked-callout ion-icon[slot='start']",
+    "ion-modal.notification-settings-modal ion-content, ion-item, ion-label, ion-select"
+  ],
+  "apps/mobile/src/core/features/notifications/pages/NotificationsPage.scss": [
+    ".notifications-page-content .bulk-invite-actions ion-button",
+    ".notifications-page-content .notification-detail &.notification-detail--empty ion-icon",
+    ".notifications-page-content .notification-detail &.notification-detail--empty p",
+    ".notifications-page-content .notification-detail .notification-detail-icon",
+    ".notifications-page-content .notification-list ion-item-divider",
+    ".notifications-page-content .notification-list-item .notification-list-item-content .notification-list-item-time",
+    ".notifications-page-content .notification-list-item .notification-list-item-content .notification-list-item-title",
+    ".notifications-page-content .notification-list-item .notification-list-item-icon",
+    ".notifications-page-content .notification-loading, .notification-empty h3",
+    ".notifications-page-content .notification-loading, .notification-empty p",
+    ".notifications-page-content .notifications-page-header .header-info .unread-count",
+    ".notifications-page-content .notifications-page-header .mark-all-read-button"
+  ],
+  "apps/mobile/src/core/features/onboarding/components/WelcomeModal.scss": [
+    ".welcome-modal &__browse-link",
+    ".welcome-modal &__choice-badge",
+    ".welcome-modal &__choice-card h3",
+    ".welcome-modal &__choice-icon",
+    ".welcome-modal &__error ion-text",
+    ".welcome-modal &__hero-icon",
+    ".welcome-modal &__section-title",
+    ".welcome-modal &__selection-label",
+    ".welcome-modal &__subtitle",
+    ".welcome-modal &__success-icon",
+    ".welcome-modal &__success-list li",
+    ".welcome-modal &__theme-check",
+    ".welcome-modal &__tip",
+    ".welcome-modal &__title"
+  ],
+  "apps/mobile/src/core/features/subscription/components/CreditsDisplay.scss": [
+    ".credits-display &--card .credits-display__icon ion-icon",
+    ".credits-display &--card .credits-display__label",
+    ".credits-display &__icon ion-icon",
+    ".credits-display &__label"
+  ],
+  "apps/mobile/src/core/features/subscription/components/SubscribeToPremiumModal.scss": [
+    ".subscribe-modal &__benefit-header",
+    ".subscribe-modal &__benefit-header ion-icon",
+    ".subscribe-modal &__benefits h3",
+    ".subscribe-modal &__bonus ion-icon",
+    ".subscribe-modal &__info p",
+    ".subscribe-modal &__price-amount",
+    ".subscribe-modal &__price-period",
+    ".subscribe-modal &__secure",
+    ".subscribe-modal &__secure ion-icon",
+    ".subscribe-modal &__tagline",
+    ".subscribe-success &__benefits h3",
+    ".subscribe-success &__benefits li ion-icon",
+    ".subscribe-success &__benefits li span",
+    ".subscribe-success &__bonus-icon",
+    ".subscribe-success &__celebration h2",
+    ".subscribe-success &__cta h3",
+    ".subscribe-success &__icon",
+    ".subscribe-success &__subtitle"
+  ],
+  "apps/mobile/src/core/features/subscription/components/SubscriptionManagement.scss": [
+    ".subscription-management .purchase-card p",
+    ".subscription-management ion-badge",
+    ".subscription-management-compact ion-badge",
+    "@media (max-width: 480px) .subscription-management .actions-card ion-card-header ion-card-title"
+  ],
+  "apps/mobile/src/core/features/subscription/components/SubscriptionView.scss": [
+    ".subscription-view &__icon",
+    ".subscription-view &__title"
+  ],
+  "apps/mobile/src/core/features/user-account/components/AppleSignInButton/AppleSignInButton.scss": [
+    ".apple-signin-btn &.button-large .apple-signin-btn__text",
+    ".apple-signin-btn &__text"
+  ],
+  "apps/mobile/src/core/features/user-account/components/GoogleSignInButton/GoogleSignInButton.scss": [
+    ".google-signin-fallback &__text"
+  ],
+  "apps/mobile/src/core/features/user-account/components/ProfileEditModal.scss": [
+    ".profile-edit-modal &__available",
+    ".profile-edit-modal &__avatar-image ion-icon",
+    ".profile-edit-modal &__cropper-controls ion-label",
+    ".profile-edit-modal &__hint",
+    ".profile-edit-modal &__nested-item h3",
+    ".profile-edit-modal &__nested-item p"
+  ],
+  "apps/mobile/src/core/features/user-account/pages/AccountPage.scss": [
+    ".account-page ion-item ion-label p",
+    ".warning-alert .warning-icon"
+  ],
+  "apps/mobile/src/core/features/user-account/pages/LoginPage.scss": [
+    ".login-page &__desktop-features @media (min-width: 1024px) .feature-list .feature-item",
+    ".login-page &__desktop-features @media (min-width: 1024px) .feature-list .feature-item ion-icon",
+    ".login-page &__divider",
+    ".login-page &__divider @media (min-width: 1024px)",
+    ".login-page &__feature-item ion-icon",
+    ".login-page &__google-button",
+    ".login-page &__google-button @media (min-width: 1024px)",
+    ".login-page &__subtitle",
+    ".login-page &__subtitle @media (min-width: 1024px)",
+    ".login-page &__subtitle @media (min-width: 768px)",
+    "@media (max-width: 480px) .login-page &__subtitle",
+    "@media (max-width: 480px) .login-page &__title"
+  ],
+  "apps/mobile/src/core/features/user-settings/pages/UserSettingsPage.scss": [
+    ".blocked-users-list .blocked-user-info h2",
+    ".blocked-users-list .blocked-user-info p",
+    ".blocked-users-list .unblock-button",
+    ".count-badge",
+    ".section-description",
+    ".section-header ion-icon, .eb-icon",
+    ".settings-toc button",
+    ".settings-toc button ion-icon, .eb-icon"
+  ],
+  "apps/mobile/src/features/ai/transaction-analysis/components/CompareBudgetResults.scss": [
+    ".compare-budget-action-stack ion-button",
+    ".compare-budget-empty h3",
+    ".compare-budget-summary p"
+  ],
+  "apps/mobile/src/features/ai/transaction-analysis/styles/AIBudgetCreationView.scss": [
+    ".ai-budget-creation-view .page-header h1",
+    ".ai-budget-creation-view .page-header p",
+    ".ai-budget-creation-view .premium-feature .feature-list li ion-icon",
+    ".ai-budget-creation-view .premium-feature h2"
+  ],
+  "apps/mobile/src/features/ai/transaction-analysis/styles/TransactionImport.scss": [
+    ".transaction-import .source-list .note",
+    ".transaction-import .success-message ion-icon",
+    ".transaction-import .transaction-textarea, .ai-response-textarea",
+    ".transaction-import .validation-feedback h4",
+    ".transaction-import ion-card ion-card-title"
+  ],
+  "apps/mobile/src/features/budget-tracker/budgets-mgmt/components/BudgetCreateDialog.scss": [
+    ".budget-create-dialog-content .manual-mode-content ion-item ion-icon[slot='start']",
+    ".budget-create-dialog-content .manual-mode-content ion-item ion-note",
+    ".budget-create-dialog-content .manual-mode-content ion-item ion-note ion-icon",
+    ".budget-create-dialog-content .receipts-mode-content &__intro",
+    ".budget-create-dialog-content .receipts-mode-content &__notice"
+  ],
+  "apps/mobile/src/features/budget-tracker/budgets-mgmt/components/BudgetEditModal.scss": [
+    ".budget-edit-modal-content ion-item ion-icon[slot='start']",
+    ".budget-edit-modal-content ion-item ion-note",
+    ".budget-edit-modal-content ion-item ion-note ion-icon",
+    ".budget-sharing-modal .autosave-indicator",
+    ".budget-sharing-modal .icon-button-hover ion-icon",
+    ".budget-sharing-modal .leave-budget-section .leave-budget-note",
+    ".budget-sharing-modal .public-toggle-row, .public-link-row .public-link-text",
+    ".budget-sharing-modal .public-toggle-row, .public-link-row ion-icon",
+    ".budget-sharing-modal .section-title",
+    ".budget-sharing-modal .share-count-badge",
+    ".budget-sharing-modal .share-row &.add-share-row .add-share-email-input",
+    ".budget-sharing-modal .share-row .share-action-btn ion-icon",
+    ".budget-sharing-modal .share-row .share-delete-btn ion-icon.lucide-icon",
+    ".budget-sharing-modal .share-row .share-status ion-icon",
+    ".budget-sharing-modal .share-row .share-user-info h3",
+    ".budget-sharing-modal .share-row .share-user-info ion-note",
+    ".budget-sharing-modal @media (max-width: 480px) .section-title",
+    ".budget-sharing-modal @media (max-width: 480px) .share-row .share-actions .permission-select",
+    ".budget-sharing-modal @media (max-width: 480px) .share-row .share-user-info h3",
+    ".budget-sharing-modal @media (max-width: 480px) .share-row .share-user-info ion-note",
+    ".budget-sharing-modal @media (max-width: 768px) .share-row .share-status .pending-badge",
+    ".budget-sharing-modal @media (max-width: 768px) .share-row .share-user-info h3",
+    ".budget-sharing-modal @media (max-width: 768px) .share-row .share-user-info ion-note"
+  ],
+  "apps/mobile/src/features/budget-tracker/budgets-mgmt/components/IconGapDialog.scss": [
+    ".icon-gap-dialog-content .gap-warning .warning-text h3",
+    ".icon-gap-dialog-content .gap-warning > ion-icon",
+    ".icon-gap-dialog-content .missing-icon-item .icon-status ion-icon",
+    ".icon-gap-dialog-content .missing-icon-item ion-button",
+    ".icon-gap-dialog-content .missing-icon-item ion-button ion-icon",
+    ".icon-gap-dialog-content .missing-icon-item ion-label h2",
+    ".icon-gap-dialog-content .missing-icon-item ion-label p"
+  ],
+  "apps/mobile/src/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer.scss": [
+    ".share-details-limited, .share-details-empty",
+    ".share-details-popover ion-content ion-item",
+    ".share-details-shared-by",
+    ".share-details-subtitle",
+    ".share-user-email"
+  ],
+  "apps/mobile/src/features/budget-tracker/budgets-mgmt/components/TabsContainer.scss": [
+    ".budget-load-error h2"
+  ],
+  "apps/mobile/src/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView.scss": [
+    ".public-budget-error h2",
+    ".public-budget-error ion-icon",
+    ".public-budget-loading ion-spinner",
+    ".public-budget-loading p",
+    ".public-budget-view .ai-badge",
+    ".public-budget-view .ai-badge ion-icon",
+    ".public-budget-view .already-added-section .success-indicator ion-icon",
+    ".public-budget-view .already-added-section .success-indicator span",
+    ".public-budget-view .budget-icon-container .budget-icon",
+    ".public-budget-view .budget-metadata .metadata-item",
+    ".public-budget-view .budget-metadata .metadata-item ion-icon",
+    ".public-budget-view .inline-report-form .report-header .report-icon",
+    ".public-budget-view .inline-report-form .report-header h2",
+    ".public-budget-view .inline-report-form .report-prompt",
+    ".public-budget-view .inline-report-form ion-list ion-item",
+    ".public-budget-view .owner-section .owner-indicator ion-icon",
+    ".public-budget-view .owner-section .owner-indicator span",
+    ".public-budget-view .public-badge",
+    ".public-budget-view .public-badge ion-icon",
+    ".public-budget-view .report-button",
+    ".public-budget-view .report-button ion-icon",
+    "@media (max-width: 320px) .public-budget-view .budget-icon-container .budget-icon",
+    "@media (max-width: 320px) .public-budget-view .budget-name",
+    "@media (max-width: 480px) .public-budget-error h2",
+    "@media (max-width: 480px) .public-budget-error ion-icon",
+    "@media (max-width: 480px) .public-budget-error p",
+    "@media (max-width: 480px) .public-budget-view .action-button",
+    "@media (max-width: 480px) .public-budget-view .budget-description",
+    "@media (max-width: 480px) .public-budget-view .budget-icon-container .budget-icon",
+    "@media (max-width: 480px) .public-budget-view .budget-name"
+  ],
+  "apps/mobile/src/features/budget-tracker/history/components/HistoryViewModal.scss": [
+    ".history-view-modal .info-note",
+    ".history-view-modal .info-note-bottom",
+    ".history-view-modal .item-name ion-label p",
+    ".history-view-modal .item-name ion-text",
+    ".history-view-modal ion-item ion-label h3",
+    ".history-view-modal ion-item ion-label p",
+    "@media (max-width: 768px) .history-view-modal .info-note ion-label p",
+    "@media (max-width: 768px) .history-view-modal .info-note ion-label p &.expanded-note",
+    "@media (max-width: 768px) .history-view-modal .schedule-item p",
+    "@media (max-width: 768px) .history-view-modal ion-item ion-label h3",
+    "@media (max-width: 768px) .history-view-modal ion-item ion-label p"
+  ],
+  "apps/mobile/src/features/budget-tracker/items-mgmt/components/FlowEditModal.scss": [
+    ".item-edit-modal .add-schedule-item ion-icon[slot='start']",
+    ".item-edit-modal ion-accordion .custom-chevron",
+    ".item-edit-modal ion-item &.checkbox-selector .checkbox-label"
+  ],
+  "apps/mobile/src/features/budget-tracker/more/pages/MorePage.scss": [
+    "ion-content ion-item ion-icon[slot='end']",
+    "ion-content ion-item ion-icon[slot='start']",
+    "ion-content ion-item ion-label p"
+  ],
+  "apps/mobile/src/features/budget-tracker/planner/components/FlowEventEditModal.scss": [
+    ".item-event-edit-form .status-radio-container ion-item ion-label h3"
+  ],
+  "apps/mobile/src/features/budget-tracker/planner/styles/PlannerCalendar.scss": [
+    ".planner-calendar .fc .fc-dayGridDay-view .fc-daygrid-day-number",
+    ".planner-calendar .fc .fc-event",
+    ".planner-calendar .fc .fc-event .fc-event-amount",
+    ".planner-calendar .fc .fc-event .fc-event-title",
+    ".planner-calendar .fc .fc-event.fc-event-disabled .fc-event-amount",
+    ".planner-calendar .fc .fc-event.fc-event-disabled .fc-event-title",
+    ".planner-calendar .fc .fc-popover .fc-popover-close",
+    ".planner-calendar .fc .fc-scrollgrid-section-header .fc-col-header-cell .fc-col-header-cell-cushion",
+    ".planner-calendar .fc .fc-timegrid .fc-timegrid-slot-label",
+    ".planner-calendar @media (max-width: 768px) .fc .fc-toolbar .fc-button"
+  ],
+  "apps/mobile/src/features/budget-tracker/reports/components/charts/ChartLayout.scss": [
+    ".chart-legend-title",
+    ".chart-legend-title &.mobile"
+  ],
+  "apps/mobile/src/features/budget-tracker/reports/components/charts/SubscriptionsList.scss": [
+    ".subscriptions-list .account-group-label",
+    ".subscriptions-list .amount",
+    ".subscriptions-list .category-badge",
+    ".subscriptions-list .frequency-label",
+    ".subscriptions-list .frequency-suffix",
+    ".subscriptions-list .last-updated",
+    ".subscriptions-list .merchant-name",
+    ".subscriptions-list .next-date",
+    ".subscriptions-list .subscription-count",
+    ".subscriptions-list .subscriptions-loading, .subscriptions-empty, .subscriptions-error h3",
+    ".subscriptions-list .subscriptions-loading, .subscriptions-empty, .subscriptions-error p",
+    ".subscriptions-list .summary-item .label",
+    ".subscriptions-list .summary-item .value"
+  ],
+  "apps/mobile/src/features/budget-tracker/reports/pages/ChartsPage.scss": [
+    ".charts-empty-state h2",
+    ".charts-empty-state ion-icon",
+    ".charts-empty-state p"
+  ],
+  "apps/mobile/src/features/budget-tracker/setup/components/SetupEmptyState.scss": [
+    ".setup-empty-state &__examples-title",
+    ".setup-empty-state &__icon",
+    ".setup-empty-state &__title",
+    ".setup-empty-state &__why-icon",
+    ".setup-empty-state @media (max-width: 480px) &__description",
+    ".setup-empty-state @media (max-width: 480px) &__icon",
+    ".setup-empty-state @media (max-width: 480px) &__title",
+    ".setup-empty-state ul li"
+  ],
+  "apps/mobile/src/features/credits/AddAiCreditsModal.scss": [
+    ".add-ai-credits-complete &__icon",
+    ".add-ai-credits-complete h2",
+    ".add-ai-credits-complete p",
+    ".add-ai-credits-modal &__message",
+    ".add-ai-credits-modal &__pack ion-icon",
+    ".add-ai-credits-modal &__pack-text span",
+    ".add-ai-credits-modal &__pack-text strong",
+    ".add-ai-credits-modal &__secure",
+    ".add-ai-credits-modal &__secure ion-icon"
+  ],
+  "apps/mobile/src/features/credits/PurchaseCreditsModal.scss": [
+    ".purchase-complete &__balance strong",
+    ".purchase-complete &__celebration h2",
+    ".purchase-complete &__cta h3",
+    ".purchase-complete &__icon",
+    ".purchase-complete &__info p",
+    ".purchase-complete &__subtitle",
+    ".purchase-credits-modal .credits-info p",
+    ".purchase-credits-modal .credits-message ion-icon",
+    ".purchase-credits-modal .error-message ion-icon",
+    ".purchase-credits-modal .purchase-button-container .secure-checkout",
+    ".purchase-credits-modal .purchase-button-container .secure-checkout ion-icon",
+    ".purchase-credits-modal .tier-list .tier-item ion-note"
+  ],
+  "apps/mobile/src/features/plaid/components/AccountPlaidSection.scss": [
+    ".account-plaid-section .plaid-header ion-button"
+  ],
+  "apps/mobile/src/features/plaid/components/ConnectedBanksSettings.scss": [
+    ".plaid-item-row .institution-info .account-row",
+    ".plaid-item-row .institution-info .connected-date",
+    ".plaid-item-row .institution-info h2",
+    ".plaid-item-row .status-badge",
+    ".plaid-item-row .status-badge ion-icon"
+  ],
+  "apps/mobile/src/features/plaid/components/PlaidAccountSelector.scss": [
+    ".plaid-account-selector .account-item .account-icon",
+    ".plaid-account-selector .account-item h2",
+    ".plaid-account-selector .account-item p",
+    ".plaid-account-selector .selector-hint p"
+  ],
+  "apps/mobile/src/features/plaid/components/PlaidBalanceDisplay.scss": [
+    ".plaid-balance-display .balance-footer .last-updated",
+    ".plaid-balance-display .balance-footer ion-button",
+    ".plaid-balance-display .balance-row &.bank-balance .balance-label ion-icon",
+    ".plaid-balance-display .balance-row &.difference .balance-label",
+    ".plaid-balance-display .balance-row .balance-label",
+    ".plaid-balance-display .balance-row .balance-value",
+    ".plaid-balance-display .balance-row .refresh-btn ion-icon"
+  ],
+  "apps/mobile/src/features/plaid/components/PlaidTransactionSummary.scss": [
+    ".plaid-transaction-summary .account-breakdown .breakdown-title p",
+    ".plaid-transaction-summary .account-breakdown ion-item h3",
+    ".plaid-transaction-summary .account-breakdown ion-item p",
+    ".plaid-transaction-summary .summary-header .summary-icon",
+    ".plaid-transaction-summary .summary-header .summary-text h2",
+    ".plaid-transaction-summary .summary-header .summary-text p"
+  ],
+  "apps/mobile/src/features/publishing/publishing.scss": [
+    ".published-row__kind",
+    ".published-view__badge",
+    ".published-view__icon",
+    ".published-view__section"
+  ],
+  "apps/mobile/src/features/receipts/components/BuildReviewModal.scss": [
+    ".build-review &__account-balance",
+    ".build-review &__intro",
+    ".build-review &__note",
+    ".build-review &__row-cadence",
+    ".build-review &__row-current, &__row-basis, &__row-placement, &__row-sources",
+    ".build-review &__row-history",
+    ".build-review &__row-removed-amount",
+    ".build-review &__uptodate h3",
+    ".build-review &__uptodate p"
+  ],
+  "apps/mobile/src/features/receipts/components/ReceiptCameraModal.scss": [
+    ".receipt-camera__close",
+    ".receipt-camera__shutter",
+    ".receipt-camera__sweep-count",
+    ".receipt-camera__sweep-done"
+  ],
+  "apps/mobile/src/features/receipts/components/ReceiptPackageCapture.scss": [
+    ".receipt-package-capture__lead",
+    ".receipt-package-capture__pill",
+    ".receipt-package-capture__pill--center",
+    ".receipt-package-capture__title"
+  ],
+  "apps/mobile/src/features/receipts/components/ReceiptSyncPanel.scss": [
+    ".receipts-sync-confirm &__body p",
+    ".receipts-sync-failed ion-note",
+    ".receipts-sync-progress ion-note"
+  ],
+  "apps/mobile/src/features/receipts/receipts-tokens.scss": [
+    "@mixin r-eyebrow"
+  ],
+  "apps/mobile/src/features/receipts/receipts.scss": [
+    ".receipt-association__card-caret",
+    ".receipt-association__card-event",
+    ".receipt-association__fee",
+    ".receipt-association__filed-chip",
+    ".receipt-association__filed-note",
+    ".receipt-association__line-qty",
+    ".receipt-association__move",
+    ".receipt-association__picker-group .alert-radio-label",
+    ".receipt-association__subline",
+    ".receipt-association__track-note",
+    ".receipt-carousel &__counter",
+    ".receipt-delete-hint",
+    ".receipt-event-picker__date",
+    ".receipt-event-picker__more",
+    ".receipt-field__hint",
+    ".receipt-line-items__ai-note, .receipt-line-items__map-busy",
+    ".receipt-line-items__chip",
+    ".receipt-line-items__colhead",
+    ".receipt-line-items__guess",
+    ".receipt-line-items__line2",
+    ".receipt-line-items__map",
+    ".receipt-line-items__map-all",
+    ".receipt-line-items__qty",
+    ".receipt-line-items__remembered",
+    ".receipt-line-items__status",
+    ".receipt-line-items__thumb--empty ion-icon",
+    ".receipt-line-items__viewline",
+    ".receipt-report-note",
+    ".receipt-review-image-placeholder",
+    ".receipt-scan-target__amount",
+    ".receipt-scan-target__name",
+    ".receipt-scan-target__skip",
+    ".receipts-batch-progress ion-note",
+    ".receipts-dropzone-overlay__text",
+    ".receipts-quota-center ion-button",
+    ".scan-receipt-dropzone__hint",
+    ".scan-receipt-dropzone__title"
+  ],
+  "apps/mobile/src/features/receipts/reports/receipt-reports.scss": [
+    ".rr-basis",
+    ".rr-marker-key",
+    ".rr-recap &__copy span",
+    ".rr-recap &__copy strong",
+    ".rr-recap-card &__rank",
+    ".rr-recap-card &__sub",
+    ".rr-recap-card &__title",
+    ".rr-row &__name",
+    ".rr-row &__own",
+    ".rr-row &__pct",
+    ".rr-row &__sub",
+    ".rr-row &__value",
+    ".rr-stat &__delta",
+    ".rr-stat &__sub",
+    ".rr-stat &__value--quiet",
+    ".rr-store-row &__labels",
+    ".rr-store-row &__name",
+    ".rr-store-row &__saving &--none strong",
+    ".rr-store-row &__saving span",
+    ".rr-store-row &__saving strong",
+    ".rr-store-row &__typical",
+    ".rr-strip__labels"
+  ],
+  "apps/mobile/src/features/shopping/components/shopping.scss": [
+    ".add-to-list__sub",
+    ".recipe-gallery &__badge",
+    ".recipe-gallery-deck &__counter",
+    ".recipe-ingredient__qty",
+    ".recipe-meta p",
+    ".shopping-add-bar &__suggestion-aisle",
+    ".shopping-basket-bar &__amount",
+    ".shopping-basket-bar &__label",
+    ".shopping-basket-bar &__nudge",
+    ".shopping-basket-bar &__pending",
+    ".shopping-closeout-banner &__icon",
+    ".shopping-closeout-banner &__text strong",
+    ".shopping-empty &__icon",
+    ".shopping-empty h2",
+    ".shopping-empty p",
+    ".shopping-first-run ion-card-title",
+    ".shopping-first-run p",
+    ".shopping-insight-card &__forecast",
+    ".shopping-insight-card &__head",
+    ".shopping-insight-card &__info",
+    ".shopping-insight-card &__line",
+    ".shopping-item-row &__above-norm",
+    ".shopping-item-row &__assignee",
+    ".shopping-item-row &__budget",
+    ".shopping-item-row &__name",
+    ".shopping-item-row &__qty",
+    ".shopping-item-row &__scan",
+    ".shopping-item-row &__source",
+    ".shopping-price &__src",
+    ".shopping-store-sheet &__cell ion-note",
+    ".shopping-store-sheet &__headline",
+    ".shopping-trip &__coverage",
+    ".shopping-trip &__plan-name",
+    ".shopping-trip &__plan-total",
+    "@mixin shopping-eyebrow"
+  ],
+  "apps/mobile/src/features/theming/components/AddIconDialog.scss": [
+    ".add-icon-dialog-content .character-count",
+    ".add-icon-dialog-content .expanded-description-container .copy-button ion-icon",
+    ".add-icon-dialog-content .expanded-description-container .expanded-description-text",
+    ".add-icon-dialog-content .generation-error .error-close-button ion-icon",
+    ".add-icon-dialog-content .icon-preview-box .icon-preview-label",
+    ".add-icon-dialog-content .icon-preview-box .icon-preview-placeholder",
+    ".add-icon-dialog-content .icon-preview-box .icon-preview-placeholder-small",
+    ".add-icon-dialog-content .key-label",
+    ".add-icon-dialog-content .key-value",
+    ".add-icon-dialog-content .low-credits-banner .low-credits-message",
+    ".add-icon-dialog-content .metadata-title",
+    ".add-icon-dialog-content .preview-loading span",
+    ".add-icon-dialog-content .progress-step-check",
+    ".add-icon-dialog-content .progress-step-failed",
+    ".add-icon-dialog-content .progress-step-label",
+    ".add-icon-dialog-content ion-icon.preview-arrow"
+  ],
+  "apps/mobile/src/features/theming/components/CommunitySortSelect.scss": [
+    ".community-sort-popover ion-icon"
+  ],
+  "apps/mobile/src/features/theming/components/FindIconSetDialog.scss": [
+    ".find-icon-set-content .icon-set-creator",
+    ".find-icon-set-content .icon-set-meta ion-chip",
+    ".find-icon-set-content .icon-set-meta ion-chip ion-icon",
+    ".find-icon-set-content .icon-set-name",
+    ".find-icon-set-content .load-more ion-label"
+  ],
+  "apps/mobile/src/features/theming/components/FontSelectionModal.scss": [
+    ".font-selection-modal &__autocomplete-input",
+    ".font-selection-modal &__divider"
+  ],
+  "apps/mobile/src/features/theming/components/ThemeColorsEditor.scss": [
+    ".theme-colors-editor .font-section .font-adjustment-row .font-adjustment-label",
+    ".theme-colors-editor .font-section .font-adjustment-row .font-adjustment-value"
+  ],
+  "apps/mobile/src/features/theming/components/ThemeCreateDialog.scss": [
+    ".theme-create-dialog-content .ai-mode-content .preset-description-item .preset-description"
+  ],
+  "apps/mobile/src/features/theming/components/tabs/HexColorInput.scss": [
+    ".hex-color-input .hex-color-label",
+    ".hex-color-input .hex-input"
+  ],
+  "apps/mobile/src/features/theming/pages/DiscoverPage.scss": [
+    ".discover-card__chip",
+    ".discover-card__creator",
+    ".discover-group-empty",
+    ".discover-group-title",
+    ".discover-period-segment ion-segment-button",
+    "@media (max-width: 600px) .discover-group-title"
+  ],
+  "apps/mobile/src/features/theming/pages/IconsPage.scss": [
+    ".generating-indicator span",
+    ".onboarding-content .onboarding-cta ion-button",
+    ".onboarding-content .onboarding-tip div strong",
+    ".onboarding-content .onboarding-tip ion-icon"
+  ],
+  "apps/mobile/src/features/theming/pages/ProfilePage.scss": [
+    ".profile-page &__avatar ion-icon",
+    ".profile-page &__display-name",
+    ".profile-page &__username"
+  ],
+  "apps/mobile/src/main.scss": [
+    ".field-label",
+    ".section-header span",
+    ".section-header, .subscription-management .section-header, ion-card .section-header ion-icon",
+    "@media (max-width: 400px) ion-toolbar ion-button ion-icon",
+    "html",
+    "ion-accordion ion-item[slot='header'] ion-label",
+    "ion-card-content, .content-area",
+    "ion-card-title",
+    "ion-list-header ion-label",
+    "ion-segment ion-segment-button",
+    "ion-segment ion-segment-button @media (max-width: 480px)",
+    "ion-segment ion-segment-button ion-label",
+    "ion-tab-bar",
+    "ion-tab-bar ion-tab-button",
+    "ion-tab-bar ion-tab-button ion-icon",
+    "ion-tab-bar ion-tab-button ion-label",
+    "ion-toolbar",
+    "ion-toolbar ion-button ion-icon"
+  ],
+  "apps/mobile/src/theme/global.scss": [".plain-badge-style", "ion-note"],
+  "apps/mobile/src/theme/settings-typography.scss": [
+    "@mixin settings-item-label-typography p"
+  ]
+}

@@ -164,7 +164,7 @@ test.describe.serial('Community prices pipeline', () => {
     await authedPage.getByRole('button', { name: 'Close' }).click();
     await expect(
       authedPage.locator('[data-testid="area-summary"]:visible'),
-    ).toContainText('the country', { timeout: 15000 });
+    ).toContainText('Prices nationwide', { timeout: 15000 });
   });
 
   test('an empty budget shows the honest empty state, never fabricated data', async ({

@@ -1,0 +1,12 @@
+{
+  "customSyntax": "postcss-scss",
+  "plugins": [
+    "./scripts/lint/stylelint/font-size-requires-unitless-line-height.mjs"
+  ],
+  "rules": {
+    "eb/font-size-requires-unitless-line-height": [
+      true,
+      { "baseline": ".stylelint-baseline.json" }
+    ]
+  }
+}

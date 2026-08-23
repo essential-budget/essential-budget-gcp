@@ -28,7 +28,21 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
       'var(--eb-theme-font-heading, var(--ion-font-family, system-ui, sans-serif))',
     fontSize: 'calc(var(--eb-theme-font-heading-size, 1) * 0.9rem)',
     fontWeight: 'var(--eb-theme-font-heading-weight, 600)' as unknown as number,
-    color: 'var(--ion-color-primary)',
+    // A field label is static text, not a control. On the accent token it read
+    // as a link on every form in the app - seven of them on the receipt detail
+    // alone - so nothing on the screen looked like plain text. Theme-independent:
+    // the accent is blue here and magenta under a magenta theme, but in every
+    // theme it is the "this is interactive" colour.
+    //
+    // The fallback chain is required, not decorative. `--eb-theme-text-muted` is
+    // emitted by theme-css.utils.ts (and run through ensureContrastOnSurfaces,
+    // so it clears AA) ONLY when a custom theme is applied; under the default
+    // theme it is undefined, and an unresolved var() voids the whole declaration
+    // and inherits the parent's colour (D-056). `--ion-color-medium` is the
+    // right fallback: it is one of the three foregrounds the contrast pass
+    // already guarantees, and it is what ProfileEditModal.scss:87 and ~190 other
+    // sites already use for muted text.
+    color: 'var(--eb-theme-text-muted, var(--ion-color-medium))',
   };
 
   const horizontalStyles = {

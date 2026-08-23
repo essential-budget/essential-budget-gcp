@@ -26,15 +26,13 @@ import {
   STRANGER_AUTH_FILE,
   TEST_BUDGET_ID,
 } from '../../fixtures/test-users';
+import { E2E_DATABASE_URL } from '../../fixtures/test-env';
 
 // Project root is 3 levels up from this file (e2e/tests/setup/global.setup.ts)
 const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
 const FIREBASE_AUTH_EMULATOR_HOST =
   process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
 const IS_CI = !!process.env.CI;
-
-// Get current username for database connection (same as playwright.config.ts)
-const currentUser = process.env.USER || process.env.USERNAME || 'postgres';
 
 /**
  * Wait for a service to be available via HTTP
@@ -336,7 +334,7 @@ setup('setup infrastructure', async () => {
   // 5. Seed test data with Firebase UIDs from emulator
   console.log('[5/6] Seeding test data...');
   execSync(
-    `DATABASE_URL=postgresql://${currentUser}@localhost:5432/my_eb_app_e2e E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} E2E_BAN_TARGET_FIREBASE_UID=${banTargetFirebaseUid} E2E_SHARE_TOGGLE_FIREBASE_UID=${shareToggleFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
+    `DATABASE_URL=${E2E_DATABASE_URL} E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} E2E_BAN_TARGET_FIREBASE_UID=${banTargetFirebaseUid} E2E_SHARE_TOGGLE_FIREBASE_UID=${shareToggleFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
     {
       cwd: PROJECT_ROOT,
       stdio: 'inherit',

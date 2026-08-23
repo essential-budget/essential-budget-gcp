@@ -358,6 +358,12 @@ mutation pipeline can pass them (PR #470 shipped exactly that: every
 POST/PUT/DELETE failed app-wide). The smoke spec runs one real
 create/rename/delete round trip and asserts each network call succeeds.
 
+CI now enforces this: the `Critical Path E2E` job in `ci.yml` runs
+`e2e/tests/smoke/` and `e2e/tests/security/` on chromium for every pull
+request. Run it locally anyway when you touch those paths, because the local
+round trip is the fast feedback loop and CI is the backstop. The rest of the
+Playwright suite stays local and manual.
+
 ### Testing Patterns
 
 **Test Framework:** Vitest for frontend (`apps/mobile`), Bun test for backend (`apps/backend`).

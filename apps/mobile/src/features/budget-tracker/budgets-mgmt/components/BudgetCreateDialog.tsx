@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import {
   IonButton,
   IonContent,
@@ -11,7 +12,6 @@ import {
   IonNote,
   IonSpinner,
   IonText,
-  useIonAlert,
 } from '@ionic/react';
 import {
   addOutline,
@@ -103,7 +103,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
   onOpenReceiptsBudget,
 }) => {
   const { budgetTrackerService } = useApp();
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
   const { applyCustomTheme, clearCustomTheme, customTheme } = useTheme();
   const { requestOrThrow } = useApiRequest();
 
@@ -601,22 +601,8 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
 
     if (!hasDirtyManual && !hasDirtyAI) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to discard them?',
-        buttons: [
-          { text: 'Cancel', role: 'cancel', handler: () => resolve(false) },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [creationMode, formData.name, fileHandling.fileNames, presentAlert]);
+    return askDiscard();
+  }, [creationMode, formData.name, fileHandling.fileNames, askDiscard]);
 
   // Calculate save disabled state
   const isSaveDisabled =

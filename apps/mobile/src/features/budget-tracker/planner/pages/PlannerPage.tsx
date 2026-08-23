@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { IonContent, IonList, IonItem, IonLabel } from '@ionic/react';
-import { checkmarkOutline } from 'ionicons/icons';
+import { checkmarkOutline, calendarOutline } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
@@ -741,6 +741,7 @@ const PlannerPage: React.FC = () => {
                 listName="Results"
                 description="No events match your search query."
                 showToolbarTip={false}
+                icon={calendarOutline}
               />
             ) : (
               // This should never actually happen, since the planner
@@ -749,6 +750,7 @@ const PlannerPage: React.FC = () => {
                 listName="Flow Events"
                 description="These are dynamically generated from your flow schedules."
                 showToolbarTip={false}
+                icon={calendarOutline}
               />
             )
           ) : (

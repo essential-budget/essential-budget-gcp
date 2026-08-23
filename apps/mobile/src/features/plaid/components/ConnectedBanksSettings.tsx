@@ -10,8 +10,9 @@ import {
   IonText,
   IonSpinner,
 } from '@ionic/react';
-import { alertCircle, addOutline } from 'ionicons/icons';
+import { alertCircle, businessOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { IconButton } from '@/core/components/IconButton/IconButton';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { usePlaidReauth } from '../hooks/usePlaidReauth';
@@ -118,15 +119,21 @@ export function ConnectedBanksSettings({
       )}
 
       {items.length === 0 ? (
-        <div className="empty-state">
-          <IonText>
-            <h4>No banks connected</h4>
-          </IonText>
-          <IonButton onClick={onConnect} disabled={connectLoading}>
-            <IonIcon icon={addOutline} slot="start" />
-            Connect Your First Bank
-          </IonButton>
-        </div>
+        <EmptyListMessage
+          inline
+          delay={0}
+          listName="Banks"
+          title="No banks connected"
+          description="Connect a bank and its transactions can match against your budget."
+          showToolbarTip={false}
+          icon={businessOutline}
+          action={{
+            label: 'Connect your first bank',
+            onClick: onConnect,
+            disabled: connectLoading,
+          }}
+          testId="banks-empty"
+        />
       ) : (
         <IonList lines="full" className="banks-list">
           {items.map((item) => (

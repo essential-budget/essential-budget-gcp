@@ -117,6 +117,12 @@ vi.mock('@ionic/react', () => ({
 }));
 
 import { ThemeCreateDialog } from './ThemeCreateDialog';
+const { mockAskDiscard } = vi.hoisted(() => ({
+  mockAskDiscard: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@/core/contexts/DiscardDialogContext', () => ({
+  useConfirmDiscard: () => mockAskDiscard,
+}));
 
 const renderDialog = () =>
   render(
@@ -129,6 +135,7 @@ const renderDialog = () =>
   );
 
 beforeEach(() => {
+  mockAskDiscard.mockClear();
   vi.clearAllMocks();
   isPremiumMock.mockReturnValue(false);
   listThemes.mockResolvedValue({ themes: [] });
@@ -204,12 +211,13 @@ describe('ThemeCreateDialog AI Generated segment', () => {
     fireEvent.change(screen.getByPlaceholderText('My Custom Theme'), {
       target: { value: 'Draft' },
     });
+    // "Keep editing" comes back as false, so the dialog stays open.
+    mockAskDiscard.mockResolvedValueOnce(false);
+    await expect(layoutProps.canDismiss()).resolves.toBe(false);
+    expect(mockAskDiscard).toHaveBeenCalledTimes(1);
     const pending = layoutProps.canDismiss();
-    expect(presentAlert).toHaveBeenCalledWith(
-      expect.objectContaining({ header: 'Discard Changes?' }),
-    );
-    // Resolve the alert so the promise settles.
-    presentAlert.mock.calls[0][0].buttons[1].handler();
+    // The shared dialog is asked again (it resolves "discard" in this harness).
+    expect(mockAskDiscard).toHaveBeenCalledTimes(2);
     await expect(pending).resolves.toBe(true);
   });
 
@@ -217,6 +225,6 @@ describe('ThemeCreateDialog AI Generated segment', () => {
     renderDialog();
     await act(async () => {});
     await expect(layoutProps.canDismiss()).resolves.toBe(true);
-    expect(presentAlert).not.toHaveBeenCalled();
+    expect(mockAskDiscard).not.toHaveBeenCalled();
   });
 });

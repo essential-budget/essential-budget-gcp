@@ -47,7 +47,10 @@ describe('loadWasmBarcodeDecoder', () => {
 
     expect(evaluation.ponyfillWasImported).toBe(true);
     expect(decoder.implementation).toBe('wasm');
-  });
+    // This first call is what evaluates the decoder chunk. Under coverage
+    // instrumentation on a loaded machine that took 5.2s (gate run,
+    // 2026-08-22) against the 5s default, so the budget is explicit.
+  }, 30_000);
 
   it('fetches the chunk through the shared retry, keyed on chunk-load errors', async () => {
     // The behaviour correction 2 to R8 asks for, without a second copy of the

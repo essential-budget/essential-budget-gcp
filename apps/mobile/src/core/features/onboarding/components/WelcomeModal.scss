@@ -103,8 +103,13 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
+    // Wrapping body copy is left-aligned (house rule): centred, the sentence
+    // under each heading stranded a two-word last line at desktop width,
+    // measured at 11% and 7% of the card (audit P0-11). Centring is for
+    // short single-line labels only, and `stretch` lets the text boxes span
+    // the card instead of shrinking to their content.
+    align-items: stretch;
+    text-align: left;
     padding: 20px 16px;
     background: var(--ion-color-light);
     border: 2px solid transparent;
@@ -151,6 +156,10 @@
   &__choice-plan {
     margin-top: 8px;
     font-size: 0.78rem;
+    // Unitless, so the leading follows the size. Without it this caption
+    // inherited a line box sized for the 15px body and its two lines rendered
+    // 1px apart (audit P0-10, measured on the shipped pixels).
+    line-height: 1.4;
     color: var(--ion-color-medium);
   }
 

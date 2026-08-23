@@ -10,13 +10,13 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useConfirmDiscard } from '@/core/contexts/DiscardDialogContext';
 import {
   IonItem,
   IonInput,
   IonTextarea,
   IonContent,
   IonSpinner,
-  useIonAlert,
 } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -72,7 +72,7 @@ export function ThemeEditModal({
   const originalDataRef = useRef<ThemeData | null>(null);
 
   // Alert for unsaved changes confirmation
-  const [presentAlert] = useIonAlert();
+  const askDiscard = useConfirmDiscard();
 
   // Load theme data
   useEffect(() => {
@@ -143,26 +143,8 @@ export function ThemeEditModal({
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (!isDirty) return true;
 
-    return new Promise((resolve) => {
-      presentAlert({
-        header: 'Discard Changes?',
-        message:
-          'You have unsaved changes. Are you sure you want to close without saving?',
-        buttons: [
-          {
-            text: 'Cancel',
-            role: 'cancel',
-            handler: () => resolve(false),
-          },
-          {
-            text: 'Discard',
-            role: 'destructive',
-            handler: () => resolve(true),
-          },
-        ],
-      });
-    });
-  }, [isDirty, presentAlert]);
+    return askDiscard();
+  }, [isDirty, askDiscard]);
 
   return (
     <StandardModalLayout

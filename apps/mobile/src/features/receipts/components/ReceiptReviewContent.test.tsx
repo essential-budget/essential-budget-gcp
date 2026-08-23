@@ -9,6 +9,7 @@
  */
 
 import React from 'react';
+import { DateUtils } from '@my-eb-app/shared';
 import { it, expect, vi, beforeEach } from 'vitest';
 import {
   render,
@@ -236,6 +237,11 @@ it('renders the cached list row immediately while full detail refreshes', async 
   );
 
   expect(screen.getByTestId('merchant-value').textContent).toBe('Store');
+  // The read-only date is the shared formatter's output for the receipt's
+  // instant (one formatter, both surfaces: audit P2-6), never the raw ISO day.
+  expect(screen.getByTestId('date-value').textContent).toBe(
+    DateUtils.formatDate(new Date('2026-01-02'), 'medium'),
+  );
   await waitFor(() => expect(onLoadedChange).toHaveBeenCalledWith(true));
   expect(mockGetDetail).toHaveBeenCalledWith('b1', 'r1');
 });

@@ -24,7 +24,8 @@
 
 import { resolve } from 'path';
 import { test, expect } from '../../fixtures/auth.fixture';
-import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { createApiClient, createBudget } from '../../utils/api-factory';
+import { openScanFileChooser } from '../../utils/test-helpers';
 
 const FIXTURE_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
 
@@ -32,7 +33,14 @@ test.describe('Instant receipt processing row', () => {
   test('the card appears before the upload POST responds, then hands off to one row with no duplicate', async ({
     authedPage,
   }) => {
-    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/receipts`);
+    // A dedicated budget: this spec asserts an exact row count, so it cannot
+    // share a budget with the specs that upload the same fixture image.
+    const client = await createApiClient();
+    const budgetId = (await createBudget(client, 'Instant Row Sandbox'))
+      .id as string;
+    await client.dispose();
+
+    await authedPage.goto(`/tracker/budget/${budgetId}/receipts`);
 
     // Let the initial page-0 list load settle before installing the holds.
     await expect(
@@ -72,12 +80,7 @@ test.describe('Instant receipt processing row', () => {
       });
     });
 
-    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    const fileChooserPromise = authedPage.waitForEvent('filechooser');
-    await authedPage
-      .locator('[data-testid="scan-upload-dropzone"]:visible')
-      .click();
-    const fileChooser = await fileChooserPromise;
+    const fileChooser = await openScanFileChooser(authedPage);
     await fileChooser.setFiles(FIXTURE_IMAGE);
 
     // The processing card is visible while the upload POST is still held (it has

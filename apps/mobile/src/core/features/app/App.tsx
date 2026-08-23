@@ -28,6 +28,7 @@ import { PlatformIconProvider } from '@/core/features/platform/contexts/Platform
 import { ROUTES, isPublicSharePath } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
+import { DiscardDialogProvider } from '@/core/contexts/DiscardDialogContext';
 import { IconService } from '@/core/services/IconService';
 import { CreditBalanceProvider } from '@/features/credits';
 
@@ -893,26 +894,31 @@ const App: React.FC = () => {
     <IonApp className={darkClasses.join(' ')}>
       <ThemeContext.Provider value={themeContextValue}>
         <DateFormatProvider>
-          <PlatformIconProvider>
-            <AuthProvider>
-              <CreditBalanceProvider>
-                <AppProvider>
-                  <NotificationProvider>
-                    <IonReactRouter>
-                      <NavigationBridge />
-                      <FullscreenOverlayProvider>
-                        <ReceiptCameraProvider>
-                          <AppContent />
-                          <BalanceChangeToastMount />
-                        </ReceiptCameraProvider>
-                      </FullscreenOverlayProvider>
-                      <div id="portal-root" className={darkClasses.join(' ')} />
-                    </IonReactRouter>
-                  </NotificationProvider>
-                </AppProvider>
-              </CreditBalanceProvider>
-            </AuthProvider>
-          </PlatformIconProvider>
+          <DiscardDialogProvider>
+            <PlatformIconProvider>
+              <AuthProvider>
+                <CreditBalanceProvider>
+                  <AppProvider>
+                    <NotificationProvider>
+                      <IonReactRouter>
+                        <NavigationBridge />
+                        <FullscreenOverlayProvider>
+                          <ReceiptCameraProvider>
+                            <AppContent />
+                            <BalanceChangeToastMount />
+                          </ReceiptCameraProvider>
+                        </FullscreenOverlayProvider>
+                        <div
+                          id="portal-root"
+                          className={darkClasses.join(' ')}
+                        />
+                      </IonReactRouter>
+                    </NotificationProvider>
+                  </AppProvider>
+                </CreditBalanceProvider>
+              </AuthProvider>
+            </PlatformIconProvider>
+          </DiscardDialogProvider>
         </DateFormatProvider>
       </ThemeContext.Provider>
     </IonApp>

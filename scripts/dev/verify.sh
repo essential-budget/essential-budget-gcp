@@ -62,5 +62,14 @@ fi
 echo "✅ Format check passed"
 echo ""
 
+# Style lint (stylelint, in-repo rule + committed baseline). Root `bun run lint`
+# carries it for the hook and CI; this script runs turbo directly, so it runs
+# the styles lint itself.
+echo "🎨 Linting styles (stylelint)..."
+if ! bun run lint:styles; then
+  echo "❌ Style lint failed. A block that sets font-size needs a unitless line-height (see scripts/lint/stylelint/)."
+  exit 1
+fi
+
 # Run turbo with all verification tasks
 exec turbo run lint type-check build "$@"

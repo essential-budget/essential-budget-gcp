@@ -32,15 +32,39 @@ const DelayedSpinner: React.FC<DelayedSpinnerProps> = ({
 
   const spinner = (
     <div
+      role="status"
+      // The caption names the state in full-page mode; the label only speaks
+      // for the inline spinner that renders no words.
+      aria-label={inline ? 'Loading' : undefined}
       style={{
         position: 'absolute',
         left: '50%',
         top: '50%',
         transform: 'translate(-50%, -50%)',
+        textAlign: 'center',
         ...style,
       }}
     >
-      <IonSpinner name="lines-sharp-small" style={{ transform: 'scale(2)' }} />
+      <IonSpinner
+        name="lines-sharp-small"
+        color="primary"
+        style={{ transform: 'scale(2)' }}
+      />
+      {/* Full-page mode says what is happening; an unlabelled grey spinner
+          as the whole page state read as a stalled page (audit P3). Inline
+          spinners sit beside their own context and keep just the label for
+          assistive tech. */}
+      {!inline && (
+        <div
+          style={{
+            marginTop: '1.5rem',
+            fontSize: '0.875rem',
+            color: 'var(--eb-theme-text-muted, var(--ion-color-medium))',
+          }}
+        >
+          Loading...
+        </div>
+      )}
     </div>
   );
 

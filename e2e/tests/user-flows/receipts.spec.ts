@@ -11,8 +11,12 @@
 import { resolve } from 'path';
 import { readFileSync } from 'fs';
 import { test, expect, getFirebaseAuthData } from '../../fixtures/auth.fixture';
-import { TEST_BUDGET_ID, TEST_USER } from '../../fixtures/test-users';
-import { clickToolbarAction } from '../../utils/test-helpers';
+import { TEST_USER } from '../../fixtures/test-users';
+import { createApiClient, createBudget } from '../../utils/api-factory';
+import {
+  clickToolbarAction,
+  openScanFileChooser,
+} from '../../utils/test-helpers';
 import { E2E_BACKEND_URL } from '../../fixtures/test-env';
 
 const FIXTURE_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
@@ -21,7 +25,16 @@ test.describe('Receipt capture (stubbed parse)', () => {
   test('upload parses to a Walmart row; re-upload is flagged as a duplicate', async ({
     authedPage,
   }) => {
-    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/receipts`);
+    // A dedicated budget: this spec asserts that its FIRST upload is not a
+    // duplicate, which any other spec uploading the same fixture image into a
+    // shared budget would break (three of them do, and under fullyParallel it
+    // is a coin flip which lands first).
+    const client = await createApiClient();
+    const budgetId = (await createBudget(client, 'Receipt Capture Sandbox'))
+      .id as string;
+    await client.dispose();
+
+    await authedPage.goto(`/tracker/budget/${budgetId}/receipts`);
 
     // Empty state with the capture CTA
     await expect(
@@ -36,12 +49,7 @@ test.describe('Receipt capture (stubbed parse)', () => {
         response.url().includes('/receipts') &&
         response.request().method() === 'POST',
     );
-    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    const fileChooserPromise = authedPage.waitForEvent('filechooser');
-    await authedPage
-      .locator('[data-testid="scan-upload-dropzone"]:visible')
-      .click();
-    const fileChooser = await fileChooserPromise;
+    const fileChooser = await openScanFileChooser(authedPage);
     await fileChooser.setFiles(FIXTURE_IMAGE);
 
     const uploadResponse = await uploadResponsePromise;
@@ -109,12 +117,7 @@ test.describe('Receipt capture (stubbed parse)', () => {
         response.url().includes('/receipts') &&
         response.request().method() === 'POST',
     );
-    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    const secondChooserPromise = authedPage.waitForEvent('filechooser');
-    await authedPage
-      .locator('[data-testid="scan-upload-dropzone"]:visible')
-      .click();
-    await (await secondChooserPromise).setFiles(FIXTURE_IMAGE);
+    await (await openScanFileChooser(authedPage)).setFiles(FIXTURE_IMAGE);
     const secondUpload = await secondUploadPromise;
     expect(secondUpload.status()).toBe(201);
     const secondUploadJson = (await secondUpload.json()) as {
@@ -146,9 +149,9 @@ test.describe('Receipt capture (stubbed parse)', () => {
       activePage.locator('[data-testid="badge-duplicate"]:visible').first(),
     ).toBeVisible({ timeout: 15000 });
 
-    // Both receipts created by this spec are visible. Other receipt specs can
-    // share the same seeded budget under fullyParallel, so do not assert the
-    // global row count here.
+    // Both receipts created by this spec are visible. Assertions stay scoped
+    // by receipt id even on this spec's own budget: the two uploads are the
+    // only rows, but id-scoping keeps the failure message specific.
     await expect(
       activePage.locator(
         `[data-testid="receipt-row"][data-receipt-id="${firstReceiptId}"]:visible`,
@@ -169,7 +172,7 @@ test.describe('Receipt capture (stubbed parse)', () => {
     );
     const headers = { Authorization: `Bearer ${idToken}` };
     const detailResponse = await authedPage.request.get(
-      `${E2E_BACKEND_URL}/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}`,
+      `${E2E_BACKEND_URL}/api/budgets/${budgetId}/receipts/${firstReceiptId}`,
       { headers },
     );
     expect(detailResponse.ok()).toBe(true);
@@ -186,7 +189,7 @@ test.describe('Receipt capture (stubbed parse)', () => {
     };
     expect(detail.lines.length).toBeGreaterThan(0);
     const linesUpdate = await authedPage.request.put(
-      `${E2E_BACKEND_URL}/api/budgets/${TEST_BUDGET_ID}/receipts/${firstReceiptId}/lines`,
+      `${E2E_BACKEND_URL}/api/budgets/${budgetId}/receipts/${firstReceiptId}/lines`,
       {
         headers,
         data: {

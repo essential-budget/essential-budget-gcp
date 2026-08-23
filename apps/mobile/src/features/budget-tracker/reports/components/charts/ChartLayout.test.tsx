@@ -1,5 +1,5 @@
 /**
- * ChartLayout empty-state contract: the built-in message renders top-aligned
+ * ChartLayout empty-state contract: the shared empty state renders top-aligned
  * with the standard 16px padding. It was centered with zero padding, which
  * read as clipped, mid-screen text on phone widths (2026-08-05 screenshots);
  * every chart in the app inherits this container, so the contract is pinned
@@ -24,6 +24,22 @@ vi.mock('@/core/utils/StorageUtils', () => ({
 }));
 vi.mock('@ionic/react', () => ({
   IonSpinner: () => <div data-testid="spinner" />,
+  IonIcon: () => <span data-testid="icon" />,
+  // The shared empty state renders inside the overlay; keep its Ionic
+  // primitives as plain elements so the text is observable.
+  IonText: ({
+    children,
+    ...rest
+  }: React.PropsWithChildren<Record<string, unknown>>) => (
+    <div {...rest}>{children}</div>
+  ),
+  IonButton: ({
+    children,
+    ...rest
+  }: React.PropsWithChildren<Record<string, unknown>>) => (
+    <button {...rest}>{children}</button>
+  ),
+  IonContent: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 
 import ChartLayout from './ChartLayout';
@@ -40,6 +56,10 @@ describe('ChartLayout empty state', () => {
     );
     const empty = await screen.findByTestId('chart-empty-state');
     expect(empty).toHaveTextContent('Nothing here yet.');
+    // The note is the shared empty state, under the default heading.
+    const message = screen.getByTestId('chart-empty-message');
+    expect(message).toHaveTextContent('Nothing to show yet');
+    expect(message).toHaveTextContent('Nothing here yet.');
     expect(empty.style.alignItems).toBe('flex-start');
     expect(empty.style.justifyContent).toBe('flex-start');
     expect(empty.style.padding).toBe('16px');

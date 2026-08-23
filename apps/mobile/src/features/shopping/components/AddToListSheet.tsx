@@ -27,7 +27,9 @@ import {
   IonSegmentButton,
   IonText,
 } from '@ionic/react';
-import { NumberUtils } from '@my-eb-app/shared';
+import { DateUtils, NumberUtils } from '@my-eb-app/shared';
+import type { DateFormatType } from '@my-eb-app/shared';
+import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
 import type { Recipe, Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useRecipes } from '@/features/recipes/hooks/useRecipes';
@@ -59,9 +61,12 @@ function receiptLabel(r: Receipt): string {
   return r.mer?.trim() || 'Receipt';
 }
 
-function receiptSubLabel(r: Receipt): string | null {
+function receiptSubLabel(
+  r: Receipt,
+  dateFormat: DateFormatType,
+): string | null {
   const parts: string[] = [];
-  if (r.dt) parts.push(new Date(r.dt).toLocaleDateString());
+  if (r.dt) parts.push(DateUtils.formatDate(new Date(r.dt), dateFormat));
   if (r.tot !== undefined)
     parts.push(NumberUtils.formatCurrency(r.tot, r.cur ?? 'USD'));
   return parts.length > 0 ? parts.join(' · ') : null;
@@ -74,6 +79,7 @@ const AddToListSheet: React.FC<AddToListSheetProps> = ({
   onConfirmRecipes,
   onConfirmReceipts,
 }) => {
+  const dateFormat = useDateFormatPreference();
   const [source, setSource] = useState<Source>('recipes');
   const [selectedRecipes, setSelectedRecipes] = useState<Set<string>>(
     new Set(),
@@ -196,7 +202,7 @@ const AddToListSheet: React.FC<AddToListSheetProps> = ({
       ) : (
         <IonList>
           {productReceipts.map((r) => {
-            const sub = receiptSubLabel(r);
+            const sub = receiptSubLabel(r, dateFormat);
             return (
               <IonItem key={r.id} lines="none">
                 <IonCheckbox

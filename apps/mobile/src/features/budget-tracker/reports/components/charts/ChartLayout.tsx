@@ -9,6 +9,8 @@ import { IonSpinner } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import EmptyListMessage from '@/core/components/EmptyListMessage';
+import { analyticsOutline } from 'ionicons/icons';
 import './ChartLayout.scss';
 
 interface ChartLayoutProps {
@@ -28,6 +30,8 @@ interface ChartLayoutProps {
   loadingMessage?: string | null;
   /** Empty state flag */
   isEmpty?: boolean;
+  /** Empty state heading (defaults to "Nothing to show yet") */
+  emptyTitle?: string;
   /** Empty state message */
   emptyMessage?: ReactNode;
   /** Additional styles for the chart wrapper div */
@@ -50,6 +54,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   isLoading = false,
   loadingMessage,
   isEmpty = false,
+  emptyTitle,
   emptyMessage,
   chartStyle,
 }) => {
@@ -555,6 +560,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                     }}
                   >
                     <div
+                      data-testid="chart-legend-scroll"
                       style={{
                         overflowY: 'auto',
                         overflowX: 'hidden',
@@ -667,11 +673,19 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                     alignItems: 'flex-start',
                     justifyContent: 'flex-start',
                     padding: '16px',
-                    color: 'var(--ion-color-medium)',
                     zIndex: 5,
                   }}
                 >
-                  {emptyMessage || 'No data to display'}
+                  <EmptyListMessage
+                    inline
+                    delay={0}
+                    listName="Data"
+                    title={emptyTitle ?? 'Nothing to show yet'}
+                    description={emptyMessage ?? 'No data to display'}
+                    showToolbarTip={false}
+                    icon={analyticsOutline}
+                    testId="chart-empty-message"
+                  />
                 </div>
               )}
             </div>
@@ -766,6 +780,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               {/* Legend Container */}
               <div
                 ref={legendScrollRef}
+                data-testid="chart-legend-scroll"
                 style={{
                   overflowY: 'auto',
                   overflowX: 'hidden',

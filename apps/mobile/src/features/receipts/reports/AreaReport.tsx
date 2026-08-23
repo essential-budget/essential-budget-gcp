@@ -60,9 +60,10 @@ export function areaLevelLabel(
   level: CommunityGeoLevel,
   area: ReceiptAreaReport['area'],
 ): string {
-  if (level === 'P' && area?.postal) return `ZIP ${area.postal}`;
-  if (level === 'C' && area?.city) return area.city;
-  if (level === 'S' && area?.state) return area.state;
+  if (level === 'P')
+    return area?.postal ? `ZIP ${area.postal}` : 'your ZIP code';
+  if (level === 'C') return area?.city ?? 'your city';
+  if (level === 'S') return area?.state ?? 'your state';
   return 'the country';
 }
 
@@ -296,7 +297,11 @@ const AreaReport: React.FC<AreaReportProps> = ({
             )}
             {data?.communityStatus === 'on' && summary && (
               <ReportStat
-                label={`Prices in ${levelLabel ?? 'your area'}`}
+                label={
+                  data?.level === 'N'
+                    ? 'Prices nationwide'
+                    : `Prices in ${levelLabel ?? 'your area'}`
+                }
                 testId="area-summary"
                 quiet={summary.changePct === null}
                 value={

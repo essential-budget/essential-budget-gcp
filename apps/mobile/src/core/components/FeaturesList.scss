@@ -3,6 +3,12 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
+  // "Relax" is rendered as `Re` + a styled umbrella span + `ax`, so the line
+  // box can break either side of the umbrella. On a 393px phone it did:
+  // the login screen, the first thing a new user sees, read "RE(umbrella)"
+  // then "AX" on the next line. flex-wrap keeps the three words able to wrap
+  // as a group; nowrap stops any single one splitting.
+  flex-wrap: wrap;
   font-family:
     'Inter',
     -apple-system,
@@ -13,8 +19,16 @@
   font-size: 24px;
   font-weight: 500;
   text-transform: uppercase;
-  color: var(--ion-color-primary);
+  // Same variable the bullets and umbrella use, so ONE value drives the whole
+  // line. Without this the words took --ion-color-primary directly while the
+  // glyphs took --features-list-color, and a caller setting the variable
+  // recoloured half the tagline.
+  color: var(--features-list-color, var(--ion-color-primary));
   letter-spacing: 3px;
+
+  > span {
+    white-space: nowrap;
+  }
 }
 
 .features-list__bullet {

@@ -22,6 +22,7 @@ import { resolve } from 'path';
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
 import { captureIfEnabled } from '../../utils/screenshots';
+import { openScanFileChooser } from '../../utils/test-helpers';
 
 const FIXTURE_IMAGE = resolve(__dirname, '../../fixtures/receipt-sample.jpg');
 
@@ -36,12 +37,7 @@ test.describe('Receipt line items - one unified card', () => {
 
     // Upload the sample -> the stub parses it to a confident, itemized Walmart
     // receipt, and the single-scan flow auto-opens its detail page.
-    await authedPage.locator('[data-testid="scan-fab"]:visible').click();
-    const fileChooserPromise = authedPage.waitForEvent('filechooser');
-    await authedPage
-      .locator('[data-testid="scan-upload-dropzone"]:visible')
-      .click();
-    await (await fileChooserPromise).setFiles(FIXTURE_IMAGE);
+    await (await openScanFileChooser(authedPage)).setFiles(FIXTURE_IMAGE);
 
     const detailToolbar = authedPage.locator(
       '[data-testid="receipt-detail-toolbar"]:visible',

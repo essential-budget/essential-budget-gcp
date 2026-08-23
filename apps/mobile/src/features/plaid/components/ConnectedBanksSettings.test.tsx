@@ -90,7 +90,11 @@ vi.mock('@ionic/react', () => ({
     <div className={className}>{children}</div>
   ),
   IonList: ({ children }: any) => <div>{children}</div>,
-  IonText: ({ children }: any) => <span>{children}</span>,
+  IonText: ({ children, className, ...p }: any) => (
+    <span className={className} data-testid={p['data-testid']}>
+      {children}
+    </span>
+  ),
   IonSpinner: () => <span data-testid="spinner" />,
   useIonToast: () => [vi.fn(), vi.fn()],
 }));
@@ -98,6 +102,7 @@ vi.mock('@ionic/react', () => ({
 vi.mock('ionicons/icons', () => ({
   alertCircle: 'alert-circle',
   addOutline: 'add-outline',
+  businessOutline: 'business-outline',
 }));
 
 import { ConnectedBanksSettings } from './ConnectedBanksSettings';
@@ -334,5 +339,36 @@ describe('ConnectedBanksSettings — paused after a lapsed subscription', () => 
     expect(
       screen.queryByText(/these banks are paused/i),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('ConnectedBanksSettings: empty state', () => {
+  it('renders the shared empty state with the connect action, disabled while connecting', () => {
+    const onConnect = vi.fn();
+    const { unmount } = render(
+      <ConnectedBanksSettings
+        items={[]}
+        loading={false}
+        refresh={vi.fn()}
+        onConnect={onConnect}
+        connectLoading={false}
+      />,
+    );
+    const empty = screen.getByTestId('banks-empty');
+    expect(empty).toHaveTextContent('No banks connected');
+    fireEvent.click(screen.getByText('Connect your first bank'));
+    expect(onConnect).toHaveBeenCalledOnce();
+    unmount();
+
+    render(
+      <ConnectedBanksSettings
+        items={[]}
+        loading={false}
+        refresh={vi.fn()}
+        onConnect={onConnect}
+        connectLoading
+      />,
+    );
+    expect(screen.getByText('Connect your first bank')).toBeDisabled();
   });
 });

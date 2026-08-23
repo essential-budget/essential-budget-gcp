@@ -8,8 +8,10 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 export function formatCents(
   cents: number | undefined,
   currency = 'USD',
+  /** What an absent amount reads as: a dash in a table cell, a word in a labelled field. */
+  empty = '-',
 ): string {
-  if (cents === undefined) return '-';
+  if (cents === undefined) return empty;
   return NumberUtils.formatCurrency(cents, currency);
 }
 

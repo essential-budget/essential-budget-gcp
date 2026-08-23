@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { DateUtils } from '@my-eb-app/shared';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { Receipt } from '@my-eb-app/shared/schemas/budget-tracker';
@@ -262,4 +263,22 @@ describe('badge matrix', () => {
     expect(screen.getByText(/No date/)).toBeInTheDocument();
     expect(screen.getByText(/Not itemized/)).toBeInTheDocument();
   });
+});
+
+it('formats the date through the shared formatter and the date-format preference', () => {
+  // One formatter for both receipt surfaces (audit P2-6: the list said
+  // 6/8/2026 while the detail said 2026-06-08). No provider here, so the
+  // preference hook answers its 'medium' default, and the row must show
+  // exactly what DateUtils makes of the same instant.
+  render(<ReceiptListItem receipt={makeReceipt()} onClick={vi.fn()} />);
+  const expected = DateUtils.formatDate(
+    new Date('2026-06-08T12:00:00Z'),
+    'medium',
+  );
+  expect(
+    screen.getByText(
+      new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/6\/8\/2026/)).toBeNull();
 });

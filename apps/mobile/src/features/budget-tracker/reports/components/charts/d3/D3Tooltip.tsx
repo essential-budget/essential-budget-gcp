@@ -1,9 +1,11 @@
 import React, { CSSProperties, useRef, useEffect, useState } from 'react';
+import {
+  placeTooltip,
+  type TooltipPlacement,
+  type TooltipPoint,
+} from './tooltipPlacement';
 
-export interface TooltipPosition {
-  x: number;
-  y: number;
-}
+export type TooltipPosition = TooltipPoint;
 
 export interface D3TooltipProps {
   visible: boolean;
@@ -14,8 +16,18 @@ export interface D3TooltipProps {
 }
 
 /**
- * Reusable tooltip component for D3 charts
- * Automatically positions itself to stay within container bounds
+ * Size assumed before the tooltip has been measured. It only decides where
+ * the first, invisible frame renders so the real size can be read off it.
+ */
+const ESTIMATED_SIZE = { width: 220, height: 100 };
+
+/**
+ * Reusable tooltip component for D3 charts.
+ *
+ * Positions itself beside the pointer and stays inside the chart container;
+ * the whole placement policy (right, left, above, below, clamped) is
+ * `placeTooltip`, which is a pure function so the order is tested without a
+ * DOM. The rendered div carries `data-side` with the placement it took.
  */
 const D3Tooltip: React.FC<D3TooltipProps> = ({
   visible,
@@ -27,95 +39,36 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [isMeasured, setIsMeasured] = useState(false);
 
-  // Calculate initial position estimate
-  const getInitialPosition = () => {
-    const offset = { x: 15, y: -30 };
-    const estimatedWidth = 220;
-    const estimatedHeight = 100;
+  const estimatePlacement = (): TooltipPlacement =>
+    placeTooltip({
+      anchor: position,
+      tooltip: ESTIMATED_SIZE,
+      container: { width: containerWidth, height: containerHeight },
+    });
 
-    let left = position.x + offset.x;
-    let top = position.y + offset.y;
+  const [placement, setPlacement] =
+    useState<TooltipPlacement>(estimatePlacement);
 
-    // Basic bounds checking with estimates
-    if (left + estimatedWidth > containerWidth) {
-      left = position.x - estimatedWidth - offset.x;
-    }
-    if (top < 0) {
-      top = position.y + Math.abs(offset.y);
-    }
-
-    return {
-      left: Math.max(10, Math.min(containerWidth - estimatedWidth - 10, left)),
-      top: Math.max(10, Math.min(containerHeight - estimatedHeight - 10, top)),
-    };
-  };
-
-  const [adjustedPosition, setAdjustedPosition] = useState(getInitialPosition);
-
-  // Update initial position when props change and reset measured state
+  // Re-estimate when the anchor or container changes and measure again.
   useEffect(() => {
     setIsMeasured(false);
-    setAdjustedPosition(getInitialPosition());
+    setPlacement(estimatePlacement());
   }, [position.x, position.y, containerWidth, containerHeight]);
 
   useEffect(() => {
     if (!visible || !tooltipRef.current) return;
 
-    // Get actual tooltip dimensions
     const rect = tooltipRef.current.getBoundingClientRect();
-    const actualWidth = rect.width || 220;
-    const actualHeight = rect.height || 100;
-
-    // Offset from cursor (closer to cursor for better UX)
-    const offset = { x: 15, y: -30 };
-
-    // Calculate initial position
-    let left = position.x + offset.x;
-    let top = position.y + offset.y;
-
-    // Smart positioning to keep tooltip fully visible
-    // Try right side first
-    if (left + actualWidth > containerWidth - 10) {
-      // Try left side of cursor
-      left = position.x - actualWidth - offset.x;
-
-      // If still doesn't fit, position at the edge
-      if (left < 10) {
-        left = Math.min(10, containerWidth - actualWidth - 10);
-      }
-    }
-
-    // Vertical positioning - prioritize showing full tooltip
-    const spaceBelow = containerHeight - position.y - 10;
-    const spaceAbove = position.y - 10;
-
-    if (actualHeight <= spaceBelow) {
-      // Fits below cursor - use initial position
-      // top already set to position.y + offset.y
-    } else if (actualHeight <= spaceAbove) {
-      // Doesn't fit below but fits above - position above cursor
-      top = position.y - actualHeight - Math.abs(offset.y);
-    } else {
-      // Doesn't fit either place - choose side with more space
-      if (spaceAbove > spaceBelow) {
-        // More space above - pin to top
-        top = 10;
-      } else {
-        // More space below - position as low as possible while staying on screen
-        top = Math.max(10, containerHeight - actualHeight - 10);
-      }
-    }
-
-    // Final safety bounds - only ensure within container, don't push down if already positioned
-    const margin = 10;
-    left = Math.max(
-      margin,
-      Math.min(containerWidth - actualWidth - margin, left),
+    setPlacement(
+      placeTooltip({
+        anchor: position,
+        tooltip: {
+          width: rect.width || ESTIMATED_SIZE.width,
+          height: rect.height || ESTIMATED_SIZE.height,
+        },
+        container: { width: containerWidth, height: containerHeight },
+      }),
     );
-    // Don't use Math.min here - it would undo our positioning logic above
-    top = Math.max(margin, top);
-
-    setAdjustedPosition({ left, top });
     setIsMeasured(true);
   }, [visible, position, containerWidth, containerHeight]);
 
@@ -123,8 +76,8 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
 
   const tooltipStyle: CSSProperties = {
     position: 'absolute',
-    left: `${adjustedPosition.left}px`,
-    top: `${adjustedPosition.top}px`,
+    left: `${placement.left}px`,
+    top: `${placement.top}px`,
     backgroundColor: 'var(--ion-background-color)',
     padding: '12px',
     border: '1px solid var(--ion-color-light)',
@@ -141,7 +94,7 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
   };
 
   return (
-    <div ref={tooltipRef} style={tooltipStyle}>
+    <div ref={tooltipRef} style={tooltipStyle} data-side={placement.side}>
       {children}
     </div>
   );

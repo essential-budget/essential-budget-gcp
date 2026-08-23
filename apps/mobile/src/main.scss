@@ -418,23 +418,18 @@ ion-list.eb-lined-list {
 /* ====================================
        Section Header Component
 ==================================== */
-.section-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  ion-icon {
-    font-size: 1.2em;
-    color: var(--ion-color-primary);
-  }
-
-  span {
-    color: var(--ion-color-primary);
-    font-weight: 600;
-  }
-}
-
-/* Ensure section-header works in all contexts with higher specificity */
+// A section heading is text, not a control. On the accent token the whole of
+// Settings read as a list of links - Notifications, Date Format, Privacy &
+// Blocking and Linked Accounts were all the same blue as an anchor - so the
+// page had no heading hierarchy in any theme. The ICON keeps the accent, which
+// anchors the section in colour without making the words look tappable.
+//
+// The three selectors share one body. They used to be two blocks with
+// IDENTICAL 16-line bodies, the second existing only to win a specificity
+// fight; the two extra selectors are kept for exactly that reason, but one
+// copy of the declarations means the next colour change cannot land in one
+// block and be overridden by the other.
+.section-header,
 .subscription-management .section-header,
 ion-card .section-header {
   display: flex;
@@ -447,7 +442,7 @@ ion-card .section-header {
   }
 
   span {
-    color: var(--ion-color-primary);
+    color: var(--ion-text-color);
     font-weight: 600;
   }
 }

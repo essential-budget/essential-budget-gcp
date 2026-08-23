@@ -15,9 +15,8 @@ import { render, fireEvent } from '@testing-library/react';
 import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
-const { mockNavigate, mockPresentAlert } = vi.hoisted(() => ({
+const { mockNavigate } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
-  mockPresentAlert: vi.fn(),
 }));
 
 vi.mock('@/core/hooks/useNavigation', () => ({
@@ -83,7 +82,6 @@ vi.mock('@ionic/react', () => {
     IonButton: ({ children, onClick }: any) => (
       <button onClick={onClick}>{children}</button>
     ),
-    useIonAlert: () => [mockPresentAlert],
   };
 });
 
@@ -156,7 +154,6 @@ function renderModal() {
 
 beforeEach(() => {
   mockNavigate.mockReset();
-  mockPresentAlert.mockReset();
 });
 
 describe('FlowEventEditModal receipt-linked transactions', () => {

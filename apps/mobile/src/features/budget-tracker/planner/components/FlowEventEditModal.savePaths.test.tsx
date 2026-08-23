@@ -138,7 +138,6 @@ vi.mock('@ionic/react', () => {
     IonButton: ({ children, onClick }: any) => (
       <button onClick={onClick}>{children}</button>
     ),
-    useIonAlert: () => [vi.fn()],
   };
 });
 

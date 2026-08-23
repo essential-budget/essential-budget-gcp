@@ -149,7 +149,13 @@ const legendItems = useMemo<TreeLegendItem[]>(() => {
 
 ## 💬 Using D3Tooltip
 
-D3Tooltip automatically positions itself to stay within container bounds.
+D3Tooltip positions itself beside the pointer and stays inside the chart
+container. The whole placement policy is `placeTooltip` in
+`d3/tooltipPlacement.ts`, a pure function with its own tests: right of the
+pointer, else left, else above it (centred), else below, else clamped. The
+above/below steps are the narrow-container case; without them a phone pinned
+the tooltip to the left edge on top of the bar it described. The rendered div
+carries `data-side` with the placement it took.
 
 ```typescript
 import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';

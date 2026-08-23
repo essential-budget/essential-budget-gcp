@@ -186,6 +186,130 @@ jobs:
           cd apps/mobile
           bun run test
 
+      # The e2e/capture harness self-tests (e2e/global-setup.test.ts and
+      # scripts/testing/capture-screenshots.test.ts) are outside every
+      # workspace, so `turbo run test` never reaches them.
+      - name: Run test-harness self-tests
+        run: bun run test:harness
+
+  # ===========================================================================
+  # Stage 2c: Critical-Path E2E (Playwright, chromium)
+  # ===========================================================================
+  # The Playwright suite is otherwise a manual, local gate: it runs five browser
+  # projects over surfaces that change constantly, and keeping all of it green
+  # on every PR would gate merges on UI churn. Two directories are the
+  # exception, because a failure in them is not test drift, it is an outage:
+  #
+  #   e2e/tests/smoke/     The mutation pipeline end to end. PR #470 shipped a
+  #                        build where every POST/PUT/DELETE failed app-wide
+  #                        while the unit suite stayed green, because the unit
+  #                        tests mock the request/retry seam. AGENTS.md already
+  #                        makes this gate mandatory before merging changes to
+  #                        apps/mobile mutation paths or packages/sse-client;
+  #                        this job stops it depending on someone remembering.
+  #                        Also covers startup hydration and the instant
+  #                        receipt row.
+  #
+  #   e2e/tests/security/  Authorization and row-level security on budget data,
+  #                        SQL injection, XSS escaping, and the admin ban flow.
+  #                        This is a personal finance app with bank linking:
+  #                        these are the assertions that must never regress
+  #                        quietly.
+  #
+  # 23 tests, about a minute of actual testing; the rest of the job is install
+  # and the chromium download. Everything the run needs beyond the two service
+  # containers, the e2e database included, is created by the Playwright setup
+  # project (e2e/tests/setup/global.setup.ts), which has had a CI branch all
+  # along: it resets and migrates the database, starts the Firebase Auth
+  # emulator, seeds the fixtures, and authenticates the test users. Playwright's
+  # own webServer starts the backend and the Vite frontend.
+  #
+  # No retries: the chromium project is configured for zero, deliberately (a
+  # failure is real signal). If this job proves noisy on the runner, fix the
+  # flake rather than adding a retry.
+  e2e-critical:
+    name: Critical Path E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: quality
+
+    services:
+      # Same postgres:18 rationale as the ZAP job: migration 028 needs native
+      # uuidv7(), which the stock 17 image does not ship.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      # The default in e2e/fixtures/test-env.ts derives the role from the OS
+      # user, which is right on a developer's machine and wrong here: the
+      # runner's user is `runner` and the service container only knows
+      # `postgres`. One override covers the backend, the seed, and the
+      # scheduled-job helpers, which all read this single value.
+      E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/my_eb_app_e2e
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # Pinned, not latest: see the note on the other jobs.
+          bun-version: 1.3.13
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build workspace packages
+        # The Vite dev server resolves these from dist, so the frontend will
+        # not boot without them. No app build: both servers run in dev mode.
+        run: bun run build --filter=@my-eb-app/shared --filter=@eb-app/sse-client --filter=@eb-app/sse-server
+
+      - name: Install Playwright chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Create and migrate database
+        # Playwright starts the backend (webServer) BEFORE the setup project
+        # that resets and migrates the e2e database, and the backend's
+        # /api/health probe needs a database to SELECT from: without this step
+        # the probe answers 503 until the 60s webServer timeout (this job's
+        # first run, PR #603). Same step and script as the ZAP job (the
+        # workflow-level PGUSER/PGPASSWORD/PGHOST feed it); the setup
+        # project's own reset then runs again on a database that exists, as
+        # the local test:e2e script already does before Playwright.
+        run: ./scripts/database/e2e/reset-e2e-db.sh
+
+      - name: Run critical-path E2E
+        run: bunx playwright test --config=e2e/playwright.config.ts --project=chromium e2e/tests/smoke e2e/tests/security
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-critical
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
+
   # ===========================================================================
   # Stage 2b: ZAP Baseline Scan (dynamic scan of the running backend)
   # ===========================================================================

@@ -453,6 +453,7 @@
 
   .metadata-note {
     font-size: 12px;
+    line-height: 1.4;
     color: var(--ion-color-medium);
     font-style: italic;
   }
@@ -474,6 +475,8 @@
       --padding-start: 8px;
       --padding-end: 8px;
       font-size: 13px;
+      // No line-height here: this is an IonTextarea host and Ionic's shadow
+      // wrapper sets its own; a value on the host never reaches the text.
       color: var(--ion-color-medium-shade);
       font-style: italic;
     }
