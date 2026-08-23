@@ -19,6 +19,7 @@ import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { withFetchTimeoutAndRetry, TimeoutError } from '@/utils/asyncUtils';
 import { VersionConflictError } from '@eb-app/sse-client';
 import { DateUtils } from '@my-eb-app/shared';
+import { clientEnvironmentFields } from '@/core/features/error-logging/utils/frontendErrorPayload';
 
 /**
  * Custom error class for sanitized API errors
@@ -360,10 +361,9 @@ export class ApiClient {
       error_stack: error instanceof Error ? (error.stack ?? null) : null,
       component_stack: null,
       url: typeof window !== 'undefined' ? window.location.href : null,
-      user_agent:
-        typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
-      app_version:
-        (import.meta.env?.VITE_APP_VERSION as string | undefined) || 'unknown',
+      // The one builder of these two fields (shared with the automatic error
+      // sender and the in-app error log's report; same guard, same values).
+      ...clientEnvironmentFields(),
     };
 
     void fetchWithAuth(buildApiUrl('/api/errors'), {

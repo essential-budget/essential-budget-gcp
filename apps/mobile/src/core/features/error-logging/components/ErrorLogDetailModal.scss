@@ -1,0 +1,110 @@
+/**
+ * ErrorLogDetailModal styles. Layout, spacing and type only; every colour and
+ * surface is a theme token. The "Details" block is the one inset surface
+ * (the stack / code the toast never shows), scrollable when long.
+ */
+
+.error-log-detail-modal .error-log-detail {
+  padding: 16px 16px 0;
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  &__icon {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--ion-color-danger);
+  }
+
+  &__heading {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  // The focal point: the full message, selectable, wrapping as needed.
+  &__message {
+    margin: 0 0 6px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--ion-text-color);
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+    text-wrap: pretty;
+  }
+
+  &__time {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--ion-color-medium);
+  }
+
+  &__details {
+    margin-bottom: 8px;
+  }
+
+  &__label {
+    margin: 0 0 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--ion-color-medium);
+  }
+
+  &__pre {
+    margin: 0;
+    padding: 12px;
+    max-height: 40vh;
+    overflow: auto;
+    border-radius: 8px;
+    background: var(--eb-theme-surface-alt, var(--ion-color-light));
+    color: var(--eb-theme-text, var(--ion-text-color));
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  // The container already pads the content 16px; Ionic's inset list adds a
+  // 16px logical margin (`margin-inline`, so a physical `margin-left: 0` at
+  // equal specificity loses to it) and the item a 16px start padding. Both
+  // are zeroed so the field label lines up with the message and the Details
+  // block. The element selector gives this the extra specificity it needs.
+  ion-list.error-log-detail__note {
+    margin-inline: 0;
+
+    ion-item {
+      --padding-start: 0;
+      --inner-padding-end: 0;
+    }
+
+    // `ion-textarea` is a SCOPED component (no shadow root), so Ionic's own
+    // `:host { --border-width: 1px }` compiles to a class selector injected
+    // after the app stylesheet and outranks the global `.no-underline` class
+    // at equal specificity. With `counter` the bottom block renders, and that
+    // 1px drew a rule above "0 / 2000". Two classes deep wins the cascade.
+    ion-textarea.no-underline {
+      --border-width: 0;
+    }
+  }
+
+  // The layout's own rule pads this row 1rem either side; the container
+  // already carries that padding, so the button aligns with the content.
+  .modal-action-buttons {
+    margin-top: 1rem;
+    padding: 0 0 16px;
+  }
+}

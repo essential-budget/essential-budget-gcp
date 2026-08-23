@@ -437,9 +437,17 @@ describe('ApiClient', () => {
       const body = JSON.parse((errorCalls[0][1] as { body: string }).body) as {
         error_name: string;
         error_message: string;
+        user_agent: string;
+        app_version: string;
       };
       expect(body.error_name).toBe('ClientRateLimitHeuristic');
       expect(body.error_message).toContain('/api/budgets');
+      // The two environment fields come from the one shared builder
+      // (clientEnvironmentFields) and carry the same values they always did.
+      expect(body.user_agent).toBe(navigator.userAgent);
+      expect(body.app_version).toBe(
+        import.meta.env.VITE_APP_VERSION || 'unknown',
+      );
     });
 
     it('debounces: a second cascade within 60s does not double-report', async () => {

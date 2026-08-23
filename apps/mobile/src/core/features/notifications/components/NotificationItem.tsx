@@ -9,11 +9,11 @@
 
 import { IonItem, IonLabel, IonNote } from '@ionic/react';
 import { useState } from 'react';
-import { formatDistanceToNow } from 'date-fns';
 import { Icon } from '@/core/components/Icon';
 import LegalText from '@/core/components/LegalText';
 import type { Notification } from '@my-eb-app/shared/schemas';
 import {
+  formatTimeAgo,
   getNotificationIcon,
   getNotificationTitle,
   getNotificationDescription,
@@ -62,12 +62,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
     }
   };
 
-  const createdDate = parseTimestamp(notification.createdAt);
-  const isValidDate =
-    createdDate instanceof Date && !isNaN(createdDate.getTime());
-  const timeAgo = isValidDate
-    ? formatDistanceToNow(createdDate, { addSuffix: true })
-    : 'Just now';
+  const timeAgo = formatTimeAgo(parseTimestamp(notification.createdAt));
 
   return (
     <IonItem

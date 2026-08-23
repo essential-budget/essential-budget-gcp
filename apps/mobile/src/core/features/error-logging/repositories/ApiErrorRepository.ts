@@ -7,6 +7,7 @@ import { ErrorRepository, ErrorRecord } from './ErrorRepository';
 import { buildApiUrl } from '@/config/api';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type { FrontendError } from '@my-eb-app/shared/schemas';
+import { clientEnvironmentFields } from '../utils/frontendErrorPayload';
 
 export class ApiErrorRepository implements ErrorRepository {
   private userId: string | null = null;
@@ -54,18 +55,17 @@ export class ApiErrorRepository implements ErrorRepository {
     _context: { operation: string; entity: string; data?: any },
   ): Promise<void> {
     try {
-      // Get app version from package.json if available
-      const appVersion = import.meta.env.VITE_APP_VERSION || 'unknown';
-
-      // Build error payload matching backend schema
+      // Build error payload matching backend schema. The seven fields below
+      // are the automatic path's whole payload (milestone D2: it never sends
+      // `user_note` or `user_reported`); the two environment fields come
+      // from the helper the "Report Error" payload shares.
       const errorPayload: FrontendError = {
         error_name: error.name,
         error_message: error.message,
         error_stack: error.stack || null,
         component_stack: (error as any).componentStack || null,
         url: window.location.href,
-        user_agent: navigator.userAgent,
-        app_version: appVersion,
+        ...clientEnvironmentFields(),
       };
 
       // Send to backend using fetchWithAuth (handles auth and correlation ID)

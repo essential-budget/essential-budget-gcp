@@ -6,10 +6,10 @@
  */
 
 import { IonItem, IonLabel, IonNote } from '@ionic/react';
-import { formatDistanceToNow } from 'date-fns';
 import { Icon } from '@/core/components/Icon';
 import type { Notification } from '@my-eb-app/shared/schemas';
 import {
+  formatTimeAgo,
   getNotificationIcon,
   getNotificationTitle,
   getNotificationDescription,
@@ -28,10 +28,7 @@ const NotificationListItem: React.FC<NotificationListItemProps> = ({
   onSelect,
 }) => {
   const isRead = !!notification.readAt;
-  const createdDate = parseTimestamp(notification.createdAt);
-  const timeAgo = !isNaN(createdDate.getTime())
-    ? formatDistanceToNow(createdDate, { addSuffix: true })
-    : 'Just now';
+  const timeAgo = formatTimeAgo(parseTimestamp(notification.createdAt));
 
   return (
     <IonItem

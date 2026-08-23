@@ -1,0 +1,49 @@
+/**
+ * ErrorLogItem styles.
+ *
+ * The row inherits the bell dialog's `.notification-item` chrome (padding,
+ * header layout, time note) from NotificationPanel.scss, which is loaded by
+ * the only surface that renders these rows. This file adds what an error row
+ * needs on top: the danger glyph, the one-line message, the reported marker.
+ * Theme tokens only.
+ */
+
+.notification-item.error-log-item {
+  .error-log-icon {
+    color: var(--ion-color-danger);
+  }
+
+  // Let the message shrink inside the header row (and inside the column
+  // layout the header switches to on narrow phones).
+  .notification-header {
+    min-width: 0;
+  }
+
+  // One line with an ellipsis, through line-clamp (the NotificationsPage
+  // description idiom) rather than `white-space: nowrap`: a nowrap line's
+  // min-content width is the whole message, and Ionic's item wrapper has no
+  // `min-width: 0`, so a nowrap message pushed the row past the dialog edge
+  // and hid the time. Clamped, the message's intrinsic width is one word and
+  // the row lays out like every other notification row.
+  .error-log-message {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  .error-log-reported {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--ion-color-medium);
+  }
+}
