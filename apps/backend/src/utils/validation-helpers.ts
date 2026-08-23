@@ -23,13 +23,17 @@ export function formatZodErrors(error: ZodError): string {
 }
 
 /**
- * Custom zValidator wrapper that returns errors in standard API format:
+ * zValidator with the standard API error shape on failure:
  * { error: 'Invalid input', details: [...] }
  *
- * This maintains API backwards compatibility with existing clients and tests.
+ * One implementation for every validation target, so the JSON body and the
+ * query string answer the same 400 (clients and tests read `error`).
  */
-export function jsonValidator<T extends ZodSchema>(schema: T) {
-  return zValidator('json', schema, (result, c) => {
+function invalidInputValidator<
+  T extends ZodSchema,
+  Target extends 'json' | 'query',
+>(target: Target, schema: T) {
+  return zValidator(target, schema, (result, c) => {
     if (!result.success) {
       // Log validation errors for debugging (helps diagnose client-side data issues)
       console.error('[Validation] Request validation failed:', {
@@ -50,6 +54,25 @@ export function jsonValidator<T extends ZodSchema>(schema: T) {
       );
     }
   });
+}
+
+/**
+ * Validate the JSON body; on failure answer
+ * `400 { error: 'Invalid input', details: [...] }`.
+ *
+ * This maintains API backwards compatibility with existing clients and tests.
+ */
+export function jsonValidator<T extends ZodSchema>(schema: T) {
+  return invalidInputValidator('json', schema);
+}
+
+/**
+ * Validate the query string (`c.req.valid('query')`); the same 400 shape as
+ * `jsonValidator`. Query values arrive as strings, so schemas use
+ * `z.coerce` for numbers and booleans.
+ */
+export function queryValidator<T extends ZodSchema>(schema: T) {
+  return invalidInputValidator('query', schema);
 }
 
 /**

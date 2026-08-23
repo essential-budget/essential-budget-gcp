@@ -531,6 +531,32 @@ export async function scrollGridUntilRowVisible(
 }
 
 /**
+ * Open the Edit Budget dialog for a budget by name from the Budgets page:
+ * navigate, wait for the grid, scroll the named row into view, select it,
+ * press the toolbar's Edit Budget (enabled only once the selection has
+ * registered and only for owners) and wait for the modal to be interactive.
+ * Returns the modal locator.
+ */
+export async function openBudgetEditDialog(
+  page: Page,
+  budgetName: string | RegExp,
+): Promise<Locator> {
+  await page.goto('/tracker/budgets');
+  await waitForAppReady(page);
+  const grid = page.getByTestId('budgets-data-grid');
+  await expect(grid).toBeVisible({ timeout: 15000 });
+  await waitForGridToLoad(grid);
+  const row = await scrollGridUntilRowVisible(grid, budgetName);
+  await clickGridRow(row);
+  const edit = page.getByRole('button', { name: 'Edit Budget', exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.click();
+  const modal = page.locator('ion-modal.show-modal').last();
+  await waitForModalInteractive(modal);
+  return modal;
+}
+
+/**
  * Assert a row is nowhere in a (virtualized, possibly infinite-scroll)
  * grid by scrolling through it top to bottom.
  */

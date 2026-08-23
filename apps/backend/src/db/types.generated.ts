@@ -3930,6 +3930,10 @@ export interface FrontendErrors {
   /** Application version from package.json */
   app_version: string | null;
   created_at: Date;
+  /** What the person typed when reporting the error from the in-app error log (Notifications dialog, "Report Error"). Trimmed by the API; an empty note is stored as NULL; capped at 2000 characters, the same cap as error_message. NULL on every automatically collected row. */
+  user_note: string | null;
+  /** true only for rows created by "Report Error" in the in-app error log. The automatic senders (error boundary, budget service catch blocks, rate-limit diagnostic) never send it, so false means the row was collected automatically. */
+  user_reported: boolean;
 }
 /** Logs uncaught frontend errors from React ErrorBoundary for debugging production issues */
 export interface FrontendErrorsInput {
@@ -3950,10 +3954,14 @@ export interface FrontendErrorsInput {
   /** Application version from package.json */
   app_version?: string | null;
   created_at?: Date;
+  /** What the person typed when reporting the error from the in-app error log (Notifications dialog, "Report Error"). Trimmed by the API; an empty note is stored as NULL; capped at 2000 characters, the same cap as error_message. NULL on every automatically collected row. */
+  user_note?: string | null;
+  /** true only for rows created by "Report Error" in the in-app error log. The automatic senders (error boundary, budget service catch blocks, rate-limit diagnostic) never send it, so false means the row was collected automatically. */
+  user_reported?: boolean;
 }
 const frontend_errors = {
   tableName: 'frontend_errors',
-  columns: ['id', 'user_id', 'error_name', 'error_message', 'error_stack', 'component_stack', 'url', 'user_agent', 'app_version', 'created_at'],
+  columns: ['id', 'user_id', 'error_name', 'error_message', 'error_stack', 'component_stack', 'url', 'user_agent', 'app_version', 'created_at', 'user_note', 'user_reported'],
   requiredForInsert: ['user_id', 'error_name', 'error_message', 'url'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },

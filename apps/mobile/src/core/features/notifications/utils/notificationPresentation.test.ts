@@ -1,11 +1,14 @@
 /**
  * Unit tests for the digest-specific helpers added when the presentation logic
- * was extracted from NotificationItem. Title/description/icon coverage lives in
- * NotificationItem.test.tsx (which imports the same re-exported helpers).
+ * was extracted from NotificationItem, and for the shared "time ago" text the
+ * notification rows, the detail pane and the in-app error log all use.
+ * Title/description/icon coverage lives in NotificationItem.test.tsx (which
+ * imports the same re-exported helpers).
  */
 
 import { describe, it, expect } from 'vitest';
 import {
+  formatTimeAgo,
   getDigestBills,
   groupBillsByBudget,
   formatCents,
@@ -27,6 +30,17 @@ const bill = (
   amount: 100,
   dueDate: '2026-01-01',
   ...over,
+});
+
+describe('formatTimeAgo', () => {
+  it('renders a relative time with a suffix', () => {
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000);
+    expect(formatTimeAgo(fiveMinutesAgo)).toBe('5 minutes ago');
+  });
+
+  it('falls back to "Just now" for an invalid date (an unparseable timestamp)', () => {
+    expect(formatTimeAgo(new Date('not-a-date'))).toBe('Just now');
+  });
 });
 
 describe('getDigestBills', () => {

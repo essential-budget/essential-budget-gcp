@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from '../../fixtures/auth.fixture';
 import { BAN_TARGET_USER, STRANGER_USER } from '../../fixtures/test-users';
 import { captureDocShot } from '../../utils/screenshots';
@@ -6,6 +6,7 @@ import {
   clickGridRow,
   clickIonSegmentButton,
   clickIonSelectAndWaitForDialog,
+  openBudgetEditDialog,
   scrollGridUntilRowVisible,
   waitForAppReady,
   waitForGridToLoad,
@@ -13,25 +14,6 @@ import {
 } from '../../utils/test-helpers';
 
 const SHARED_BUDGET_CAPTURE_HEIGHT = 875;
-
-async function openDocsBudgetEdit(
-  page: Page,
-  budgetName: string,
-): Promise<Locator> {
-  await page.goto('/tracker/budgets');
-  await waitForAppReady(page);
-  const grid = page.getByTestId('budgets-data-grid');
-  await expect(grid).toBeVisible();
-  await waitForGridToLoad(grid);
-  const row = await scrollGridUntilRowVisible(grid, budgetName);
-  await clickGridRow(row);
-  const edit = page.getByRole('button', { name: 'Edit Budget', exact: true });
-  await expect(edit).toBeEnabled();
-  await edit.click();
-  const modal = page.locator('ion-modal.show-modal').last();
-  await waitForModalInteractive(modal);
-  return modal;
-}
 
 test.describe('Budgets and sharing documentation screenshots', () => {
   test('captures the budgets list', async ({ authedPage }) => {
@@ -69,7 +51,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
       width: viewport.width,
       height: SHARED_BUDGET_CAPTURE_HEIGHT,
     });
-    const modal = await openDocsBudgetEdit(page, 'Family Budget');
+    const modal = await openBudgetEditDialog(page, 'Family Budget');
     // Under DOCS_SCREENSHOTS=1 these resolve to the user-presentable
     // fixture identities (sam@example.com / riley@example.com).
     await expect(modal.getByText(STRANGER_USER.EMAIL)).toBeVisible();
@@ -80,7 +62,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures adding a collaborator', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Family Budget');
+    const modal = await openBudgetEditDialog(page, 'Family Budget');
     await modal.getByRole('button', { name: 'Add new share' }).click();
     // Ionic scroll-assist clones the focused input; scope to the real one or
     // the locator resolves to two elements. Type with real key events:
@@ -112,7 +94,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the Promote to Owner confirmation', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Family Budget');
+    const modal = await openBudgetEditDialog(page, 'Family Budget');
     const rileyRow = modal
       .locator('.share-row')
       .filter({ hasText: BAN_TARGET_USER.EMAIL });
@@ -137,7 +119,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the Make Private confirmation', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Family Budget');
+    const modal = await openBudgetEditDialog(page, 'Family Budget');
     const dialog = await clickIonSelectAndWaitForDialog(
       page,
       modal.locator('.access-level-select'),
@@ -161,7 +143,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
     authedPage,
   }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Coaching Demo');
+    const modal = await openBudgetEditDialog(page, 'Coaching Demo');
     const dialog = await clickIonSelectAndWaitForDialog(
       page,
       modal.locator('.access-level-select'),
@@ -183,7 +165,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the Revoke Access dialog', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Family Budget');
+    const modal = await openBudgetEditDialog(page, 'Family Budget');
     const rileyRow = modal
       .locator('.share-row')
       .filter({ hasText: BAN_TARGET_USER.EMAIL });
@@ -200,7 +182,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the Grant Owner Access dialog', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Family Budget');
+    const modal = await openBudgetEditDialog(page, 'Family Budget');
     await modal.getByRole('button', { name: 'Add new share' }).click();
     const emailInput = modal.locator(
       '.add-share-email-input input:not(.cloned-input)',
@@ -234,7 +216,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the share list at its limit', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Book Club');
+    const modal = await openBudgetEditDialog(page, 'Book Club');
     await expect(modal.getByText('5 of 5')).toBeVisible();
     await expect(
       modal.getByText(/You can share with up to 5 users/),
@@ -244,7 +226,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the sharing details popover', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Family Budget');
+    const modal = await openBudgetEditDialog(page, 'Family Budget');
     // InfoPopover is a floating-ui portal, not an ion-popover; its trigger is
     // the info IconButton inside the toggle row.
     await modal
@@ -330,7 +312,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
 
   test('captures the Access Level selector', async ({ authedPage }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Road Trip 2026');
+    const modal = await openBudgetEditDialog(page, 'Road Trip 2026');
     const dialog = await clickIonSelectAndWaitForDialog(
       page,
       modal.locator('.access-level-select'),
@@ -350,7 +332,7 @@ test.describe('Budgets and sharing documentation screenshots', () => {
     authedPage,
   }) => {
     const page = authedPage as Page;
-    const modal = await openDocsBudgetEdit(page, 'Road Trip 2026');
+    const modal = await openBudgetEditDialog(page, 'Road Trip 2026');
     const dialog = await clickIonSelectAndWaitForDialog(
       page,
       modal.locator('.access-level-select'),

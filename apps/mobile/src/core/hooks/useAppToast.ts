@@ -1,6 +1,12 @@
 import { useIonToast, ToastOptions } from '@ionic/react';
 import { useCallback } from 'react';
 import { ApiErrorHandler } from '@eb-app/sse-client';
+import { recordError } from '@/core/features/error-logging/store/errorLog.store';
+import {
+  logDetailForApiError,
+  logDetailForError,
+  type ToastLogDetail,
+} from '@/core/features/error-logging/utils/logDetail';
 
 // Singleton instance - ApiErrorHandler is stateless, no need to recreate
 const apiErrorHandler = new ApiErrorHandler();
@@ -161,6 +167,39 @@ function extractMessage(errorOrMessage: unknown): string {
   return 'An error occurred';
 }
 
+// ============================================================================
+// Error log capture
+// ============================================================================
+// `present()` is the one function every app toast passes through, so it is
+// where the in-app error log records what the user saw: every 'danger' toast
+// with a string message, using the RAW message (before boundToastMessage cuts
+// a quoted name) so the log's detail dialog can show what the one-line toast
+// could not. `presentError` / `presentApiError` add an app-level `logDetail`
+// (built by `error-logging/utils/logDetail.ts`) that is recorded and STRIPPED
+// before the options reach Ionic. Warning and info toasts are never recorded.
+// Design: docs/core-platform/features/error-log/client-log.md.
+
+/** Options `present()` accepts: Ionic's, minus the placement it owns, plus the log detail. */
+export type AppToastOptions = Omit<ToastOptions, 'position' | 'cssClass'> & {
+  cssClass?: string;
+  logDetail?: ToastLogDetail;
+};
+
+/**
+ * Record one danger toast without ever letting the recorder stop the toast:
+ * the log exists to keep what the user saw, so a failure inside it is logged
+ * to the console and the toast still presents.
+ */
+function recordDangerToast(message: string, logDetail?: ToastLogDetail): void {
+  const name = logDetail?.name ?? 'Error';
+  const detail = logDetail?.detail ?? null;
+  try {
+    recordError({ message, name, detail });
+  } catch (error) {
+    console.error('[useAppToast] error log recorder failed:', error);
+  }
+}
+
 /**
  * App-wide toast hook with consistent positioning and styling.
  *
@@ -198,12 +237,14 @@ export function useAppToast() {
   ensureToastStackListeners();
 
   const present = useCallback(
-    (
-      options: Omit<ToastOptions, 'position' | 'cssClass'> & {
-        cssClass?: string;
-      },
-    ) => {
-      const { cssClass, buttons, htmlAttributes, ...rest } = options;
+    (options: AppToastOptions) => {
+      const { cssClass, buttons, htmlAttributes, logDetail, ...rest } = options;
+      // Every danger toast is an error the user saw: record it (the RAW
+      // message, before the name bound below) for the in-app error log.
+      // `logDetail` is app-level and is stripped here; Ionic never sees it.
+      if (rest.color === 'danger' && typeof rest.message === 'string') {
+        recordDangerToast(rest.message, logDetail);
+      }
       // Add X close button if no buttons provided, or append to existing buttons
       const closeButton = { text: '✕', role: 'cancel' };
       const toastButtons = buttons ? [...buttons, closeButton] : [closeButton];
@@ -273,6 +314,7 @@ export function useAppToast() {
         message,
         color: 'danger',
         duration: 5000,
+        logDetail: logDetailForError(errorOrMessage),
       });
     },
     [present],
@@ -358,6 +400,7 @@ export function useAppToast() {
         message,
         color: 'danger',
         duration: 5000,
+        logDetail: logDetailForApiError(error, sanitized),
       });
     },
     [present],

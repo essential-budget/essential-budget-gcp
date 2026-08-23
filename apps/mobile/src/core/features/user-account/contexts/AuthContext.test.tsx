@@ -9,9 +9,11 @@ const {
   mockProviderOnAuthStateChanged,
   mockRequest,
   mockFetchWithAuth,
+  mockSetErrorLogUser,
 } = vi.hoisted(() => {
   const mockServiceOnAuthStateChanged = vi.fn();
   return {
+    mockSetErrorLogUser: vi.fn(),
     mockAuth: {
       onAuthStateChanged: mockServiceOnAuthStateChanged,
       currentUser: null as { uid: string } | null,
@@ -66,6 +68,10 @@ vi.mock('@/services/api/ApiClient', () => ({
       request: mockRequest,
     }),
   },
+}));
+
+vi.mock('@/core/features/error-logging/store/errorLog.store', () => ({
+  setErrorLogUser: mockSetErrorLogUser,
 }));
 
 vi.mock('@/services/api/EntityStateStore', () => ({
@@ -231,5 +237,46 @@ describe('AuthContext subscription ownership', () => {
     expect(captured.aiQuota).toBeNull();
     expect(captured.subscriptionInfo).toBeNull();
     expect(captured.hasActiveSubscription).toBe(false);
+  });
+});
+
+describe('AuthContext error log scoping', () => {
+  beforeEach(() => {
+    mockRequest.mockReset();
+    mockSetErrorLogUser.mockReset();
+    UserBootstrapService.clear();
+    fireServiceAuthChange(null);
+  });
+
+  it('scopes the error log to the signed-in uid and clears it on sign-out', async () => {
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    expect(mockSetErrorLogUser).not.toHaveBeenCalled();
+
+    await fireProviderAuthChange({ uid: 'user-1' });
+    expect(mockSetErrorLogUser).toHaveBeenCalledTimes(1);
+    expect(mockSetErrorLogUser).toHaveBeenLastCalledWith('user-1');
+
+    await fireProviderAuthChange(null);
+    expect(mockSetErrorLogUser).toHaveBeenCalledTimes(2);
+    expect(mockSetErrorLogUser).toHaveBeenLastCalledWith(null);
+  });
+
+  it('re-scopes on an account switch with the new uid', async () => {
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await fireProviderAuthChange({ uid: 'user-1' });
+    await fireProviderAuthChange({ uid: 'user-2' });
+
+    expect(mockSetErrorLogUser.mock.calls.map(([uid]) => uid)).toEqual([
+      'user-1',
+      'user-2',
+    ]);
   });
 });

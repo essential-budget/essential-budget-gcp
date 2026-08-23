@@ -2,6 +2,11 @@ import { expect, type Page, type Route } from '@playwright/test';
 import { test } from '../../fixtures/auth.fixture';
 import { captureDocShot } from '../../utils/screenshots';
 import {
+  dismissBudgetEditDialog,
+  openNotificationsDialog,
+  provokeBudgetRenameError,
+} from '../../utils/error-log-staging';
+import {
   waitForAppReady,
   waitForGridToLoad,
   waitForModalInteractive,
@@ -18,6 +23,11 @@ import {
  * interception of GET /api/notifications: the live UI renders schema-shaped
  * rows prepended to the page's own real response. Nothing outside these
  * tests sees the staged state.
+ *
+ * The error log frame stages its one error the same way (per-page route
+ * interception, utils/error-log-staging.ts): a budget rename whose PUT is
+ * answered with a 400, so the real danger toast is recorded in the live
+ * dialog and the budget is never changed.
  */
 
 const STAGED_UNREAD = [
@@ -129,6 +139,24 @@ test.describe('Notifications documentation screenshots', () => {
     await expect(modal.getByText('Unread (2)')).toBeVisible();
     await expect(modal.getByText('Earlier', { exact: true })).toBeVisible();
     await captureDocShot(page, modal, 'notifications-panel');
+  });
+
+  test('captures the error log section of the dialog', async ({
+    authedPage,
+  }) => {
+    const page = authedPage as Page;
+    const { modal } = await provokeBudgetRenameError(page, 'Family Budget');
+    await dismissBudgetEditDialog(page, modal);
+    // The danger toast lingers four seconds and would photograph over the
+    // dialog; let it leave before the frame is taken.
+    await expect(page.locator('ion-toast').first()).toBeHidden({
+      timeout: 10000,
+    });
+    const dialog = await openNotificationsDialog(page);
+    await expect(dialog.getByText('Earlier', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Errors (1)')).toBeVisible();
+    await expect(dialog.getByTestId('error-log-item')).toHaveCount(1);
+    await captureDocShot(page, dialog, 'notifications-error-log');
   });
 
   test('captures the notifications page', async ({ authedPage }) => {

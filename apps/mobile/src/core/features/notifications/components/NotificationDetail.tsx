@@ -7,11 +7,11 @@
 
 import { IonNote } from '@ionic/react';
 import { notificationsOutline } from 'ionicons/icons';
-import { formatDistanceToNow } from 'date-fns';
 import { Icon } from '@/core/components/Icon';
 import LegalText from '@/core/components/LegalText';
 import type { Notification } from '@my-eb-app/shared/schemas';
 import {
+  formatTimeAgo,
   getNotificationIcon,
   getNotificationTitle,
   getNotificationDescription,
@@ -48,10 +48,7 @@ const NotificationDetail: React.FC<NotificationDetailProps> = ({
   const isRead = !!notification.readAt;
   const isBillDigest = notification.type === 'bill_due_digest';
   const digestBills = getDigestBills(notification);
-  const createdDate = parseTimestamp(notification.createdAt);
-  const timeAgo = !isNaN(createdDate.getTime())
-    ? formatDistanceToNow(createdDate, { addSuffix: true })
-    : 'Just now';
+  const timeAgo = formatTimeAgo(parseTimestamp(notification.createdAt));
 
   return (
     <div className="notification-detail">

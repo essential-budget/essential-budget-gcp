@@ -41,13 +41,38 @@ describe('migration 145: the reverted migrations are gone from the tree', () => 
     expect(files).not.toContain('144_admin_desk.sql');
   });
 
-  it('is the highest-numbered migration, so nothing recreates what it drops', () => {
-    const numbers = readdirSync(MIGRATIONS_DIR)
+  /**
+   * Originally "145 is the highest-numbered migration", which pinned the
+   * intent ("nothing after 145 recreates what it drops") to a fact that stops
+   * being true the moment any unrelated migration lands (146 did, for the
+   * in-app error log). The intent is asserted directly: no later migration's
+   * statements create any table, function, trigger or column that 145 drops.
+   * Resurrecting the support desk means new names, not these (see 145's
+   * header).
+   */
+  it('no later migration recreates anything 145 drops', () => {
+    const later = readdirSync(MIGRATIONS_DIR)
       .filter((f) => f.endsWith('.sql'))
-      .map((f) => Number.parseInt(f.slice(0, 3), 10))
-      .filter((n) => !Number.isNaN(n));
+      .filter((f) => Number.parseInt(f.slice(0, 3), 10) > 145);
 
-    expect(Math.max(...numbers)).toBe(145);
+    const dropped = [
+      /CREATE TABLE (IF NOT EXISTS )?(public\.)?(support_tickets|support_messages|support_attachments|support_ticket_events|support_macros|staff_audit_log)\b/i,
+      /CREATE (OR REPLACE )?FUNCTION (public\.)?(fn_set_staff|fn_guard_users_is_staff|fn_enqueue_support_attachment_deletion|fn_admin_frontend_error_groups|fn_admin_frontend_error_detail)\b/i,
+      /CREATE (OR REPLACE )?TRIGGER trg_users_is_staff_guard\b/i,
+      /ALTER TABLE (public\.)?users\s+ADD COLUMN (IF NOT EXISTS )?is_staff\b/i,
+    ];
+
+    const offenders = later.flatMap((file) => {
+      const body = readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
+        .split('\n')
+        .filter((line) => !line.trimStart().startsWith('--'))
+        .join('\n');
+      return dropped
+        .filter((re) => re.test(body))
+        .map((re) => `${file}: ${re}`);
+    });
+
+    expect(offenders).toEqual([]);
   });
 
   it('clears the 143 and 144 rows from the migration ledger', () => {

@@ -28,7 +28,7 @@ import {
   pricetagOutline,
   sparklesOutline,
 } from 'ionicons/icons';
-import { parseISO } from 'date-fns';
+import { formatDistanceToNow, parseISO } from 'date-fns';
 import type {
   Notification,
   NotificationType,
@@ -49,6 +49,19 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 // Re-exported so callers can render the shared "time ago" clock glyph without
 // reaching back into ionicons directly.
 export const timeAgoIcon = timeOutline;
+
+/**
+ * The one "time ago" text beside that glyph: `"5 minutes ago"` for a valid
+ * date, `"Just now"` for an invalid one (a malformed or missing timestamp
+ * reads as fresh, never as an error). Used by every notification row, the
+ * detail pane, and the in-app error log's rows and dialog, so they never
+ * disagree on wording.
+ */
+export function formatTimeAgo(date: Date): string {
+  return Number.isNaN(date.getTime())
+    ? 'Just now'
+    : formatDistanceToNow(date, { addSuffix: true });
+}
 
 /**
  * Get icon for notification type.
