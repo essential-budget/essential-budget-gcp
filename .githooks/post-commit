@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Repo-tracked post-commit hook (core.hooksPath .githooks). Hands the event to
+# git-lfs, which prescribes this hook for every LFS repository; because
+# core.hooksPath points here, the copy `git lfs install` would write under
+# .git/hooks is never consulted, so the call is merged by hand.
+#
+# Honest note: today this hook is inert. git-lfs's post-commit only maintains
+# the read-only bit of files tracked with `git lfs track --lockable`, and
+# nothing in this repository is lockable. The smudge that turns a pointer
+# into a real PNG on checkout is the filter.lfs.* filter, not this hook. It
+# exists so a future lockable pattern works without anyone remembering to
+# add it, and so the hook set matches what git-lfs documents.
+#
+# Never run `git lfs install` (or `--force`, or `git lfs update --force`,
+# or `git lfs track`) in this repository: see .githooks/pre-push.
+
+set -euo pipefail
+
+. "$(dirname "${BASH_SOURCE[0]}")/require-git-lfs.sh" post-commit
+
+git lfs post-commit "$@"

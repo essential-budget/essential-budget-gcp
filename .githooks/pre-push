@@ -5,26 +5,59 @@
 # Longer gates that would slow down commits run here instead, so a push
 # that would fail CI fails locally first.
 #
-# Currently runs: the SQL security scan (SQL injection, row-level
-# security, TOCTOU).
+# Runs, in this order:
+# 1. The SQL security scan (SQL injection, row-level security, TOCTOU).
+# 2. The Git LFS upload (`git lfs pre-push`), which sends the objects behind
+#    docs/user-documentation/screenshots/*.png to the remote. Because
+#    core.hooksPath points at this directory, the hook `git lfs install`
+#    would write under .git/hooks is never consulted; this file is the ONLY
+#    place that upload runs, so the call below must stay wired in. A push
+#    without it publishes pointer files with nothing behind them.
+#
+# Both steps read the ref list git passes on stdin, so it is captured ONCE
+# into a variable and replayed to each. A step that consumed stdin directly
+# (the old `while read` loop did) would hand `git lfs pre-push` an empty
+# list and the push would quietly upload nothing.
 #
 # Bypass in an emergency with: git push --no-verify
+# That skips the LFS upload too: the pointers reach the remote with no
+# objects behind them. Recover with: git lfs push --all origin <branch>
+# (--all matters: the plain `git lfs push origin <branch>` skips objects
+# reachable from origin/<branch>, which the bypassed push already advanced
+# to the new commits, so it prints nothing, exits 0 and uploads nothing).
+#
+# Never run `git lfs install`, `git lfs install --force`, `git lfs update
+# --force` or `git lfs track` in this repository: they would overwrite this
+# file (and with it the SQL scan). The LFS wiring here and in the three
+# post-* hooks is merged by hand; see
+# docs/core-platform/development/screenshot-automation.md, section "Git LFS".
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+. "$(dirname "${BASH_SOURCE[0]}")/require-git-lfs.sh" pre-push
+
 # stdin lists the refs being pushed: <local ref> <local sha> <remote ref> <remote sha>.
+# Read it once; the only-deletes check and `git lfs pre-push` both need it.
+refs="$(cat)"
+
 # Skip the gates when the push only deletes remote branches.
 only_deletes=true
 while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ -n "$local_sha" ] || continue
   if [ "$local_sha" != "0000000000000000000000000000000000000000" ]; then
     only_deletes=false
   fi
-done
+done <<< "$refs"
 if [ "$only_deletes" = true ]; then
   exit 0
 fi
 
 echo "pre-push: running SQL security scan..."
 bun run security:scan-sql
+
+echo "pre-push: uploading Git LFS objects..."
+# git-lfs reads the list with a line scanner and tolerates the trailing
+# newline that "$(cat)" stripped, so the list is replayed verbatim.
+printf '%s' "$refs" | git lfs pre-push "$@"
