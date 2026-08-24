@@ -33,6 +33,7 @@
     "test:e2e:screenshots:desktop": "./scripts/testing/capture-screenshots.sh chromium chromium-dark",
     "test:e2e:screenshots:themed": "./scripts/testing/capture-screenshots.sh chromium-themed",
     "test:e2e:smoke": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh && playwright test --config=e2e/playwright.config.ts --project=chromium --retries=0 e2e/tests/smoke/",
+    "test:e2e:critical": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh && playwright test --config=e2e/playwright.config.ts --project=chromium --retries=0 e2e/tests/smoke/ e2e/tests/security/",
     "test:e2e:perf": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh && playwright test --config=e2e/playwright.prod.config.ts",
     "test:e2e:multi": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && ./scripts/database/e2e/reset-e2e-db.sh && playwright test --config=e2e/playwright.multi.config.ts",
     "test:e2e:matrix": "docker-compose -f docker-compose.local.yml up -d redis && sleep 2 && for proj in chromium firefox webkit mobile-chrome mobile-safari; do echo \"=== $proj ===\"; ./scripts/database/e2e/reset-e2e-db.sh >/dev/null && playwright test --config=e2e/playwright.config.ts --project=$proj || exit 1; done",
