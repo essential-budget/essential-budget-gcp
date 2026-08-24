@@ -359,15 +359,18 @@ POST/PUT/DELETE failed app-wide). The smoke spec runs one real
 create/rename/delete round trip and asserts each network call succeeds.
 
 The repo-tracked pre-push hook (`.githooks/pre-push`) enforces this: on
-every push whose commits change anything outside the docs-only paths
+every local push whose commits change anything outside the docs-only paths
 `ci.yml` ignores, it runs `bun run test:integration` (the backend
 integration suite) and then `bun run test:e2e:critical` (`e2e/tests/smoke/`
-and `e2e/tests/security/` on chromium) before the push leaves the machine. Neither
-suite runs in CI (the `Critical Path E2E` job was removed 2026-08-23; both
-need docker, postgres and the Auth emulator). Run the smoke gate directly
-anyway when you touch those paths, because it is the fast feedback loop and
-the hook is the backstop. The rest of the Playwright suite stays local and
-manual.
+and `e2e/tests/security/` on chromium) before the push leaves the machine.
+Neither suite runs in CI (the `Critical Path E2E` job was removed
+2026-08-23; both need docker, postgres, redis and the Auth emulator). The
+hook itself does not run in CI either: `bun install`'s postinstall skips
+`core.hooksPath` when `CI` or `GITHUB_ACTIONS` is set, the hook no-ops when
+either is set, and workflow `git push` steps use `--no-verify`. Run the
+smoke gate directly anyway when you touch those paths, because it is the
+fast feedback loop and the local hook is the backstop. The rest of the
+Playwright suite stays local and manual.
 
 ### Testing Patterns
 

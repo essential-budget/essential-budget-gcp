@@ -36,6 +36,16 @@
 # (the old `while read` loop did) would hand `git lfs pre-push` an empty
 # list and the push would quietly upload nothing.
 #
+# CI (GitHub Actions, or any runner that sets CI= / GITHUB_ACTIONS=) is
+# not a developer workstation. bun install's postinstall also skips
+# setting core.hooksPath there, so this hook should not fire on a
+# workflow `git push`. This file still no-ops when those variables are
+# set, as a backstop: the SQL scan already runs in ci.yml, and the
+# integration and e2e suites need docker, postgres, redis and the Auth
+# emulator that CI jobs do not provide. A CI job that must publish new
+# LFS objects should call `git lfs push` itself (the deploy-mobile tag
+# push points at a commit the remote already has).
+#
 # Bypass in an emergency with: git push --no-verify
 # That skips the LFS upload too: the pointers reach the remote with no
 # objects behind them. Recover with: git lfs push --all origin <branch>
@@ -54,6 +64,14 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+
+# First, before the git-lfs guard and the suites: a workflow `git push`
+# (deploy-mobile's mobile-last-deploy tag, for example) must not run the
+# local-only gates. GitHub Actions sets both CI and GITHUB_ACTIONS.
+if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then
+  echo "pre-push: CI environment detected; skipping local-only gates and LFS upload."
+  exit 0
+fi
 
 . "$(dirname "${BASH_SOURCE[0]}")/require-git-lfs.sh" pre-push
 

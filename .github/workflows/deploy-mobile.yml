@@ -185,7 +185,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -f mobile-last-deploy HEAD
-          git push origin mobile-last-deploy --force
+          # --no-verify: this is not a developer push. bun install's
+          # postinstall skips core.hooksPath when CI is set, and
+          # .githooks/pre-push no-ops when CI/GITHUB_ACTIONS is set; this
+          # flag is the call-site backstop so a future hooksPath change
+          # cannot run the docker-backed integration/e2e suites here.
+          git push --no-verify origin mobile-last-deploy --force
           echo "✅ Updated mobile-last-deploy tag to $(git rev-parse HEAD)"
 
       - name: Deployment Summary

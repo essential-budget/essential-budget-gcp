@@ -147,10 +147,15 @@ function runHook(
   args: string[],
   stdin = '',
   cwd = REPO_ROOT,
+  extraEnv: Record<string, string> = {},
 ): { code: number; stdout: string; stderr: string } {
+  // This file runs in GitHub Actions, where CI= and GITHUB_ACTIONS= are set.
+  // pre-push no-ops in that case, so the local-path cases must strip them;
+  // the CI-skip case puts them back via extraEnv.
+  const { CI: _ci, GITHUB_ACTIONS: _gha, ...rest } = process.env;
   const r = Bun.spawnSync([REAL_BASH!, join(HOOKS_DIR, hook), ...args], {
     cwd,
-    env: { ...process.env, PATH: shims.bin },
+    env: { ...rest, PATH: shims.bin, ...extraEnv },
     stdin: Buffer.from(stdin),
   });
   return {
@@ -234,6 +239,49 @@ describe('hook files', () => {
         found: true,
       });
     }
+  });
+
+  test('postinstall sets core.hooksPath locally and leaves it unset when CI is set', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
+    ) as { scripts: { postinstall: string } };
+    const postinstall = pkg.scripts.postinstall;
+    // Tripwire: a postinstall that always sets hooksPath re-enables the
+    // deploy-mobile failure (pre-push runs integration tests, no redis).
+    expect(postinstall).toContain('CI');
+    expect(postinstall).toContain('GITHUB_ACTIONS');
+    expect(postinstall).toContain('core.hooksPath');
+
+    const runPostinstall = (
+      envOverrides: Record<string, string | undefined>,
+    ) => {
+      const dir = join(root, `postinstall-${seq++}`);
+      mkdirSync(dir);
+      git(dir, 'init', '-q', '-b', 'main');
+      const { CI: _ci, GITHUB_ACTIONS: _gha, ...rest } = process.env;
+      const env: Record<string, string | undefined> = {
+        ...rest,
+        ...envOverrides,
+      };
+      const r = Bun.spawnSync(['bash', '-c', postinstall], { cwd: dir, env });
+      expect({
+        env: envOverrides,
+        code: r.exitCode,
+        stderr: r.stderr.toString(),
+      }).toEqual({ env: envOverrides, code: 0, stderr: '' });
+      return Bun.spawnSync(
+        [REAL_GIT!, 'config', '--local', '--get', 'core.hooksPath'],
+        { cwd: dir },
+      );
+    };
+
+    const withCi = runPostinstall({ CI: 'true', GITHUB_ACTIONS: 'true' });
+    expect(withCi.exitCode).not.toBe(0);
+    expect(withCi.stdout.toString().trim()).toBe('');
+
+    const local = runPostinstall({});
+    expect(local.exitCode).toBe(0);
+    expect(local.stdout.toString().trim()).toBe('.githooks');
   });
 
   test('every LFS hook exists, is executable, and is tracked as 100755', () => {
@@ -329,6 +377,33 @@ describe('pre-push', () => {
     expect({ code: r.code, stderr: r.stderr }).toEqual({ code: 0, stderr: '' });
     expect(readLog(shims.bunLog)).toBeNull();
     expect(readLog(shims.lfsArgsLog)).toBeNull();
+  });
+
+  test('CI= or GITHUB_ACTIONS= exits 0 without git-lfs, the scan, the suites, or the LFS upload', () => {
+    for (const extraEnv of [
+      { CI: 'true' },
+      { GITHUB_ACTIONS: 'true' },
+      { CI: 'true', GITHUB_ACTIONS: 'true' },
+    ]) {
+      // git-lfs absent: the CI check must run first, or this would exit 2.
+      const shims = makeShims({ gitLfsInstalled: false });
+      const r = runHook(
+        'pre-push',
+        shims,
+        ['origin', REMOTE_URL],
+        TWO_REFS,
+        REPO_ROOT,
+        extraEnv,
+      );
+      expect({ env: extraEnv, code: r.code, stderr: r.stderr }).toEqual({
+        env: extraEnv,
+        code: 0,
+        stderr: '',
+      });
+      expect(r.stdout).toContain('CI environment detected');
+      expect(readLog(shims.bunLog)).toBeNull();
+      expect(readLog(shims.lfsArgsLog)).toBeNull();
+    }
   });
 
   test('without git-lfs on PATH it exits 2 with OUR message and never runs the scan', () => {
