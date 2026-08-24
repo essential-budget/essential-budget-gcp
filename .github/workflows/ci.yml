@@ -212,10 +212,13 @@ jobs:
   #                               injection, XSS and admin-ban assertions.
   #
   # The `Critical Path E2E` job that ran the second of these here was removed
-  # on 2026-08-23. Both suites need docker, postgres and the emulator, and the
-  # hook runs them before a push leaves the machine, so a push that would fail
-  # them never reaches a pull request. `git push --no-verify` skips the hook.
-  # The rest of the Playwright suite (five browser projects) stays manual.
+  # on 2026-08-23. Both suites need docker, postgres, redis and the emulator.
+  # The hook runs them before a local push leaves the machine, so a push that
+  # would fail them never reaches a pull request. The hook does not run in CI:
+  # postinstall skips core.hooksPath when CI or GITHUB_ACTIONS is set, the
+  # hook no-ops when either is set, and workflow git push steps use
+  # --no-verify. `git push --no-verify` locally also skips the hook. The rest
+  # of the Playwright suite (five browser projects) stays manual.
 
   # ===========================================================================
   # Stage 2b: ZAP Baseline Scan (dynamic scan of the running backend)
