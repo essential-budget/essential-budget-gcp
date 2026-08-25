@@ -535,11 +535,13 @@ When the user pastes a customer support email or question and asks for help repl
 
 ## SLICE-STRUCTURED PLANS (loop-driven work)
 
-Plans for loop-driven work (the dev loop: `/run-loop`, `scripts/dev/loop-gate.sh`) are structured as an **ordered list of slices**, not loose phases. A slice is the smallest change that builds and passes the gate on its own (smaller than a phase; usually one layer of a capability). Define slices as close to final as current knowledge allows; mark later/uncertain phases as **coarse** slices. Each slice carries: what it **builds**, the files it **touches**, which **tests** apply (unit/integration/e2e), what it **depends on**, and **gate** notes (`--full`? tripwire?).
+Plans for loop-driven work (the dev loop: `/run-loop`, `scripts/dev/loop-gate.sh`) are structured as an **ordered list of slices**, not loose phases. A slice is the smallest change that builds and passes the gate on its own (smaller than a phase; usually one layer of a capability). Define slices as close to final as current knowledge allows; mark later/uncertain phases as **coarse** slices. Each slice carries: what it **builds**, the files it **touches**, which **tests** apply (unit/integration/e2e), what it **depends on**, and **gate** notes (`--full` once at the end if mutation/migration/sse/e2e? tripwire?). The maker runs the fast gate while iterating and `--full` once when the slice looks green.
+
+Small work that is not a milestone is a one-page task note from `.claude/skills/plan-milestone/files/task-note-template.md`, saved under `docs/plans/tasks/`. Run it with `/run-loop task` (maker + gate + one checker) or `/run-loop fix` (maker + gate, no checker). `fix` is comments, internal docs and config only; published user documentation (`docs/user-documentation/`) is at least `task`.
 
 **Re-slicing is mechanical and owned by the loop - no sign-off.** The loop executes the planned slice list (next not-done slice); when the live code requires it (a slice already built, a wrong boundary, a piece that needs splitting), the loop **re-cuts autonomously and records it** in the run state. **Resolve every known question during planning** (as a locked decision), not as a runtime stop. The loop STOPS only for a genuinely **unanticipated** decision discovered while building (a design/scope/security fork the plan did not foresee). It never stops merely to re-slice.
 
-Template: `docs/plans/_SLICE-PLAN-TEMPLATE.md`. Concept: `docs/core-platform/development/loops-for-beginners.md`. Operate: `docs/core-platform/development/loop-driven-development.md`.
+Template: `docs/plans/_SLICE-PLAN-TEMPLATE.md`. Task note: `.claude/skills/plan-milestone/files/task-note-template.md`. Concept: `docs/core-platform/development/loops-for-beginners.md`. Operate: `docs/core-platform/development/loop-driven-development.md`.
 
 ## REVIEW YOUR CODE
 
