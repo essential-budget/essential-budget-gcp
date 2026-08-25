@@ -47,9 +47,11 @@
  * silently read as "reviewed".
  *
  * A slice marked bare `DONE` whose cell records no check is a WARNING, not a
- * failure: a maker legitimately writes its own row before the checker runs, and
- * a gate that reddened there would fight the loop's own flow. The checker agent
- * judges the warning; the hard rule is reserved for the published summary.
+ * failure, except on the `fix` tier (header `**Process tier:** fix`), where
+ * DONE and NONE together are the outcome: a maker legitimately writes its own
+ * row before the checker runs, and a gate that reddened there would fight the
+ * loop's own flow. The checker agent judges the warning; the hard rule is
+ * reserved for the published summary.
  *
  * Runner: `scripts/dev/loop-gate.sh` (leg G5b), on the run-state logs in the
  * slice diff, after self-testing this file - a detector that quietly stops
@@ -97,6 +99,8 @@ export interface RunStateRecord {
   malformedCost: Array<{ id: string; column: string; cell: string }>;
   /** Slices the Slices table marks DONE whose Metrics row records no check. */
   doneWithoutCheck: string[];
+  /** `fix` / `task` / `slice` / ... from the header, or null if the log has none. */
+  processTier: string | null;
   /** The derived coverage line, parsed, when the summary carries one. */
   coverage: CoverageClaim | null;
   /** Summary sentences that assert review coverage outside the derived line. */
@@ -115,6 +119,9 @@ const NOT_REVIEWED = /^(none|pending|not reviewed|no independent check)\b/i;
 
 const COVERAGE_LINE =
   /\*\*Independent review coverage:\*\*\s*(\d+)\s+of\s+(\d+)\s+slices\s+reviewed\s*\(([^)]*)\)\s*;\s*(\d+)\s+never\s+reviewed(?:\s*\(([^)]*)\))?/;
+
+const PROCESS_TIER =
+  /\*\*Process tier:\*\*\s*(fix|task|slice|solo|reviewed|parallel)\b/i;
 
 /**
  * Shapes a sentence uses to assert that a review HAPPENED. The bare NOUN is
@@ -279,6 +286,7 @@ export function readRunStateLog(markdown: string): RunStateRecord {
     unreadable: [],
     malformedCost: [],
     doneWithoutCheck: [],
+    processTier: null,
     coverage: null,
     proseClaims: [],
   };
@@ -325,6 +333,8 @@ export function readRunStateLog(markdown: string): RunStateRecord {
     }
   }
   const knownIds = new Set([...record.reviewed, ...record.notReviewed]);
+  const tier = markdown.match(PROCESS_TIER);
+  if (tier) record.processTier = tier[1].toLowerCase();
 
   const slices = findTable(lines, ['slice', 'status']);
   if (slices) {
@@ -411,12 +421,15 @@ export function checkLoopStateLog(
     });
 
   // A bare DONE claims checker sign-off the metrics table does not record. Warn
-  // rather than fail: the maker writes its row before the checker runs.
-  for (const id of record.doneWithoutCheck)
-    findings.push({
-      level: 'warn',
-      message: `Slice "${id}" is marked DONE, which this log's legend defines as checker-signed, but its Metrics row records no independent check. Either record the outcome or give it a status that says the check is still owed.`,
-    });
+  // rather than fail: the maker writes its row before the checker runs. On the
+  // fix tier, DONE and NONE together are the outcome, so do not warn.
+  if (record.processTier !== 'fix') {
+    for (const id of record.doneWithoutCheck)
+      findings.push({
+        level: 'warn',
+        message: `Slice "${id}" is marked DONE, which this log's legend defines as checker-signed, but its Metrics row records no independent check. Either record the outcome or give it a status that says the check is still owed.`,
+      });
+  }
 
   if (!record.hasRunSummary) {
     if (options.strict)

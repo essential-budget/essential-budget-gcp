@@ -64,10 +64,14 @@ function stateLog(opts: {
   slices: Array<[id: string, status: string]>;
   metrics: Array<[id: string, review: string]>;
   summary: string[];
+  processTier?: string;
 }): string {
   return [
     '# Loop run state - a plan',
     '',
+    ...(opts.processTier
+      ? [`- **Process tier:** ${opts.processTier}`, '']
+      : []),
     '## Slices',
     '',
     '| #   | Slice        | Status | Gate  | Notes |',
@@ -534,6 +538,31 @@ describe('what must NOT turn the gate red', () => {
     expect(warned).toHaveLength(1);
     expect(warned[0].message).toContain('S1');
     expect(warned[0].message).toContain('checker-signed');
+  });
+
+  test('a fix-tier DONE slice with NONE does not warn', () => {
+    const md = stateLog({
+      processTier: 'fix',
+      slices: [['S1', 'DONE']],
+      metrics: [['S1', 'NONE']],
+      summary: [
+        '- **Independent review coverage:** 0 of 1 slices reviewed (none); 1 never reviewed (S1).',
+      ],
+    });
+    expect(checkLoopStateLog(md)).toHaveLength(0);
+  });
+
+  test('a task-tier DONE slice with NONE still warns (task has a checker)', () => {
+    const md = stateLog({
+      processTier: 'task',
+      slices: [['S1', 'DONE']],
+      metrics: [['S1', 'NONE']],
+      summary: [
+        '- **Independent review coverage:** 0 of 1 slices reviewed (none); 1 never reviewed (S1).',
+      ],
+    });
+    expect(fails(md)).toHaveLength(0);
+    expect(warns(md)).toHaveLength(1);
   });
 
   test('a status that already says the check is owed does not warn', () => {

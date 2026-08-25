@@ -43,11 +43,14 @@ describe('maker and fixer run the fast gate while iterating and --full once', ()
 });
 
 describe('the checker records the outcome and re-checks with the complementary lens', () => {
-  test('checkerPrompt tells the checker to write Metrics, not the maker', () => {
+  test('checkerPrompt tells the checker to write Metrics; maker and fixer must not', () => {
     const body = fnBody('checkerPrompt');
     expect(body).toMatch(/Reviewer rejections/);
     expect(body).toMatch(/never leave NONE/);
-    expect(fnBody('makerPrompt')).not.toMatch(/Reviewer rejections/);
+    expect(fnBody('makerPrompt')).toMatch(/Do NOT write Reviewer rejections/);
+    expect(fnBody('fixerPrompt')).toMatch(
+      /Do NOT write the Metrics Reviewer rejections/,
+    );
   });
 
   test('checkerPrompt re-check requires the complementary lens and forbids re-running the gate', () => {
@@ -55,5 +58,45 @@ describe('the checker records the outcome and re-checks with the complementary l
     expect(body).toMatch(/complementary lens/);
     expect(body).toMatch(/do NOT re-run the gate/);
     expect(body).toMatch(/empirical/);
+  });
+
+  test('completenessPrompt treats NONE as owed except on the fix tier', () => {
+    expect(fnBody('completenessPrompt')).toMatch(/KIND === 'fix'/);
+    expect(fnBody('completenessPrompt')).toMatch(/NONE means no check ran/);
+  });
+
+  test('makerPrompt on fix has no checker; other kinds do', () => {
+    const body = fnBody('makerPrompt');
+    expect(body).toMatch(/NO independent checker/);
+    expect(body).toMatch(/checker WILL adversarially review/);
+    expect(body).toMatch(/Process tier/);
+  });
+});
+
+describe('supervised SKILL matches the workflow on gate and checker', () => {
+  const SKILL = readFileSync(
+    join(
+      import.meta.dir,
+      '..',
+      '..',
+      '.claude',
+      'skills',
+      'run-loop',
+      'SKILL.md',
+    ),
+    'utf8',
+  );
+
+  test('VERIFY is fast-then-once-full, not --full on every iteration', () => {
+    expect(SKILL).toMatch(/FAST gate/);
+    expect(SKILL).toMatch(/`--full` ONCE/);
+    expect(SKILL).not.toMatch(
+      /add `--full` for any slice touching a\s+mutation path/,
+    );
+  });
+
+  test('fix skips the independent checker; task and slice do not', () => {
+    expect(SKILL).toMatch(/skip on the `fix` tier/);
+    expect(SKILL).toMatch(/except on the\s+`fix` tier/);
   });
 });
