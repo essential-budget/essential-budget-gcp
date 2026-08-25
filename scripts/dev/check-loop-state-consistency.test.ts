@@ -374,6 +374,39 @@ describe('the closed vocabulary of the Reviewer rejections cell', () => {
   });
 });
 
+describe('Wall clock and full-gate runs are parsed, not ignored', () => {
+  const withCost = (clock: string, full: string, review = '0') => `## Slices
+
+| #   | Slice | Status | Gate  |
+| --- | ----- | ------ | ----- |
+| 1   | S1    | DONE   | GREEN |
+
+## Metrics (observability)
+
+| Slice | Gate iterations to green | Reviewer rejections | Gate result | Wall clock | Full-gate runs | Tokens (workflow only) |
+| ----- | ------------------------ | ------------------- | ----------- | ---------- | -------------- | ---------------------- |
+| S1    | 1                        | ${review}           | GREEN       | ${clock}   | ${full}        | 10k                    |
+
+## Run summary (fill on COMPLETE)
+
+- **Independent review coverage:** 1 of 1 slices reviewed (S1); 0 never reviewed.
+`;
+
+  test('a free-text Wall clock cell FAILS', () => {
+    const found = fails(withCost('a while', '1'));
+    expect(found.some((f) => f.message.includes('Wall clock'))).toBe(true);
+  });
+
+  test('a free-text Full-gate runs cell FAILS', () => {
+    const found = fails(withCost('12 min', 'once'));
+    expect(found.some((f) => f.message.includes('Full-gate runs'))).toBe(true);
+  });
+
+  test('a duration and a count PASS', () => {
+    expect(fails(withCost('12 min', '1'))).toHaveLength(0);
+  });
+});
+
 /**
  * A run-state log this tool cannot parse is a rename that moved the anchors out
  * from under it, not a document with nothing to check. The library stays

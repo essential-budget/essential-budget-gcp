@@ -93,6 +93,8 @@ export interface RunStateRecord {
   notReviewed: string[];
   /** Cells outside the closed vocabulary: neither a count nor NONE/PENDING. */
   unreadable: Array<{ id: string; cell: string }>;
+  /** Wall clock or full-gate-runs cells that are not a number, duration, or placeholder. */
+  malformedCost: Array<{ id: string; column: string; cell: string }>;
   /** Slices the Slices table marks DONE whose Metrics row records no check. */
   doneWithoutCheck: string[];
   /** The derived coverage line, parsed, when the summary carries one. */
@@ -275,6 +277,7 @@ export function readRunStateLog(markdown: string): RunStateRecord {
     reviewed: [],
     notReviewed: [],
     unreadable: [],
+    malformedCost: [],
     doneWithoutCheck: [],
     coverage: null,
     proseClaims: [],
@@ -296,6 +299,29 @@ export function readRunStateLog(markdown: string): RunStateRecord {
       if (REVIEWED.test(cell)) record.reviewed.push(id);
       else if (NOT_REVIEWED.test(cell)) record.notReviewed.push(id);
       else record.unreadable.push({ id, cell });
+    }
+    const clockCol = metrics.header.indexOf('wall clock');
+    const fullCol = metrics.header.indexOf('full-gate runs');
+    const CLOCK_OK =
+      /^(?:<[^>]+>|-|\d+\s*min|\d{1,2}:\d{2}.*|\d{4}-\d{2}-\d{2}.*|\d+.*\bmin\b.*)$/i;
+    const FULL_OK = /^(?:\d+|<[^>]+>|-)$/;
+    for (const row of metrics.rows) {
+      const id = plain(row.cells[idCol] ?? '') || row.id;
+      if (PLACEHOLDER.test(id)) continue;
+      if (clockCol !== -1) {
+        const cell = plain(row.cells[clockCol] ?? '');
+        if (cell && !PLACEHOLDER.test(cell) && !CLOCK_OK.test(cell))
+          record.malformedCost.push({ id, column: 'Wall clock', cell });
+      }
+      if (fullCol !== -1) {
+        const cell = plain(row.cells[fullCol] ?? '');
+        if (cell && !PLACEHOLDER.test(cell) && !FULL_OK.test(cell))
+          record.malformedCost.push({
+            id,
+            column: 'Full-gate runs',
+            cell,
+          });
+      }
     }
   }
   const knownIds = new Set([...record.reviewed, ...record.notReviewed]);
@@ -376,6 +402,12 @@ export function checkLoopStateLog(
     findings.push({
       level: 'fail',
       message: `Metrics row "${id}": "Reviewer rejections" reads "${cell || '(empty)'}". It must start with the NUMBER of rejections when a check ran, or NONE/PENDING when none has - so "was this slice reviewed" is never a guess.`,
+    });
+
+  for (const { id, column, cell } of record.malformedCost)
+    findings.push({
+      level: 'fail',
+      message: `Metrics row "${id}": "${column}" reads "${cell}". Wall clock is a duration or start-to-accepted time; full-gate runs is a number. A free-text cell is a cell nobody fills.`,
     });
 
   // A bare DONE claims checker sign-off the metrics table does not record. Warn
