@@ -13,9 +13,9 @@ ver() { node -p "require('$1/apps/mobile/package.json').version"; }
 # A scratch repository shaped like this one, so nothing here touches the real tree.
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 R="$TMP/repo"
-mkdir -p "$R/apps/mobile/scripts" "$R/scripts/dev" "$R/.claude/skills/build-parallel/files" "$R/packages/shared"
+mkdir -p "$R/apps/mobile/scripts" "$R/scripts/dev" "$R/.agents/skills/build-parallel/files" "$R/packages/shared"
 cp "$ROOT/apps/mobile/scripts/increment-version.js" "$R/apps/mobile/scripts/"
-cp "$ROOT/.claude/skills/build-parallel/files/gate-lock.mjs" "$R/.claude/skills/build-parallel/files/"
+cp "$ROOT/.agents/skills/build-parallel/files/gate-lock.mjs" "$R/.agents/skills/build-parallel/files/"
 cp "$ROOT/scripts/dev/wave-close.sh" "$R/scripts/dev/"
 echo '{"name":"m","version":"1.0.0"}' > "$R/apps/mobile/package.json"
 # A stand-in gate that records that it ran, and whether it held the lock.

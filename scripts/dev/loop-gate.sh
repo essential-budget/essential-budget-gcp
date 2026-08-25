@@ -44,14 +44,14 @@ cd "$ROOT" || exit 2
 # the repository's common git directory, or this gate and an orchestrator-wrapped
 # gate would hold two different locks and never exclude each other. When the
 # orchestrator wraps this script, GATE_LOCK_ACTIVE is already set and the block
-# below is skipped (.claude/skills/build-parallel/files/gate-lock.mjs, installed from
+# below is skipped (.agents/skills/build-parallel/files/gate-lock.mjs, installed from
 # ../parallel-slices). Proven by scripts/dev/gate-lock.test.mjs.
 # Do NOT export GATE_LOCK_ACTIVE here. The wrapper sets it for the command it
 # runs, which is what stops the re-exec below from recursing. Exporting it first
 # tells the wrapper it is already inside a lock, so it skips acquiring and this
 # gate runs unlocked: it did, silently, until a test looked for the lock file.
 if [ -z "${GATE_LOCK_ACTIVE:-}" ]; then
-  exec node "$ROOT/.claude/skills/build-parallel/files/gate-lock.mjs" \
+  exec node "$ROOT/.agents/skills/build-parallel/files/gate-lock.mjs" \
     --label "loop-gate ${*:-}" \
     -- bash "$0" "$@"
 fi
@@ -187,7 +187,7 @@ bash "$ROOT/scripts/dev/dep-audit.sh" "$BASE" || true   # warn-only: never fails
 # first, on the same principle as diff-coverage: a checker nobody falsified might
 # approve anything.
 hr "G8  slice-plan graph"
-PLAN_CHECK=".claude/skills/compile-slice-plan/files/plan-check.mjs"
+PLAN_CHECK=".agents/skills/compile-slice-plan/files/plan-check.mjs"
 PLANS_CHANGED="$(echo "$CHANGED" | grep -E '^docs/plans/.*\.md$' || true)"
 if [ -z "$PLANS_CHANGED" ]; then
   pass "no slice plan changed"

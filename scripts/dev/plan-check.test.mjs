@@ -15,7 +15,7 @@ const CHECKER = join(
   dirname(fileURLToPath(import.meta.url)),
   '..',
   '..',
-  '.claude',
+  '.agents',
   'skills',
   'compile-slice-plan',
   'files',

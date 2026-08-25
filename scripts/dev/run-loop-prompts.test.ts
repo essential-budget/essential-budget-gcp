@@ -79,7 +79,7 @@ describe('supervised SKILL matches the workflow on gate and checker', () => {
       import.meta.dir,
       '..',
       '..',
-      '.claude',
+      '.agents',
       'skills',
       'run-loop',
       'SKILL.md',
