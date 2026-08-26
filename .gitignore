@@ -79,14 +79,15 @@ scripts/testing/logs/
 scripts/testing/nginx-test.conf
 
 # Claude automation artifacts: ignore all of .claude/ EXCEPT the version-controlled
-# dev-loop skill + workflow and the parallel-slices process skills (local
-# settings and personal skills stay ignored).
+# skill pointers, the run-loop workflow, and the parallel-slices skill pointers
+# (local settings and personal skills stay ignored).
 #
-# The parallel-slices bundles are TRACKED deliberately. They are the development
-# process this repository follows, they carry the scripts the gate itself runs,
-# and an untracked copy means a fresh clone has a gate that cannot start. Their
-# canonical source is ../parallel-slices; refresh them with its installer rather
-# than editing them here.
+# Canonical skill text lives in .agents/skills/ (tracked below). Claude Code
+# and Cursor copies are pointers to that path. The parallel-slices bundles are
+# TRACKED deliberately: they are the development process this repository
+# follows, they carry the scripts the gate itself runs, and an untracked copy
+# means a fresh clone has a gate that cannot start. Refresh the five portable
+# skills with the parallel-slices installer rather than editing them here.
 .claude/*
 !.claude/skills/
 .claude/skills/*
@@ -100,9 +101,11 @@ scripts/testing/nginx-test.conf
 .claude/workflows/*
 !.claude/workflows/run-loop.js
 
-# Pointer files for editors this repository does not use.
-.cursor/
-.agents/
+# Local editor/agent state. Canonical skills and vendor adapters are tracked.
+.cursor/*
+!.cursor/skills/
+.agents/*
+!.agents/skills/
 .claude-task-loop.log
 .claude-task-status
 

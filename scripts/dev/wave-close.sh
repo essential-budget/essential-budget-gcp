@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$WAVE" ] && [ -n "$BASE" ] || { echo "usage: wave-close.sh --wave <n> --base <commit> [--no-bump]"; exit 2; }
 
-LOCK="$ROOT/.claude/skills/build-parallel/files/gate-lock.mjs"
+LOCK="$ROOT/.agents/skills/build-parallel/files/gate-lock.mjs"
 [ -f "$LOCK" ] || { echo "❌ the gate lock is missing: $LOCK"; echo "   Install the parallel-slices skills first."; exit 2; }
 
 # Everything below runs under ONE lock, held for the whole close. The gate

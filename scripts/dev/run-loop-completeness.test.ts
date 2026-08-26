@@ -174,3 +174,61 @@ describe('run-loop will not FINISH without an independent completeness audit', (
     expect(result.terminal.slice).toBe('A');
   });
 });
+
+describe('task and fix tiers', () => {
+  test('mode: fix accepts a slice without calling the checker', async () => {
+    let makers = 0;
+    const { result, calls } = await runWorkflow(
+      { ...ARGS, mode: 'fix' },
+      (c) => {
+        if (c.label.startsWith('live:slice')) {
+          makers += 1;
+          if (makers === 1)
+            return {
+              status: 'done',
+              slice: 'doc-fix',
+              summary: 'fixed a comment',
+              headline: 'fixed a comment',
+              gate: 'green',
+              iterations: 1,
+            };
+          return { status: 'all_done', slice: 'none', summary: 'nothing left' };
+        }
+        if (c.label.startsWith('complete-check'))
+          return {
+            complete: true,
+            unbuilt: [],
+            summary: 'every slice built',
+          };
+        throw new Error(`unexpected agent call: ${c.label}`);
+      },
+    );
+    expect(result.terminal.state).toBe('finished');
+    expect(result.handled).toContain('doc-fix');
+    expect(calls.some((c) => c.label.startsWith('check:'))).toBe(false);
+  });
+
+  test('mode: task still calls the checker (must not skip it)', async () => {
+    let makers = 0;
+    const { calls } = await runWorkflow({ ...ARGS, mode: 'task' }, (c) => {
+      if (c.label.startsWith('live:slice')) {
+        makers += 1;
+        if (makers === 1)
+          return {
+            status: 'done',
+            slice: 'small-task',
+            summary: 'one sitting',
+            headline: 'one sitting',
+            gate: 'green',
+            iterations: 1,
+          };
+        return { status: 'all_done', slice: 'none', summary: 'nothing left' };
+      }
+      if (c.label.startsWith('check:')) return { pass: true, summary: 'ok' };
+      if (c.label.startsWith('complete-check'))
+        return { complete: true, unbuilt: [], summary: 'every slice built' };
+      throw new Error(`unexpected agent call: ${c.label}`);
+    });
+    expect(calls.some((c) => c.label.startsWith('check:'))).toBe(true);
+  });
+});

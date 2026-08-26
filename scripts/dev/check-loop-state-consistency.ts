@@ -47,9 +47,11 @@
  * silently read as "reviewed".
  *
  * A slice marked bare `DONE` whose cell records no check is a WARNING, not a
- * failure: a maker legitimately writes its own row before the checker runs, and
- * a gate that reddened there would fight the loop's own flow. The checker agent
- * judges the warning; the hard rule is reserved for the published summary.
+ * failure, except on the `fix` tier (header `**Process tier:** fix`), where
+ * DONE and NONE together are the outcome: a maker legitimately writes its own
+ * row before the checker runs, and a gate that reddened there would fight the
+ * loop's own flow. The checker agent judges the warning; the hard rule is
+ * reserved for the published summary.
  *
  * Runner: `scripts/dev/loop-gate.sh` (leg G5b), on the run-state logs in the
  * slice diff, after self-testing this file - a detector that quietly stops
@@ -93,8 +95,12 @@ export interface RunStateRecord {
   notReviewed: string[];
   /** Cells outside the closed vocabulary: neither a count nor NONE/PENDING. */
   unreadable: Array<{ id: string; cell: string }>;
+  /** Wall clock or full-gate-runs cells that are not a number, duration, or placeholder. */
+  malformedCost: Array<{ id: string; column: string; cell: string }>;
   /** Slices the Slices table marks DONE whose Metrics row records no check. */
   doneWithoutCheck: string[];
+  /** `fix` / `task` / `slice` / ... from the header, or null if the log has none. */
+  processTier: string | null;
   /** The derived coverage line, parsed, when the summary carries one. */
   coverage: CoverageClaim | null;
   /** Summary sentences that assert review coverage outside the derived line. */
@@ -113,6 +119,9 @@ const NOT_REVIEWED = /^(none|pending|not reviewed|no independent check)\b/i;
 
 const COVERAGE_LINE =
   /\*\*Independent review coverage:\*\*\s*(\d+)\s+of\s+(\d+)\s+slices\s+reviewed\s*\(([^)]*)\)\s*;\s*(\d+)\s+never\s+reviewed(?:\s*\(([^)]*)\))?/;
+
+const PROCESS_TIER =
+  /\*\*Process tier:\*\*\s*(fix|task|slice|solo|reviewed|parallel)\b/i;
 
 /**
  * Shapes a sentence uses to assert that a review HAPPENED. The bare NOUN is
@@ -275,7 +284,9 @@ export function readRunStateLog(markdown: string): RunStateRecord {
     reviewed: [],
     notReviewed: [],
     unreadable: [],
+    malformedCost: [],
     doneWithoutCheck: [],
+    processTier: null,
     coverage: null,
     proseClaims: [],
   };
@@ -297,8 +308,33 @@ export function readRunStateLog(markdown: string): RunStateRecord {
       else if (NOT_REVIEWED.test(cell)) record.notReviewed.push(id);
       else record.unreadable.push({ id, cell });
     }
+    const clockCol = metrics.header.indexOf('wall clock');
+    const fullCol = metrics.header.indexOf('full-gate runs');
+    const CLOCK_OK =
+      /^(?:<[^>]+>|-|\d+\s*min|\d{1,2}:\d{2}.*|\d{4}-\d{2}-\d{2}.*|\d+.*\bmin\b.*)$/i;
+    const FULL_OK = /^(?:\d+|<[^>]+>|-)$/;
+    for (const row of metrics.rows) {
+      const id = plain(row.cells[idCol] ?? '') || row.id;
+      if (PLACEHOLDER.test(id)) continue;
+      if (clockCol !== -1) {
+        const cell = plain(row.cells[clockCol] ?? '');
+        if (cell && !PLACEHOLDER.test(cell) && !CLOCK_OK.test(cell))
+          record.malformedCost.push({ id, column: 'Wall clock', cell });
+      }
+      if (fullCol !== -1) {
+        const cell = plain(row.cells[fullCol] ?? '');
+        if (cell && !PLACEHOLDER.test(cell) && !FULL_OK.test(cell))
+          record.malformedCost.push({
+            id,
+            column: 'Full-gate runs',
+            cell,
+          });
+      }
+    }
   }
   const knownIds = new Set([...record.reviewed, ...record.notReviewed]);
+  const tier = markdown.match(PROCESS_TIER);
+  if (tier) record.processTier = tier[1].toLowerCase();
 
   const slices = findTable(lines, ['slice', 'status']);
   if (slices) {
@@ -378,13 +414,22 @@ export function checkLoopStateLog(
       message: `Metrics row "${id}": "Reviewer rejections" reads "${cell || '(empty)'}". It must start with the NUMBER of rejections when a check ran, or NONE/PENDING when none has - so "was this slice reviewed" is never a guess.`,
     });
 
-  // A bare DONE claims checker sign-off the metrics table does not record. Warn
-  // rather than fail: the maker writes its row before the checker runs.
-  for (const id of record.doneWithoutCheck)
+  for (const { id, column, cell } of record.malformedCost)
     findings.push({
-      level: 'warn',
-      message: `Slice "${id}" is marked DONE, which this log's legend defines as checker-signed, but its Metrics row records no independent check. Either record the outcome or give it a status that says the check is still owed.`,
+      level: 'fail',
+      message: `Metrics row "${id}": "${column}" reads "${cell}". Wall clock is a duration or start-to-accepted time; full-gate runs is a number. A free-text cell is a cell nobody fills.`,
     });
+
+  // A bare DONE claims checker sign-off the metrics table does not record. Warn
+  // rather than fail: the maker writes its row before the checker runs. On the
+  // fix tier, DONE and NONE together are the outcome, so do not warn.
+  if (record.processTier !== 'fix') {
+    for (const id of record.doneWithoutCheck)
+      findings.push({
+        level: 'warn',
+        message: `Slice "${id}" is marked DONE, which this log's legend defines as checker-signed, but its Metrics row records no independent check. Either record the outcome or give it a status that says the check is still owed.`,
+      });
+  }
 
   if (!record.hasRunSummary) {
     if (options.strict)

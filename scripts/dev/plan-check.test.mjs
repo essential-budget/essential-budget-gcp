@@ -15,7 +15,7 @@ const CHECKER = join(
   dirname(fileURLToPath(import.meta.url)),
   '..',
   '..',
-  '.claude',
+  '.agents',
   'skills',
   'compile-slice-plan',
   'files',
@@ -195,4 +195,40 @@ test('a created file collides with another slice touching it in the same wave', 
   const r = run(write('createcollide.md', bad));
   assert.equal(r.code, 1);
   assert.match(r.out, /cannot run concurrently/);
+});
+
+test('a DONE slice is not re-checked against the filesystem it already changed', () => {
+  // Everything a built slice created now exists, which is the point. Re-checking
+  // it turns success into a failure and teaches people to ignore the checker.
+  const existing = touchFile('apps/backend/migrations/137_built.sql');
+  const bad = structuredClone(GOOD);
+  bad.slices[1].creates = [existing];
+  assert.equal(
+    run(write('donepath-fails.md', bad)).code,
+    1,
+    'an unbuilt slice must still be checked',
+  );
+
+  const done = structuredClone(GOOD);
+  done.slices[1].creates = [existing];
+  done.slices[1].done = true;
+  assert.equal(
+    run(write('donepath-ok.md', done)).code,
+    0,
+    'a done slice must be exempt',
+  );
+});
+
+test('creates a path that exists fails, and the same plan with done: true passes', () => {
+  const existing = touchFile('apps/mobile/src/built-already.ts');
+  const unbuilt = structuredClone(GOOD);
+  unbuilt.slices[1].creates = [existing];
+  const failed = run(write('creates-exists-unbuilt.md', unbuilt));
+  assert.equal(failed.code, 1);
+  assert.match(failed.out, /already exists/);
+
+  const built = structuredClone(GOOD);
+  built.slices[1].creates = [existing];
+  built.slices[1].done = true;
+  assert.equal(run(write('creates-exists-done.md', built)).code, 0);
 });

@@ -43,20 +43,31 @@ function inputsBlock(): string {
 }
 
 /** Run the real inputs block with a given `args`; return the resolved config or the throw. */
-function resolve(
-  args: unknown,
-):
-  | { ok: true; PLAN: string; STATE: string; SCOPE: string }
+function resolve(args: unknown):
+  | {
+      ok: true;
+      PLAN: string;
+      STATE: string;
+      SCOPE: string;
+      MODE: string;
+      KIND: string;
+    }
   | { ok: false; error: string } {
   const block = inputsBlock();
   const fn = new Function(
     'args',
-    `${block}\n; return { PLAN, STATE, SCOPE, MODE, COMMIT };`,
+    `${block}\n; return { PLAN, STATE, SCOPE, MODE, COMMIT, KIND };`,
   );
   try {
     return {
       ok: true,
-      ...(fn(args) as { PLAN: string; STATE: string; SCOPE: string }),
+      ...(fn(args) as {
+        PLAN: string;
+        STATE: string;
+        SCOPE: string;
+        MODE: string;
+        KIND: string;
+      }),
     };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -120,5 +131,29 @@ describe('run-loop honours a real launch', () => {
     // path is OR-ed in as a default anywhere in the inputs resolution.
     expect(block).not.toMatch(/A\.plan\s*\|\|\s*['"]/);
     expect(block).not.toMatch(/\|\|\s*['"]docs\/plans\//);
+  });
+
+  test("mode: 'task' is live work with KIND task, not a dry-run", () => {
+    const r = resolve({
+      plan: 'docs/plans/tasks/foo.md',
+      mode: 'task',
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.KIND).toBe('task');
+      expect(r.MODE).toBe('live');
+    }
+  });
+
+  test("mode: 'fix' is live work with KIND fix", () => {
+    const r = resolve({
+      plan: 'docs/plans/tasks/bar.md',
+      mode: 'fix',
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.KIND).toBe('fix');
+      expect(r.MODE).toBe('live');
+    }
   });
 });

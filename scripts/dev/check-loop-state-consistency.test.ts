@@ -64,10 +64,14 @@ function stateLog(opts: {
   slices: Array<[id: string, status: string]>;
   metrics: Array<[id: string, review: string]>;
   summary: string[];
+  processTier?: string;
 }): string {
   return [
     '# Loop run state - a plan',
     '',
+    ...(opts.processTier
+      ? [`- **Process tier:** ${opts.processTier}`, '']
+      : []),
     '## Slices',
     '',
     '| #   | Slice        | Status | Gate  | Notes |',
@@ -374,6 +378,39 @@ describe('the closed vocabulary of the Reviewer rejections cell', () => {
   });
 });
 
+describe('Wall clock and full-gate runs are parsed, not ignored', () => {
+  const withCost = (clock: string, full: string, review = '0') => `## Slices
+
+| #   | Slice | Status | Gate  |
+| --- | ----- | ------ | ----- |
+| 1   | S1    | DONE   | GREEN |
+
+## Metrics (observability)
+
+| Slice | Gate iterations to green | Reviewer rejections | Gate result | Wall clock | Full-gate runs | Tokens (workflow only) |
+| ----- | ------------------------ | ------------------- | ----------- | ---------- | -------------- | ---------------------- |
+| S1    | 1                        | ${review}           | GREEN       | ${clock}   | ${full}        | 10k                    |
+
+## Run summary (fill on COMPLETE)
+
+- **Independent review coverage:** 1 of 1 slices reviewed (S1); 0 never reviewed.
+`;
+
+  test('a free-text Wall clock cell FAILS', () => {
+    const found = fails(withCost('a while', '1'));
+    expect(found.some((f) => f.message.includes('Wall clock'))).toBe(true);
+  });
+
+  test('a free-text Full-gate runs cell FAILS', () => {
+    const found = fails(withCost('12 min', 'once'));
+    expect(found.some((f) => f.message.includes('Full-gate runs'))).toBe(true);
+  });
+
+  test('a duration and a count PASS', () => {
+    expect(fails(withCost('12 min', '1'))).toHaveLength(0);
+  });
+});
+
 /**
  * A run-state log this tool cannot parse is a rename that moved the anchors out
  * from under it, not a document with nothing to check. The library stays
@@ -501,6 +538,31 @@ describe('what must NOT turn the gate red', () => {
     expect(warned).toHaveLength(1);
     expect(warned[0].message).toContain('S1');
     expect(warned[0].message).toContain('checker-signed');
+  });
+
+  test('a fix-tier DONE slice with NONE does not warn', () => {
+    const md = stateLog({
+      processTier: 'fix',
+      slices: [['S1', 'DONE']],
+      metrics: [['S1', 'NONE']],
+      summary: [
+        '- **Independent review coverage:** 0 of 1 slices reviewed (none); 1 never reviewed (S1).',
+      ],
+    });
+    expect(checkLoopStateLog(md)).toHaveLength(0);
+  });
+
+  test('a task-tier DONE slice with NONE still warns (task has a checker)', () => {
+    const md = stateLog({
+      processTier: 'task',
+      slices: [['S1', 'DONE']],
+      metrics: [['S1', 'NONE']],
+      summary: [
+        '- **Independent review coverage:** 0 of 1 slices reviewed (none); 1 never reviewed (S1).',
+      ],
+    });
+    expect(fails(md)).toHaveLength(0);
+    expect(warns(md)).toHaveLength(1);
   });
 
   test('a status that already says the check is owed does not warn', () => {

@@ -1,7 +1,7 @@
 #!/bin/bash
 # wave-status.sh - the developer-facing view of a run: a progress bar over
 # accepted slices, then one line each. Format: the installed
-# .claude/skills/build-parallel/files/status-format.md
+# .agents/skills/build-parallel/files/status-format.md
 #
 # Usage: scripts/dev/wave-status.sh <plan.md>
 set -uo pipefail

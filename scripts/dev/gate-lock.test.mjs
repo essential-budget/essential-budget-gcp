@@ -23,7 +23,7 @@ const LOCK = join(
   dirname(fileURLToPath(import.meta.url)),
   '..',
   '..',
-  '.claude',
+  '.agents',
   'skills',
   'build-parallel',
   'files',
