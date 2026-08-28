@@ -187,6 +187,30 @@ describe('RecapReport', () => {
     expect(onNavigationStateChange).toHaveBeenCalledWith(true, false);
   });
 
+  it.each(['payperiod', 'daily', 'weekly', 'quarterly'] as const)(
+    'does not apply a leftover %s offset to the month recap',
+    async (leftover) => {
+      const onDateRangeChange = vi.fn();
+      render(
+        <RecapReport
+          budgetId="b1"
+          currency="USD"
+          selectedPeriod={leftover}
+          periodOffset={-10}
+          onDateRangeChange={onDateRangeChange}
+        />,
+      );
+      await waitFor(() => {
+        expect(mockService.getRecapMonth).toHaveBeenCalledWith('b1', MONTH_KEY);
+      });
+      expect(mockService.getRecapMonth).not.toHaveBeenCalledWith(
+        'b1',
+        monthKeyAtOffset(new Date(), -10),
+      );
+      expect(mockService.getRecapYear).not.toHaveBeenCalled();
+    },
+  );
+
   it('publishes the SHORT month form to the toolbar, matching the other reports (D-044)', async () => {
     // Pin the clock (Date only, timers stay real for waitFor) so the exact
     // label is assertable: "Aug 2026", never "August 2026".

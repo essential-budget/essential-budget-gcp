@@ -18,6 +18,18 @@ import { formatDayKey, formatMonthKey } from './reportFormat';
 export type SpendingGranularity = 'monthly' | 'quarterly' | 'yearly';
 export type PriceZoom = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 
+const PRICE_ZOOMS: ReadonlySet<string> = new Set([
+  'weekly',
+  'monthly',
+  'quarterly',
+  'yearly',
+]);
+
+/** True when `period` is a Price History zoom, not a leftover Pay Period / Daily. */
+export function isPriceZoom(period: string): period is PriceZoom {
+  return PRICE_ZOOMS.has(period);
+}
+
 /** Buckets shown per window, chosen so every window stays readable. */
 export const SPENDING_WINDOW_BUCKETS: Record<SpendingGranularity, number> = {
   monthly: 12,

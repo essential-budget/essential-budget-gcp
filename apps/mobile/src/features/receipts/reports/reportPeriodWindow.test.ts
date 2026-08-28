@@ -9,6 +9,7 @@ import type { SpendingMonth } from '@my-eb-app/shared/schemas/budget-tracker';
 import {
   compactRangeLabel,
   fitZoomForSpan,
+  isPriceZoom,
   offsetForDayKey,
   priceWindow,
   spendingWindow,
@@ -147,6 +148,17 @@ describe('priceWindow', () => {
       endKeyExclusive: '2026-01-01',
       label: '2025',
     });
+  });
+});
+
+describe('isPriceZoom', () => {
+  it('accepts the four Price History zooms and rejects leftover budget periods', () => {
+    expect(isPriceZoom('weekly')).toBe(true);
+    expect(isPriceZoom('monthly')).toBe(true);
+    expect(isPriceZoom('quarterly')).toBe(true);
+    expect(isPriceZoom('yearly')).toBe(true);
+    expect(isPriceZoom('payperiod')).toBe(false);
+    expect(isPriceZoom('daily')).toBe(false);
   });
 });
 

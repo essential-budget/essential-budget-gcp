@@ -312,6 +312,48 @@ describe('PricesReport', () => {
     expect(onNavigationStateChange).toHaveBeenLastCalledWith(false, false);
   });
 
+  it.each(['payperiod', 'daily'] as const)(
+    'does not apply a leftover %s offset to the year window',
+    async (leftover) => {
+      // Switching from Cash Flow (pay period, offset -10) used to paint 2016
+      // for the same 2026 purchases, then snap to 2026 after the parent coerced.
+      const onDateRangeChange = vi.fn();
+      const onNavigationStateChange = vi.fn();
+      render(
+        <PricesReport
+          budgetId="b1"
+          currency="USD"
+          selectedPeriod={leftover}
+          periodOffset={-10}
+          onDateRangeChange={onDateRangeChange}
+          onNavigationStateChange={onNavigationStateChange}
+        />,
+      );
+      await screen.findByText('Whole Milk');
+      expect(onDateRangeChange).toHaveBeenCalledWith(String(YEAR));
+      expect(onDateRangeChange).not.toHaveBeenCalledWith(String(YEAR - 10));
+      expect(await screen.findAllByTestId('price-point')).toHaveLength(2);
+      expect(onNavigationStateChange).toHaveBeenLastCalledWith(false, false);
+    },
+  );
+
+  it('still honours an intentional yearly offset', async () => {
+    const onDateRangeChange = vi.fn();
+    render(
+      <PricesReport
+        budgetId="b1"
+        currency="USD"
+        selectedPeriod="yearly"
+        periodOffset={-10}
+        onDateRangeChange={onDateRangeChange}
+      />,
+    );
+    expect(
+      await screen.findByTestId('prices-window-empty'),
+    ).toBeInTheDocument();
+    expect(onDateRangeChange).toHaveBeenCalledWith(String(YEAR - 10));
+  });
+
   it('a window with no purchases shows the honest note, never a blank plot', async () => {
     render(
       <PricesReport

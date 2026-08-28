@@ -51,9 +51,11 @@ import { receiptApiService } from '../services/ReceiptApiService';
 import {
   compactRangeLabel,
   fitZoomForSpan,
+  isPriceZoom,
   priceWindow,
   type PriceZoom,
 } from './reportPeriodWindow';
+import { resolveRangedPeriod } from './receiptRangedPeriod';
 import { useReceiptReport } from './useReceiptReport';
 import { useThemeSeriesColors } from './useThemeSeriesColors';
 import { BasisNote, ReportNote, starPath } from './ReportPrimitives';
@@ -287,16 +289,18 @@ const PricesReport: React.FC<PricesReportProps> = ({
   );
 
   // The calendar zoom window from the toolbar control. Panel stats (Latest,
-  // Best, typical per store) stay ALL-TIME; only the chart zooms.
-  const zoom: PriceZoom =
-    selectedPeriod === 'weekly' ||
-    selectedPeriod === 'monthly' ||
-    selectedPeriod === 'quarterly'
-      ? selectedPeriod
-      : 'yearly';
+  // Best, typical per store) stay ALL-TIME; only the chart zooms. Resolve
+  // leftovers (Pay Period, Daily) before the first paint: applying a
+  // pay-period offset of -10 as years painted 2016 for 2026 purchases.
+  const { period: rangedPeriod, offset: zoomOffset } = resolveRangedPeriod(
+    'receipt-prices',
+    selectedPeriod,
+    periodOffset,
+  );
+  const zoom: PriceZoom = isPriceZoom(rangedPeriod) ? rangedPeriod : 'yearly';
   const window = useMemo(
-    () => priceWindow(zoom, periodOffset, new Date()),
-    [zoom, periodOffset],
+    () => priceWindow(zoom, zoomOffset, new Date()),
+    [zoom, zoomOffset],
   );
 
   useEffect(() => {
@@ -329,13 +333,13 @@ const PricesReport: React.FC<PricesReportProps> = ({
       detail.points[detail.points.length - 1].date,
       new Date(),
     );
-    if (fit.zoom !== zoom || fit.offset !== periodOffset) {
+    if (fit.zoom !== zoom || fit.offset !== zoomOffset) {
       onAutoFitPeriod(fit.zoom, fit.offset);
     }
   }, [
     detail,
     zoom,
-    periodOffset,
+    zoomOffset,
     window,
     effectiveProd,
     nameFilter,
@@ -346,9 +350,9 @@ const PricesReport: React.FC<PricesReportProps> = ({
     const first = data?.window.firstDate ?? null;
     onNavigationStateChange?.(
       first !== null && first < window.startKey,
-      periodOffset < 0,
+      zoomOffset < 0,
     );
-  }, [data, window, periodOffset, onNavigationStateChange]);
+  }, [data, window, zoomOffset, onNavigationStateChange]);
 
   // Store -> palette color, in the detail's most-purchases-first order.
   const storeColor = useMemo(() => {

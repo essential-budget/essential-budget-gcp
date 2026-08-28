@@ -49,6 +49,7 @@ import {
   type SpendingBucket,
   type SpendingGranularity,
 } from './reportPeriodWindow';
+import { resolveRangedPeriod } from './receiptRangedPeriod';
 import './receipt-reports.scss';
 
 interface SpendingReportProps {
@@ -140,19 +141,26 @@ const SpendingReport: React.FC<SpendingReportProps> = ({
     void StorageUtils.saveReceiptSpendingSettings({ groupBy: next });
   };
 
+  const { period: rangedPeriod, offset: rangedOffset } = resolveRangedPeriod(
+    'receipt-spending',
+    selectedPeriod,
+    periodOffset,
+  );
   const granularity: SpendingGranularity =
-    selectedPeriod === 'quarterly' || selectedPeriod === 'yearly'
-      ? selectedPeriod
+    rangedPeriod === 'quarterly' || rangedPeriod === 'yearly'
+      ? rangedPeriod
       : 'monthly';
 
   // The visible window of aggregated buckets (calendar-continuous, zeros
-  // filled), plus the range text and arrow bounds for the toolbar.
+  // filled), plus the range text and arrow bounds for the toolbar. A leftover
+  // Pay Period / Weekly offset is not in months: resolve first so the first
+  // paint is the current span, not 10 months back.
   const window = useMemo(
     () =>
       data
-        ? spendingWindow(data.months, granularity, periodOffset, new Date())
+        ? spendingWindow(data.months, granularity, rangedOffset, new Date())
         : null,
-    [data, granularity, periodOffset],
+    [data, granularity, rangedOffset],
   );
 
   useEffect(() => {
