@@ -54,6 +54,10 @@ import StoresReport from '@/features/receipts/reports/StoresReport';
 import AreaReport from '@/features/receipts/reports/AreaReport';
 import RecapReport from '@/features/receipts/reports/RecapReport';
 import {
+  RECEIPT_RANGED_CHARTS,
+  resolveRangedPeriod,
+} from '@/features/receipts/reports/receiptRangedPeriod';
+import {
   chartTypes,
   migrateReportId,
   isReceiptReport,
@@ -98,27 +102,6 @@ const CHARTS_WITH_HISTORY_SUPPORT = new Set([
   'receipt-prices',
 ]);
 
-/**
- * The receipt reports that take the standard date range control, with the
- * periods each supports (Pay Period is a budgeting concept the receipt
- * reports deliberately do not depend on) and the period to coerce to when
- * an unsupported one is selected. Receipt reports absent here (Overview,
- * Stores & Savings, Area Prices) are anchored to "now" and hide the range.
- */
-const RECEIPT_RANGED_CHARTS: Record<
-  string,
-  { periods: PeriodType[]; fallback: PeriodType }
-> = {
-  'receipt-recap': { periods: ['monthly', 'yearly'], fallback: 'monthly' },
-  'receipt-spending': {
-    periods: ['monthly', 'quarterly', 'yearly'],
-    fallback: 'monthly',
-  },
-  'receipt-prices': {
-    periods: ['weekly', 'monthly', 'quarterly', 'yearly'],
-    fallback: 'yearly',
-  },
-};
 const ALL_PERIODS: PeriodType[] = [
   'daily',
   'weekly',
@@ -321,7 +304,8 @@ const ChartsPage: React.FC = () => {
 
   // Each ranged receipt report supports a subset of periods: coerce an
   // unsupported one (from another chart or a saved preference) to that
-  // report's default.
+  // report's default. The first paint uses `chartPeriod` / `chartOffset`
+  // below so this write-back cannot flash a leftover offset as the wrong year.
   useEffect(() => {
     const ranged = RECEIPT_RANGED_CHARTS[selectedChart];
     if (ranged && !ranged.periods.includes(selectedPeriod)) {
@@ -329,6 +313,12 @@ const ChartsPage: React.FC = () => {
       setPeriodOffset(0);
     }
   }, [selectedChart, selectedPeriod]);
+
+  const { period: chartPeriod, offset: chartOffset } = resolveRangedPeriod(
+    selectedChart,
+    selectedPeriod,
+    periodOffset,
+  );
 
   const gate = useVisibilityGate();
 
@@ -1222,8 +1212,8 @@ const ChartsPage: React.FC = () => {
             currency={currency}
             legendHeader={legendHeader}
             onToolbarSettingsClick={setToolbarSettingsClick}
-            selectedPeriod={selectedPeriod}
-            periodOffset={periodOffset}
+            selectedPeriod={chartPeriod}
+            periodOffset={chartOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
           />
@@ -1236,8 +1226,8 @@ const ChartsPage: React.FC = () => {
             currency={currency}
             legendHeader={legendHeader}
             onToolbarSettingsClick={setToolbarSettingsClick}
-            selectedPeriod={selectedPeriod}
-            periodOffset={periodOffset}
+            selectedPeriod={chartPeriod}
+            periodOffset={chartOffset}
             onAutoFitPeriod={handleAutoFitPeriod}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
@@ -1269,8 +1259,8 @@ const ChartsPage: React.FC = () => {
             budgetId={budgetId}
             currency={currency}
             legendHeader={legendHeader}
-            selectedPeriod={selectedPeriod}
-            periodOffset={periodOffset}
+            selectedPeriod={chartPeriod}
+            periodOffset={chartOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
           />
@@ -1434,7 +1424,7 @@ const ChartsPage: React.FC = () => {
           selectedChart={selectedChart}
           onChartSelect={handleChartSelect}
           chartTypes={filteredChartTypes}
-          selectedPeriod={selectedPeriod}
+          selectedPeriod={chartPeriod}
           onPeriodChange={handlePeriodChange}
           dateRangeText={dateRangeText}
           onPreviousPeriod={handlePreviousPeriod}
@@ -1458,7 +1448,7 @@ const ChartsPage: React.FC = () => {
             selectedChart !== 'subscriptions' && !isReceiptReport(selectedChart)
           }
           onGoToToday={handleGoToToday}
-          isAtToday={periodOffset === 0}
+          isAtToday={chartOffset === 0}
           rightItems={chartRightItems}
           hideDateRange={
             selectedChart === 'subscriptions' ||

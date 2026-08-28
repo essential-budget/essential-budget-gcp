@@ -126,6 +126,7 @@ vi.mock(
 
 import SpendingReport from './SpendingReport';
 import { monthKeyAtOffset } from '../recap/recapPeriods';
+import { spendingWindow } from './reportPeriodWindow';
 
 // Clock-relative month keys so the default trailing window always contains
 // the fixture regardless of when the suite runs.
@@ -251,6 +252,41 @@ describe('SpendingReport', () => {
     // The whole fixture sits inside the window: no older data, no forward.
     expect(onNavigationStateChange).toHaveBeenLastCalledWith(false, false);
   });
+
+  it.each(['payperiod', 'daily', 'weekly'] as const)(
+    'does not apply a leftover %s offset as months',
+    async (leftover) => {
+      const onDateRangeChange = vi.fn();
+      const now = new Date();
+      const current = spendingWindow(
+        REPORT.months,
+        'monthly',
+        0,
+        now,
+      ).rangeLabel;
+      const shifted = spendingWindow(
+        REPORT.months,
+        'monthly',
+        -10,
+        now,
+      ).rangeLabel;
+      expect(shifted).not.toBe(current);
+
+      render(
+        <SpendingReport
+          budgetId="b1"
+          currency="USD"
+          selectedPeriod={leftover}
+          periodOffset={-10}
+          onDateRangeChange={onDateRangeChange}
+        />,
+      );
+      await waitFor(() => {
+        expect(onDateRangeChange).toHaveBeenCalledWith(current);
+      });
+      expect(onDateRangeChange).not.toHaveBeenCalledWith(shifted);
+    },
+  );
 
   it('a window with no receipts shows the honest note, never a blank plot', async () => {
     render(

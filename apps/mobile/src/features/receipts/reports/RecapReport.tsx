@@ -28,6 +28,7 @@ import {
   recapTitle,
   yearKeyAtOffset,
 } from '../recap/recapPeriods';
+import { resolveRangedPeriod } from './receiptRangedPeriod';
 import { renderRecapImage } from '../recap/recapImage';
 import { shareRecapImage } from '../recap/shareRecap';
 import { ReportNote, ReportStat } from './ReportPrimitives';
@@ -70,13 +71,20 @@ const RecapReport: React.FC<RecapReportProps> = ({
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
-  const period: RecapPeriod = selectedPeriod === 'yearly' ? 'year' : 'month';
+  // A leftover Pay Period / Weekly offset is not in months. Resolve before
+  // the first fetch so Recap never loads 10 months back, then the current month.
+  const { period: rangedPeriod, offset: rangedOffset } = resolveRangedPeriod(
+    'receipt-recap',
+    selectedPeriod,
+    periodOffset,
+  );
+  const period: RecapPeriod = rangedPeriod === 'yearly' ? 'year' : 'month';
   const periodKey = useMemo(
     () =>
       period === 'year'
-        ? yearKeyAtOffset(new Date(), periodOffset)
-        : monthKeyAtOffset(new Date(), periodOffset),
-    [period, periodOffset],
+        ? yearKeyAtOffset(new Date(), rangedOffset)
+        : monthKeyAtOffset(new Date(), rangedOffset),
+    [period, rangedOffset],
   );
   const { data, isLoading, error } = useReceiptRecap(
     budgetId,
@@ -101,8 +109,8 @@ const RecapReport: React.FC<RecapReportProps> = ({
 
   useEffect(() => {
     const maxBack = period === 'year' ? MAX_BACK_YEARS : MAX_BACK_YEARS * 12;
-    onNavigationStateChange?.(periodOffset > -maxBack, periodOffset < 0);
-  }, [period, periodOffset, onNavigationStateChange]);
+    onNavigationStateChange?.(rangedOffset > -maxBack, rangedOffset < 0);
+  }, [period, rangedOffset, onNavigationStateChange]);
 
   const handleShare = async () => {
     if (!data) return;
