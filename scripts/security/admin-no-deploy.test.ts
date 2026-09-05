@@ -5,9 +5,14 @@
  *
  * Three assertions over the LIVE tree:
  *   1. no file under `.github/workflows/` (every file, every extension,
- *      recursively) names `apps/admin` or `@my-eb-app/admin`. Scanning only
- *      `deploy-*.yml` would let a step in `ci.yml` through, so the listing is
- *      unfiltered;
+ *      recursively) names `apps/admin` or the package `@my-eb-app/admin`.
+ *      Scanning only `deploy-*.yml` would let a step in `ci.yml` through, so
+ *      the listing is unfiltered. The package name is matched at a name
+ *      boundary: `@my-eb-app/admin-shared` (the staff-side schema package
+ *      the backend image and CI build, support tickets A1 Amendment A1 #2)
+ *      is a different workspace and not a hit, while `@my-eb-app/admin`
+ *      followed by anything that cannot continue a package name (end of
+ *      line, a quote, a space, the `*` of a glob) still is;
  *   2. `apps/admin/Dockerfile` does not exist;
  *   3. `apps/admin/package.json`, once it exists, has no script whose name
  *      starts with `deploy`.
@@ -27,7 +32,19 @@
  * must never break CI through the root script, and its presence must never
  * be a silent no-op. The root `dev:admin` script (the "from the repository
  * root" way to start the app in docs/admin/admin-app.md) gets the same
- * treatment: it must reach the admin package's `dev` script, and only that.
+ * treatment: it must reach the admin package's `dev` script, and no other
+ * script of that package.
+ *
+ * The glob also selects `@my-eb-app/admin-shared` (packages/admin-shared,
+ * the staff-side schema package the backend depends on; support tickets
+ * A1). That is load-bearing: the CI "Admin unit tests" step is the ONLY
+ * place that package's vitest suite runs in CI (the unit-tests job names
+ * every other workspace one by one), so a `test:admin` that stopped
+ * matching `admin-shared` would drop the suite from CI without a red step.
+ * A block below dry-runs the LITERAL root scripts on the live tree (turbo
+ * `--dry=json`, the same command CI runs) and fails unless the task list
+ * holds `@my-eb-app/admin-shared#test` and `#build` (and `#dev` for
+ * `dev:admin`, which docs/admin/admin-app.md says starts its `tsc --watch`).
  *
  * The last block reads docs/admin/admin-app.md itself (requirement R14: an
  * operator follows the doc and finds no missing step): every `bun run`
@@ -55,6 +72,7 @@ import {
   findForbiddenContent,
   findUnresolvedRootCommands,
   readFileTree,
+  type ContentPattern,
   type FileEntry,
 } from './app-boundaries';
 
@@ -62,26 +80,61 @@ const REPO_ROOT = join(import.meta.dir, '../..');
 const WORKFLOWS = join(REPO_ROOT, '.github/workflows');
 const ADMIN = join(REPO_ROOT, 'apps/admin');
 const ADMIN_DOC = 'docs/admin/admin-app.md';
-const FORBIDDEN_NAMES = ['apps/admin', '@my-eb-app/admin'];
+/**
+ * `apps/admin` as plain text; the package name only where it ends (a package
+ * name continues with `[A-Za-z0-9._-]`, so `@my-eb-app/admin-shared` is a
+ * different name and `@my-eb-app/admin*` is still the admin package).
+ */
+const FORBIDDEN_NAMES: ContentPattern[] = [
+  'apps/admin',
+  /@my-eb-app\/admin(?![A-Za-z0-9._-])/,
+];
 
 const rootPkg = JSON.parse(
   readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
 ) as { scripts: Record<string, string>; packageManager: string };
 
+interface ProbePackage {
+  /** Workspace-relative directory, e.g. `apps/admin`. */
+  dir: string;
+  name: string;
+  scripts: Record<string, string>;
+}
+
 /**
- * A throwaway workspace whose root carries the LITERAL root script
- * `scriptName` (same quoting, same turbo) and a turbo.json declaring only
- * `task`, run through `bun run` exactly as CI and the operator run it, so the
- * assertions are about the committed command and not a copy of it. With
- * `adminPkg` the workspace also holds an `apps/admin` package with those
- * scripts; without it the admin package is absent (D74's rollback).
+ * `bun run <scriptName> [...args]` in `cwd`, the way CI and the operator run
+ * a root script, with the repo's own turbo on PATH so a throwaway workspace
+ * runs the same binary the live tree does.
  */
-function runRootScriptInWorkspace(
-  scriptName: string,
-  task: string,
-  adminPkg?: { scripts: Record<string, string> },
-) {
-  const script = rootPkg.scripts[scriptName];
+function runBunScript(cwd: string, scriptName: string, args: string[] = []) {
+  const result = Bun.spawnSync({
+    cmd: [process.execPath, 'run', scriptName, ...args],
+    cwd,
+    env: {
+      ...process.env,
+      PATH: `${join(REPO_ROOT, 'node_modules/.bin')}${delimiter}${process.env.PATH ?? ''}`,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const stdout = result.stdout.toString();
+  const stderr = result.stderr.toString();
+  return { exitCode: result.exitCode, stdout, output: `${stdout}${stderr}` };
+}
+
+/**
+ * A throwaway workspace whose root carries the script `script` under
+ * `scriptName` (same quoting, same turbo) and a turbo.json declaring only
+ * `task`, holding `packages` (each with the given scripts), run through
+ * `bun run` with `args` appended.
+ */
+function runScriptInWorkspace(probe: {
+  scriptName: string;
+  script: string;
+  task: string;
+  packages: ProbePackage[];
+  args?: string[];
+}) {
   const dir = mkdtempSync(join(tmpdir(), 'root-script-probe-'));
   try {
     writeFileSync(
@@ -89,43 +142,71 @@ function runRootScriptInWorkspace(
       JSON.stringify({
         name: 'probe',
         private: true,
-        workspaces: ['apps/*'],
+        workspaces: ['apps/*', 'packages/*'],
         packageManager: rootPkg.packageManager,
-        scripts: { [scriptName]: script },
+        scripts: { [probe.scriptName]: probe.script },
       }),
     );
     writeFileSync(
       join(dir, 'turbo.json'),
-      JSON.stringify({ tasks: { [task]: { cache: false } } }),
+      JSON.stringify({ tasks: { [probe.task]: { cache: false } } }),
     );
-    if (adminPkg) {
-      mkdirSync(join(dir, 'apps/admin'), { recursive: true });
+    for (const pkg of probe.packages) {
+      mkdirSync(join(dir, pkg.dir), { recursive: true });
       writeFileSync(
-        join(dir, 'apps/admin/package.json'),
-        JSON.stringify({
-          name: '@my-eb-app/admin',
-          private: true,
-          ...adminPkg,
-        }),
+        join(dir, pkg.dir, 'package.json'),
+        JSON.stringify({ name: pkg.name, private: true, scripts: pkg.scripts }),
       );
     }
-    const result = Bun.spawnSync({
-      cmd: [process.execPath, 'run', scriptName],
-      cwd: dir,
-      env: {
-        ...process.env,
-        PATH: `${join(REPO_ROOT, 'node_modules/.bin')}${delimiter}${process.env.PATH ?? ''}`,
-      },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
-    return {
-      exitCode: result.exitCode,
-      output: `${result.stdout.toString()}${result.stderr.toString()}`,
-    };
+    return runBunScript(dir, probe.scriptName, probe.args);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * The LITERAL root script `scriptName` (the committed command, not a copy)
+ * in a throwaway workspace. With `adminPkg` the workspace holds an
+ * `apps/admin` package with those scripts; without it the admin package is
+ * absent (D74's rollback).
+ */
+function runRootScriptInWorkspace(
+  scriptName: string,
+  task: string,
+  adminPkg?: { scripts: Record<string, string> },
+) {
+  return runScriptInWorkspace({
+    scriptName,
+    script: rootPkg.scripts[scriptName],
+    task,
+    packages: adminPkg
+      ? [{ dir: 'apps/admin', name: '@my-eb-app/admin', ...adminPkg }]
+      : [],
+  });
+}
+
+/**
+ * The task ids in one turbo `--dry=json` document (turbo prints exactly one
+ * on stdout; bun forwards the flag to the script's command line). Throws on
+ * anything that is not that document, so a broken script is a failing
+ * test, never an empty list that passes.
+ */
+function taskIdsFromDryRun(stdout: string): string[] {
+  const parsed = JSON.parse(stdout) as { tasks: { taskId: string }[] };
+  return parsed.tasks.map((t) => t.taskId).sort();
+}
+
+/** What turbo would run for the LITERAL root script on the live tree. */
+function dryRunRootScriptTaskIds(scriptName: string): string[] {
+  const { exitCode, stdout, output } = runBunScript(REPO_ROOT, scriptName, [
+    '--dry=json',
+  ]);
+  if (exitCode !== 0) {
+    throw new Error(
+      `bun run ${scriptName} --dry=json exited ${exitCode}: ${output}`,
+    );
+  }
+  return taskIdsFromDryRun(stdout);
 }
 
 describe('R3: apps/admin has no deploy path', () => {
@@ -173,7 +254,7 @@ describe('self-check: the rules still bite', () => {
         path: '.github/workflows/deploy-admin.yml',
         line: 3,
         match: '@my-eb-app/admin',
-        reason: 'mentions @my-eb-app/admin',
+        reason: 'matches /@my-eb-app\\/admin(?![A-Za-z0-9._-])/',
       },
       {
         path: '.github/workflows/deploy-admin.yml',
@@ -182,6 +263,33 @@ describe('self-check: the rules still bite', () => {
         reason: 'mentions apps/admin',
       },
     ]);
+  });
+
+  test('the admin package name is a hit at every boundary a workflow can write it', () => {
+    const lines = [
+      "run: turbo run build --filter='@my-eb-app/admin'",
+      'run: turbo run build --filter=@my-eb-app/admin',
+      "run: turbo run build --filter='@my-eb-app/admin*'",
+      'run: turbo run build --filter="@my-eb-app/admin" --force',
+    ];
+    for (const line of lines) {
+      const hits = findForbiddenContent(
+        [{ path: '.github/workflows/x.yml', content: line }],
+        FORBIDDEN_NAMES,
+      );
+      expect(hits.map((h) => h.match)).toEqual(['@my-eb-app/admin']);
+    }
+  });
+
+  test('the staff-side schema package @my-eb-app/admin-shared is a different name and not a hit', () => {
+    const files: FileEntry[] = [
+      {
+        path: '.github/workflows/ci.yml',
+        content:
+          'run: bun run build --filter=@my-eb-app/shared --filter=@my-eb-app/admin-shared --filter=@eb-app/sse-server\n',
+      },
+    ];
+    expect(findForbiddenContent(files, FORBIDDEN_NAMES)).toEqual([]);
   });
 
   test('a clean workflow file is not a hit', () => {
@@ -257,7 +365,7 @@ describe('the root test:admin script tolerates the admin workspace being absent'
   });
 });
 
-describe('the root dev:admin script starts the admin workspace and nothing else', () => {
+describe('the root dev:admin script starts the admin workspace and no other script of it', () => {
   const script = rootPkg.scripts['dev:admin'];
 
   test('the script is a turbo dev run filtered by the same package-name glob', () => {
@@ -272,7 +380,7 @@ describe('the root dev:admin script starts the admin workspace and nothing else'
     expect(exitCode).toBe(0);
   });
 
-  test('runs the admin dev script, and only that, once apps/admin exists', () => {
+  test('runs the admin dev script, and no other admin script, once apps/admin exists', () => {
     const { exitCode, output } = runRootScriptInWorkspace('dev:admin', 'dev', {
       scripts: { dev: 'echo admin-dev-ran', build: 'echo admin-build-ran' },
     });
@@ -280,6 +388,76 @@ describe('the root dev:admin script starts the admin workspace and nothing else'
     expect(output).toContain('admin-dev-ran');
     expect(output).not.toContain('admin-build-ran');
     expect(exitCode).toBe(0);
+  });
+});
+
+describe('the admin* glob selects packages/admin-shared on the live tree', () => {
+  // The CI "Admin unit tests" step (`bun run test:admin`) is the only CI
+  // step that runs the admin-shared vitest suite, so the glob losing that
+  // package must be a red test here, not a quiet drop from CI. `--dry=json`
+  // lists what turbo would run without running it (the throwaway-workspace
+  // tests above cover the exit codes and the actual execution).
+  test('test:admin runs @my-eb-app/admin-shared#test after its build, beside the admin app', () => {
+    const taskIds = dryRunRootScriptTaskIds('test:admin');
+    expect(taskIds).toContain('@my-eb-app/admin-shared#test');
+    expect(taskIds).toContain('@my-eb-app/admin-shared#build');
+    expect(taskIds).toContain('@my-eb-app/admin#test');
+    // `test` dependsOn `build`, `build` on `^build`: the shared package the
+    // staff-side schemas import from is built first.
+    expect(taskIds).toContain('@my-eb-app/shared#build');
+  });
+
+  test('dev:admin starts @my-eb-app/admin-shared#dev (tsc --watch) beside the admin app', () => {
+    const taskIds = dryRunRootScriptTaskIds('dev:admin');
+    expect(taskIds).toContain('@my-eb-app/admin-shared#dev');
+    expect(taskIds).toContain('@my-eb-app/admin#dev');
+  });
+
+  // Both self-checks run in a throwaway workspace that holds BOTH packages,
+  // through the same probe the exit-code tests use, so the live assertions
+  // above are green because turbo selected the package, not by construction.
+  const bothPackages: ProbePackage[] = [
+    {
+      dir: 'apps/admin',
+      name: '@my-eb-app/admin',
+      scripts: { test: 'echo admin-suite-ran' },
+    },
+    {
+      dir: 'packages/admin-shared',
+      name: '@my-eb-app/admin-shared',
+      scripts: { test: 'echo admin-shared-suite-ran' },
+    },
+  ];
+
+  test('self-check: the committed glob selects both packages in a workspace that holds both', () => {
+    const { exitCode, stdout } = runScriptInWorkspace({
+      scriptName: 'test:admin',
+      script: rootPkg.scripts['test:admin'],
+      task: 'test',
+      packages: bothPackages,
+      args: ['--dry=json'],
+    });
+    expect(exitCode).toBe(0);
+    expect(taskIdsFromDryRun(stdout)).toEqual([
+      '@my-eb-app/admin#test',
+      '@my-eb-app/admin-shared#test',
+    ]);
+  });
+
+  test('self-check: the exact admin name is the silent drop the live test exists to catch', () => {
+    // A narrowed `--filter=@my-eb-app/admin` on a tree where apps/admin
+    // exists is not an error: turbo exits 0, runs the admin app's suite,
+    // and never lists admin-shared. Nothing in CI would go red; only the
+    // live-tree assertion above would.
+    const { exitCode, stdout } = runScriptInWorkspace({
+      scriptName: 'test:admin',
+      script: "turbo run test --filter='@my-eb-app/admin'",
+      task: 'test',
+      packages: bothPackages,
+      args: ['--dry=json'],
+    });
+    expect(exitCode).toBe(0);
+    expect(taskIdsFromDryRun(stdout)).toEqual(['@my-eb-app/admin#test']);
   });
 });
 

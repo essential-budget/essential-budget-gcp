@@ -22,8 +22,11 @@ security/
 
 `admin-no-deploy.test.ts` and `app-dependency-direction.test.ts` run from
 the root `test:harness` script (the loop gate's G2 leg and CI's unit-tests
-job). They fail when a workflow file names `apps/admin` or
-`@my-eb-app/admin`, when `apps/admin/Dockerfile` or a `deploy*` script
+job). They fail when a workflow file names `apps/admin` or the package
+`@my-eb-app/admin` (matched where the name ends, so the staff-side schema
+package `@my-eb-app/admin-shared`, which the backend image and CI build, is
+not a hit while `@my-eb-app/admin`, quoted or as the `@my-eb-app/admin*`
+glob, is), when `apps/admin/Dockerfile` or a `deploy*` script
 appears, or when a source file under `apps/mobile/src` or `apps/admin/src`
 imports across the boundary (by package name or by relative path, resolved).
 `app-dependency-direction.test.ts` also carries the support-desk half of the
@@ -49,7 +52,14 @@ synthetic offending file through them and proves they still bite.
 while `apps/admin` is absent, runs the admin suite once it exists, and
 fails when that suite fails. The script filters by a package-name glob for
 that reason: turbo treats an exact `--filter` that matches no package as an
-error, and a glob that matches nothing as "0 packages, exit 0".
+error, and a glob that matches nothing as "0 packages, exit 0". That glob
+(`@my-eb-app/admin*`) also selects `packages/admin-shared`, and the CI
+"Admin unit tests" step is the only place that package's suite runs, so
+the same test dry-runs the literal `test:admin` and `dev:admin` scripts on
+the live tree (`--dry=json`) and fails unless turbo lists
+`@my-eb-app/admin-shared#test` (and `#build`, `#dev`); a self-check shows
+the exact admin name on a tree that holds both packages exits 0 and omits
+admin-shared, the silent drop the live assertion exists to catch.
 
 ## Secrets Management
 

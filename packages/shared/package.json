@@ -28,6 +28,10 @@
     "./schemas/plaid": {
       "types": "./dist/schemas/plaid/index.d.ts",
       "default": "./dist/schemas/plaid/index.js"
+    },
+    "./schemas/support": {
+      "types": "./dist/schemas/support/index.d.ts",
+      "default": "./dist/schemas/support/index.js"
     }
   },
   "scripts": {

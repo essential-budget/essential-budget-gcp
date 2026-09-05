@@ -24,6 +24,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/admin-shared/package.json ./packages/admin-shared/
 COPY packages/sse-server/package.json ./packages/sse-server/
 
 # Install dependencies
@@ -33,6 +34,7 @@ RUN bun install --no-save
 # Copy source code
 COPY apps/backend ./apps/backend
 COPY packages/shared ./packages/shared
+COPY packages/admin-shared ./packages/admin-shared
 COPY packages/sse-server ./packages/sse-server
 
 # Remove any .env files that might have been copied despite .dockerignore
@@ -41,6 +43,11 @@ RUN find /app -name ".env*" -type f -delete
 
 # Build shared package (required for @my-eb-app/shared imports)
 WORKDIR /app/packages/shared
+RUN bun run build
+
+# Build admin-shared package (required for @my-eb-app/admin-shared imports;
+# it imports @my-eb-app/shared, so it builds after shared)
+WORKDIR /app/packages/admin-shared
 RUN bun run build
 
 # Build sse-server package (required for @eb-app/sse-server imports)

@@ -97,6 +97,11 @@ if [ -n "$(changed_src packages/shared)" ]; then
   assert_fresh packages/shared/coverage/lcov.info
   ENTRIES+=("packages/shared=packages/shared/coverage/lcov.info")
 fi
+if [ -n "$(changed_src packages/admin-shared)" ]; then
+  run_cov packages/admin-shared "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
+  assert_fresh packages/admin-shared/coverage/lcov.info
+  ENTRIES+=("packages/admin-shared=packages/admin-shared/coverage/lcov.info")
+fi
 if [ -n "$(changed_src packages/doc-screenshots)" ]; then
   run_cov packages/doc-screenshots "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
   assert_fresh packages/doc-screenshots/coverage/lcov.info

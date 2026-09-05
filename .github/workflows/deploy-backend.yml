@@ -99,7 +99,7 @@ jobs:
 
           # Check for backend-relevant changes
           # Includes: backend code, shared package, Dockerfile, env config, workflow config, lockfile
-          BACKEND_PATTERNS="^apps/backend/|^packages/shared/|^Dockerfile$|^backend\.env\.yaml$|^package\.json$|^bun\.lock$|^\.github/workflows/deploy-backend\.yml$"
+          BACKEND_PATTERNS="^apps/backend/|^packages/shared/|^packages/admin-shared/|^Dockerfile$|^backend\.env\.yaml$|^package\.json$|^bun\.lock$|^\.github/workflows/deploy-backend\.yml$"
 
           if echo "$CHANGED_FILES" | grep -qE "$BACKEND_PATTERNS"; then
             echo "Backend-related files changed - deploying"
