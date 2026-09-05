@@ -1,15 +1,16 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import {
+  readShippedSources,
+  type SourceFile,
+} from './test-support/source-files';
 
 // R5: nothing about the signed-in account survives in the browser beyond the
 // HttpOnly cookie. This scan fails the build on any shipped source under
 // src/ that reaches for browser storage. Test files are not shipped and are
-// skipped; the patterns below are assembled so this file cannot match itself.
+// skipped (the listing lives in test-support/source-files.ts); the patterns
+// below are assembled so this file cannot match itself.
 
-const SRC_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const STORAGE_PATTERNS = [
   ['local', 'Storage'],
   ['session', 'Storage'],
@@ -17,27 +18,10 @@ const STORAGE_PATTERNS = [
   ['indexed', 'DB'],
 ].map((parts) => parts.join(''));
 
-export interface SourceFile {
-  path: string;
-  content: string;
-}
-
 export interface StorageHit {
   path: string;
   line: number;
   pattern: string;
-}
-
-function isShippedSource(name: string): boolean {
-  return /\.(ts|tsx)$/.test(name) && !/\.test\.(ts|tsx)$/.test(name);
-}
-
-function listSourceFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) return listSourceFiles(full);
-    return isShippedSource(entry.name) ? [full] : [];
-  });
 }
 
 /** Pure: every line of every file that mentions a browser-storage API. */
@@ -71,18 +55,14 @@ describe('no browser storage in apps/admin/src', () => {
   });
 
   it('sees the source tree (a scan that reads nothing is not green)', () => {
-    const files = listSourceFiles(SRC_ROOT);
+    const files = readShippedSources();
     expect(files.length).toBeGreaterThan(20);
-    expect(files.some((f) => f.endsWith('components/ui/sidebar.tsx'))).toBe(
-      true,
-    );
+    expect(
+      files.some((f) => f.path.endsWith('components/ui/sidebar.tsx')),
+    ).toBe(true);
   });
 
   it('finds no localStorage, sessionStorage, document.cookie or indexedDB use', () => {
-    const files = listSourceFiles(SRC_ROOT).map((path) => ({
-      path: relative(SRC_ROOT, path),
-      content: readFileSync(path, 'utf8'),
-    }));
-    expect(findBrowserStorageUses(files)).toEqual([]);
+    expect(findBrowserStorageUses(readShippedSources())).toEqual([]);
   });
 });
