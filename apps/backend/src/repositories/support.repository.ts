@@ -127,6 +127,9 @@ interface QueueRowRecord extends Omit<TicketRow, 'context'> {
 interface UserReplyDecisionRow {
   status: TicketStatus;
   previous_status: TicketStatus;
+  category: SupportCategory;
+  subject: string;
+  provided_name: string | null;
 }
 
 /** What `addStaffMessage`'s ticket UPDATE returns. */
@@ -333,6 +336,13 @@ export interface UserMessageResult {
   attachments: SupportAttachment[];
   /** The ticket's status after the reply (`open` again if it was pending or solved). */
   status: TicketStatus;
+  /** The ticket fields the team email reads, from the same decision statement. */
+  ticket: {
+    id: string;
+    category: SupportCategory;
+    subject: string;
+    providedName: string | null;
+  };
 }
 
 export interface StagedAttachmentInput {
@@ -485,8 +495,10 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
    * means "not the caller's" (null, a 404) and a returned `closed` is the
    * refusal (thrown, which rolls the touch back; 409 `TICKET_CLOSED`). The
    * `prev` CTE reads the status the same statement is about to change, for
-   * the `status_changed` event a reopen writes. Then the message, the
-   * attachment binds and the `message_added` event, all in the transaction.
+   * the `status_changed` event a reopen writes; the ticket's category,
+   * subject and name ride along for the team email so the route needs no
+   * second read. Then the message, the attachment binds and the
+   * `message_added` event, all in the transaction.
    */
   async addUserMessage(
     pgUserId: string,
@@ -505,7 +517,7 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
             updated_at = now()
         FROM prev
         WHERE t.id = ${ticketId}::uuid AND t.user_id = ${pgUserId}::uuid
-        RETURNING t.status, prev.previous_status
+        RETURNING t.status, prev.previous_status, t.category, t.subject, t.provided_name
       `;
       if (!decision) return null;
       if (decision.status === 'closed') {
@@ -536,7 +548,17 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
       await this.insertUserEvent(ticketId, pgUserId, 'message_added', {
         messageId: message.id,
       });
-      return { message, attachments, status: decision.status };
+      return {
+        message,
+        attachments,
+        status: decision.status,
+        ticket: {
+          id: ticketId,
+          category: decision.category,
+          subject: decision.subject,
+          providedName: decision.provided_name,
+        },
+      };
     });
   }
 

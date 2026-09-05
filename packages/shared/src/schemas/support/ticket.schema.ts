@@ -151,6 +151,19 @@ export const TicketWithThreadSchema = z.object({
 
 export type TicketWithThread = z.infer<typeof TicketWithThreadSchema>;
 
+/**
+ * `POST /api/support/tickets/:id/messages` 201 body: the reply, the
+ * attachments it bound, and the ticket's status after it (`open` again when
+ * the reply reopened a pending or solved ticket).
+ */
+export const CreateMessageResponseSchema = z.object({
+  message: SupportMessageSchema,
+  attachments: z.array(SupportAttachmentSchema),
+  status: TicketStatusSchema,
+});
+
+export type CreateMessageResponse = z.infer<typeof CreateMessageResponseSchema>;
+
 /** `GET /api/support/tickets` response: the caller's tickets, newest first. */
 export const TicketListSchema = z.object({
   tickets: z.array(SupportTicketSchema),

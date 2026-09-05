@@ -34,6 +34,15 @@ import type { SupportRepository } from '../repositories/support.repository';
  * staged row and answers 502 `STORAGE_UNAVAILABLE`, so no row ever points
  * at an object that is not there.
  *
+ * A STORAGE FAULT NEVER LEAVES THE SERVER EITHER. The driver's error names
+ * the object path, the storage root, the bucket or the service account
+ * (`ENOENT ... open '/root/support/<user>/<id>.png'`, `No such object:
+ * <bucket>/support/...`, `<sa>@<project>.iam.gserviceaccount.com does not
+ * have storage.objects.get access`). `STORAGE_UNAVAILABLE` therefore carries
+ * one of two FIXED messages (`STORAGE_FAULT_MESSAGES`) and the driver's
+ * error as its `cause`, which the refusal helper writes to the server log
+ * with the correlation id and never to the body.
+ *
  * Storage goes through `ObjectStorageDeps` (the receipts and recipe photo
  * seam), so the integration suite runs with the filesystem driver and the
  * unit tests with a double; nothing here is `mock.module`d.
@@ -47,11 +56,22 @@ export class SupportAttachmentError extends Error {
   constructor(
     readonly code: SupportAttachmentErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'SupportAttachmentError';
   }
 }
+
+/**
+ * The only two `STORAGE_UNAVAILABLE` messages. Fixed text, because the
+ * driver's own message is a server-side detail (see the module comment);
+ * that error travels as the `cause`, for the log.
+ */
+export const STORAGE_FAULT_MESSAGES = {
+  store: 'The image could not be stored',
+  read: 'The image could not be read',
+} as const;
 
 const EXTENSIONS: Record<SupportAttachmentMime, string> = {
   'image/jpeg': 'jpg',
@@ -211,7 +231,8 @@ export async function stageAttachment(
     await deps.repository.deleteStagedAttachment(pgUserId, staged.id);
     throw new SupportAttachmentError(
       'STORAGE_UNAVAILABLE',
-      `The image could not be stored: ${error instanceof Error ? error.message : String(error)}`,
+      STORAGE_FAULT_MESSAGES.store,
+      { cause: error },
     );
   }
 
@@ -225,11 +246,23 @@ export async function stageAttachment(
 /**
  * The stored bytes for a path the repository returned under its predicate
  * (`findOwnAttachment` / `findAttachmentForStaff`); the route streams them
- * with the row's mime (S7). Callers never build the path themselves.
+ * with the row's mime (S7). Callers never build the path themselves. A
+ * driver failure (the object is gone, the bucket refuses) is
+ * `STORAGE_UNAVAILABLE` with the fixed read message and the driver's error
+ * as the `cause`, so the user and staff routes map it through the one
+ * refusal helper and neither can echo the path.
  */
-export function loadAttachment(
+export async function loadAttachment(
   gcsPath: string,
   storage: ObjectStorageDeps = REAL_STORAGE_DEPS,
 ): Promise<Buffer> {
-  return downloadObject(gcsPath, storage);
+  try {
+    return await downloadObject(gcsPath, storage);
+  } catch (error) {
+    throw new SupportAttachmentError(
+      'STORAGE_UNAVAILABLE',
+      STORAGE_FAULT_MESSAGES.read,
+      { cause: error },
+    );
+  }
 }

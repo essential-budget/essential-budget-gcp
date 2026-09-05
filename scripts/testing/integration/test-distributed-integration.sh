@@ -423,6 +423,14 @@ start_backend_instances() {
         export DEV_BYPASS_SUBSCRIPTION=false  # Tests must explicitly grant premium via db.grantPremiumByFirebaseUid()
         export DB_POOL_SIZE=50  # Larger pool for parallel test execution
         export USE_HTTP2="$USE_HTTP2"  # 0 (Bun.serve) | 1 (dual HTTP/1.1 + h2c listener)
+        # Support desk (support-user-api.test.ts): NODE_ENV=test keeps bun from
+        # loading apps/backend/.env.local, so the two dev placeholders it carries
+        # are exported here. The filesystem storage driver serves attachment
+        # uploads and streams (the e2e harness uses the same driver); the team
+        # address makes the after-commit team email run and, with no Resend key,
+        # fail into a recorded email_sent event, which is what the suite asserts.
+        export RECEIPT_STORAGE_DIR="$LOGS_DIR/object-storage"
+        export SUPPORT_TEAM_EMAIL="support-desk@example.com"
 
         cd "$BACKEND_ROOT"
         # Run backend and log to file (no terminal output for clean display)

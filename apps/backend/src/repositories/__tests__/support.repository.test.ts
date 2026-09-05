@@ -187,7 +187,16 @@ function userWriteResponder(
     if (startsWith('UPDATE support_attachments')(text)) {
       return bound.map((id) => attachmentRow(id));
     }
-    if (startsWith('WITH prev AS')(text)) return [decision];
+    if (startsWith('WITH prev AS')(text)) {
+      return [
+        {
+          ...decision,
+          category: 'bug',
+          subject: 'The chart is blank',
+          provided_name: 'Casey',
+        },
+      ];
+    }
     return [];
   };
 }
@@ -456,7 +465,7 @@ describe('addUserMessage (R8): one statement decides', () => {
     const decision = statements[0]!;
     expect(decisionText(decision.text)).toBe(true);
     expect(decision.text).toContain(
-      "UPDATE support_tickets t SET status = CASE WHEN t.status IN ('pending', 'solved') THEN 'open' ELSE t.status END, updated_at = now() FROM prev WHERE t.id = $::uuid AND t.user_id = $::uuid RETURNING t.status, prev.previous_status",
+      "UPDATE support_tickets t SET status = CASE WHEN t.status IN ('pending', 'solved') THEN 'open' ELSE t.status END, updated_at = now() FROM prev WHERE t.id = $::uuid AND t.user_id = $::uuid RETURNING t.status, prev.previous_status, t.category, t.subject, t.provided_name",
     );
     expect(decision.values).toEqual([TICKET, USER_A, TICKET, USER_A]);
   });
@@ -536,6 +545,12 @@ describe('addUserMessage (R8): one statement decides', () => {
         },
       ],
       status: 'open',
+      ticket: {
+        id: TICKET,
+        category: 'bug',
+        subject: 'The chart is blank',
+        providedName: 'Casey',
+      },
     });
   });
 

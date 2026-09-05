@@ -6,7 +6,9 @@
  * Also: each of the four signatures is recognised and nothing else is; the
  * decoded size is capped at the database CHECK's limit; the path is derived
  * from the caller and a fresh id and never returned; a failed upload
- * removes the staged row and is `STORAGE_UNAVAILABLE`.
+ * removes the staged row and is `STORAGE_UNAVAILABLE`; a storage fault's
+ * message is fixed text, with the driver's error (which names the path,
+ * the root, the bucket) kept in `cause` for the log and out of the message.
  *
  * Storage is the filesystem driver under a temp directory (the seam the
  * receipts tests use), the repository a recording double.
@@ -27,6 +29,7 @@ import {
   loadAttachment,
   sniffImageType,
   stageAttachment,
+  STORAGE_FAULT_MESSAGES,
   SupportAttachmentError,
   type SupportAttachmentDeps,
 } from '../support-attachment.service';
@@ -326,12 +329,38 @@ describe('stageAttachment (R10)', () => {
     ).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(SupportAttachmentError);
-    expect((error as SupportAttachmentError).code).toBe('STORAGE_UNAVAILABLE');
-    expect((error as SupportAttachmentError).message).toContain(
-      'bucket unreachable',
-    );
+    const fault = error as SupportAttachmentError;
+    expect(fault.code).toBe('STORAGE_UNAVAILABLE');
+    // The message is the fixed text; the driver's error is the cause.
+    expect(fault.message).toBe(STORAGE_FAULT_MESSAGES.store);
+    expect(fault.message).not.toContain('bucket unreachable');
+    expect((fault.cause as Error).message).toBe('bucket unreachable');
     expect(calls.created).toHaveLength(1);
     expect(calls.deleted).toEqual([{ pgUserId: PG_USER, id: ATT_ID }]);
+  });
+});
+
+describe('loadAttachment (S7)', () => {
+  it('is STORAGE_UNAVAILABLE with the fixed message when the object is missing: the path and the root stay in the cause', async () => {
+    const { dir, storage } = await tempStorage();
+    const objectPath = `support/${PG_USER}/${ATT_ID}.png`;
+
+    const error = await loadAttachment(objectPath, storage).catch(
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(SupportAttachmentError);
+    const fault = error as SupportAttachmentError;
+    expect(fault.code).toBe('STORAGE_UNAVAILABLE');
+    expect(fault.message).toBe(STORAGE_FAULT_MESSAGES.read);
+    expect(fault.message).not.toContain('support/');
+    expect(fault.message).not.toContain(dir);
+    expect(fault.message).not.toContain('ENOENT');
+    // The filesystem driver's ENOENT names the absolute object path; it is
+    // kept for the server log.
+    const cause = fault.cause as Error & { code?: string };
+    expect(cause.code).toBe('ENOENT');
+    expect(cause.message).toContain(join(dir, objectPath));
   });
 });
 

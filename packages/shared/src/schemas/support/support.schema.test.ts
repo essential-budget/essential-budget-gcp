@@ -17,6 +17,7 @@ import {
   SupportRecentErrorSchema,
 } from './context.schema';
 import {
+  CreateMessageResponseSchema,
   CreateMessageSchema,
   CreateTicketSchema,
   SUPPORT_APP_VERSION_MAX,
@@ -602,6 +603,27 @@ describe('response shapes', () => {
     expect(TicketListSchema.safeParse({ tickets: [message] }).success).toBe(
       false,
     );
+  });
+
+  it('CreateMessageResponseSchema is the reply, its attachments and the status after it', () => {
+    expect(
+      CreateMessageResponseSchema.safeParse({
+        message,
+        attachments: [attachment],
+        status: 'open',
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateMessageResponseSchema.safeParse({
+        message,
+        attachments: [],
+        status: 'reopened',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateMessageResponseSchema.safeParse({ message, status: 'open' })
+        .success,
+    ).toBe(false);
   });
 
   it('SupportProfileSchema is { providedName } with null allowed', () => {
