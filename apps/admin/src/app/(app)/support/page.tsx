@@ -1,10 +1,14 @@
-export default function SupportPage() {
+import type { Metadata } from 'next';
+import { ModulePlaceholder } from '@/components/module-placeholder';
+import { requireSession } from '@/lib/auth-guard';
+
+export const metadata: Metadata = { title: 'Support' };
+
+export default async function SupportPage() {
+  await requireSession();
   return (
-    <>
-      <h1 className="text-2xl font-semibold">Support</h1>
-      <p className="text-sm text-muted-foreground">
-        Lands with C: the support module.
-      </p>
-    </>
+    <ModulePlaceholder title="Support">
+      Lands with C: the support module.
+    </ModulePlaceholder>
   );
 }

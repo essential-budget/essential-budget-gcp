@@ -1,5 +1,8 @@
+'use client';
+
 import Link from 'next/link';
 import type { Route } from 'next';
+import { usePathname } from 'next/navigation';
 import {
   Sidebar,
   SidebarContent,
@@ -18,8 +21,13 @@ export const MODULES: ReadonlyArray<{ title: string; href: Route }> = [
   { title: 'Health', href: '/health' },
 ];
 
-// Active-link state (from `usePathname`) lands in C.2.
+/** True for the module's route and anything under it. */
+export function isModuleActive(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function AppSidebar() {
+  const pathname = usePathname();
   return (
     <Sidebar>
       <SidebarHeader>
@@ -30,13 +38,24 @@ export function AppSidebar() {
           <SidebarGroupLabel>Modules</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {MODULES.map((module) => (
-                <SidebarMenuItem key={module.href}>
-                  <SidebarMenuButton render={<Link href={module.href} />}>
-                    {module.title}
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+              {MODULES.map((module) => {
+                const active = isModuleActive(pathname, module.href);
+                return (
+                  <SidebarMenuItem key={module.href}>
+                    <SidebarMenuButton
+                      isActive={active}
+                      render={
+                        <Link
+                          href={module.href}
+                          aria-current={active ? 'page' : undefined}
+                        />
+                      }
+                    >
+                      {module.title}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

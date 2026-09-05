@@ -1,8 +1,14 @@
-export default function InsightsPage() {
+import type { Metadata } from 'next';
+import { ModulePlaceholder } from '@/components/module-placeholder';
+import { requireSession } from '@/lib/auth-guard';
+
+export const metadata: Metadata = { title: 'Insights' };
+
+export default async function InsightsPage() {
+  await requireSession();
   return (
-    <>
-      <h1 className="text-2xl font-semibold">Insights</h1>
-      <p className="text-sm text-muted-foreground">Lands with C: insights.</p>
-    </>
+    <ModulePlaceholder title="Insights">
+      Lands with C: insights.
+    </ModulePlaceholder>
   );
 }
