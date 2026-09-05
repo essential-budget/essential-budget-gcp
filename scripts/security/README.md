@@ -26,6 +26,21 @@ job). They fail when a workflow file names `apps/admin` or
 `@my-eb-app/admin`, when `apps/admin/Dockerfile` or a `deploy*` script
 appears, or when a source file under `apps/mobile/src` or `apps/admin/src`
 imports across the boundary (by package name or by relative path, resolved).
+`app-dependency-direction.test.ts` also carries the support-desk half of the
+wire (requirement R5 of the support tickets A1 milestone): it fails when
+`apps/mobile/package.json` names `@my-eb-app/admin-shared`, when any text
+file under `apps/mobile/src` mentions `is_staff`, `isStaff`, `/api/admin/`
+or `admin-shared` (a content scan through `findForbiddenContent`, not only
+imports: a fetch URL or a field name never shows in an import specifier),
+or when any file under `packages/shared/src` mentions `is_staff` or a quoted
+`internal` within 200 characters of `visibility` (the staff message shape;
+matched across lines, so a multi-line `z.enum([...])` is still a hit, and
+case-insensitively, so the package's own `VisibilitySchema` /
+`MESSAGE_VISIBILITY` naming is a hit too; `'INTERNAL_ERROR'` is not, because
+the quote has to sit on both sides of the word).
+Staff-only shapes belong in `packages/admin-shared`, which mobile never
+depends on. Substring matching is deliberate: the SQL string `is_staff`
+inside a template literal is a hit, and so is the word in a comment.
 A listing they cannot read, or one that is empty, is a failure, not a pass.
 The rules live in `app-boundaries.ts` as pure functions so each test feeds a
 synthetic offending file through them and proves they still bite.

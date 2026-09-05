@@ -52,8 +52,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import {
   findDeployScripts,
+  findForbiddenContent,
   findUnresolvedRootCommands,
-  findWorkflowMentions,
   readFileTree,
   type FileEntry,
 } from './app-boundaries';
@@ -136,7 +136,7 @@ describe('R3: apps/admin has no deploy path', () => {
 
   test('no workflow file names apps/admin or @my-eb-app/admin', () => {
     const files = readFileTree(WORKFLOWS);
-    const hits = findWorkflowMentions(files, FORBIDDEN_NAMES);
+    const hits = findForbiddenContent(files, FORBIDDEN_NAMES);
     expect(hits.map((h) => `${h.path}:${h.line} ${h.reason}`)).toEqual([]);
   });
 
@@ -167,7 +167,7 @@ describe('self-check: the rules still bite', () => {
         ].join('\n'),
       },
     ];
-    const hits = findWorkflowMentions(files, FORBIDDEN_NAMES);
+    const hits = findForbiddenContent(files, FORBIDDEN_NAMES);
     expect(hits).toEqual([
       {
         path: '.github/workflows/deploy-admin.yml',
@@ -191,7 +191,7 @@ describe('self-check: the rules still bite', () => {
         content: '  - name: Admin unit tests\n    run: bun run test:admin\n',
       },
     ];
-    expect(findWorkflowMentions(files, FORBIDDEN_NAMES)).toEqual([]);
+    expect(findForbiddenContent(files, FORBIDDEN_NAMES)).toEqual([]);
   });
 
   test('every script named deploy* is reported; others are not', () => {
