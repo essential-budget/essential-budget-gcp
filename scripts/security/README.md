@@ -9,11 +9,32 @@ security/
 ├── secrets/                       # Secrets management
 ├── verification/                  # Security verification
 ├── sql-security-scanner.ts        # SQL injection, RLS, TOCTOU detection
+├── app-boundaries.ts              # Rules behind the admin-app tripwires (pure functions)
+├── admin-no-deploy.test.ts        # Tripwire: apps/admin is never deployed (R3, D74)
+├── app-dependency-direction.test.ts # Tripwire: mobile/backend and admin never import each other (R4, D76)
 ├── schema-analyzer.ts             # Dynamic RLS requirement detection
 ├── generate-schema-docs.ts        # Schema documentation generator
 ├── enable-container-scanning.sh   # Enable GCP container vulnerability scanning
 └── reset-backend-app-password.sh  # Database password reset
 ```
+
+## Admin-app tripwires
+
+`admin-no-deploy.test.ts` and `app-dependency-direction.test.ts` run from
+the root `test:harness` script (the loop gate's G2 leg and CI's unit-tests
+job). They fail when a workflow file names `apps/admin` or
+`@my-eb-app/admin`, when `apps/admin/Dockerfile` or a `deploy*` script
+appears, or when a source file under `apps/mobile/src` or `apps/admin/src`
+imports across the boundary (by package name or by relative path, resolved).
+A listing they cannot read, or one that is empty, is a failure, not a pass.
+The rules live in `app-boundaries.ts` as pure functions so each test feeds a
+synthetic offending file through them and proves they still bite.
+`admin-no-deploy.test.ts` also runs the root `test:admin` script (the CI
+"Admin unit tests" step) in a throwaway workspace and proves it exits 0
+while `apps/admin` is absent, runs the admin suite once it exists, and
+fails when that suite fails. The script filters by a package-name glob for
+that reason: turbo treats an exact `--filter` that matches no package as an
+error, and a glob that matches nothing as "0 packages, exit 0".
 
 ## Secrets Management
 

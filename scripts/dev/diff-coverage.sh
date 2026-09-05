@@ -87,6 +87,11 @@ if [ -n "$(changed_src apps/mobile)" ]; then
   assert_fresh apps/mobile/coverage/lcov.info
   ENTRIES+=("apps/mobile=apps/mobile/coverage/lcov.info")
 fi
+if [ -n "$(changed_src apps/admin)" ]; then
+  run_cov apps/admin "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
+  assert_fresh apps/admin/coverage/lcov.info
+  ENTRIES+=("apps/admin=apps/admin/coverage/lcov.info")
+fi
 if [ -n "$(changed_src packages/shared)" ]; then
   run_cov packages/shared "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
   assert_fresh packages/shared/coverage/lcov.info

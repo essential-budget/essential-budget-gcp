@@ -1,0 +1,223 @@
+/**
+ * app-boundaries.ts - the rules behind the two admin-app tripwires (D74, D76):
+ *
+ *   1. `apps/admin` is never deployed: no workflow file may name it, it has
+ *      no Dockerfile, and its package.json has no `deploy*` script
+ *      (admin-no-deploy.test.ts, requirement R3).
+ *   2. The product apps and the admin app never import each other
+ *      (app-dependency-direction.test.ts, requirement R4).
+ *
+ * The rules are pure functions over an in-memory file list, so each test can
+ * feed a synthetic offending file through them and prove they still bite. A
+ * detector nobody has seen fail reads as green whether or not it works, which
+ * is why every tripwire in this repository self-checks before its clean
+ * result is trusted (sql-security-scanner.test.ts, secret-scan.sh). The one
+ * function that touches the disk, `readFileTree`, is here so both tests share
+ * a single listing (and a single definition of "unreadable").
+ *
+ * Paths are repo-relative POSIX strings throughout, so the relative-import
+ * resolution below never depends on the machine the test runs on.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { posix } from 'node:path';
+
+/** One file as the rules see it: where it is, and what it says. */
+export interface FileEntry {
+  /** Repo-relative POSIX path, e.g. `apps/mobile/src/App.tsx`. */
+  path: string;
+  content: string;
+}
+
+/** A rule violation, precise enough to fix without re-running the scan. */
+export interface Hit {
+  path: string;
+  /** 1-based line of the offending text. */
+  line: number;
+  /** The text that matched: the pattern for mentions, the specifier for imports. */
+  match: string;
+  /** Why it is a hit (which pattern, or which boundary the import crossed). */
+  reason: string;
+}
+
+/** Rules for `findImportsCrossing`. */
+export interface ImportRules {
+  /**
+   * Substrings no import may carry, matched against the raw specifier AND,
+   * for a relative specifier, the repo-relative path it resolves to. Matching
+   * the resolved path is what catches `../../admin/src/x` from a mobile file:
+   * the raw text never says `apps/admin`, the resolved path does.
+   */
+  forbidden: string[];
+  /**
+   * Repo-relative directory (with or without a trailing slash) that every
+   * RELATIVE import must resolve inside. Package specifiers are never
+   * contained (they are judged by `forbidden` alone).
+   */
+  containWithin?: string;
+}
+
+function lineOf(content: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index; i++) if (content.charCodeAt(i) === 10) line++;
+  return line;
+}
+
+/**
+ * Every file in `files` whose content contains one of `patterns` (plain
+ * substrings, case-sensitive), one hit per (file, line, pattern).
+ */
+export function findWorkflowMentions(
+  files: FileEntry[],
+  patterns: string[],
+): Hit[] {
+  const hits: Hit[] = [];
+  for (const file of files) {
+    const lines = file.content.split('\n');
+    lines.forEach((text, i) => {
+      for (const pattern of patterns) {
+        if (text.includes(pattern)) {
+          hits.push({
+            path: file.path,
+            line: i + 1,
+            match: pattern,
+            reason: `mentions ${pattern}`,
+          });
+        }
+      }
+    });
+  }
+  return hits;
+}
+
+/**
+ * Module specifiers a TypeScript/JavaScript file pulls in: static `import`
+ * and `export ... from`, `require()` and dynamic `import()`. Comments are not
+ * stripped: a commented-out crossing still trips the wire, and that is the
+ * safe direction for a tripwire (a false red is visible; a false green is
+ * not).
+ */
+export function extractImportSpecifiers(
+  content: string,
+): { specifier: string; line: number }[] {
+  const out: { specifier: string; line: number }[] = [];
+  const re =
+    /\b(?:import|export)\b[^'"`;]*?\bfrom\s*['"]([^'"\n]+)['"]|\bimport\s*['"]([^'"\n]+)['"]|\b(?:require|import)\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g;
+  for (const m of content.matchAll(re)) {
+    const specifier = m[1] ?? m[2] ?? m[3];
+    if (specifier === undefined) continue;
+    out.push({ specifier, line: lineOf(content, m.index ?? 0) });
+  }
+  return out;
+}
+
+function isRelative(specifier: string): boolean {
+  return specifier.startsWith('./') || specifier.startsWith('../');
+}
+
+/** Repo-relative path a relative specifier resolves to, from `fromPath`. */
+function resolveRelative(fromPath: string, specifier: string): string {
+  return posix.normalize(posix.join(posix.dirname(fromPath), specifier));
+}
+
+function withSlash(dir: string): string {
+  return dir.endsWith('/') ? dir : `${dir}/`;
+}
+
+/**
+ * Every import in `files` that crosses a boundary in `rules`. One hit per
+ * offending import (the first reason that applies).
+ */
+export function findImportsCrossing(
+  files: FileEntry[],
+  rules: ImportRules,
+): Hit[] {
+  const hits: Hit[] = [];
+  const inside = rules.containWithin ? withSlash(rules.containWithin) : null;
+  for (const file of files) {
+    for (const { specifier, line } of extractImportSpecifiers(file.content)) {
+      const resolved = isRelative(specifier)
+        ? resolveRelative(file.path, specifier)
+        : null;
+      const forbidden = rules.forbidden.find(
+        (f) => specifier.includes(f) || (resolved?.includes(f) ?? false),
+      );
+      if (forbidden !== undefined) {
+        hits.push({
+          path: file.path,
+          line,
+          match: specifier,
+          reason: `imports ${forbidden}`,
+        });
+        continue;
+      }
+      if (inside && resolved !== null && !resolved.startsWith(inside)) {
+        hits.push({
+          path: file.path,
+          line,
+          match: specifier,
+          reason: `resolves to ${resolved}, outside ${inside}`,
+        });
+      }
+    }
+  }
+  return hits;
+}
+
+/** Script names in a package.json that start with `deploy`. */
+export function findDeployScripts(pkgJson: {
+  scripts?: Record<string, string>;
+}): string[] {
+  return Object.keys(pkgJson.scripts ?? {}).filter((name) =>
+    name.startsWith('deploy'),
+  );
+}
+
+/**
+ * Dependency names a package.json declares, across every dependency field.
+ */
+export function declaredDependencies(pkgJson: {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+}): string[] {
+  return [
+    pkgJson.dependencies,
+    pkgJson.devDependencies,
+    pkgJson.peerDependencies,
+    pkgJson.optionalDependencies,
+  ].flatMap((field) => Object.keys(field ?? {}));
+}
+
+/**
+ * Every regular file under `dir` (recursive, all extensions), as entries whose
+ * `path` is `dir` joined with the file's relative location - so passing a
+ * repo-relative `dir` from the repo root yields repo-relative paths. Throws
+ * when `dir` cannot be read; returns `[]` when it is empty. The caller decides
+ * whether empty is acceptable (for a tripwire it is not: a check that cannot
+ * see is not green).
+ */
+export function readFileTree(
+  dir: string,
+  options: { extensions?: string[] } = {},
+): FileEntry[] {
+  const out: FileEntry[] = [];
+  const walk = (current: string): void => {
+    for (const name of readdirSync(current).sort()) {
+      const full = posix.join(current, name);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (
+        options.extensions &&
+        !options.extensions.some((ext) => name.endsWith(ext))
+      ) {
+        continue;
+      }
+      out.push({ path: full, content: readFileSync(full, 'utf8') });
+    }
+  };
+  walk(dir);
+  return out;
+}
