@@ -46,33 +46,85 @@ describe('migration 145: the reverted migrations are gone from the tree', () => 
    * intent ("nothing after 145 recreates what it drops") to a fact that stops
    * being true the moment any unrelated migration lands (146 did, for the
    * in-app error log). The intent is asserted directly: no later migration's
-   * statements create any table, function, trigger or column that 145 drops.
-   * Resurrecting the support desk means new names, not these (see 145's
-   * header).
+   * statements create any table, function, trigger or column that 145 drops,
+   * with ONE authorized exception. Migration 148 re-lands the support desk
+   * (support tickets A1, `docs/plans/2026-09-05-support-tickets-a1-milestone.md`,
+   * approved 2026-09-05) under a new file number, as 145's header asks, and
+   * recreates exactly the objects that milestone specifies: the four support
+   * tables, staff_audit_log, users.is_staff with its guard, fn_set_staff and
+   * the attachment enqueue function. The allowlist is asserted in both
+   * directions so it cannot drift: 148 must create every object it is
+   * allowed to (a name that moved would silently widen the guard), and 148
+   * must NOT recreate support_macros or the two fn_admin_frontend_error_*
+   * functions, which A1 does not re-land. Every other migration after 145
+   * is held to the full list. (145 itself is not edited: the migration
+   * runner is forward-only and production has already run it; 148's header
+   * says why.)
    */
-  it('no later migration recreates anything 145 drops', () => {
-    const later = readdirSync(MIGRATIONS_DIR)
+  const createTable = (name: string) =>
+    new RegExp(`CREATE TABLE (IF NOT EXISTS )?(public\\.)?${name}\\b`, 'i');
+  const createFunction = (name: string) =>
+    new RegExp(`CREATE (OR REPLACE )?FUNCTION (public\\.)?${name}\\b`, 'i');
+
+  /** One pattern per object, so a renamed object cannot hide behind another. */
+  const RELANDED_BY_148 = [
+    ...[
+      'support_tickets',
+      'support_messages',
+      'support_attachments',
+      'support_ticket_events',
+      'staff_audit_log',
+    ].map(createTable),
+    ...[
+      'fn_set_staff',
+      'fn_guard_users_is_staff',
+      'fn_enqueue_support_attachment_deletion',
+    ].map(createFunction),
+    /CREATE (OR REPLACE )?TRIGGER trg_users_is_staff_guard\b/i,
+    /ALTER TABLE (public\.)?users\s+ADD COLUMN (IF NOT EXISTS )?is_staff\b/i,
+  ];
+
+  const STAYS_DROPPED = [
+    createTable('support_macros'),
+    createFunction('fn_admin_frontend_error_groups'),
+    createFunction('fn_admin_frontend_error_detail'),
+  ];
+
+  const RELANDING = '148_support_tickets.sql';
+
+  const statementsOf = (file: string) =>
+    readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+
+  const laterMigrations = () =>
+    readdirSync(MIGRATIONS_DIR)
       .filter((f) => f.endsWith('.sql'))
       .filter((f) => Number.parseInt(f.slice(0, 3), 10) > 145);
 
-    const dropped = [
-      /CREATE TABLE (IF NOT EXISTS )?(public\.)?(support_tickets|support_messages|support_attachments|support_ticket_events|support_macros|staff_audit_log)\b/i,
-      /CREATE (OR REPLACE )?FUNCTION (public\.)?(fn_set_staff|fn_guard_users_is_staff|fn_enqueue_support_attachment_deletion|fn_admin_frontend_error_groups|fn_admin_frontend_error_detail)\b/i,
-      /CREATE (OR REPLACE )?TRIGGER trg_users_is_staff_guard\b/i,
-      /ALTER TABLE (public\.)?users\s+ADD COLUMN (IF NOT EXISTS )?is_staff\b/i,
-    ];
-
-    const offenders = later.flatMap((file) => {
-      const body = readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
-        .split('\n')
-        .filter((line) => !line.trimStart().startsWith('--'))
-        .join('\n');
-      return dropped
-        .filter((re) => re.test(body))
-        .map((re) => `${file}: ${re}`);
-    });
+  it('no later migration other than the authorized re-landing recreates anything 145 drops', () => {
+    const offenders = laterMigrations()
+      .filter((file) => file !== RELANDING)
+      .flatMap((file) => {
+        const body = statementsOf(file);
+        return [...RELANDED_BY_148, ...STAYS_DROPPED]
+          .filter((re) => re.test(body))
+          .map((re) => `${file}: ${re}`);
+      });
 
     expect(offenders).toEqual([]);
+  });
+
+  it('migration 148 recreates exactly the objects the A1 milestone re-lands, and nothing else 145 dropped', () => {
+    expect(laterMigrations()).toContain(RELANDING);
+    const body = statementsOf(RELANDING);
+
+    const missing = RELANDED_BY_148.filter((re) => !re.test(body)).map(String);
+    expect(missing).toEqual([]);
+
+    const resurrected = STAYS_DROPPED.filter((re) => re.test(body)).map(String);
+    expect(resurrected).toEqual([]);
   });
 
   it('clears the 143 and 144 rows from the migration ledger', () => {

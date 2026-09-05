@@ -176,6 +176,30 @@ let CONFIG = {
     'flagged_budgets',
     // Attestations (when user_id is set)
     'attestations',
+    // Support desk (migration 148). Tickets and attachments carry user_id;
+    // messages and events are scoped through their ticket (see
+    // parentScopedTables). Staff-side statements are suppressed one by one
+    // with a justified row-security-ignore comment (slice plan decision 8).
+    'support_tickets',
+    'support_attachments',
+    'support_messages',
+    'support_ticket_events',
+  ]),
+
+  /**
+   * User-scoped tables that have NO user_id column of their own: ownership
+   * is the parent row's. A statement on one of these passes the user-id rule
+   * when it scopes through the parent, either by joining the parent and
+   * filtering the parent's user_id, or with an EXISTS subquery on the parent
+   * that filters user_id (the spec §6 shape:
+   * `EXISTS (SELECT 1 FROM support_tickets t WHERE t.id = m.ticket_id AND
+   * t.user_id = ${pgUserId})`). Without this the only way to write a correct
+   * read of a child table would be to suppress the finding, which is the
+   * escape hatch this list exists to avoid.
+   */
+  parentScopedTables: new Map<string, { parent: string }>([
+    ['support_messages', { parent: 'support_tickets' }],
+    ['support_ticket_events', { parent: 'support_tickets' }],
   ]),
 
   /** Tables requiring budget_access JOIN for authorization */
@@ -624,6 +648,34 @@ function hasColumnFilter(
 }
 
 /**
+ * Whether a statement on a child table (CONFIG.parentScopedTables) scopes its
+ * rows through `parent`: the parent is joined in this statement and filtered
+ * on user_id, or an EXISTS subquery on the parent filters user_id. The AST
+ * walk never descends into subqueries (the tables inside an EXISTS are
+ * neither checked nor credited), so the EXISTS form is matched on the query
+ * text, the same way `hasExistsBudgetAccessCheck` matches budget_access.
+ */
+function scopedThroughParent(
+  stmt: any,
+  sqlText: string,
+  parent: string,
+  tables: TableReference[],
+): boolean {
+  const joinedParentFiltered = tables
+    .filter((t) => t.tableName === parent)
+    .some((p) =>
+      filtersOn(stmt, 'user_id', p, new Set([p.alias, p.tableName])),
+    );
+  if (joinedParentFiltered) return true;
+
+  const existsOnParent = new RegExp(
+    `EXISTS\\s*\\(\\s*SELECT\\s+1\\s+FROM\\s+${parent}\\b.*?\\buser_id\\s*=`,
+    'is',
+  );
+  return existsOnParent.test(sqlText);
+}
+
+/**
  * Check if query has a JOIN with budget_access or public_budget_users table.
  * Both are valid RLS verification patterns:
  * - budget_access: for shared budgets (owner/editor/viewer)
@@ -1018,16 +1070,26 @@ function checkRowLevelSecurity(
         const hasIdFilter =
           tableName === 'users' && filtersOn(stmt, 'id', table, aliasSet);
 
-        if (!hasUserFilter && !hasIdFilter) {
+        // A child table without user_id is scoped through its parent
+        const parent = CONFIG.parentScopedTables.get(tableName)?.parent;
+        const hasParentFilter =
+          parent !== undefined &&
+          scopedThroughParent(stmt, query.sql, parent, tables);
+
+        if (!hasUserFilter && !hasIdFilter && !hasParentFilter) {
           addVulnerability(ctx, {
             line: query.line,
             column: query.column,
             severity: 'HIGH',
             category: 'RLS_BYPASS',
             rule: 'require-user-id',
-            message: `Table '${tableName}' missing user_id filter`,
+            message: parent
+              ? `Table '${tableName}' missing user_id filter (scoped through '${parent}')`
+              : `Table '${tableName}' missing user_id filter`,
             code: query.rawCode,
-            recommendation: 'Add WHERE user_id = ${userId}',
+            recommendation: parent
+              ? `JOIN ${parent} and filter its user_id = \${userId}, or add EXISTS (SELECT 1 FROM ${parent} ... user_id = \${userId})`
+              : 'Add WHERE user_id = ${userId}',
           });
         }
       }

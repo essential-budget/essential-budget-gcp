@@ -198,12 +198,13 @@ bun scripts/security/sql-security-scanner.ts --dynamic apps/backend/src/routes
 
 ### Table Security Models
 
-| Model           | Tables                                                | Requirement                       |
-| --------------- | ----------------------------------------------------- | --------------------------------- |
-| Budget-scoped   | `items`, `accounts`, `categories`, `history`, etc.    | `WHERE budget_id = ${budgetId}`   |
-| User-scoped     | `notifications`, `subscriptions`, `ai_sessions`, etc. | `WHERE user_id = ${userId}`       |
-| Owned-or-public | `user_themes`, `icon_sets`                            | Owner check OR `is_public = true` |
-| Inherited       | `schedules`, `ai_messages`, `icon_set_items`          | Parent FK must be validated       |
+| Model           | Tables                                                | Requirement                                                                                                          |
+| --------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Budget-scoped   | `items`, `accounts`, `categories`, `history`, etc.    | `WHERE budget_id = ${budgetId}`                                                                                      |
+| User-scoped     | `notifications`, `subscriptions`, `ai_sessions`, etc. | `WHERE user_id = ${userId}`                                                                                          |
+| Parent-scoped   | `support_messages`, `support_ticket_events`           | Join `support_tickets` and filter its `user_id`, or `EXISTS (SELECT 1 FROM support_tickets ... user_id = ${userId})` |
+| Owned-or-public | `user_themes`, `icon_sets`                            | Owner check OR `is_public = true`                                                                                    |
+| Inherited       | `schedules`, `ai_messages`, `icon_set_items`          | Parent FK must be validated                                                                                          |
 
 ### Dynamic Mode (`--dynamic`)
 

@@ -233,3 +233,131 @@ describe('suppression comments still work', () => {
     expect(exitCode).toBe(0);
   });
 });
+
+/**
+ * The support desk tables (migration 148) are user-scoped from day one
+ * (support tickets A1 slice plan, decision 8). `support_tickets` and
+ * `support_attachments` carry `user_id`; `support_messages` and
+ * `support_ticket_events` do not, and are scoped THROUGH their ticket, so the
+ * rule credits a statement on a child table that joins the parent and filters
+ * its `user_id`, or that carries an `EXISTS (SELECT 1 FROM support_tickets
+ * ...user_id = ...)` subquery. Both directions again: a correctly scoped
+ * child read must be clean (or every user-side read in the repository would
+ * need a suppression comment, the escape hatch this rule exists to avoid),
+ * and an unscoped one, or one whose parent subquery forgets `user_id`, must
+ * still be HIGH.
+ */
+describe('user-scoped support tables (migration 148)', () => {
+  test('support_tickets without a user_id filter is flagged HIGH', async () => {
+    const { exitCode, output } = await scan(`
+      export async function findTicket(sql: any, id: string) {
+        return await sql\`SELECT t.* FROM support_tickets t WHERE t.id = \${id}\`;
+      }
+    `);
+    expect(output).toContain("Table 'support_tickets' missing user_id filter");
+    expect(exitCode).toBe(1);
+  });
+
+  test('support_tickets filtered on its own user_id is clean', async () => {
+    const { exitCode, output } = await scan(`
+      export async function findOwnTicket(sql: any, id: string, pgUserId: string) {
+        return await sql\`
+          SELECT t.* FROM support_tickets t
+          WHERE t.id = \${id} AND t.user_id = \${pgUserId}
+        \`;
+      }
+    `);
+    expect(output).toContain(CLEAN);
+    expect(exitCode).toBe(0);
+  });
+
+  test('support_attachments without a user_id filter is flagged HIGH', async () => {
+    const { exitCode, output } = await scan(`
+      export async function findAttachment(sql: any, id: string) {
+        return await sql\`SELECT a.* FROM support_attachments a WHERE a.id = \${id}\`;
+      }
+    `);
+    expect(output).toContain(
+      "Table 'support_attachments' missing user_id filter",
+    );
+    expect(exitCode).toBe(1);
+  });
+
+  test('support_messages read by ticket id alone is flagged, naming the parent', async () => {
+    const { exitCode, output } = await scan(`
+      export async function listMessages(sql: any, ticketId: string) {
+        return await sql\`SELECT m.* FROM support_messages m WHERE m.ticket_id = \${ticketId}\`;
+      }
+    `);
+    expect(output).toContain(
+      "Table 'support_messages' missing user_id filter (scoped through 'support_tickets')",
+    );
+    expect(exitCode).toBe(1);
+  });
+
+  test('support_messages scoped by an EXISTS on the ticket with user_id is clean (spec §6)', async () => {
+    const { exitCode, output } = await scan(`
+      export async function listOwnMessages(sql: any, ticketId: string, pgUserId: string) {
+        return await sql\`
+          SELECT m.id, m.body FROM support_messages m
+          WHERE m.ticket_id = \${ticketId}
+            AND m.visibility = 'public'
+            AND EXISTS (
+              SELECT 1 FROM support_tickets t
+              WHERE t.id = m.ticket_id AND t.user_id = \${pgUserId}
+            )
+          ORDER BY m.created_at
+        \`;
+      }
+    `);
+    expect(output).toContain(CLEAN);
+    expect(exitCode).toBe(0);
+  });
+
+  test('support_ticket_events scoped by joining the ticket and filtering its user_id is clean', async () => {
+    const { exitCode, output } = await scan(`
+      export async function listOwnEvents(sql: any, pgUserId: string) {
+        return await sql\`
+          SELECT e.* FROM support_ticket_events e
+          INNER JOIN support_tickets t ON t.id = e.ticket_id
+          WHERE t.user_id = \${pgUserId}
+        \`;
+      }
+    `);
+    expect(output).toContain(CLEAN);
+    expect(exitCode).toBe(0);
+  });
+
+  test('an EXISTS on the ticket that forgets user_id does NOT count', async () => {
+    // The subquery proves the ticket exists, not that it is the caller's.
+    const { exitCode, output } = await scan(`
+      export async function listMessages(sql: any, ticketId: string) {
+        return await sql\`
+          SELECT m.* FROM support_messages m
+          WHERE EXISTS (SELECT 1 FROM support_tickets t WHERE t.id = m.ticket_id)
+        \`;
+      }
+    `);
+    expect(output).toContain("Table 'support_messages' missing user_id filter");
+    expect(exitCode).toBe(1);
+  });
+
+  test('a JOIN on the ticket without a user_id filter does NOT count', async () => {
+    // Joining the parent restricts nothing by itself; the join must carry the
+    // ownership predicate. Both tables read as unscoped here.
+    const { exitCode, output } = await scan(`
+      export async function listEvents(sql: any) {
+        return await sql\`
+          SELECT e.* FROM support_ticket_events e
+          INNER JOIN support_tickets t ON t.id = e.ticket_id
+          WHERE e.kind = 'created'
+        \`;
+      }
+    `);
+    expect(output).toContain(
+      "Table 'support_ticket_events' missing user_id filter",
+    );
+    expect(output).toContain("Table 'support_tickets' missing user_id filter");
+    expect(exitCode).toBe(1);
+  });
+});
