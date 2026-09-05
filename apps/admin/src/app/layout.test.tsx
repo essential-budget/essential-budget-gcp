@@ -17,7 +17,10 @@ describe('RootLayout', () => {
   });
 
   it('names the app in the document metadata', () => {
-    expect(metadata.title).toBe('EB Admin');
+    expect(metadata.title).toEqual({
+      default: 'EB Admin',
+      template: '%s · EB Admin',
+    });
     expect(metadata.description).toContain('locally');
   });
 });

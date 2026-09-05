@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'EB Admin',
+  title: { default: 'EB Admin', template: '%s · EB Admin' },
   description: 'Internal support desk for the EB app. Runs locally only.',
 };
 

@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+import { SignInButton } from '@/components/sign-in-button';
 import {
   Card,
   CardContent,
@@ -5,6 +7,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+
+export const metadata: Metadata = { title: 'Sign in' };
 
 export default function SignInPage() {
   return (
@@ -15,7 +19,7 @@ export default function SignInPage() {
           <CardDescription>Sign in with your Google account.</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">Sign-in lands in B.1</p>
+          <SignInButton />
         </CardContent>
       </Card>
     </main>

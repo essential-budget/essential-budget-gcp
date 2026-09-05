@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 const mobile = vi.hoisted(() => ({ value: false }));
@@ -96,10 +96,6 @@ describe('Sidebar', () => {
   beforeEach(() => {
     mobile.value = false;
   });
-  afterEach(() => {
-    document.cookie = 'sidebar_state=; path=/; max-age=0';
-  });
-
   it('throws when useSidebar is used outside a provider', () => {
     expect(() => render(<StateProbe />)).toThrow(
       'useSidebar must be used within a SidebarProvider.',
@@ -163,7 +159,8 @@ describe('Sidebar', () => {
     const trigger = document.querySelector('[data-sidebar="trigger"]')!;
     fireEvent.click(trigger);
     expect(state).toHaveTextContent('collapsed,false,false,false');
-    expect(document.cookie).toContain('sidebar_state=false');
+    // Nothing is persisted: the admin app writes no browser storage (R5).
+    expect(document.cookie).toBe('');
     fireEvent.click(screen.getByTitle('Toggle Sidebar'));
     expect(state).toHaveTextContent('expanded,true,false,false');
     fireEvent.keyDown(window, { key: 'b', metaKey: true });
