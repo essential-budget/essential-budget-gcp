@@ -25,7 +25,7 @@ describe('HealthPage', () => {
     fetchMock.mockImplementation(async (input) =>
       String(input).endsWith('/api/health')
         ? Response.json({ status: 'ok' })
-        : Response.json({ email: 'staff@example.com' }),
+        : Response.json({ eml: 'staff@example.com' }),
     );
     getAdminKeyStatus.mockResolvedValue({
       status: 'loaded',

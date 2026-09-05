@@ -54,7 +54,10 @@ function backendRow(response: ProxyResponse): Row {
 }
 
 function accountRow(response: ProxyResponse): Row {
-  const email = stringField(response.json, 'email');
+  // The backend returns the `users` row in its API shape (abbreviated keys,
+  // `packages/shared/src/schemas/budget-tracker/user.schema.ts`): the email
+  // is `eml`. The D.1 live proof rendered "HTTP 200" while this read `email`.
+  const email = stringField(response.json, 'eml');
   if (response.status === 200 && email !== null) {
     return { text: email, tone: 'ok' };
   }

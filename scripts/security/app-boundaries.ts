@@ -1,11 +1,15 @@
 /**
- * app-boundaries.ts - the rules behind the two admin-app tripwires (D74, D76):
+ * app-boundaries.ts - the rules behind the admin-app tripwires (D74, D76) and
+ * the run-it doc:
  *
  *   1. `apps/admin` is never deployed: no workflow file may name it, it has
  *      no Dockerfile, and its package.json has no `deploy*` script
  *      (admin-no-deploy.test.ts, requirement R3).
  *   2. The product apps and the admin app never import each other
  *      (app-dependency-direction.test.ts, requirement R4).
+ *   3. The root commands `docs/admin/admin-app.md` tells the operator to run
+ *      exist and do what the doc says (admin-no-deploy.test.ts, requirement
+ *      R14; `findUnresolvedRootCommands`).
  *
  * The rules are pure functions over an in-memory file list, so each test can
  * feed a synthetic offending file through them and prove they still bite. A
@@ -170,6 +174,67 @@ export function findDeployScripts(pkgJson: {
   return Object.keys(pkgJson.scripts ?? {}).filter((name) =>
     name.startsWith('deploy'),
   );
+}
+
+/**
+ * The `bun run <script> ...` commands a doc tells the operator to run from
+ * the repository root, checked against the root package.json scripts
+ * (admin-no-deploy.test.ts, requirement R14: the checker follows the doc on a
+ * clean machine and finds no missing step). Only fenced ```bash blocks that
+ * carry the marker line `# from the repository root` are read; commands
+ * elsewhere are the workspace's own. A hit is a command whose script does
+ * not exist at the root, or one that passes `--filter` to a script that is
+ * not a `turbo run`: bun appends extra arguments to the script's command, so
+ * `--filter` only means something when that command is turbo (the root `dev`
+ * is `dev.sh`, which silently ignores it and starts the product stack).
+ */
+export function findUnresolvedRootCommands(
+  doc: FileEntry,
+  rootScripts: Record<string, string>,
+): Hit[] {
+  const hits: Hit[] = [];
+  const lines = doc.content.split('\n');
+  let inBash = false;
+  let block: { start: number; lines: string[] } | null = null;
+  const flush = (): void => {
+    if (!block || !block.lines.includes('# from the repository root')) return;
+    block.lines.forEach((raw, i) => {
+      const command = raw.replace(/\s+#.*$/, '').trim();
+      const m = /^bun run (\S+)(.*)$/.exec(command);
+      if (!m) return;
+      const [, name, args] = m;
+      const line = block!.start + i + 1;
+      const script = rootScripts[name];
+      if (script === undefined) {
+        hits.push({
+          path: doc.path,
+          line,
+          match: command,
+          reason: `no root script named ${name}`,
+        });
+      } else if (args.includes('--filter') && !script.startsWith('turbo run')) {
+        hits.push({
+          path: doc.path,
+          line,
+          match: command,
+          reason: `--filter passed to root script ${name}, which is not a turbo run (${script})`,
+        });
+      }
+    });
+  };
+  lines.forEach((text, index) => {
+    if (!inBash && text.trim() === '```bash') {
+      inBash = true;
+      block = { start: index + 1, lines: [] };
+    } else if (inBash && text.trim() === '```') {
+      flush();
+      inBash = false;
+      block = null;
+    } else if (inBash && block) {
+      block.lines.push(text);
+    }
+  });
+  return hits;
 }
 
 /**

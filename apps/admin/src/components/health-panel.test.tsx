@@ -59,7 +59,7 @@ describe('HealthPanel', () => {
 
     await act(async () => {
       pending[0](Response.json({ status: 'ok' }));
-      pending[1](Response.json({ email: 'staff@example.com' }));
+      pending[1](Response.json({ eml: 'staff@example.com' }));
     });
     expect(cell('Backend')).toHaveTextContent('ok');
     expect(cell('Account')).toHaveTextContent('staff@example.com');
@@ -68,7 +68,7 @@ describe('HealthPanel', () => {
   it('renders the mocked backend status and the mocked email, not hard-coded text', async () => {
     answer(
       Response.json({ status: 'degraded' }),
-      Response.json({ id: 'u1', email: 'someone@example.com' }),
+      Response.json({ id: 'u1', eml: 'someone@example.com' }),
     );
     render(<HealthPanel adminKey={LOADED} />);
     expect(await screen.findByText('degraded')).toBeInTheDocument();
@@ -108,22 +108,36 @@ describe('HealthPanel', () => {
     expect(cell('Account')).toHaveTextContent('HTTP 500');
   });
 
-  it('marks a 200 whose status is not ok, and a 200 profile without an email, as errors', async () => {
+  it('marks a 200 whose status is not ok, and a 200 profile without an eml, as errors', async () => {
     answer(Response.json({ status: 'down' }), Response.json({ id: 'u1' }));
     render(<HealthPanel adminKey={LOADED} />);
     expect(await screen.findByText('down')).toBeInTheDocument();
     expect(cell('Account')).toHaveTextContent('HTTP 200');
   });
 
+  it('reads the account from the API key `eml`, not a spelled-out `email` (the D.1 live proof)', async () => {
+    // The users row crosses the proxy in its API shape (user.schema.ts:
+    // `eml`). Before D.1 the panel read `email` and the live Health page
+    // showed "HTTP 200" for a signed-in account with a product row.
+    answer(
+      Response.json({ status: 'ok' }),
+      Response.json({ id: 'u1', email: 'wrong-key@example.com' }),
+    );
+    render(<HealthPanel adminKey={LOADED} />);
+    expect(await screen.findByText('ok')).toBeInTheDocument();
+    expect(cell('Account')).toHaveTextContent('HTTP 200');
+    expect(screen.queryByText('wrong-key@example.com')).toBeNull();
+  });
+
   it('reports a request that could not be made at all, per row', async () => {
-    answer(new TypeError('Failed to fetch'), Response.json({ email: 'a@b.c' }));
+    answer(new TypeError('Failed to fetch'), Response.json({ eml: 'a@b.c' }));
     render(<HealthPanel adminKey={LOADED} />);
     expect(await screen.findByText(FETCH_FAILED)).toBeInTheDocument();
     expect(cell('Account')).toHaveTextContent('a@b.c');
   });
 
   it('shows the admin-key status from the server, with the hint only when unavailable', async () => {
-    answer(Response.json({ status: 'ok' }), Response.json({ email: 'a@b.c' }));
+    answer(Response.json({ status: 'ok' }), Response.json({ eml: 'a@b.c' }));
     const { unmount } = render(<HealthPanel adminKey={LOADED} />);
     await screen.findByText('ok');
     expect(cell('Admin key')).toHaveTextContent('loaded');
@@ -131,7 +145,7 @@ describe('HealthPanel', () => {
     expect(screen.queryByText(/Until the key can be read/)).toBeNull();
     unmount();
 
-    answer(Response.json({ status: 'ok' }), Response.json({ email: 'a@b.c' }));
+    answer(Response.json({ status: 'ok' }), Response.json({ eml: 'a@b.c' }));
     render(<HealthPanel adminKey={UNAVAILABLE} />);
     await screen.findByText('ok');
     expect(cell('Admin key')).toHaveTextContent('unavailable');

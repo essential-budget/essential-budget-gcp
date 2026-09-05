@@ -19,13 +19,23 @@
  *
  * The admin suite reaches CI through the root `test:admin` script; the
  * workflow step that runs it names only that script, which is why this test
- * can hold the literal names as forbidden. The last block below runs that
- * literal script in a throwaway workspace and proves it exits 0 while the
- * admin package is absent (turbo errors on an exact `--filter` that matches
+ * can hold the literal names as forbidden. A later block runs that literal
+ * script in a throwaway workspace and proves it exits 0 while the admin
+ * package is absent (turbo errors on an exact `--filter` that matches
  * nothing, so the script must use a glob), runs the package's tests once it
  * exists, and fails when they fail: removing `apps/admin` (D74's rollback)
  * must never break CI through the root script, and its presence must never
- * be a silent no-op.
+ * be a silent no-op. The root `dev:admin` script (the "from the repository
+ * root" way to start the app in docs/admin/admin-app.md) gets the same
+ * treatment: it must reach the admin package's `dev` script, and only that.
+ *
+ * The last block reads docs/admin/admin-app.md itself (requirement R14: an
+ * operator follows the doc and finds no missing step): every `bun run`
+ * command in its "from the repository root" block must name a root script,
+ * and `--filter` may only ride on a `turbo run` script. A D.1 review found
+ * the doc opening with `bun run dev --filter=@my-eb-app/admin`, which ran
+ * the whole product stack (`dev.sh` ignores the flag) and never the admin
+ * app; this check is what would have caught it.
  *
  * Runner: bun test (root `test:harness`, which the loop gate's G2 leg runs).
  */
@@ -42,6 +52,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import {
   findDeployScripts,
+  findUnresolvedRootCommands,
   findWorkflowMentions,
   readFileTree,
   type FileEntry,
@@ -50,7 +61,72 @@ import {
 const REPO_ROOT = join(import.meta.dir, '../..');
 const WORKFLOWS = join(REPO_ROOT, '.github/workflows');
 const ADMIN = join(REPO_ROOT, 'apps/admin');
+const ADMIN_DOC = 'docs/admin/admin-app.md';
 const FORBIDDEN_NAMES = ['apps/admin', '@my-eb-app/admin'];
+
+const rootPkg = JSON.parse(
+  readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
+) as { scripts: Record<string, string>; packageManager: string };
+
+/**
+ * A throwaway workspace whose root carries the LITERAL root script
+ * `scriptName` (same quoting, same turbo) and a turbo.json declaring only
+ * `task`, run through `bun run` exactly as CI and the operator run it, so the
+ * assertions are about the committed command and not a copy of it. With
+ * `adminPkg` the workspace also holds an `apps/admin` package with those
+ * scripts; without it the admin package is absent (D74's rollback).
+ */
+function runRootScriptInWorkspace(
+  scriptName: string,
+  task: string,
+  adminPkg?: { scripts: Record<string, string> },
+) {
+  const script = rootPkg.scripts[scriptName];
+  const dir = mkdtempSync(join(tmpdir(), 'root-script-probe-'));
+  try {
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'probe',
+        private: true,
+        workspaces: ['apps/*'],
+        packageManager: rootPkg.packageManager,
+        scripts: { [scriptName]: script },
+      }),
+    );
+    writeFileSync(
+      join(dir, 'turbo.json'),
+      JSON.stringify({ tasks: { [task]: { cache: false } } }),
+    );
+    if (adminPkg) {
+      mkdirSync(join(dir, 'apps/admin'), { recursive: true });
+      writeFileSync(
+        join(dir, 'apps/admin/package.json'),
+        JSON.stringify({
+          name: '@my-eb-app/admin',
+          private: true,
+          ...adminPkg,
+        }),
+      );
+    }
+    const result = Bun.spawnSync({
+      cmd: [process.execPath, 'run', scriptName],
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: `${join(REPO_ROOT, 'node_modules/.bin')}${delimiter}${process.env.PATH ?? ''}`,
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    return {
+      exitCode: result.exitCode,
+      output: `${result.stdout.toString()}${result.stderr.toString()}`,
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 describe('R3: apps/admin has no deploy path', () => {
   test('.github/workflows/ is readable and lists at least one file', () => {
@@ -147,62 +223,7 @@ describe('self-check: the rules still bite', () => {
 });
 
 describe('the root test:admin script tolerates the admin workspace being absent', () => {
-  const rootPkg = JSON.parse(
-    readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
-  ) as { scripts: Record<string, string>; packageManager: string };
   const script = rootPkg.scripts['test:admin'];
-
-  /**
-   * A throwaway workspace whose root carries the LITERAL root script (same
-   * quoting, same turbo), run through `bun run` exactly as CI runs it, so the
-   * assertions are about the committed command and not a copy of it.
-   */
-  function runInWorkspace(adminPkg?: { scripts: Record<string, string> }) {
-    const dir = mkdtempSync(join(tmpdir(), 'test-admin-script-'));
-    try {
-      writeFileSync(
-        join(dir, 'package.json'),
-        JSON.stringify({
-          name: 'probe',
-          private: true,
-          workspaces: ['apps/*'],
-          packageManager: rootPkg.packageManager,
-          scripts: { 'test:admin': script },
-        }),
-      );
-      writeFileSync(
-        join(dir, 'turbo.json'),
-        JSON.stringify({ tasks: { test: {} } }),
-      );
-      if (adminPkg) {
-        mkdirSync(join(dir, 'apps/admin'), { recursive: true });
-        writeFileSync(
-          join(dir, 'apps/admin/package.json'),
-          JSON.stringify({
-            name: '@my-eb-app/admin',
-            private: true,
-            ...adminPkg,
-          }),
-        );
-      }
-      const result = Bun.spawnSync({
-        cmd: [process.execPath, 'run', 'test:admin'],
-        cwd: dir,
-        env: {
-          ...process.env,
-          PATH: `${join(REPO_ROOT, 'node_modules/.bin')}${delimiter}${process.env.PATH ?? ''}`,
-        },
-        stdout: 'pipe',
-        stderr: 'pipe',
-      });
-      return {
-        exitCode: result.exitCode,
-        output: `${result.stdout.toString()}${result.stderr.toString()}`,
-      };
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
 
   test('the script is a turbo test run filtered by a package-name glob', () => {
     // An exact name (`--filter=@my-eb-app/admin`) makes turbo exit 1 with
@@ -212,22 +233,122 @@ describe('the root test:admin script tolerates the admin workspace being absent'
   });
 
   test('exits 0 and runs nothing while apps/admin does not exist', () => {
-    const { exitCode, output } = runInWorkspace();
+    const { exitCode, output } = runRootScriptInWorkspace('test:admin', 'test');
     expect(output).toContain('Running test in 0 packages');
     expect(exitCode).toBe(0);
   });
 
   test('runs the admin test script once apps/admin exists', () => {
-    const { exitCode, output } = runInWorkspace({
-      scripts: { test: 'echo admin-suite-ran' },
-    });
+    const { exitCode, output } = runRootScriptInWorkspace(
+      'test:admin',
+      'test',
+      { scripts: { test: 'echo admin-suite-ran' } },
+    );
     expect(output).toContain('Running test in 1 packages');
     expect(output).toContain('admin-suite-ran');
     expect(exitCode).toBe(0);
   });
 
   test('fails when the admin test script fails', () => {
-    const { exitCode } = runInWorkspace({ scripts: { test: 'exit 3' } });
+    const { exitCode } = runRootScriptInWorkspace('test:admin', 'test', {
+      scripts: { test: 'exit 3' },
+    });
     expect(exitCode).not.toBe(0);
+  });
+});
+
+describe('the root dev:admin script starts the admin workspace and nothing else', () => {
+  const script = rootPkg.scripts['dev:admin'];
+
+  test('the script is a turbo dev run filtered by the same package-name glob', () => {
+    // The same glob as test:admin, for the same reason: the script must
+    // survive apps/admin being removed (D74's rollback) without erroring.
+    expect(script).toBe("turbo run dev --filter='@my-eb-app/admin*'");
+  });
+
+  test('exits 0 and runs nothing while apps/admin does not exist', () => {
+    const { exitCode, output } = runRootScriptInWorkspace('dev:admin', 'dev');
+    expect(output).toContain('Running dev in 0 packages');
+    expect(exitCode).toBe(0);
+  });
+
+  test('runs the admin dev script, and only that, once apps/admin exists', () => {
+    const { exitCode, output } = runRootScriptInWorkspace('dev:admin', 'dev', {
+      scripts: { dev: 'echo admin-dev-ran', build: 'echo admin-build-ran' },
+    });
+    expect(output).toContain('Running dev in 1 packages');
+    expect(output).toContain('admin-dev-ran');
+    expect(output).not.toContain('admin-build-ran');
+    expect(exitCode).toBe(0);
+  });
+});
+
+describe('R14: the root commands docs/admin/admin-app.md gives the operator resolve', () => {
+  const doc: FileEntry = {
+    path: ADMIN_DOC,
+    content: readFileSync(join(REPO_ROOT, ADMIN_DOC), 'utf8'),
+  };
+
+  test('the doc has a "from the repository root" bash block with bun run commands', () => {
+    // A check that sees no commands is not green: the marker line and at
+    // least one `bun run` must be there for the next test to mean anything.
+    expect(doc.content).toContain('# from the repository root');
+    expect(doc.content).toMatch(/^bun run dev:admin\b/m);
+  });
+
+  test('every root command names a root script, and --filter only rides on turbo', () => {
+    const hits = findUnresolvedRootCommands(doc, rootPkg.scripts);
+    expect(hits.map((h) => `${h.path}:${h.line} ${h.reason}`)).toEqual([]);
+  });
+
+  test('self-check: the exact command the review caught is a hit, with its line', () => {
+    const scripts = {
+      dev: './scripts/dev/dev.sh --multi',
+      build: 'turbo run build',
+    };
+    const synthetic: FileEntry = {
+      path: 'doc.md',
+      content: [
+        'Intro.',
+        '```bash',
+        '# from the repository root',
+        'bun run dev --filter=@my-eb-app/admin     # http://localhost:3100',
+        'bun run build --filter=@my-eb-app/admin   # fine: turbo',
+        'bun run nope',
+        '```',
+        '```bash',
+        'bun run dev --filter=ignored   # no marker: a workspace-local block',
+        '```',
+      ].join('\n'),
+    };
+    expect(findUnresolvedRootCommands(synthetic, scripts)).toEqual([
+      {
+        path: 'doc.md',
+        line: 4,
+        match: 'bun run dev --filter=@my-eb-app/admin',
+        reason:
+          '--filter passed to root script dev, which is not a turbo run (./scripts/dev/dev.sh --multi)',
+      },
+      {
+        path: 'doc.md',
+        line: 6,
+        match: 'bun run nope',
+        reason: 'no root script named nope',
+      },
+    ]);
+  });
+
+  test('self-check: a marked block whose commands all resolve is clean', () => {
+    const synthetic: FileEntry = {
+      path: 'doc.md',
+      content:
+        '```bash\n# from the repository root\nbun run dev:admin\nbun run build --filter=x\n```\n',
+    };
+    expect(
+      findUnresolvedRootCommands(synthetic, {
+        'dev:admin': "turbo run dev --filter='@my-eb-app/admin*'",
+        build: 'turbo run build',
+      }),
+    ).toEqual([]);
   });
 });

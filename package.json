@@ -54,6 +54,7 @@
     "find-unused": "node scripts/maintenance/find-unused-code.js",
     "knip": "VITE_FIREBASE_PROJECT_ID=demo-project knip",
     "dev": "./scripts/dev/dev.sh --multi",
+    "dev:admin": "turbo run dev --filter='@my-eb-app/admin*'",
     "dev:webhooks": "./scripts/dev/dev.sh --webhooks",
     "security:scan-sql": "bun scripts/security/sql-security-scanner.ts",
     "security:schema-docs": "bun scripts/security/generate-schema-docs.ts",
