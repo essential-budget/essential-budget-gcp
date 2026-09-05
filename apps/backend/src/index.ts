@@ -66,6 +66,8 @@ import pushApp from './routes/push.routes';
 import invitesApp from './routes/budget-invites.routes';
 import blockedUsersApp from './routes/blocked-users.routes';
 import { adminUsersApp } from './routes/admin-users.routes';
+import { adminSupportApp } from './routes/admin-support.routes';
+import supportApp from './routes/support.routes';
 import { defaultCacheControl } from './middleware/cache-control';
 import onboardingApp from './routes/onboarding.routes';
 import creditsApp from './routes/credits';
@@ -163,6 +165,12 @@ app.route('/api', statsApp); // Analytics stats endpoint (same API key as sys-ch
 // after them (as it was until 2026-06-11), every key-only call was rejected
 // 401 AUTH_REQUIRED before requireSysCheckKey ever ran.
 app.route('/api/admin/users', adminUsersApp); // Routes are /api/admin/users/*
+// Staff support desk: requireAdminKey -> requireAuth -> requireStaff on every
+// route. Same rule as the ban flow above: mounted BEFORE the wildcard-auth
+// apps so a request with neither token nor key answers 401 ADMIN_KEY_REQUIRED
+// from its own chain, never AUTH_REQUIRED from a stranger's middleware.
+app.route('/api/admin/support', adminSupportApp); // Routes are /api/admin/support/*
+app.route('/api/support', supportApp); // Routes are /api/support/* (user side, requireAuth)
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);

@@ -191,4 +191,27 @@ export const RATE_LIMITS = {
     maxRequests: 40,
     windowSeconds: 86400,
   } as RateLimitConfig,
+  /**
+   * Support tickets (A1, milestone R15): each is its OWN counter, keyed
+   * `support:<action>:<pgUserId>`, never shared with the receipt quotas (a
+   * receipt backlog must not lock a user out of support, and the reverse).
+   * A support 429 carries `Retry-After` from `resetInSeconds` (S10); the
+   * check runs before any transaction.
+   */
+  /** New tickets: 10 per day per user */
+  SUPPORT_TICKET_CREATE: {
+    maxRequests: 10,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
+  /** Replies on own tickets: 30 per hour per user */
+  SUPPORT_MESSAGE_CREATE: {
+    maxRequests: 30,
+    windowSeconds: 3600,
+  } as RateLimitConfig,
+  /** Staged image uploads: 20 per day per user (the upload itself; the
+   * attach-to-ticket bind is bounded by the ticket and message counters). */
+  SUPPORT_ATTACHMENT_UPLOAD: {
+    maxRequests: 20,
+    windowSeconds: 86400,
+  } as RateLimitConfig,
 } as const;
