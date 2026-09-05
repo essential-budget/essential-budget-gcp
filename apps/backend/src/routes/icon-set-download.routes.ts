@@ -12,6 +12,7 @@ import { TraceLogger } from '../utils/logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { getAuthenticatedPgUser } from '../utils/user-helpers';
+import { escapeHtml } from '../utils/html';
 
 /**
  * CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
@@ -41,18 +42,6 @@ or the affirmer.
 For the full legal code, see:
 https://creativecommons.org/publicdomain/zero/1.0/legalcode
 `;
-
-/**
- * Escapes HTML special characters to prevent XSS
- */
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
 
 /**
  * Metadata for the icon set gallery
