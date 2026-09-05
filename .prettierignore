@@ -30,3 +30,9 @@ apps/mobile/android/**/build/
 .agents/skills/plan-milestone/
 .agents/skills/review-and-decide/
 .agents/skills/secure-supply-chain/
+
+# Next.js build output and the generated type shim for the admin app. Both are
+# git-ignored by apps/admin/.gitignore, which prettier's root --ignore-path
+# does not read (same reason as apps/mobile/reports/ above).
+apps/admin/.next/
+apps/admin/next-env.d.ts
