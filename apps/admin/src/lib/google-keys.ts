@@ -16,7 +16,17 @@ export interface KeyCache {
   expiresAt: number;
   /** The fetch in progress, so concurrent callers share one request. */
   inflight: Promise<void> | null;
+  /** ms epoch of the last re-fetch an unknown `kid` triggered (0 = never). */
+  unknownKidRefetchAt: number;
 }
+
+/**
+ * How often an unknown `kid` may force a re-fetch while the set is fresh.
+ * Key rotation is rare; a stream of bogus `kid`s at the unauthenticated
+ * `/session` route must not become a stream of requests to Google (branch
+ * review B2).
+ */
+export const UNKNOWN_KID_REFETCH_COOLDOWN_MS = 60_000;
 
 declare global {
   var __ebAdminGoogleKeys: KeyCache | undefined;
@@ -34,6 +44,7 @@ export function getKeyCache(): KeyCache {
     keys: new Map(),
     expiresAt: 0,
     inflight: null,
+    unknownKidRefetchAt: 0,
   });
 }
 
@@ -83,7 +94,8 @@ function refresh(cache: KeyCache): Promise<void> {
 
 /**
  * The public key for `kid`. Fetches when the cache is empty or stale, and
- * once more when `kid` is unknown; throws `UnknownKeyError` after that.
+ * once more when `kid` is unknown (at most once per
+ * `UNKNOWN_KID_REFETCH_COOLDOWN_MS`); throws `UnknownKeyError` after that.
  */
 export async function getGoogleKey(kid: string): Promise<CryptoKey> {
   const cache = getKeyCache();
@@ -93,7 +105,12 @@ export async function getGoogleKey(kid: string): Promise<CryptoKey> {
     refreshed = true;
   }
   let key = cache.keys.get(kid);
-  if (!key && !refreshed) {
+  if (
+    !key &&
+    !refreshed &&
+    Date.now() - cache.unknownKidRefetchAt >= UNKNOWN_KID_REFETCH_COOLDOWN_MS
+  ) {
+    cache.unknownKidRefetchAt = Date.now();
     await refresh(cache);
     key = cache.keys.get(kid);
   }

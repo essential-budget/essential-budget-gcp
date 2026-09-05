@@ -109,6 +109,46 @@ afterEach(() => {
   resetSessions();
 });
 
+describe('POST /session: same-origin gate (branch review B1)', () => {
+  async function postFrom(headers: Record<string, string>) {
+    const idToken = await mintToken(keys.privateKey, validClaims(), {
+      kid: TEST_KID,
+    });
+    return POST(
+      new Request('http://127.0.0.1:3100/session', {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain', ...headers },
+        body: JSON.stringify({ idToken, refreshToken: 'refresh-token-1' }),
+      }),
+    );
+  }
+
+  it('refuses a cross-site POST with a valid token: 403 CROSS_SITE, no cookie, no session', async () => {
+    await expectRejected(
+      await postFrom({
+        'sec-fetch-site': 'cross-site',
+        origin: 'https://evil.example',
+      }),
+      403,
+      'CROSS_SITE',
+    );
+  });
+
+  it('refuses a POST whose Origin is another site when Sec-Fetch-Site is absent', async () => {
+    await expectRejected(
+      await postFrom({ origin: 'https://evil.example' }),
+      403,
+      'CROSS_SITE',
+    );
+  });
+
+  it('accepts a same-origin POST (Sec-Fetch-Site same-origin)', async () => {
+    const response = await postFrom({ 'sec-fetch-site': 'same-origin' });
+    expect(response.status).toBe(204);
+    expect(getSessionStore().size).toBe(1);
+  });
+});
+
 describe('POST /session', () => {
   it('answers 204, sets exactly the session cookie, and stores one session', async () => {
     const claims = validClaims();

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAllowlist, isAllowed } from '@/lib/allowlist';
 import { IdTokenError, verifyIdToken } from '@/lib/id-token';
+import { crossSiteResponse, isSameOriginRequest } from '@/lib/same-origin';
 import { setSessionCookie } from '@/lib/session-cookie';
 import { createSession } from '@/lib/session-store';
 
@@ -20,6 +21,10 @@ function fail(status: number, error: string, code: string): NextResponse {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Login-CSRF guard (branch review B1): only the app's own page may sign
+  // this browser in.
+  if (!isSameOriginRequest(request)) return crossSiteResponse();
+
   const parsed = SessionBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return fail(400, 'Bad request', 'BAD_REQUEST');

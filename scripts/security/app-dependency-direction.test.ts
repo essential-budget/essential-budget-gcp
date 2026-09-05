@@ -87,6 +87,41 @@ describe('R4: admin never depends on mobile or backend', () => {
   });
 });
 
+// Branch review B4: a `paths` entry in tsconfig or a `resolve.alias` in the
+// vite config could map an innocent-looking specifier into apps/admin, which
+// the import scanner (relative and literal specifiers only) would not see.
+export const MOBILE_ALIAS_INTO_ADMIN =
+  /apps\/admin|\.\.\/admin(?![A-Za-z0-9_-])/;
+const MOBILE_BUILD_CONFIGS = ['tsconfig.json', 'vite.config.ts'];
+
+describe('R4: mobile build configuration aliases nothing into apps/admin', () => {
+  test.each(MOBILE_BUILD_CONFIGS)(
+    'apps/mobile/%s names no admin path',
+    (file) => {
+      const text = readFileSync(join(MOBILE, file), 'utf8');
+      const hit = text
+        .split('\n')
+        .findIndex((line) => MOBILE_ALIAS_INTO_ADMIN.test(line));
+      expect(hit === -1 ? null : `${file}:${hit + 1}`).toBeNull();
+    },
+  );
+
+  test('self-check: an alias line into apps/admin is caught', () => {
+    expect(
+      MOBILE_ALIAS_INTO_ADMIN.test(
+        "'@admin': path.resolve(__dirname, '../admin/src'),",
+      ),
+    ).toBe(true);
+    expect(
+      MOBILE_ALIAS_INTO_ADMIN.test('"@admin/*": ["../../apps/admin/src/*"]'),
+    ).toBe(true);
+    expect(
+      MOBILE_ALIAS_INTO_ADMIN.test("'@': path.resolve(__dirname, './src'),"),
+    ).toBe(false);
+    expect(MOBILE_ALIAS_INTO_ADMIN.test("'../admin-users'")).toBe(false);
+  });
+});
+
 describe('self-check: the rules still bite', () => {
   const mobileFile = (content: string): FileEntry => ({
     path: 'apps/mobile/src/pages/Home.tsx',

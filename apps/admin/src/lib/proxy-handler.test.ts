@@ -21,6 +21,7 @@ import { AdminKeyUnavailableError } from './admin-key';
 import { _resetForTesting as resetEnv } from './env';
 import { FORWARDED_REQUEST_HEADERS, handleProxy } from './proxy-handler';
 import { SESSION_COOKIE } from './session-cookie';
+import { parseSetCookie } from './test-support/set-cookie';
 import {
   _resetForTesting as resetSessions,
   createSession,
@@ -151,6 +152,121 @@ afterEach(() => {
   resetSessions();
   resetLocks();
   resetEnv();
+});
+
+// The clearing cookie the session-ending refusals carry (R7; branch review A1/B3).
+function expectClearingCookie(response: Response) {
+  const header = response.headers.get('set-cookie');
+  expect(header).not.toBeNull();
+  const cookie = parseSetCookie(header!);
+  expect(cookie.name).toBe(SESSION_COOKIE);
+  expect(cookie.value).toBe('');
+  expect(cookie.attributes).toEqual({
+    path: '/',
+    'max-age': '0',
+    httponly: true,
+    secure: true,
+    samesite: 'lax',
+  });
+}
+
+describe('handleProxy: same-origin gate for non-GET (branch review B1)', () => {
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'answers 403 CROSS_SITE for a cross-site %s before touching the session',
+    async (method) => {
+      const fetchMock = stubFetch();
+      const session = signedIn();
+      const response = await call('api/admin/x', {
+        method,
+        cookie: cookieFor(session),
+        headers: { 'sec-fetch-site': 'cross-site' },
+        body: method === 'DELETE' ? undefined : '{}',
+      });
+      await expectFailure(response, 403, 'CROSS_SITE');
+      expect(response.headers.get('set-cookie')).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(getSessionStore().size).toBe(1);
+    },
+  );
+
+  it('refuses a POST whose Origin is another site when Sec-Fetch-Site is absent', async () => {
+    const fetchMock = stubFetch();
+    const session = signedIn();
+    const response = await call('api/admin/x', {
+      method: 'POST',
+      cookie: cookieFor(session),
+      headers: { origin: 'https://evil.example' },
+      body: '{}',
+    });
+    await expectFailure(response, 403, 'CROSS_SITE');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lets a same-origin POST through to the upstream call', async () => {
+    const fetchMock = stubFetch(upstream('{"ok":true}', { status: 200 }));
+    const session = signedIn();
+    const response = await call('api/admin/x', {
+      method: 'POST',
+      cookie: cookieFor(session),
+      headers: {
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/json',
+      },
+      body: '{"a":1}',
+    });
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not gate GET (a top-level navigation is a read the browser cannot read cross-origin)', async () => {
+    const fetchMock = stubFetch(upstream('{"status":"ok"}', { status: 200 }));
+    const session = signedIn();
+    const response = await call('api/health', {
+      cookie: cookieFor(session),
+      headers: { 'sec-fetch-site': 'cross-site' },
+    });
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('handleProxy: the session-ending refusals clear the cookie (R7)', () => {
+  it('401 NO_SESSION carries the clearing Set-Cookie', async () => {
+    stubFetch();
+    const response = await call('api/health', {
+      cookie: `${SESSION_COOKIE}=${'0'.repeat(64)}`,
+    });
+    await expectFailure(response, 401, 'NO_SESSION');
+    expectClearingCookie(response);
+  });
+
+  it('403 NOT_ALLOWLISTED carries the clearing Set-Cookie', async () => {
+    stubFetch();
+    const session = createSession({
+      uid: 'uid-gone',
+      email: 'gone@example.com',
+      idToken: 'id',
+      refreshToken: 'refresh',
+      idTokenExpiresAt: NOW + 3_600_000,
+    });
+    const response = await call('api/health', { cookie: cookieFor(session) });
+    await expectFailure(response, 403, 'NOT_ALLOWLISTED');
+    expectClearingCookie(response);
+  });
+
+  it('404 NOT_PROXIED and 503 ADMIN_KEY_UNAVAILABLE do not touch the cookie', async () => {
+    stubFetch();
+    const session = signedIn();
+    const notProxied = await call('api/budgets', {
+      cookie: cookieFor(session),
+    });
+    await expectFailure(notProxied, 404, 'NOT_PROXIED');
+    expect(notProxied.headers.get('set-cookie')).toBeNull();
+    getAdminKey.mockRejectedValueOnce(new AdminKeyUnavailableError('nope'));
+    const noKey = await call('api/health', { cookie: cookieFor(session) });
+    await expectFailure(noKey, 503, 'ADMIN_KEY_UNAVAILABLE');
+    expect(noKey.headers.get('set-cookie')).toBeNull();
+  });
 });
 
 describe('handleProxy: before any upstream call', () => {
@@ -315,6 +431,19 @@ describe('handleProxy: before any upstream call', () => {
     );
     expect(getSession(session.id)).toBeNull();
   });
+
+  it('the refresh-failure 401 carries the clearing Set-Cookie (R7)', async () => {
+    const session = signedIn(1_000);
+    stubFetch(
+      new Response(
+        JSON.stringify({ error: { code: 400, message: 'USER_DISABLED' } }),
+        { status: 400 },
+      ),
+    );
+    const response = await call('api/health', { cookie: cookieFor(session) });
+    expect(response.status).toBe(401);
+    expectClearingCookie(response);
+  });
 });
 
 describe('handleProxy: the upstream call', () => {
@@ -373,8 +502,10 @@ describe('handleProxy: the upstream call', () => {
         accept: 'application/json',
         'content-type': 'application/json',
         'x-correlation-id': 'corr-123',
-        origin: 'http://localhost:3100',
-        referer: 'http://localhost:3100/support',
+        // Same origin as the request URL: the header-filtering assertion
+        // below is about what crosses upstream, not the same-origin gate.
+        origin: 'http://127.0.0.1:3100',
+        referer: 'http://127.0.0.1:3100/support',
         'user-agent': 'browser',
         'x-forwarded-for': '10.0.0.1',
         'x-admin-key': 'spoofed-by-the-browser',

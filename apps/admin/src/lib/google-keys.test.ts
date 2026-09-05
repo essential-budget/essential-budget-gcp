@@ -6,6 +6,7 @@ import {
   getKeyCache,
   GOOGLE_X509_URL,
   parseMaxAge,
+  UNKNOWN_KID_REFETCH_COOLDOWN_MS,
   UnknownKeyError,
 } from './google-keys';
 
@@ -107,6 +108,29 @@ describe('getGoogleKey', () => {
       UnknownKeyError,
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-fetches for an unknown kid at most once per cooldown, then again after it (B2)', async () => {
+    const fetchMock = serve(
+      { body: { 'kid-a': TEST_CERT }, maxAge: 3600 },
+      { body: { 'kid-a': TEST_CERT }, maxAge: 3600 },
+      { body: { 'kid-a': TEST_CERT }, maxAge: 3600 },
+    );
+    await getGoogleKey('kid-a');
+    await expect(getGoogleKey('bogus-1')).rejects.toBeInstanceOf(
+      UnknownKeyError,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Five more bogus kids inside the cooldown: no request leaves.
+    for (const kid of ['bogus-2', 'bogus-3', 'bogus-4', 'bogus-5', 'bogus-6']) {
+      await expect(getGoogleKey(kid)).rejects.toBeInstanceOf(UnknownKeyError);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(UNKNOWN_KID_REFETCH_COOLDOWN_MS);
+    await expect(getGoogleKey('bogus-7')).rejects.toBeInstanceOf(
+      UnknownKeyError,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('finds a rotated key on the single re-fetch', async () => {

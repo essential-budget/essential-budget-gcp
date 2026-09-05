@@ -52,3 +52,12 @@ export function setSessionCookie(
 export function clearSessionCookie(writer: SessionCookieWriter): void {
   writer.set(SESSION_COOKIE, '', { ...sessionCookieOptions(), maxAge: 0 });
 }
+
+/**
+ * The same clearing cookie as a raw `Set-Cookie` value, for code that builds
+ * a plain `Response` (the proxy handler). Attribute names and the lower-case
+ * `SameSite=lax` follow Next's own serializer so the two forms are identical.
+ */
+export function clearSessionCookieHeader(): string {
+  return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=lax`;
+}

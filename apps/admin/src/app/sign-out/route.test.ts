@@ -38,8 +38,36 @@ function withCookie(value: string | undefined) {
   });
 }
 
+function signOutRequest(headers: Record<string, string> = {}) {
+  return new Request('http://127.0.0.1:3100/sign-out', {
+    method: 'POST',
+    headers,
+  });
+}
+
 describe('POST /sign-out', () => {
   beforeEach(() => _resetForTesting());
+
+  it('refuses a cross-site POST: 403 CROSS_SITE, session kept, cookie untouched (branch review B1)', async () => {
+    const session = createSession({
+      uid: 'uid-1',
+      email: 'staff@example.com',
+      idToken: 'id',
+      refreshToken: 'refresh',
+      idTokenExpiresAt: 1,
+    });
+    withCookie(session.id);
+    const response = await POST(
+      signOutRequest({ 'sec-fetch-site': 'cross-site' }),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: expect.any(String),
+      code: 'CROSS_SITE',
+    });
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(getSession(session.id)).toBe(session);
+  });
   afterEach(() => {
     vi.clearAllMocks();
     _resetForTesting();
@@ -55,7 +83,7 @@ describe('POST /sign-out', () => {
     });
     withCookie(session.id);
 
-    const response = await POST();
+    const response = await POST(signOutRequest());
     expect(response.status).toBe(204);
     expect(await response.text()).toBe('');
     expectClearingCookie(response);
@@ -66,7 +94,7 @@ describe('POST /sign-out', () => {
 
   it('is idempotent: no cookie still answers 204 and clears', async () => {
     withCookie(undefined);
-    const response = await POST();
+    const response = await POST(signOutRequest());
     expect(response.status).toBe(204);
     expectClearingCookie(response);
   });
@@ -80,7 +108,7 @@ describe('POST /sign-out', () => {
       idTokenExpiresAt: 1,
     });
     withCookie('0'.repeat(64));
-    const response = await POST();
+    const response = await POST(signOutRequest());
     expect(response.status).toBe(204);
     expect(getSessionStore().size).toBe(1);
   });
