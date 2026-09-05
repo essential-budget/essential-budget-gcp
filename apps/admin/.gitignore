@@ -1,0 +1,11 @@
+# Build output and generated files. Kept deliberately short: the file
+# create-next-app writes ignores `.env*`, which would hide the tracked
+# `.env.example`. The root .gitignore has no env rule at all, so `.env` and
+# `.env*.local` are ignored HERE, explicitly (milestone S6).
+.next/
+out/
+coverage/
+next-env.d.ts
+.env
+.env*.local
+*.tsbuildinfo

@@ -190,6 +190,7 @@ This rule applies only to `docs/user-documentation/`. Engineering docs, code com
 - **Frontend:** Ionic 8 + React 19 + TypeScript + SASS (NO Tailwind)
 - **Backend:** Bun + Hono + PostgreSQL + Cloud Run
 - **Shared:** Zod schemas in `packages/shared/`
+- **Admin:** Next.js 16 + shadcn/ui at `apps/admin`, run locally on `127.0.0.1:3100`, never deployed; no admin surface in mobile (D72 to D77)
 
 ### Docker Build
 

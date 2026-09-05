@@ -192,6 +192,18 @@ jobs:
       - name: Run test-harness self-tests
         run: bun run test:harness
 
+      # The admin workspace's unit suite. The step names only the root script
+      # on purpose: scripts/security/admin-no-deploy.test.ts (in test:harness
+      # above) fails any workflow file that names the admin path or package,
+      # and that tripwire must stay literal. The root script filters with a
+      # package-name glob because a glob that matches nothing is "0 packages,
+      # exit 0" in turbo, while an exact name that matches nothing is an
+      # error: the step stays green while the workspace does not exist (and
+      # if it is ever removed again), and runs the suite once it does.
+      # admin-no-deploy.test.ts proves all three behaviours.
+      - name: Admin unit tests
+        run: bun run test:admin
+
   # ===========================================================================
   # Not in CI: the backend integration suite and the Playwright suite
   # ===========================================================================

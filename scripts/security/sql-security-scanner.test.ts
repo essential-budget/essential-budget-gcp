@@ -21,15 +21,30 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const SCANNER = join(import.meta.dir, 'sql-security-scanner.ts');
+/**
+ * Fixtures live under `$HOME/.cache/my-eb-app/`, NOT under `os.tmpdir()`.
+ * Under bun 1.3.14 on macOS, ts-morph's `addSourceFilesAtPaths` blocks
+ * forever (0% CPU) on any directory under `/private` (`/var/folders/...`,
+ * where `os.tmpdir()` points, and `/private/tmp`), while the same call
+ * returns in milliseconds under node, or under bun for a path under `$HOME`
+ * or `/Users/Shared`. Every case here then hit its 5 s timeout and the gate's
+ * G1 leg read red for a scanner that was fine (2026-09-05, the admin-scaffold
+ * C0 run). The repository's own `node_modules/.cache/` is not an option: the
+ * scanner's globs skip `node_modules` (ts-morph's default), so the
+ * "still flagged" cases would fail for the opposite reason. `$HOME/.cache` is
+ * the XDG convention for tool scratch and is writable on the CI runner too.
+ */
+const FIXTURE_PARENT = join(homedir(), '.cache', 'my-eb-app');
 let root: string;
 let seq = 0;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'sql-scanner-test-'));
+  mkdirSync(FIXTURE_PARENT, { recursive: true });
+  root = mkdtempSync(join(FIXTURE_PARENT, 'sql-scanner-test-'));
 });
 
 afterAll(() => {
