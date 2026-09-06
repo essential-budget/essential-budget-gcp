@@ -24,6 +24,20 @@ export const SupportCategorySchema = z.enum(SUPPORT_CATEGORIES);
 export type SupportCategory = z.infer<typeof SupportCategorySchema>;
 
 /**
+ * The words the modal's category radio list shows (support modal A2, S3),
+ * in the `SUPPORT_CATEGORIES` order; the staff desk reuses them. One entry
+ * per category, held in step with the enum by the schema test.
+ */
+export const SUPPORT_CATEGORY_LABELS: Record<SupportCategory, string> = {
+  bug: 'Something is broken',
+  account: 'My account',
+  payment: 'Billing or payment',
+  feature_request: 'Feature request',
+  question: 'A question',
+  feedback: 'General feedback',
+};
+
+/**
  * The status model (parent plan D43): `open` -> `pending` (staff replied)
  * -> `solved` -> `closed`. A user reply on `pending`/`solved` reopens the
  * ticket; a reply on `closed` is refused.

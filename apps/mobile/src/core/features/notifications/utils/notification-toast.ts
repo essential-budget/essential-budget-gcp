@@ -54,6 +54,10 @@ export function getNotificationToastMessage(
     }
     case 'receipt_recap_annual':
       return 'Your Year in Receipts is ready';
+    case 'support_reply':
+      // Inert until the channel matrix carries the type (support modal A2,
+      // Amendment A1 #1: the settings row and the toast land with D).
+      return 'Support replied to your message';
     default:
       return 'You have a new notification';
   }

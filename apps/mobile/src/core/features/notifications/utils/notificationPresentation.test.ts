@@ -12,6 +12,7 @@ import {
   getDigestBills,
   groupBillsByBudget,
   formatCents,
+  getNotificationIcon,
   getNotificationTitle,
   getNotificationDescription,
 } from './notificationPresentation';
@@ -183,5 +184,29 @@ describe('permission wording in notification bodies', () => {
     ).toBe(
       'Your access to "Family Budget" changed from Owner to Can Edit because Premium ended.',
     );
+  });
+});
+
+describe('support_reply (support modal A2, representation decision 8)', () => {
+  const reply = {
+    type: 'support_reply',
+    data: { ticketId: '44444444-4444-4444-8444-444444444444' },
+  } as unknown as Notification;
+
+  it('titles the reply and points at the thread without copying its body', () => {
+    expect(getNotificationTitle(reply)).toBe('Support replied');
+    expect(getNotificationDescription(reply)).toBe(
+      'Open the message to read the reply.',
+    );
+  });
+
+  it('shows the ellipses bubble unread and the plain bubble read, never the mail fallback', () => {
+    const unread = getNotificationIcon('support_reply', false);
+    const read = getNotificationIcon('support_reply', true);
+    expect(unread.ionIcon).toBeDefined();
+    expect(read.ionIcon).toBeDefined();
+    expect(unread.ionIcon).not.toBe(read.ionIcon);
+    expect(unread.ionIcon).not.toMatch(/mail/i);
+    expect(read.ionIcon).not.toMatch(/mail/i);
   });
 });

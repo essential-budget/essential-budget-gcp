@@ -467,13 +467,17 @@ const lookupBetaFeatures: BetaFeatureLookup = (pgUserId) =>
     SELECT beta_features FROM users WHERE id = ${pgUserId}::uuid
   `;
 
-export function requireBetaFeature(
-  feature: string,
-  lookup: BetaFeatureLookup = lookupBetaFeatures,
-) {
-  return createMiddleware<{
+/**
+ * `E` is the router's env, so a typed router (`Hono<SupportEnv>`) can register
+ * the gate on `'*'` without a cast; it must carry `pgUserId`, which
+ * `requireAuth` sets. The default is what every earlier caller had.
+ */
+export function requireBetaFeature<
+  E extends { Variables: { pgUserId: string } } = {
     Variables: { pgUserId: string };
-  }>(async (c, next) => {
+  },
+>(feature: string, lookup: BetaFeatureLookup = lookupBetaFeatures) {
+  return createMiddleware<E>(async (c, next) => {
     if (c.req.method === 'OPTIONS') {
       return next();
     }

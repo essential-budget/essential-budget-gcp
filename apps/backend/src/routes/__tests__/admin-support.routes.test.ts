@@ -26,6 +26,11 @@
  *   - the after-commit email of a public reply to the OWNER's address with
  *     the message key, nothing for an internal note, a throwing `sendEmail`
  *     still a 201 with an `ok: false` event (R14);
+ *   - the after-commit in-app `support_reply` notification of a public
+ *     reply (support modal A2, R3): the repository spy receives the OWNER's
+ *     pg id and Firebase uid (never the staff member's, whose uid the
+ *     request carries), nothing for an internal note, a throwing `create`
+ *     still a 201 with a logged error;
  *   - the stream: the row's mime, the bytes, private caching, and no path in
  *     a 502 body (S7).
  */
@@ -63,6 +68,10 @@ import {
 import { correlationIdMiddleware } from '../../middleware/correlationId';
 import { requireStaff } from '../../middleware/staff';
 import {
+  createNotificationRepository,
+  type NotificationRepository,
+} from '../../repositories/notification.repository';
+import {
   SupportRepository,
   SupportRepositoryError,
   type EmailSentEventData,
@@ -79,11 +88,12 @@ import {
   registerAdminSupportRoutes,
   REAL_ADMIN_SUPPORT_ROUTE_DEPS,
   STAFF_WRITE_ZERO_ROWS,
+  SUPPORT_REPLY_NOTIFICATION_FAILED,
   staffRouteList,
   type AdminSupportEnv,
   type AdminSupportRouteDeps,
 } from '../admin-support.routes';
-import supportApp from '../support.routes';
+import supportApp, { REAL_SUPPORT_ROUTE_DEPS } from '../support.routes';
 
 type RouterLike = {
   routes: Array<{ method: string; path: string; handler: unknown }>;
@@ -100,7 +110,8 @@ const staffFirst = adminSupportApp.routes[0]?.handler;
 const userChain = chainOf(supportApp);
 const userFirst = supportApp.routes[0]?.handler;
 const expectedStaffChain = [requireAdminKey, requireAuth, requireStaff];
-const expectedUserChain = [requireAuth];
+// A2 (R2, S8): the beta gate follows requireAuth, from the router's deps.
+const expectedUserChain = [requireAuth, REAL_SUPPORT_ROUTE_DEPS.gate];
 
 const KEY = 'unit-test-admin-key';
 const savedEnv = process.env.ADMIN_API_KEY;
@@ -194,6 +205,15 @@ describe('adminSupportApp (the real staff router)', () => {
     expect(
       Object.keys(REAL_ADMIN_SUPPORT_ROUTE_DEPS.notifyDeps(options)).sort(),
     ).toEqual(['sendEmail', 'teamEmail', 'recordEvent', 'log'].sort());
+    // Held against a direct factory call made at the same moment rather than
+    // `toBeInstanceOf(NotificationRepository)`: four routes-phase files
+    // (`notifications-mark-read-route.test.ts` among them) `mock.module` the
+    // repository process-wide (D-034), so in a full run both sides are the
+    // mock and in isolation both are the real class; the wiring holds either way.
+    const fromDeps = REAL_ADMIN_SUPPORT_ROUTE_DEPS.notifications(options);
+    const direct = createNotificationRepository(options);
+    expect(Object.getPrototypeOf(fromDeps)).toBe(Object.getPrototypeOf(direct));
+    expect(fromDeps).not.toBe(direct);
     expect(typeof REAL_ADMIN_SUPPORT_ROUTE_DEPS.loadAttachment).toBe(
       'function',
     );
@@ -208,13 +228,27 @@ describe('adminSupportApp (the real staff router)', () => {
     } finally {
       warned.mockRestore();
     }
+    const errored = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      REAL_ADMIN_SUPPORT_ROUTE_DEPS.log.error(
+        SUPPORT_REPLY_NOTIFICATION_FAILED,
+        { b: 2 },
+      );
+      expect(errored).toHaveBeenCalledWith(
+        `[AdminSupport] ${SUPPORT_REPLY_NOTIFICATION_FAILED}`,
+        { b: 2 },
+      );
+    } finally {
+      errored.mockRestore();
+    }
   });
 });
 
-describe('supportApp (user router scaffold)', () => {
-  it('registers requireAuth on every route and nothing before it', () => {
+describe('supportApp (user router)', () => {
+  it('registers requireAuth first, then the beta gate from its deps, on every route (R2, S8)', () => {
     expect(userChain).toEqual(expectedUserChain);
     expect(userFirst).toBe(requireAuth);
+    expect(typeof REAL_SUPPORT_ROUTE_DEPS.gate).toBe('function');
   });
 });
 
@@ -233,6 +267,7 @@ const STAFF = '33333333-3333-4333-8333-333333333333';
 const FIREBASE_UID = 'fb-uid-admin-support-routes';
 const OWNER = '22222222-2222-4222-8222-222222222222';
 const OWNER_EMAIL = 'owner@example.com';
+const OWNER_FIREBASE_UID = 'fb-uid-ticket-owner';
 const TICKET = '44444444-4444-4444-8444-444444444444';
 const MESSAGE = '55555555-5555-4555-8555-555555555555';
 const ATT = '66666666-6666-4666-8666-666666666666';
@@ -360,6 +395,7 @@ function staffReply(
       id: TICKET,
       userId: OWNER,
       ownerEmail: OWNER_EMAIL,
+      ownerFirebaseUid: OWNER_FIREBASE_UID,
       subject: 'The chart is blank',
       providedName: 'Casey',
       category: 'bug',
@@ -430,23 +466,54 @@ function fakeNotifyDeps(
   };
 }
 
+/** The in-app notification seam (A2, R3): what `create` was handed. */
+function fakeNotifications() {
+  return {
+    create: mock(
+      async (
+        pgUserId: string,
+        type: string,
+        data: Record<string, unknown>,
+        firebaseUid?: string,
+      ) => ({
+        id: '88888888-8888-4888-8888-888888888888',
+        type,
+        data,
+        readAt: null,
+        actionedAt: null,
+        responseAction: null,
+        createdAt: NOW.toISOString(),
+        _pgUserId: pgUserId,
+        _firebaseUid: firebaseUid,
+      }),
+    ),
+  };
+}
+type FakeNotifications = ReturnType<typeof fakeNotifications>;
+
 interface Harness {
   app: Hono<AdminSupportEnv>;
   repo: FakeRepository;
   outbox: Outbox;
+  notifications: FakeNotifications;
   warns: Array<{ message: string; meta?: Record<string, unknown> }>;
+  errors: Array<{ message: string; meta?: Record<string, unknown> }>;
   notifyFactoryCalls: number;
 }
 
 function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
   const repo = fakeRepository();
   const outbox: Outbox = { sent: [], events: [] };
+  const notifications = fakeNotifications();
   const warns: Harness['warns'] = [];
+  const errors: Harness['errors'] = [];
   const h: Harness = {
     app: new Hono<AdminSupportEnv>(),
     repo,
     outbox,
+    notifications,
     warns,
+    errors,
     notifyFactoryCalls: 0,
   };
   const deps: AdminSupportRouteDeps = {
@@ -455,8 +522,12 @@ function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
       h.notifyFactoryCalls++;
       return fakeNotifyDeps(outbox);
     },
+    notifications: () => notifications as unknown as NotificationRepository,
     loadAttachment: async () => Buffer.from('png-bytes'),
-    log: { warn: (message, meta) => warns.push({ message, meta }) },
+    log: {
+      warn: (message, meta) => warns.push({ message, meta }),
+      error: (message, meta) => errors.push({ message, meta }),
+    },
     ...overrides,
   };
   // The app's real correlation middleware (the id every request below
@@ -640,7 +711,82 @@ describe('POST /tickets/:id/messages (R13, R14)', () => {
     ]);
   });
 
-  it('an internal note is 201 with the status unchanged and emails nobody, records nothing', async () => {
+  it('a public reply writes the OWNER’s support_reply notification with the owner’s pg id and Firebase uid, never the staff member’s (A2, R3)', async () => {
+    const h = harness();
+
+    const res = await send(h.app, 'POST', path, {
+      body: 'We are on it',
+      visibility: 'public',
+    });
+
+    expect(res.status).toBe(201);
+    expect(h.notifications.create).toHaveBeenCalledTimes(1);
+    expect(h.notifications.create).toHaveBeenCalledWith(
+      OWNER,
+      'support_reply',
+      { ticketId: TICKET },
+      OWNER_FIREBASE_UID,
+    );
+    const [pgUserId, , , firebaseUid] = h.notifications.create.mock.calls[0]!;
+    // The request's own ids are the STAFF member's; neither may reach the row.
+    expect(pgUserId).not.toBe(STAFF);
+    expect(pgUserId).not.toBe(PG_USER);
+    expect(firebaseUid).not.toBe(FIREBASE_UID);
+    expect(h.errors).toEqual([]);
+  });
+
+  it('an owner row without a Firebase uid still gets the notification, with no SSE uid', async () => {
+    const h = harness();
+    h.repo.addStaffMessage.mockImplementationOnce(async () => {
+      const result = staffReply('public', 'We are on it');
+      return {
+        ...result,
+        ticket: { ...result.ticket, ownerFirebaseUid: null },
+      };
+    });
+
+    const res = await send(h.app, 'POST', path, {
+      body: 'We are on it',
+      visibility: 'public',
+    });
+
+    expect(res.status).toBe(201);
+    expect(h.notifications.create).toHaveBeenCalledWith(
+      OWNER,
+      'support_reply',
+      { ticketId: TICKET },
+      undefined,
+    );
+  });
+
+  it('a throwing notification create is still a 201, logged with the ids and the correlation id, and the email still goes (A2, R3)', async () => {
+    const h = harness();
+    h.notifications.create.mockImplementationOnce(() =>
+      Promise.reject(new Error('notifications is read-only')),
+    );
+
+    const res = await send(h.app, 'POST', path, {
+      body: 'We are on it',
+      visibility: 'public',
+    });
+
+    expect(res.status).toBe(201);
+    expect(h.errors).toEqual([
+      {
+        message: SUPPORT_REPLY_NOTIFICATION_FAILED,
+        meta: {
+          ticketId: TICKET,
+          messageId: MESSAGE,
+          staffUserId: STAFF,
+          correlationId: CORRELATION,
+          error: 'notifications is read-only',
+        },
+      },
+    ]);
+    expect(h.outbox.sent).toHaveLength(1);
+  });
+
+  it('an internal note is 201 with the status unchanged, emails nobody, notifies nobody, records nothing', async () => {
     const h = harness();
 
     const res = await send(h.app, 'POST', path, {
@@ -655,6 +801,7 @@ describe('POST /tickets/:id/messages (R13, R14)', () => {
     });
     expect(h.outbox.sent).toEqual([]);
     expect(h.outbox.events).toEqual([]);
+    expect(h.notifications.create).not.toHaveBeenCalled();
   });
 
   it('a throwing sendEmail is still a 201 with an ok: false event (R14)', async () => {

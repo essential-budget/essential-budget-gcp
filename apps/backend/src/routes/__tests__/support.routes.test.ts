@@ -7,6 +7,10 @@
  * DB-direct repository test and the HTTP integration suite do not isolate:
  *
  *   - each route's status codes and envelopes, per slice plan decision 6;
+ *   - the beta gate (support modal A2, R2, S8): `deps.gate` runs on EVERY
+ *     route before its limit, validator and handler, a refusing gate makes
+ *     no call past it, and the real gate is `requireBetaFeature('support')`
+ *     (proven through its injectable lookup);
  *   - the chain order: the limit runs before validation, validation before
  *     any repository call, and a refusal makes no call past it;
  *   - what reaches the repository: `pgUserId` (never the Firebase uid), the
@@ -69,8 +73,10 @@ import type { SupportNotifyDeps } from '../../services/support-notify.service';
 import type { User } from '../../types/frontend-types';
 import { checkRateLimit, RATE_LIMITS } from '../../utils/rate-limiter';
 import supportApp, {
+  createSupportGate,
   REAL_SUPPORT_ROUTE_DEPS,
   registerSupportRoutes,
+  SUPPORT_BETA_FEATURE,
   supportRateLimitKey,
   type SupportEnv,
   type SupportRouteDeps,
@@ -270,6 +276,8 @@ function fakeNotifyDeps(
 
 let storageDir: string;
 const limitCalls: Array<{ key: string; max: number }> = [];
+/** Every gate pass, in order with the limit and repository calls (`trace`). */
+const trace: string[] = [];
 
 interface Harness {
   app: Hono<SupportEnv>;
@@ -277,6 +285,12 @@ interface Harness {
   outbox: Outbox;
   factories: { context: number; notify: number };
 }
+
+/** A passing gate that records itself on the trace with the request's path. */
+const passingGate: SupportRouteDeps['gate'] = async (c, next) => {
+  trace.push(`gate ${c.req.method} ${c.req.path}`);
+  await next();
+};
 
 function harness(
   overrides: Partial<SupportRouteDeps> = {},
@@ -286,7 +300,11 @@ function harness(
   const outbox: Outbox = { sent: [], events: [] };
   const factories = { context: 0, notify: 0 };
   const deps: SupportRouteDeps = {
-    repository: () => repo as unknown as SupportRepository,
+    gate: passingGate,
+    repository: () => {
+      trace.push('repository');
+      return repo as unknown as SupportRepository;
+    },
     contextDeps: () => {
       factories.context++;
       return fakeContextDeps();
@@ -304,6 +322,7 @@ function harness(
       return fakeNotifyDeps(outbox);
     },
     checkRateLimit: async (key, config) => {
+      trace.push('limit');
       limitCalls.push({ key, max: config.maxRequests });
       return { allowed: true, remaining: 1, resetInSeconds: 60 };
     },
@@ -345,7 +364,135 @@ async function json(res: Response): Promise<Record<string, unknown>> {
 
 beforeEach(async () => {
   limitCalls.length = 0;
+  trace.length = 0;
   storageDir = await mkdtemp(join(tmpdir(), 'support-routes-'));
+});
+
+// ---------------------------------------------------------------------------
+// The beta gate (A2, R2, S8)
+// ---------------------------------------------------------------------------
+
+/** One request per route, with ids that need no fixture. */
+function everyRoute(
+  app: Hono<SupportEnv>,
+): Array<Response | Promise<Response>> {
+  return [
+    post(app, '/tickets', createBody),
+    app.request('/tickets'),
+    app.request(`/tickets/${TICKET}`),
+    post(app, `/tickets/${TICKET}/messages`, { body: 'still broken' }),
+    post(app, '/attachments', {
+      imageBase64: PNG.toString('base64'),
+      mimeType: 'image/png',
+    }),
+    app.request(`/tickets/${TICKET}/attachments/${ATT_1}`),
+    app.request('/profile'),
+  ];
+}
+
+describe('the beta gate (R2, S8)', () => {
+  it('runs from the deps on every one of the seven routes, before the limit, the validator and any repository call', async () => {
+    const h = harness();
+
+    const responses = await Promise.all(everyRoute(h.app));
+
+    expect(responses.map((r) => r.status)).toEqual([
+      201, 200, 200, 201, 201, 200, 200,
+    ]);
+    const gatePasses = trace.filter((entry) => entry.startsWith('gate '));
+    expect(gatePasses.sort()).toEqual(
+      [
+        'gate POST /tickets',
+        'gate GET /tickets',
+        `gate GET /tickets/${TICKET}`,
+        `gate POST /tickets/${TICKET}/messages`,
+        'gate POST /attachments',
+        `gate GET /tickets/${TICKET}/attachments/${ATT_1}`,
+        'gate GET /profile',
+      ].sort(),
+    );
+    // On the routes with a limit the gate precedes it; on every route it
+    // precedes the repository. Proven per request rather than over the
+    // interleaved trace: each request runs alone here.
+    trace.length = 0;
+    await post(h.app, '/tickets', createBody);
+    expect(trace.slice(0, 3)).toEqual([
+      'gate POST /tickets',
+      'limit',
+      'repository',
+    ]);
+    trace.length = 0;
+    await h.app.request('/profile');
+    expect(trace).toEqual(['gate GET /profile', 'repository']);
+  });
+
+  it('a refusing gate answers on every route with no limit check, no validation and no repository call', async () => {
+    const h = harness({
+      gate: async (c) => {
+        trace.push('gate refused');
+        return c.json(
+          {
+            error: 'Feature not available',
+            code: 'AUTH_ERROR',
+            message: 'Feature not available',
+          },
+          403,
+        );
+      },
+    });
+
+    const responses = await Promise.all(everyRoute(h.app));
+
+    expect(responses.map((r) => r.status)).toEqual([
+      403, 403, 403, 403, 403, 403, 403,
+    ]);
+    expect(await json(responses[0]!)).toEqual({
+      error: 'Feature not available',
+      code: 'AUTH_ERROR',
+      message: 'Feature not available',
+    });
+    expect(trace.filter((e) => e !== 'gate refused')).toEqual([]);
+    expect(limitCalls).toEqual([]);
+    expect(h.repo.createTicket).not.toHaveBeenCalled();
+    expect(h.repo.listOwn).not.toHaveBeenCalled();
+    expect(h.repo.findOwnWithThread).not.toHaveBeenCalled();
+    expect(h.repo.addUserMessage).not.toHaveBeenCalled();
+    expect(h.repo.createStagedAttachment).not.toHaveBeenCalled();
+    expect(h.repo.findOwnAttachment).not.toHaveBeenCalled();
+    expect(h.repo.latestProvidedName).not.toHaveBeenCalled();
+    // A body the validator would refuse is never read: the gate answers first.
+    const invalid = await post(h.app, '/tickets', { nope: true });
+    expect(invalid.status).toBe(403);
+  });
+
+  it('the real gate is requireBetaFeature over the "support" flag: 403 Feature not available without it, through with it, keyed by the pg user', async () => {
+    const lookups: string[] = [];
+    let flags: string[] = [];
+    const gate = createSupportGate(async (pgUserId) => {
+      lookups.push(pgUserId);
+      return [{ beta_features: flags }];
+    });
+    const h = harness({ gate });
+
+    const without = await h.app.request('/profile');
+    // The gate throws HTTPException(403, 'Feature not available'); the
+    // JSON envelope `{ error, code: 'AUTH_ERROR', message }` is the root
+    // app's `onError` (asserted against the running server by the
+    // integration suite), so here the exception's own body is what shows.
+    expect(without.status).toBe(403);
+    expect(await without.text()).toBe('Feature not available');
+    expect(h.repo.latestProvidedName).not.toHaveBeenCalled();
+
+    flags = ['other-flag'];
+    expect((await h.app.request('/profile')).status).toBe(403);
+
+    flags = [SUPPORT_BETA_FEATURE];
+    const withFlag = await h.app.request('/profile');
+    expect(withFlag.status).toBe(200);
+    expect(await json(withFlag)).toEqual({ providedName: 'Casey' });
+    expect(SUPPORT_BETA_FEATURE).toBe('support');
+    expect(lookups).toEqual([PG_USER, PG_USER, PG_USER]);
+  });
 });
 
 afterAll(async () => {
@@ -972,13 +1119,18 @@ describe('GET /tickets/:id/attachments/:aid (R10, S7)', () => {
 // ---------------------------------------------------------------------------
 
 describe('the real router (default export)', () => {
-  it('is one wildcard chain entry first, then exactly the seven routes of spec §7', () => {
-    // The chain entry is `requireAuth` by identity in
+  it('is two wildcard chain entries first (requireAuth, then the gate from the deps), then exactly the seven routes of spec §7', () => {
+    // The first entry is `requireAuth` by identity in
     // `admin-support.routes.test.ts`, which captures both bindings in one
     // clean import graph; here, after a later routes-phase file has
-    // `mock.module`d `middleware/auth` process-wide, only the shape holds.
+    // `mock.module`d `middleware/auth` process-wide, only the shape holds
+    // for it. The second is the gate `REAL_SUPPORT_ROUTE_DEPS` carries,
+    // by identity: registered by `registerSupportRoutes`, never at the mount.
     expect(supportApp.routes[0]).toMatchObject({ method: 'ALL', path: '/*' });
-    expect(supportApp.routes.filter((r) => r.method === 'ALL')).toHaveLength(1);
+    expect(supportApp.routes[1]).toMatchObject({ method: 'ALL', path: '/*' });
+    expect(supportApp.routes[1]!.handler).toBe(REAL_SUPPORT_ROUTE_DEPS.gate);
+    expect(supportApp.routes.filter((r) => r.method === 'ALL')).toHaveLength(2);
+    expect(supportApp.routes.findIndex((r) => r.method !== 'ALL')).toBe(2);
     const concrete = supportApp.routes
       .filter((route) => route.method !== 'ALL')
       .map((route) => `${route.method} ${route.path}`);

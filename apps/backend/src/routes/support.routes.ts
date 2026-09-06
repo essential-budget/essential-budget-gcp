@@ -10,7 +10,11 @@ import {
   type TicketWithThread,
   type UploadAttachmentResponse,
 } from '@my-eb-app/shared/schemas/support';
-import { requireAuth } from '../middleware/auth';
+import {
+  requireAuth,
+  requireBetaFeature,
+  type BetaFeatureLookup,
+} from '../middleware/auth';
 import type { RepositoryOptions } from '../repositories/base.repository';
 import {
   createSupportRepository,
@@ -52,10 +56,14 @@ import { attachmentResponse, uuidParam } from './support-route-helpers';
 /**
  * User-side support API, mounted at `/api/support` (support tickets A1,
  * spec §7, milestone R6 to R11, R14, R15). Every route is `requireAuth`
- * first; each handler then runs, in this order, the rate limit where the
- * spec lists one, `jsonValidator` on the body, the repository call with
- * `pgUserId` (never the Firebase uid) so every statement carries the
- * ownership predicate of spec §6, and, after the commit, the team email.
+ * first, then the beta GATE (support modal A2, R2, S8: `deps.gate`,
+ * `requireBetaFeature('support')` in production, registered on `'*'` by
+ * `registerSupportRoutes` so no handler can be reached without it and the
+ * unit test can inject a fake and watch it run); each handler then runs, in
+ * this order, the rate limit where the spec lists one, `jsonValidator` on
+ * the body, the repository call with `pgUserId` (never the Firebase uid) so
+ * every statement carries the ownership predicate of spec §6, and, after
+ * the commit, the team email.
  *
  *   | route                                 | limit (R15)               | answers                                            |
  *   | POST /tickets                         | SUPPORT_TICKET_CREATE     | 201 { ticket, messages, attachments }              |
@@ -107,8 +115,23 @@ export type SupportEnv = {
 
 export type SupportApp = Hono<SupportEnv>;
 
+/** The beta flag the whole user router sits behind (A2, S8). */
+export const SUPPORT_BETA_FEATURE = 'support';
+
+/**
+ * The router's gate: `requireBetaFeature('support')` with the lookup left
+ * injectable so a unit test can prove the flag name without a database.
+ */
+export function createSupportGate(
+  lookup?: BetaFeatureLookup,
+): MiddlewareHandler<SupportEnv> {
+  return requireBetaFeature<SupportEnv>(SUPPORT_BETA_FEATURE, lookup);
+}
+
 /** The collaborators the handlers reach through, per request. */
 export interface SupportRouteDeps {
+  /** Runs after `requireAuth` on `'*'`, before every handler (R2). */
+  gate: MiddlewareHandler<SupportEnv>;
   repository: (options: RepositoryOptions) => SupportRepository;
   contextDeps: (
     options: RepositoryOptions,
@@ -124,6 +147,7 @@ export interface SupportRouteDeps {
 }
 
 export const REAL_SUPPORT_ROUTE_DEPS: SupportRouteDeps = {
+  gate: createSupportGate(),
   repository: (options) => createSupportRepository(options),
   contextDeps: (options, account) => createSupportContextDeps(options, account),
   attachmentDeps: (repository) => createSupportAttachmentDeps(repository),
@@ -167,13 +191,18 @@ function rateLimited(
 }
 
 /**
- * Registers the seven handlers on `app`. The real router below passes the
- * real collaborators; the unit test passes fakes behind a stub auth.
+ * Registers the gate, then the seven handlers, on `app`. The real router
+ * below passes the real collaborators; the unit test passes fakes behind a
+ * stub auth. The gate is registered HERE, on `'*'`, rather than at the mount
+ * in `index.ts` or inside a handler, so it is one entry that every route
+ * shares and that the deps can replace (R2's two wrong implementations).
  */
 export function registerSupportRoutes(
   app: SupportApp,
   deps: SupportRouteDeps,
 ): void {
+  app.use('*', deps.gate);
+
   app.post(
     '/tickets',
     rateLimited(deps, 'ticket', RATE_LIMITS.SUPPORT_TICKET_CREATE),

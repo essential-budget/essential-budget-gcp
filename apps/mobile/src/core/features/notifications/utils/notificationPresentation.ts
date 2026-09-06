@@ -27,6 +27,8 @@ import {
   calendarOutline,
   pricetagOutline,
   sparklesOutline,
+  chatbubbleEllipsesOutline,
+  chatbubbleOutline,
 } from 'ionicons/icons';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import type {
@@ -114,6 +116,12 @@ export function getNotificationIcon(
       return { ionIcon: megaphoneOutline };
     case 'app_update':
       return { ionIcon: refreshOutline };
+    case 'support_reply':
+      // Support modal A2 (representation decision 8): the ellipses mark an
+      // unread reply; a read one is the plain bubble.
+      return {
+        ionIcon: isRead ? chatbubbleOutline : chatbubbleEllipsesOutline,
+      };
     default: {
       const _exhaustive: never = type;
       void _exhaustive;
@@ -173,6 +181,8 @@ export function getNotificationTitle(notification: Notification): string {
       return (data.title as string) || 'System Notification';
     case 'app_update':
       return `App Update Available`;
+    case 'support_reply':
+      return `Support replied`;
     default: {
       const _exhaustive: never = notification.type;
       void _exhaustive;
@@ -343,6 +353,10 @@ export function getNotificationDescription(notification: Notification): string {
         ? `Your ${recap.year} grocery recap is ready: top products, savings, and the prices that moved.`
         : `Your grocery year in review is ready.`;
     }
+    case 'support_reply':
+      // The reply's body is never copied into the row (it is read through
+      // /api/support behind the beta gate); the row only points at it.
+      return `Open the message to read the reply.`;
     default: {
       const _exhaustive: never = notification.type;
       void _exhaustive;
