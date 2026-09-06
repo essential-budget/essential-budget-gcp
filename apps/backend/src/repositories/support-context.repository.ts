@@ -33,11 +33,6 @@ export interface PlaidFacts {
   lastSyncStatus: string | null;
 }
 
-interface UserFactsRow {
-  created_at: Date;
-  last_login: Date | null;
-}
-
 interface PlaidFactsRow {
   item_count: number;
   last_sync_at: Date | null;
@@ -49,17 +44,6 @@ interface CountRow {
 }
 
 export class SupportContextRepository extends BaseRepository<never> {
-  /** Null when the user row is gone (the caller's account is mid-deletion). */
-  async userFacts(pgUserId: string): Promise<UserFacts | null> {
-    const [row] = await this.sqlClient<UserFactsRow[]>`
-      SELECT u.created_at, u.last_login
-      FROM users u
-      WHERE u.id = ${pgUserId}::uuid
-    `;
-    if (!row) return null;
-    return { createdAt: row.created_at, lastLogin: row.last_login };
-  }
-
   async plaidFacts(pgUserId: string): Promise<PlaidFacts> {
     const [row] = await this.sqlClient<PlaidFactsRow[]>`
       SELECT

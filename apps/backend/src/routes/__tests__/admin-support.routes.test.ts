@@ -686,6 +686,30 @@ describe('POST /tickets/:id/messages (R13, R14)', () => {
     ]);
   });
 
+  it('a NOT_FOUND thrown by the repository (staff revoked between its statements) is 404, not 500 (code review F1)', async () => {
+    const h = harness();
+    h.repo.addStaffMessage.mockImplementationOnce(() =>
+      Promise.reject(
+        new SupportRepositoryError('NOT_FOUND', 'Ticket not found', TICKET),
+      ),
+    );
+
+    const res = await send(h.app, 'POST', path, {
+      body: 'We are on it',
+      visibility: 'public',
+    });
+
+    expect(res.status).toBe(404);
+    // The envelope may carry the ticketId the repository named; the code is
+    // what the client keys on.
+    expect(await json(res)).toMatchObject({
+      error: 'Ticket not found',
+      code: 'NOT_FOUND',
+    });
+    // Nothing was committed, so no notify deps were ever built for an email.
+    expect(h.notifyFactoryCalls).toBe(0);
+  });
+
   it('a zero-row write is 404 NOT_FOUND, logs staff_write_zero_rows with the staff id and the correlation id, and emails nobody', async () => {
     const h = harness();
     h.repo.addStaffMessage.mockImplementationOnce(() => Promise.resolve(null));

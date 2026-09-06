@@ -475,6 +475,17 @@ function aliasOf(node: any): string | null {
   return null;
 }
 
+/** The join kind of a `from[]` entry: FROM-list, inner, or an outer join. */
+function joinKindOf(fromEntry: any): TableReference['joinType'] {
+  const kind: string | undefined = fromEntry?.join?.type;
+  if (!kind) return 'FROM';
+  const upper = kind.toUpperCase();
+  if (upper.startsWith('LEFT')) return 'LEFT_JOIN';
+  if (upper.startsWith('RIGHT') || upper.startsWith('FULL'))
+    return 'RIGHT_JOIN';
+  return 'JOIN';
+}
+
 /**
  * Extract all table references from SQL AST with alias resolution
  */
@@ -496,9 +507,12 @@ function extractTableReferences(statements: Statement[]): TableReference[] {
       }
     }
 
-    // Traverse common AST properties
+    // Traverse common AST properties. pgsql-ast-parser puts every joined
+    // table in `from[]` with a `join: { type, on }` property, so the join
+    // kind is read there: an outer join's ON predicate does not restrict the
+    // other side's rows and must not be credited as one (code review F4c).
     if (Array.isArray(node.from)) {
-      node.from.forEach((n: any) => visit(n, 'FROM'));
+      node.from.forEach((n: any) => visit(n, joinKindOf(n)));
     }
     if (Array.isArray(node.join)) {
       node.join.forEach((n: any) => {
@@ -661,18 +675,40 @@ function scopedThroughParent(
   parent: string,
   tables: TableReference[],
 ): boolean {
+  // A joined parent counts only when the join restricts the child's rows:
+  // an inner join or the FROM list. A LEFT/RIGHT JOIN's ON predicate nulls the
+  // parent's columns and returns every child row (code review F4c).
   const joinedParentFiltered = tables
-    .filter((t) => t.tableName === parent)
+    .filter(
+      (t) =>
+        t.tableName === parent &&
+        (t.joinType === undefined ||
+          t.joinType === 'FROM' ||
+          t.joinType === 'JOIN'),
+    )
     .some((p) =>
       filtersOn(stmt, 'user_id', p, new Set([p.alias, p.tableName])),
     );
   if (joinedParentFiltered) return true;
 
+  // The EXISTS form is matched on the text with comments removed (the
+  // `hasExistsBudgetAccessCheck` precedent) and the `user_id =` must sit
+  // INSIDE that subquery's parentheses (one nested level allowed), not
+  // anywhere later in the statement (code review F4a, F4b).
   const existsOnParent = new RegExp(
-    `EXISTS\\s*\\(\\s*SELECT\\s+1\\s+FROM\\s+${parent}\\b.*?\\buser_id\\s*=`,
-    'is',
+    `EXISTS\\s*\\(\\s*SELECT\\s+1\\s+FROM\\s+${parent}\\b((?:[^()]|\\([^()]*\\))*)\\)`,
+    'gis',
   );
-  return existsOnParent.test(sqlText);
+  const text = stripSqlComments(sqlText);
+  for (const match of text.matchAll(existsOnParent)) {
+    if (/\buser_id\s*=/i.test(match[1] ?? '')) return true;
+  }
+  return false;
+}
+
+/** SQL with line (`--`) and block comments removed, for text-level pattern checks. */
+function stripSqlComments(sql: string): string {
+  return sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
 /**
@@ -696,10 +732,7 @@ function hasBudgetAccessJoin(tables: TableReference[]): boolean {
  * Also handles SQL comments between EXISTS and SELECT.
  */
 function hasExistsBudgetAccessCheck(sql: string): boolean {
-  // Remove SQL comments to simplify pattern matching
-  const sqlNoComments = sql
-    .replace(/--[^\n]*/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const sqlNoComments = stripSqlComments(sql);
   // Match EXISTS subquery with budget_access that checks shared_with_user_id
   const budgetAccessPattern =
     /EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+budget_access\b.*?\bshared_with_user_id\s*=/is;

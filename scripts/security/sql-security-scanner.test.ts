@@ -295,6 +295,68 @@ describe('user-scoped support tables (migration 148)', () => {
     expect(exitCode).toBe(1);
   });
 
+  test('a user_id OUTSIDE the parent EXISTS does not credit it (code review F4a)', async () => {
+    const { exitCode, output } = await scan(`
+      export async function leaky(sql: any, ticketId: string, otherId: string) {
+        return await sql\`
+          SELECT m.* FROM support_messages m
+          WHERE EXISTS (SELECT 1 FROM support_tickets t WHERE t.id = m.ticket_id)
+            AND EXISTS (SELECT 1 FROM users u WHERE u.user_id = \${otherId})
+        \`;
+      }
+    `);
+    expect(output).toContain(
+      "Table 'support_messages' missing user_id filter (scoped through 'support_tickets')",
+    );
+    expect(exitCode).toBe(1);
+  });
+
+  test('a user_id in a SQL comment does not credit the parent EXISTS (code review F4b)', async () => {
+    const { exitCode, output } = await scan(`
+      export async function commented(sql: any, ticketId: string, pgUserId: string) {
+        return await sql\`
+          SELECT m.* FROM support_messages m
+          -- ownership: EXISTS (SELECT 1 FROM support_tickets t WHERE t.user_id = \${pgUserId})
+          WHERE EXISTS (SELECT 1 FROM support_tickets t WHERE t.id = m.ticket_id /* t.user_id = x */)
+        \`;
+      }
+    `);
+    expect(output).toContain(
+      "Table 'support_messages' missing user_id filter (scoped through 'support_tickets')",
+    );
+    expect(exitCode).toBe(1);
+  });
+
+  test('a LEFT JOIN on the parent does not credit the child (code review F4c)', async () => {
+    const { exitCode, output } = await scan(`
+      export async function leftJoined(sql: any, pgUserId: string) {
+        return await sql\`
+          SELECT e.* FROM support_ticket_events e
+          LEFT JOIN support_tickets t ON t.id = e.ticket_id AND t.user_id = \${pgUserId}
+          WHERE e.kind = 'created'
+        \`;
+      }
+    `);
+    expect(output).toContain(
+      "Table 'support_ticket_events' missing user_id filter (scoped through 'support_tickets')",
+    );
+    expect(exitCode).toBe(1);
+  });
+
+  test('an INNER JOIN on the parent filtered by user_id still credits the child', async () => {
+    const { exitCode, output } = await scan(`
+      export async function innerJoined(sql: any, pgUserId: string) {
+        return await sql\`
+          SELECT e.* FROM support_ticket_events e
+          JOIN support_tickets t ON t.id = e.ticket_id
+          WHERE t.user_id = \${pgUserId}
+        \`;
+      }
+    `);
+    expect(output).toContain(CLEAN);
+    expect(exitCode).toBe(0);
+  });
+
   test('support_messages scoped by an EXISTS on the ticket with user_id is clean (spec §6)', async () => {
     const { exitCode, output } = await scan(`
       export async function listOwnMessages(sql: any, ticketId: string, pgUserId: string) {

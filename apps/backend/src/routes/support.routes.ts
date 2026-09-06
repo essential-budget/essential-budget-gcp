@@ -27,6 +27,7 @@ import {
   createSupportContextDeps,
   type SupportContextDeps,
 } from '../services/support-context.service';
+import type { UserFacts } from '../repositories/support-context.repository';
 
 /** Cap on the two request headers copied into the capsule. */
 const CAPSULE_HEADER_MAX = 512;
@@ -109,7 +110,10 @@ export type SupportApp = Hono<SupportEnv>;
 /** The collaborators the handlers reach through, per request. */
 export interface SupportRouteDeps {
   repository: (options: RepositoryOptions) => SupportRepository;
-  contextDeps: (options: RepositoryOptions) => SupportContextDeps;
+  contextDeps: (
+    options: RepositoryOptions,
+    account: UserFacts | null,
+  ) => SupportContextDeps;
   attachmentDeps: (repository: SupportRepository) => SupportAttachmentDeps;
   notifyDeps: (options: RepositoryOptions) => SupportNotifyDeps;
   checkRateLimit: (
@@ -121,7 +125,7 @@ export interface SupportRouteDeps {
 
 export const REAL_SUPPORT_ROUTE_DEPS: SupportRouteDeps = {
   repository: (options) => createSupportRepository(options),
-  contextDeps: (options) => createSupportContextDeps(options),
+  contextDeps: (options, account) => createSupportContextDeps(options, account),
   attachmentDeps: (repository) => createSupportAttachmentDeps(repository),
   notifyDeps: (options) => createSupportNotifyDeps(options),
   checkRateLimit,
@@ -178,6 +182,15 @@ export function registerSupportRoutes(
       const pgUserId = c.get('pgUserId');
       const body = c.req.valid('json');
       const options = getRepositoryOptions(c);
+      // The account facts come from the row requireAuth already loaded
+      // (`up` = created_at, `in` = last_login); nothing re-reads `users`.
+      const pgUser = c.get('pgUser');
+      const account: UserFacts | null = pgUser?.up
+        ? {
+            createdAt: new Date(pgUser.up),
+            lastLogin: pgUser.in ? new Date(pgUser.in) : null,
+          }
+        : null;
 
       // R7: the capsule first, in its own reads, so a lookup can never hold
       // the write transaction open or abort it (R9 degrades per field).
@@ -198,7 +211,7 @@ export function registerSupportRoutes(
             .header('accept-language')
             ?.slice(0, CAPSULE_HEADER_MAX),
         },
-        deps.contextDeps(options),
+        deps.contextDeps(options, account),
       );
 
       const repository = deps.repository(options);

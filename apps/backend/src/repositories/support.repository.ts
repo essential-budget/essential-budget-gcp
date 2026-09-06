@@ -253,11 +253,16 @@ function toQueueRow(row: QueueRowRecord): QueueRow {
  * `SUPPORT_SUBJECT_MAX` characters. Staff may edit it afterwards.
  */
 export function deriveSubject(message: string): string {
-  // Sliced by code point, not UTF-16 unit, so a surrogate pair at the cut
-  // is kept whole rather than stored as U+FFFD (branch review B6).
-  return Array.from(message.trim().replace(/\s+/g, ' '))
-    .slice(0, SUPPORT_SUBJECT_MAX)
-    .join('');
+  // Cut by code point so a surrogate pair at the boundary is kept whole
+  // (branch review B6), then shortened until the UTF-16 length is within the
+  // schema's `.max`, which counts units (code review F2): a subject of 120
+  // emoji would otherwise be 240 units and fail the wire contract.
+  const points = Array.from(message.trim().replace(/\s+/g, ' ')).slice(
+    0,
+    SUPPORT_SUBJECT_MAX,
+  );
+  while (points.join('').length > SUPPORT_SUBJECT_MAX) points.pop();
+  return points.join('');
 }
 
 const UUID_RE =
@@ -664,7 +669,7 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
       status: query.status ?? null,
       category: query.category ?? null,
       cursor,
-      userId: null,
+      targetPgUserId: null,
       limit: STAFF_QUEUE_PAGE_SIZE + 1,
     });
     const page = rows.slice(0, STAFF_QUEUE_PAGE_SIZE);
@@ -679,14 +684,14 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
   /** One user's history in queue-row shape, newest first (R13). */
   async listUserTickets(
     staffUserId: string,
-    userId: string,
+    targetPgUserId: string,
   ): Promise<QueueRow[]> {
     const rows = await this.selectQueueRows({
       staffUserId,
       status: null,
       category: null,
       cursor: null,
-      userId,
+      targetPgUserId,
       limit: null,
     });
     return rows.map(toQueueRow);
@@ -717,12 +722,22 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
       `;
       if (!ticketRow) return null;
 
-      await this.insertStaffEvent(
-        staffUserId,
-        ticketId,
-        'viewed_by_staff',
-        null,
-      );
+      // One `viewed_by_staff` per staff member per hour: a refresh or a
+      // back-navigation is not a new audit fact, and the events list this
+      // read returns would otherwise grow by one row per open (code review F9).
+      // row-security-ignore: staff route; caller is requireAdminKey -> requireAuth -> requireStaff and the statement embeds EXISTS (SELECT 1 FROM users staff WHERE staff.id = ${staffUserId} AND staff.is_staff)
+      await this.sqlClient`
+        INSERT INTO support_ticket_events (ticket_id, actor_user_id, kind, data)
+        SELECT ${ticketId}::uuid, ${staffUserId}::uuid, 'viewed_by_staff', NULL
+        WHERE EXISTS (SELECT 1 FROM users staff WHERE staff.id = ${staffUserId}::uuid AND staff.is_staff)
+          AND NOT EXISTS (
+            SELECT 1 FROM support_ticket_events e
+            WHERE e.ticket_id = ${ticketId}::uuid
+              AND e.actor_user_id = ${staffUserId}::uuid
+              AND e.kind = 'viewed_by_staff'
+              AND e.created_at > now() - interval '1 hour'
+          )
+      `;
 
       // row-security-ignore: staff route; caller is requireAdminKey -> requireAuth -> requireStaff and the statement embeds EXISTS (SELECT 1 FROM users staff WHERE staff.id = ${staffUserId} AND staff.is_staff)
       const messages = await this.sqlClient<MessageRow[]>`
@@ -1056,7 +1071,8 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
     status: TicketStatus | null;
     category: SupportCategory | null;
     cursor: QueueCursor | null;
-    userId: string | null;
+    /** The ticket owner to restrict to (a user's history), or null for all. */
+    targetPgUserId: string | null;
     limit: number | null;
   }): Promise<QueueRowRecord[]> {
     const cursorAt = args.cursor?.createdAt ?? null;
@@ -1074,7 +1090,7 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
       WHERE EXISTS (SELECT 1 FROM users staff WHERE staff.id = ${args.staffUserId}::uuid AND staff.is_staff)
         AND (${args.status}::text IS NULL OR t.status = ${args.status}::text)
         AND (${args.category}::text IS NULL OR t.category = ${args.category}::text)
-        AND (${args.userId}::uuid IS NULL OR t.user_id = ${args.userId}::uuid)
+        AND (${args.targetPgUserId}::uuid IS NULL OR t.user_id = ${args.targetPgUserId}::uuid)
         AND (${cursorAt}::timestamptz IS NULL
              OR (t.created_at, t.id) < (${cursorAt}::timestamptz, ${cursorId}::uuid))
       ORDER BY t.created_at DESC, t.id DESC

@@ -210,6 +210,15 @@ describe('deriveSubject (representation decision 4)', () => {
     expect(deriveSubject(long)).toHaveLength(120);
     expect(deriveSubject(`  ${'ab '.repeat(60)}`)).toHaveLength(120);
   });
+
+  it('never exceeds 120 UTF-16 units and never splits a surrogate pair (code review F2)', () => {
+    const emoji = deriveSubject('😀'.repeat(120));
+    expect(emoji.length).toBeLessThanOrEqual(120);
+    expect(emoji).toBe('😀'.repeat(60));
+    const mixed = deriveSubject(`${'a'.repeat(119)}😀${'b'.repeat(10)}`);
+    expect(mixed.length).toBeLessThanOrEqual(120);
+    expect(mixed).toBe('a'.repeat(119));
+  });
 });
 
 describe('queue cursor (representation decision 3)', () => {
@@ -878,13 +887,11 @@ describe('staff statements (R12, S5, decision 8)', () => {
     const event = statements.find((s) =>
       s.text.startsWith('INSERT INTO support_ticket_events'),
     )!;
-    expect(event.values).toEqual([
-      TICKET,
-      STAFF,
-      'viewed_by_staff',
-      null,
-      STAFF,
-    ]);
+    // The guarded insert (code review F9): ticket, staff, the staff EXISTS,
+    // then the NOT EXISTS on a recent identical event (ticket, staff).
+    expect(event.text).toContain("e.kind = 'viewed_by_staff'");
+    expect(event.text).toContain("now() - interval '1 hour'");
+    expect(event.values).toEqual([TICKET, STAFF, STAFF, TICKET, STAFF]);
     expect(thread!.ticket).toMatchObject({
       id: TICKET,
       userId: USER_A,

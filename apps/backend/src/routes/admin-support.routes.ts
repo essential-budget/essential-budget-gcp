@@ -204,10 +204,14 @@ export function registerAdminSupportRoutes(
       const options = getRepositoryOptions(c);
       const repository = deps.repository(options);
 
-      const result = await repository.addStaffMessage(staffUserId, ticketId, {
-        body: body.body,
-        visibility: body.visibility,
-      });
+      // Through `refusing`: the repository throws NOT_FOUND when the staff
+      // flag is revoked between its two statements (code review F1).
+      const result = await refusing(c, () =>
+        repository.addStaffMessage(staffUserId, ticketId, {
+          body: body.body,
+          visibility: body.visibility,
+        }),
+      );
       if (!result) throw staffWriteZeroRows(c, deps, ticketId);
 
       // After the commit (R14, S11): the owner's address from the join, the

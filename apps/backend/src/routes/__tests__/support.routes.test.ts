@@ -278,7 +278,10 @@ interface Harness {
   factories: { context: number; notify: number };
 }
 
-function harness(overrides: Partial<SupportRouteDeps> = {}): Harness {
+function harness(
+  overrides: Partial<SupportRouteDeps> = {},
+  pgUser: Partial<User> = {},
+): Harness {
   const repo = fakeRepository();
   const outbox: Outbox = { sent: [], events: [] };
   const factories = { context: 0, notify: 0 };
@@ -311,7 +314,7 @@ function harness(overrides: Partial<SupportRouteDeps> = {}): Harness {
   app.use('*', async (c, next) => {
     c.set('user', { uid: FIREBASE_UID } as DecodedIdToken);
     c.set('pgUserId', PG_USER);
-    c.set('pgUser', { id: PG_USER } as unknown as User);
+    c.set('pgUser', { id: PG_USER, ...pgUser } as unknown as User);
     await next();
   });
   registerSupportRoutes(app, deps);
@@ -999,7 +1002,7 @@ describe('the real router (default export)', () => {
     const repository = REAL_SUPPORT_ROUTE_DEPS.repository(options);
     expect(repository).toBeInstanceOf(SupportRepository);
 
-    const contextDeps = REAL_SUPPORT_ROUTE_DEPS.contextDeps(options);
+    const contextDeps = REAL_SUPPORT_ROUTE_DEPS.contextDeps(options, null);
     expect(Object.keys(contextDeps).sort()).toEqual(
       [
         'subscriptionStatus',
@@ -1052,5 +1055,42 @@ describe('the real router (default export)', () => {
       if (saved === undefined) delete process.env.RECEIPT_STORAGE_DIR;
       else process.env.RECEIPT_STORAGE_DIR = saved;
     }
+  });
+});
+
+describe('POST /tickets: the account facts come from pgUser (code review F5)', () => {
+  it('passes created_at (up) and last_login (in) into the capsule deps and never re-reads users', async () => {
+    let account: unknown = 'not called';
+    const h = harness(
+      {
+        contextDeps: (_options, given) => {
+          account = given;
+          return fakeContextDeps();
+        },
+      },
+      {
+        up: '2026-09-02T12:00:00.000Z',
+        in: '2026-09-05T08:00:00.000Z',
+      } as unknown as Partial<User>,
+    );
+    const res = await post(h.app, '/tickets', createBody);
+    expect(res.status).toBe(201);
+    expect(account).toEqual({
+      createdAt: new Date('2026-09-02T12:00:00.000Z'),
+      lastLogin: new Date('2026-09-05T08:00:00.000Z'),
+    });
+  });
+
+  it('is null when the row carries no created_at (the account is mid-deletion)', async () => {
+    let account: unknown = 'not called';
+    const h = harness({
+      contextDeps: (_options, given) => {
+        account = given;
+        return fakeContextDeps();
+      },
+    });
+    const res = await post(h.app, '/tickets', createBody);
+    expect(res.status).toBe(201);
+    expect(account).toBeNull();
   });
 });

@@ -75,7 +75,13 @@ export interface SupportContextDeps {
 
 /** The real collaborators, per request (repository instances are per request). */
 export function createSupportContextDeps(
-  options?: RepositoryOptions,
+  options: RepositoryOptions | undefined,
+  /**
+   * The caller's account facts as `requireAuth` already loaded them onto
+   * `pgUser` (`up` = created_at, `in` = last_login): never re-queried here
+   * (AGENTS.md rule 9, code review F5). Null when the row is gone.
+   */
+  account: UserFacts | null,
 ): SupportContextDeps {
   const facts = createSupportContextRepository(options);
   const errors = createFrontendErrorRepository(options);
@@ -83,7 +89,7 @@ export function createSupportContextDeps(
   return {
     subscriptionStatus: (pgUserId) =>
       subscriptions.getSubscriptionStatus(pgUserId),
-    userFacts: (pgUserId) => facts.userFacts(pgUserId),
+    userFacts: async () => account,
     plaidFacts: (pgUserId) => facts.plaidFacts(pgUserId),
     budgetCount: (pgUserId) => facts.budgetCount(pgUserId),
     receiptCount: (pgUserId) => facts.receiptCount(pgUserId),
@@ -131,6 +137,11 @@ interface Lookup<T> {
   fields: ReadonlyArray<keyof SupportContext>;
   run: () => Promise<T>;
   fill: (value: T) => Partial<SupportContext>;
+}
+
+/** An absent or empty client fact is unknown: the capsule stores null (code review F7). */
+function nonEmpty(value: string | undefined): string | null {
+  return value !== undefined && value !== '' ? value : null;
 }
 
 export async function buildSupportContext(
@@ -203,10 +214,12 @@ export async function buildSupportContext(
   const context: SupportContext = {
     appVersion: client.appVersion,
     platform: client.platform,
-    route: client.route ?? null,
-    userAgent: headers.userAgent ?? null,
-    locale: client.locale ?? localeFromAcceptLanguage(headers.acceptLanguage),
-    timezone: client.timezone ?? null,
+    route: nonEmpty(client.route),
+    userAgent: nonEmpty(headers.userAgent),
+    locale:
+      nonEmpty(client.locale) ??
+      localeFromAcceptLanguage(headers.acceptLanguage),
+    timezone: nonEmpty(client.timezone),
     isPremium: null,
     tier: null,
     accountAgeDays: null,

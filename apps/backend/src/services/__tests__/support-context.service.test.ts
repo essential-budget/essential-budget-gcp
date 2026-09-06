@@ -297,6 +297,20 @@ describe('buildSupportContext', () => {
   });
 });
 
+describe('empty client facts are unknown (code review F7)', () => {
+  it("stores null for '' and falls back to Accept-Language for the locale", async () => {
+    const context = await buildSupportContext(
+      PG_USER,
+      { ...CLIENT, route: '', locale: '', timezone: '' },
+      HEADERS,
+      happyDeps(),
+    );
+    expect(context.route).toBeNull();
+    expect(context.timezone).toBeNull();
+    expect(context.locale).toBe('en-GB');
+  });
+});
+
 describe('localeFromAcceptLanguage', () => {
   it('takes the first tag without its quality', () => {
     expect(localeFromAcceptLanguage('en-GB,en;q=0.8')).toBe('en-GB');
@@ -337,9 +351,10 @@ describe('createSupportContextDeps (the real collaborators)', () => {
       statements.push({ text, values });
       return Promise.resolve(rowsFor(text));
     };
-    const deps = createSupportContextDeps({
-      transactionClient: fn as unknown as postgres.TransactionSql,
-    });
+    const deps = createSupportContextDeps(
+      { transactionClient: fn as unknown as postgres.TransactionSql },
+      { createdAt: NOW, lastLogin: null },
+    );
     return { deps, statements };
   }
 
@@ -382,9 +397,6 @@ describe('createSupportContextDeps (the real collaborators)', () => {
 
   it('every fact statement is scoped to the caller’s PostgreSQL id and reads counts and timestamps only', async () => {
     const { deps, statements } = recordingDeps((text) => {
-      if (text.startsWith('SELECT u.created_at, u.last_login')) {
-        return [{ created_at: NOW, last_login: null }];
-      }
       if (text.startsWith('SELECT (SELECT count(*)::int FROM plaid_items')) {
         return [
           { item_count: 1, last_sync_at: NOW, last_sync_status: 'active' },
@@ -407,20 +419,19 @@ describe('createSupportContextDeps (the real collaborators)', () => {
     expect(await deps.budgetCount(PG_USER)).toBe(3);
     expect(await deps.receiptCount(PG_USER)).toBe(7);
 
-    expect(statements[0]!.text).toBe(
-      'SELECT u.created_at, u.last_login FROM users u WHERE u.id = $::uuid',
-    );
-    expect(statements[1]!.text).toContain(
+    // No `users` read: the account facts are the caller's (code review F5).
+    expect(statements.some((s) => s.text.includes('FROM users u'))).toBe(false);
+    expect(statements[0]!.text).toContain(
       'WHERE i.user_id = $::uuid) AS item_count',
     );
-    expect(statements[1]!.text).toContain('max(a.last_fetched_at)');
-    expect(statements[1]!.text).toContain(
+    expect(statements[0]!.text).toContain('max(a.last_fetched_at)');
+    expect(statements[0]!.text).toContain(
       'ORDER BY i.updated_at DESC, i.id DESC LIMIT 1) AS last_sync_status',
     );
-    expect(statements[2]!.text).toBe(
+    expect(statements[1]!.text).toBe(
       "SELECT count(*)::int AS count FROM budget_access ba WHERE ba.shared_with_user_id = $::uuid AND ba.permission = 'owner'",
     );
-    expect(statements[3]!.text).toBe(
+    expect(statements[2]!.text).toBe(
       'SELECT count(*)::int AS count FROM receipts r WHERE r.created_by_user_id = $::uuid',
     );
     for (const statement of statements) {
@@ -435,7 +446,13 @@ describe('createSupportContextDeps (the real collaborators)', () => {
         : [],
     );
 
-    expect(await deps.userFacts(PG_USER)).toBeNull();
+    expect(await deps.userFacts(PG_USER)).toEqual({
+      createdAt: NOW,
+      lastLogin: null,
+    });
+    expect(
+      await createSupportContextDeps(undefined, null).userFacts(PG_USER),
+    ).toBeNull();
     expect(await deps.plaidFacts(PG_USER)).toEqual({
       linked: false,
       lastSyncAt: null,

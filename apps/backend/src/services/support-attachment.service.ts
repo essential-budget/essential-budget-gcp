@@ -228,7 +228,21 @@ export async function stageAttachment(
   try {
     await uploadObject(gcsPath, decoded.bytes, decoded.mime, deps.storage);
   } catch (error) {
-    await deps.repository.deleteStagedAttachment(pgUserId, staged.id);
+    // Best effort: the outage that failed the upload may also take the
+    // database. The caller must still see STORAGE_UNAVAILABLE, and an
+    // orphaned staged row is what the staged-row purge exists for (code
+    // review F3).
+    try {
+      await deps.repository.deleteStagedAttachment(pgUserId, staged.id);
+    } catch (cleanupError) {
+      console.warn(
+        `support attachment: staged row ${staged.id} could not be removed after a storage failure: ${
+          cleanupError instanceof Error
+            ? cleanupError.message
+            : String(cleanupError)
+        }`,
+      );
+    }
     throw new SupportAttachmentError(
       'STORAGE_UNAVAILABLE',
       STORAGE_FAULT_MESSAGES.store,

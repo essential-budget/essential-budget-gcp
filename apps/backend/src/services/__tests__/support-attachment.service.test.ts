@@ -341,6 +341,44 @@ describe('stageAttachment (R10)', () => {
 });
 
 describe('loadAttachment (S7)', () => {
+  it('is still STORAGE_UNAVAILABLE when the staged-row cleanup itself throws (code review F3)', async () => {
+    const calls: RepoCalls = { created: [], deleted: [] };
+    const deps: SupportAttachmentDeps = {
+      repository: {
+        ...fakeRepository(calls),
+        deleteStagedAttachment: async () => {
+          throw new Error('db down');
+        },
+      },
+      storage: {
+        getBucket: async () => {
+          throw new Error('bucket unreachable');
+        },
+        storageDir: () => null,
+      },
+      newId: () => ATT_ID,
+    };
+    const warns: string[] = [];
+    const warn = console.warn;
+    console.warn = (message: unknown) => {
+      warns.push(String(message));
+    };
+    try {
+      const error = await stageAttachment(
+        PG_USER,
+        { imageBase64: JPEG.toString('base64'), mimeType: 'image/jpeg' },
+        deps,
+      ).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(SupportAttachmentError);
+      expect((error as SupportAttachmentError).code).toBe(
+        'STORAGE_UNAVAILABLE',
+      );
+      expect(warns.some((w) => w.includes('could not be removed'))).toBe(true);
+    } finally {
+      console.warn = warn;
+    }
+  });
+
   it('is STORAGE_UNAVAILABLE with the fixed message when the object is missing: the path and the root stay in the cause', async () => {
     const { dir, storage } = await tempStorage();
     const objectPath = `support/${PG_USER}/${ATT_ID}.png`;
