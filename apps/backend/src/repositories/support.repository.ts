@@ -253,7 +253,11 @@ function toQueueRow(row: QueueRowRecord): QueueRow {
  * `SUPPORT_SUBJECT_MAX` characters. Staff may edit it afterwards.
  */
 export function deriveSubject(message: string): string {
-  return message.trim().replace(/\s+/g, ' ').slice(0, SUPPORT_SUBJECT_MAX);
+  // Sliced by code point, not UTF-16 unit, so a surrogate pair at the cut
+  // is kept whole rather than stored as U+FFFD (branch review B6).
+  return Array.from(message.trim().replace(/\s+/g, ' '))
+    .slice(0, SUPPORT_SUBJECT_MAX)
+    .join('');
 }
 
 const UUID_RE =
@@ -297,6 +301,7 @@ export function decodeQueueCursor(encoded: string): QueueCursor | null {
 
 export type SupportRepositoryErrorCode =
   | 'ATTACHMENT_INVALID'
+  | 'NOT_FOUND'
   | 'TICKET_CLOSED'
   | 'CURSOR_INVALID';
 
@@ -511,6 +516,7 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
           SELECT t.status AS previous_status
           FROM support_tickets t
           WHERE t.id = ${ticketId}::uuid AND t.user_id = ${pgUserId}::uuid
+          FOR UPDATE
         )
         UPDATE support_tickets t
         SET status = CASE WHEN t.status IN ('pending', 'solved') THEN 'open' ELSE t.status END,
@@ -774,6 +780,7 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
           SELECT t.status AS previous_status
           FROM support_tickets t
           WHERE t.id = ${ticketId}::uuid
+          FOR UPDATE
         )
         UPDATE support_tickets t
         SET status = CASE WHEN ${isPublic}::boolean AND t.status = 'open' THEN 'pending' ELSE t.status END,
@@ -795,6 +802,15 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
         WHERE EXISTS (SELECT 1 FROM users staff WHERE staff.id = ${staffUserId}::uuid AND staff.is_staff)
         RETURNING id, ticket_id, author_user_id, author_role, visibility, body, created_at
       `;
+      if (!messageRow) {
+        // Staff revoked between the two statements: the throw rolls the
+        // ticket update back and the route answers its usual 404 (review B4).
+        throw new SupportRepositoryError(
+          'NOT_FOUND',
+          'Ticket not found',
+          ticketId,
+        );
+      }
       await this.insertStaffEvent(staffUserId, ticketId, 'message_added', {
         messageId: messageRow.id,
       });
@@ -843,6 +859,7 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
           SELECT t.status AS previous_status, t.category AS previous_category, t.subject AS previous_subject
           FROM support_tickets t
           WHERE t.id = ${ticketId}::uuid
+          FOR UPDATE
         )
         UPDATE support_tickets t
         SET status = COALESCE(${status}::text, t.status),
@@ -938,7 +955,8 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
     // already authorized (the write or read that produced the email)
     await this.sqlClient`
       INSERT INTO support_ticket_events (ticket_id, actor_user_id, kind, data)
-      VALUES (${ticketId}::uuid, ${actorUserId}::uuid, 'email_sent', ${this.sqlClient.json(data as never)}::jsonb)
+      SELECT ${ticketId}::uuid, ${actorUserId}::uuid, 'email_sent', ${this.sqlClient.json(data as never)}::jsonb
+      WHERE EXISTS (SELECT 1 FROM support_tickets t WHERE t.id = ${ticketId}::uuid)
     `;
   }
 

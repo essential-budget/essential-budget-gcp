@@ -687,7 +687,7 @@ describe('staff statements (R12, S5, decision 8)', () => {
       return [eventRow('viewed_by_staff')];
     if (
       text.startsWith(
-        'WITH prev AS ( SELECT t.status AS previous_status FROM support_tickets t WHERE t.id = $::uuid ) UPDATE',
+        'WITH prev AS ( SELECT t.status AS previous_status FROM support_tickets t WHERE t.id = $::uuid FOR UPDATE ) UPDATE',
       )
     ) {
       return [
@@ -1165,9 +1165,14 @@ describe('recordEmailEvent (R14)', () => {
     });
 
     expect(statements[0]!.text).toContain(
-      "INSERT INTO support_ticket_events (ticket_id, actor_user_id, kind, data) VALUES ($::uuid, $::uuid, 'email_sent', $::jsonb)",
+      "INSERT INTO support_ticket_events (ticket_id, actor_user_id, kind, data) SELECT $::uuid, $::uuid, 'email_sent', $::jsonb WHERE EXISTS (SELECT 1 FROM support_tickets t WHERE t.id = $::uuid)",
     );
-    expect(statements[0]!.values).toEqual([TICKET, USER_A, { json: data }]);
+    expect(statements[0]!.values).toEqual([
+      TICKET,
+      USER_A,
+      { json: data },
+      TICKET,
+    ]);
     expect(statements[1]!.values[1]).toBeNull();
   });
 });

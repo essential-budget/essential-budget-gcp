@@ -27,6 +27,9 @@ import {
   createSupportContextDeps,
   type SupportContextDeps,
 } from '../services/support-context.service';
+
+/** Cap on the two request headers copied into the capsule. */
+const CAPSULE_HEADER_MAX = 512;
 import {
   createSupportNotifyDeps,
   notifyTeamOfTicket,
@@ -188,8 +191,12 @@ export function registerSupportRoutes(
           timezone: body.timezone,
         },
         {
-          userAgent: c.req.header('user-agent'),
-          acceptLanguage: c.req.header('accept-language'),
+          // Bounded like every client-supplied capsule field: a large
+          // header must not land unbounded in the jsonb (review A5).
+          userAgent: c.req.header('user-agent')?.slice(0, CAPSULE_HEADER_MAX),
+          acceptLanguage: c.req
+            .header('accept-language')
+            ?.slice(0, CAPSULE_HEADER_MAX),
         },
         deps.contextDeps(options),
       );

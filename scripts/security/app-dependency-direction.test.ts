@@ -64,6 +64,10 @@ const MOBILE_RULES = { forbidden: ['apps/admin', '@my-eb-app/admin'] };
 export const MOBILE_FORBIDDEN_CONTENT: ContentPattern[] = [
   'is_staff',
   'isStaff',
+  // Any other casing of the same identifier (`IS_STAFF`, `isstaff`,
+  // `Is_Staff`); the two exact spellings above are excluded so a line is
+  // reported once: branch review B2.
+  /\b(?!is_staff\b)(?!isStaff\b)[iI][sS]_?[sS][tT][aA][fF][fF]/,
   '/api/admin/',
   'admin-shared',
 ];
@@ -81,6 +85,11 @@ export const MOBILE_FORBIDDEN_CONTENT: ContentPattern[] = [
  */
 export const SHARED_FORBIDDEN_CONTENT: ContentPattern[] = [
   'is_staff',
+  'isStaff',
+  // Any other casing of the same identifier: a camelCase `isStaff:
+  // z.boolean()` is exactly how the flag would land on the shared User
+  // schema (branch review B2).
+  /\b(?!is_staff\b)(?!isStaff\b)[iI][sS]_?[sS][tT][aA][fF][fF]/,
   /visibility[\s\S]{0,200}?['"`]internal['"`]|['"`]internal['"`][\s\S]{0,200}?visibility/i,
 ];
 const ADMIN_RULES = {
@@ -330,7 +339,11 @@ describe('self-check: the rules still bite', () => {
     content,
   });
 
-  test.each(MOBILE_FORBIDDEN_CONTENT.map((p) => [p as string]))(
+  test.each(
+    MOBILE_FORBIDDEN_CONTENT.filter(
+      (p): p is string => typeof p === 'string',
+    ).map((p) => [p]),
+  )(
     'a mobile file that mentions %s anywhere in its text is a hit',
     (pattern) => {
       const hits = findForbiddenContent(
@@ -368,6 +381,19 @@ describe('self-check: the rules still bite', () => {
       MOBILE_FORBIDDEN_CONTENT,
     );
     expect(hits).toEqual([]);
+  });
+
+  test.each([
+    ['camelCase isStaff on a schema', 'isStaff: z.boolean(),'],
+    ['SCREAMING is_staff', 'export const IS_STAFF = true;'],
+    ['lowercase isstaff', 'const isstaff = row.flag;'],
+  ])('a shared file carrying %s is a hit (review B2)', (_name, line) => {
+    expect(
+      findForbiddenContent([sharedFile(line)], SHARED_FORBIDDEN_CONTENT).length,
+    ).toBeGreaterThan(0);
+    expect(
+      findForbiddenContent([mobileFile(line)], MOBILE_FORBIDDEN_CONTENT).length,
+    ).toBeGreaterThan(0);
   });
 
   test('a shared file carrying is_staff as a SQL string is a hit', () => {

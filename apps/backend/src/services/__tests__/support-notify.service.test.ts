@@ -387,7 +387,12 @@ describe('createSupportNotifyDeps (the real collaborators)', () => {
     };
     await deps.recordEvent(TICKET, STAFF, data);
     expect(statements[0]!.text).toContain("'email_sent', $::jsonb");
-    expect(statements[0]!.values).toEqual([TICKET, STAFF, { json: data }]);
+    expect(statements[0]!.values).toEqual([
+      TICKET,
+      STAFF,
+      { json: data },
+      TICKET,
+    ]);
 
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
     const error = spyOn(console, 'error').mockImplementation(() => undefined);

@@ -22,8 +22,7 @@ export const E2E_CRON_AUTH_TOKEN =
  * backend reads it as `ADMIN_API_KEY`; the R16 security spec sends it. As
  * arbitrary as the two above: it only has to match between the two processes.
  */
-export const E2E_ADMIN_API_KEY =
-  process.env.ADMIN_API_KEY || 'e2e-admin-api-key'; // pragma: allowlist secret
+export const E2E_ADMIN_API_KEY = process.env.ADMIN_API_KEY || 'e2e-admin-key'; // pragma: allowlist secret
 
 /**
  * Port the e2e backend listens on, and the URL specs use to reach it directly.
