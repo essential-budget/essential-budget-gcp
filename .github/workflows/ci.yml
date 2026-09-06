@@ -130,7 +130,7 @@ jobs:
         run: bun install
 
       - name: Build backend workspace packages
-        run: bun run build --filter=@my-eb-app/shared --filter=@eb-app/sse-server
+        run: bun run build --filter=@my-eb-app/shared --filter=@my-eb-app/admin-shared --filter=@eb-app/sse-server
 
       - name: Run backend unit tests
         # One process per file: see the PER_FILE_PROCESSES note in
@@ -305,7 +305,7 @@ jobs:
         run: bun install
 
       - name: Build backend workspace packages
-        run: bun run build --filter=@my-eb-app/shared --filter=@eb-app/sse-server
+        run: bun run build --filter=@my-eb-app/shared --filter=@my-eb-app/admin-shared --filter=@eb-app/sse-server
 
       - name: Create and migrate database
         # The script's CI branch uses PGUSER/PGPASSWORD/PGHOST from the

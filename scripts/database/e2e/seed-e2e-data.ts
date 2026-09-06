@@ -23,6 +23,7 @@ const testUserFirebaseUid = process.env.E2E_TEST_USER_FIREBASE_UID;
 const strangerUserFirebaseUid = process.env.E2E_STRANGER_USER_FIREBASE_UID;
 const banTargetFirebaseUid = process.env.E2E_BAN_TARGET_FIREBASE_UID;
 const shareToggleFirebaseUid = process.env.E2E_SHARE_TOGGLE_FIREBASE_UID;
+const staffFirebaseUid = process.env.E2E_STAFF_FIREBASE_UID;
 
 if (!testUserFirebaseUid || !strangerUserFirebaseUid) {
   console.error(
@@ -69,6 +70,18 @@ const SHARE_TOGGLE_USER = {
   FIREBASE_UID: shareToggleFirebaseUid,
   EMAIL: 'share-toggle@e2etest.com',
   DISPLAY_NAME: 'Share Toggle',
+};
+
+// The support desk staff persona (support tickets A1, S12 / R16). Upserted
+// like the others, then flagged through `fn_set_staff` on THIS connection: the
+// function is executable by db_owner members only (migration 148 revokes it
+// from PUBLIC and db_app) and the seed connects as the database owner, which
+// is exactly how an operator flags a real account (docs/admin/staff-access.md).
+// The backend never calls it. Mirror of e2e/fixtures/test-users.ts STAFF_USER.
+const STAFF_USER = {
+  FIREBASE_UID: staffFirebaseUid,
+  EMAIL: DOCS ? 'casey@example.com' : 'staff@e2etest.com',
+  DISPLAY_NAME: DOCS ? 'Casey Nguyen' : 'Staff Persona',
 };
 
 // Well-known UUIDs for test data (predictable for assertions)
@@ -212,10 +225,44 @@ async function seedE2EData() {
       `;
     }
 
+    if (STAFF_USER.FIREBASE_UID) {
+      await sql`
+        INSERT INTO users (firebase_uid, email, provider, locale, attested_us_resident, signup_country)
+        VALUES (
+          ${STAFF_USER.FIREBASE_UID},
+          ${STAFF_USER.EMAIL},
+          'password',
+          'en-US',
+          true,
+          'US'
+        )
+        ON CONFLICT ((LOWER(email))) DO UPDATE SET
+          firebase_uid = EXCLUDED.firebase_uid,
+          signup_country = EXCLUDED.signup_country
+      `;
+      // The flag is written by the audited function, never by an UPDATE on
+      // users: the is_staff guard trigger refuses a direct write from any role
+      // that is not a db_owner member, and the audit row is part of the
+      // contract. Re-seeding sets it true again and adds one more audit row.
+      const [flagged] = await sql<[{ user_id: string; is_staff: boolean }]>`
+        SELECT * FROM fn_set_staff(${STAFF_USER.EMAIL}, true, 'e2e-seed', 'e2e staff persona')
+      `;
+      if (!flagged?.is_staff) {
+        throw new Error(
+          `fn_set_staff did not flag ${STAFF_USER.EMAIL}: ${JSON.stringify(flagged)}`,
+        );
+      }
+    }
+
     console.log(`  ✓ Created user: ${TEST_USER.EMAIL} (id: ${testUser.id})`);
     console.log(
       `  ✓ Created user: ${STRANGER_USER.EMAIL} (id: ${stranger.id})`,
     );
+    if (STAFF_USER.FIREBASE_UID) {
+      console.log(
+        `  ✓ Created staff user: ${STAFF_USER.EMAIL} (is_staff via fn_set_staff)`,
+      );
+    }
     if (BAN_TARGET_USER.FIREBASE_UID) {
       console.log(`  ✓ Created user: ${BAN_TARGET_USER.EMAIL}`);
     }

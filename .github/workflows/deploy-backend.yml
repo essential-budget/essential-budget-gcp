@@ -99,7 +99,7 @@ jobs:
 
           # Check for backend-relevant changes
           # Includes: backend code, shared package, Dockerfile, env config, workflow config, lockfile
-          BACKEND_PATTERNS="^apps/backend/|^packages/shared/|^Dockerfile$|^backend\.env\.yaml$|^package\.json$|^bun\.lock$|^\.github/workflows/deploy-backend\.yml$"
+          BACKEND_PATTERNS="^apps/backend/|^packages/shared/|^packages/admin-shared/|^Dockerfile$|^backend\.env\.yaml$|^package\.json$|^bun\.lock$|^\.github/workflows/deploy-backend\.yml$"
 
           if echo "$CHANGED_FILES" | grep -qE "$BACKEND_PATTERNS"; then
             echo "Backend-related files changed - deploying"
@@ -607,7 +607,7 @@ jobs:
             --subnet default \
             --vpc-egress private-ranges-only \
             --env-vars-file backend.env.yaml \
-            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest,CRON_AUTH_TOKEN=CRON_AUTH_TOKEN:latest,PLAID_CLIENT_ID=PLAID_CLIENT_ID:latest,PLAID_SECRET=PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=RESEND_API_KEY:latest,SSE_PUBLISH_TOKEN=SSE_PUBLISH_TOKEN:latest \
+            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest,CRON_AUTH_TOKEN=CRON_AUTH_TOKEN:latest,PLAID_CLIENT_ID=PLAID_CLIENT_ID:latest,PLAID_SECRET=PLAID_SECRET:latest,PLAID_ENCRYPTION_KEY=PLAID_ENCRYPTION_KEY:latest,RESEND_API_KEY=RESEND_API_KEY:latest,SSE_PUBLISH_TOKEN=SSE_PUBLISH_TOKEN:latest,ADMIN_API_KEY=ADMIN_API_KEY:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 

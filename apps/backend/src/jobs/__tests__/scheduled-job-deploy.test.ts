@@ -60,12 +60,17 @@ function retiredNames(): string[] {
     .filter((line) => line.length > 0);
 }
 
-/** The text of the step that deploys the Cloud Run Jobs. */
-function jobDeployStep(): string {
-  const start = workflow.indexOf('- name: Deploy Scheduled Jobs');
+/** The text of one `- name:` step of the workflow (`text` defaults to the shipped file). */
+function workflowStep(name: string, text: string = workflow): string {
+  const start = text.indexOf(`- name: ${name}`);
   expect(start).toBeGreaterThan(-1);
-  const next = workflow.indexOf('\n      - name:', start + 1);
-  return workflow.slice(start, next === -1 ? undefined : next);
+  const next = text.indexOf('\n      - name:', start + 1);
+  return text.slice(start, next === -1 ? undefined : next);
+}
+
+/** The text of the step that deploys the Cloud Run Jobs. */
+function jobDeployStep(text: string = workflow): string {
+  return workflowStep('Deploy Scheduled Jobs', text);
 }
 
 /**
@@ -78,14 +83,42 @@ function jobDeployStep(): string {
  * comment above it explains why the secret matters. Falsification caught it;
  * the shape is the fix.
  */
-function jobSecretNames(): string[] {
-  const block = jobDeployStep().match(/for S in ([\s\S]*?); do/);
+function jobSecretNames(text: string = workflow): string[] {
+  const block = jobDeployStep(text).match(/for S in ([\s\S]*?); do/);
   if (!block)
     throw new Error('job secret list not found in deploy-backend.yml');
   return block[1]!
     .split(/[\s\\]+/)
     .map((token) => token.trim())
     .filter((token) => /^[A-Z][A-Z0-9_]*$/.test(token));
+}
+
+/**
+ * Secrets the HTTP service mounts that NO job may hold. A job process serves
+ * no HTTP request, so a key that only gates inbound requests has no reader in
+ * a job, and mounting it there only widens where the key lives (least
+ * privilege). Named one by one so the failure this contract exists for, the
+ * service adding a secret and the jobs forgetting it, still fires on any
+ * secret not named here.
+ */
+const SERVICE_ONLY_SECRETS: readonly string[] = [
+  // The staff API gate (`middleware/admin-key.ts`, support tickets A1): the
+  // admin app presents it as `X-Admin-Key`; only `requireAdminKey` reads it.
+  'ADMIN_API_KEY',
+];
+
+/** The secret NAMES the service deploy mounts (`NAME=NAME:latest`). */
+function serviceSecretNames(text: string = workflow): string[] {
+  const step = workflowStep('Deploy to Cloud Run (Production Mode)', text);
+  return [...step.matchAll(/([A-Z_]+)=\1:latest/g)].map((m) => m[1]!);
+}
+
+/** Service secrets the jobs neither mount nor are excused from mounting. */
+function missingJobSecrets(text: string = workflow): string[] {
+  const mounted = jobSecretNames(text);
+  return serviceSecretNames(text).filter(
+    (name) => !mounted.includes(name) && !SERVICE_ONLY_SECRETS.includes(name),
+  );
 }
 
 describe('scheduled job deploy contract', () => {
@@ -139,26 +172,33 @@ describe('scheduled job deploy contract', () => {
     expect(step).not.toContain('DATABASE_URL=postgresql://');
   });
 
-  it('passes every secret the service passes', () => {
+  it('passes every secret the service passes, except the ones named service-only', () => {
     // Read the service's own deploy rather than a copy of its list, so adding
     // a secret to the service and forgetting the jobs fails here.
-    const serviceStep = (() => {
-      const start = workflow.indexOf(
-        '- name: Deploy to Cloud Run (Production Mode)',
-      );
-      expect(start).toBeGreaterThan(-1);
-      const next = workflow.indexOf('\n      - name:', start + 1);
-      return workflow.slice(start, next === -1 ? undefined : next);
-    })();
+    expect(serviceSecretNames().length).toBeGreaterThan(0);
+    expect(missingJobSecrets()).toEqual([]);
+  });
 
-    const serviceSecrets = [
-      ...serviceStep.matchAll(/([A-Z_]+)=\1:latest/g),
-    ].map((m) => m[1]!);
-    expect(serviceSecrets.length).toBeGreaterThan(0);
+  it('still fails on a service secret the jobs forget that is not named service-only', () => {
+    // The must-fail for the exemption above: a scratch secret appended to the
+    // service list, and nothing else changed, is reported missing.
+    const anchor = 'SSE_PUBLISH_TOKEN=SSE_PUBLISH_TOKEN:latest';
+    expect(workflow).toContain(anchor);
+    const mutated = workflow.replace(
+      anchor,
+      `${anchor},SCRATCH_ONLY_KEY=SCRATCH_ONLY_KEY:latest`,
+    );
+    expect(missingJobSecrets(mutated)).toEqual(['SCRATCH_ONLY_KEY']);
+  });
 
+  it('never mounts a service-only secret on the jobs', () => {
+    // The other direction of the exemption: the staff-API key has no reader
+    // in a job, so a job holding it is a wider blast radius for nothing.
     const mounted = jobSecretNames();
-    const missing = serviceSecrets.filter((name) => !mounted.includes(name));
-    expect(missing).toEqual([]);
+    for (const name of SERVICE_ONLY_SECRETS) {
+      expect(serviceSecretNames()).toContain(name);
+      expect(mounted).not.toContain(name);
+    }
   });
 
   it('passes the secrets the job code actually reads', () => {

@@ -28,6 +28,8 @@ export { PublishedItemSetRepository } from './published-item-set.repository';
 export { ProductMappingRepository } from './product-mapping.repository';
 export { ReceiptSyncRuleRepository } from './receipt-sync-rule.repository';
 export { FrontendErrorRepository } from './frontend-error.repository';
+export { SupportRepository } from './support.repository';
+export { SupportContextRepository } from './support-context.repository';
 export { BaseRepository } from './base.repository';
 
 // Export factory functions (REQUIRED - use these for request isolation)
@@ -56,3 +58,5 @@ export { createProductMappingRepository } from './product-mapping.repository';
 export { createReceiptSyncRuleRepository } from './receipt-sync-rule.repository';
 export { createReceiptShareSettingsRepository } from './receipt-share-settings.repository';
 export { createFrontendErrorRepository } from './frontend-error.repository';
+export { createSupportRepository } from './support.repository';
+export { createSupportContextRepository } from './support-context.repository';

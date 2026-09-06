@@ -15,6 +15,9 @@ export * from './plaid';
 // Frontend error wire contract (POST body, GET row, list response)
 export * from './frontend-error.schema';
 
+// Support tickets, the user side (staff shapes: @my-eb-app/admin-shared)
+export * from './support';
+
 // Database user schema (normalized database version - different from frontend User type)
 export const dbUserSchema = z.object({
   id: z.uuid(),

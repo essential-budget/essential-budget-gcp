@@ -22,10 +22,28 @@ security/
 
 `admin-no-deploy.test.ts` and `app-dependency-direction.test.ts` run from
 the root `test:harness` script (the loop gate's G2 leg and CI's unit-tests
-job). They fail when a workflow file names `apps/admin` or
-`@my-eb-app/admin`, when `apps/admin/Dockerfile` or a `deploy*` script
+job). They fail when a workflow file names `apps/admin` or the package
+`@my-eb-app/admin` (matched where the name ends, so the staff-side schema
+package `@my-eb-app/admin-shared`, which the backend image and CI build, is
+not a hit while `@my-eb-app/admin`, quoted or as the `@my-eb-app/admin*`
+glob, is), when `apps/admin/Dockerfile` or a `deploy*` script
 appears, or when a source file under `apps/mobile/src` or `apps/admin/src`
 imports across the boundary (by package name or by relative path, resolved).
+`app-dependency-direction.test.ts` also carries the support-desk half of the
+wire (requirement R5 of the support tickets A1 milestone): it fails when
+`apps/mobile/package.json` names `@my-eb-app/admin-shared`, when any text
+file under `apps/mobile/src` mentions `is_staff`, `isStaff`, `/api/admin/`
+or `admin-shared` (a content scan through `findForbiddenContent`, not only
+imports: a fetch URL or a field name never shows in an import specifier),
+or when any file under `packages/shared/src` mentions `is_staff` or a quoted
+`internal` within 200 characters of `visibility` (the staff message shape;
+matched across lines, so a multi-line `z.enum([...])` is still a hit, and
+case-insensitively, so the package's own `VisibilitySchema` /
+`MESSAGE_VISIBILITY` naming is a hit too; `'INTERNAL_ERROR'` is not, because
+the quote has to sit on both sides of the word).
+Staff-only shapes belong in `packages/admin-shared`, which mobile never
+depends on. Substring matching is deliberate: the SQL string `is_staff`
+inside a template literal is a hit, and so is the word in a comment.
 A listing they cannot read, or one that is empty, is a failure, not a pass.
 The rules live in `app-boundaries.ts` as pure functions so each test feeds a
 synthetic offending file through them and proves they still bite.
@@ -34,7 +52,14 @@ synthetic offending file through them and proves they still bite.
 while `apps/admin` is absent, runs the admin suite once it exists, and
 fails when that suite fails. The script filters by a package-name glob for
 that reason: turbo treats an exact `--filter` that matches no package as an
-error, and a glob that matches nothing as "0 packages, exit 0".
+error, and a glob that matches nothing as "0 packages, exit 0". That glob
+(`@my-eb-app/admin*`) also selects `packages/admin-shared`, and the CI
+"Admin unit tests" step is the only place that package's suite runs, so
+the same test dry-runs the literal `test:admin` and `dev:admin` scripts on
+the live tree (`--dry=json`) and fails unless turbo lists
+`@my-eb-app/admin-shared#test` (and `#build`, `#dev`); a self-check shows
+the exact admin name on a tree that holds both packages exits 0 and omits
+admin-shared, the silent drop the live assertion exists to catch.
 
 ## Secrets Management
 
@@ -173,12 +198,13 @@ bun scripts/security/sql-security-scanner.ts --dynamic apps/backend/src/routes
 
 ### Table Security Models
 
-| Model           | Tables                                                | Requirement                       |
-| --------------- | ----------------------------------------------------- | --------------------------------- |
-| Budget-scoped   | `items`, `accounts`, `categories`, `history`, etc.    | `WHERE budget_id = ${budgetId}`   |
-| User-scoped     | `notifications`, `subscriptions`, `ai_sessions`, etc. | `WHERE user_id = ${userId}`       |
-| Owned-or-public | `user_themes`, `icon_sets`                            | Owner check OR `is_public = true` |
-| Inherited       | `schedules`, `ai_messages`, `icon_set_items`          | Parent FK must be validated       |
+| Model           | Tables                                                | Requirement                                                                                                          |
+| --------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Budget-scoped   | `items`, `accounts`, `categories`, `history`, etc.    | `WHERE budget_id = ${budgetId}`                                                                                      |
+| User-scoped     | `notifications`, `subscriptions`, `ai_sessions`, etc. | `WHERE user_id = ${userId}`                                                                                          |
+| Parent-scoped   | `support_messages`, `support_ticket_events`           | Join `support_tickets` and filter its `user_id`, or `EXISTS (SELECT 1 FROM support_tickets ... user_id = ${userId})` |
+| Owned-or-public | `user_themes`, `icon_sets`                            | Owner check OR `is_public = true`                                                                                    |
+| Inherited       | `schedules`, `ai_messages`, `icon_set_items`          | Parent FK must be validated                                                                                          |
 
 ### Dynamic Mode (`--dynamic`)
 

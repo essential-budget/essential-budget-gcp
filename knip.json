@@ -31,6 +31,10 @@
     "packages/shared": {
       "entry": ["src/index.ts"],
       "project": ["src/**/*.{ts,tsx}!"]
+    },
+    "packages/admin-shared": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.{ts,tsx}!"]
     }
   },
   "ignore": [

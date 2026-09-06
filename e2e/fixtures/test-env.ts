@@ -17,6 +17,14 @@ export const E2E_CRON_AUTH_TOKEN =
   process.env.CRON_AUTH_TOKEN || 'e2e-cron-auth-token';
 
 /**
+ * The staff API's server-to-server key (`X-Admin-Key`, checked by
+ * `requireAdminKey` before any token work on `/api/admin/support/*`). The
+ * backend reads it as `ADMIN_API_KEY`; the R16 security spec sends it. As
+ * arbitrary as the two above: it only has to match between the two processes.
+ */
+export const E2E_ADMIN_API_KEY = process.env.ADMIN_API_KEY || 'e2e-admin-key'; // pragma: allowlist secret
+
+/**
  * Port the e2e backend listens on, and the URL specs use to reach it directly.
  *
  * 3100, NOT 3000. The e2e stack used to share port 3000 with ordinary local

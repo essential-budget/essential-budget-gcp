@@ -176,6 +176,30 @@ let CONFIG = {
     'flagged_budgets',
     // Attestations (when user_id is set)
     'attestations',
+    // Support desk (migration 148). Tickets and attachments carry user_id;
+    // messages and events are scoped through their ticket (see
+    // parentScopedTables). Staff-side statements are suppressed one by one
+    // with a justified row-security-ignore comment (slice plan decision 8).
+    'support_tickets',
+    'support_attachments',
+    'support_messages',
+    'support_ticket_events',
+  ]),
+
+  /**
+   * User-scoped tables that have NO user_id column of their own: ownership
+   * is the parent row's. A statement on one of these passes the user-id rule
+   * when it scopes through the parent, either by joining the parent and
+   * filtering the parent's user_id, or with an EXISTS subquery on the parent
+   * that filters user_id (the spec §6 shape:
+   * `EXISTS (SELECT 1 FROM support_tickets t WHERE t.id = m.ticket_id AND
+   * t.user_id = ${pgUserId})`). Without this the only way to write a correct
+   * read of a child table would be to suppress the finding, which is the
+   * escape hatch this list exists to avoid.
+   */
+  parentScopedTables: new Map<string, { parent: string }>([
+    ['support_messages', { parent: 'support_tickets' }],
+    ['support_ticket_events', { parent: 'support_tickets' }],
   ]),
 
   /** Tables requiring budget_access JOIN for authorization */
@@ -451,6 +475,17 @@ function aliasOf(node: any): string | null {
   return null;
 }
 
+/** The join kind of a `from[]` entry: FROM-list, inner, or an outer join. */
+function joinKindOf(fromEntry: any): TableReference['joinType'] {
+  const kind: string | undefined = fromEntry?.join?.type;
+  if (!kind) return 'FROM';
+  const upper = kind.toUpperCase();
+  if (upper.startsWith('LEFT')) return 'LEFT_JOIN';
+  if (upper.startsWith('RIGHT') || upper.startsWith('FULL'))
+    return 'RIGHT_JOIN';
+  return 'JOIN';
+}
+
 /**
  * Extract all table references from SQL AST with alias resolution
  */
@@ -472,9 +507,12 @@ function extractTableReferences(statements: Statement[]): TableReference[] {
       }
     }
 
-    // Traverse common AST properties
+    // Traverse common AST properties. pgsql-ast-parser puts every joined
+    // table in `from[]` with a `join: { type, on }` property, so the join
+    // kind is read there: an outer join's ON predicate does not restrict the
+    // other side's rows and must not be credited as one (code review F4c).
     if (Array.isArray(node.from)) {
-      node.from.forEach((n: any) => visit(n, 'FROM'));
+      node.from.forEach((n: any) => visit(n, joinKindOf(n)));
     }
     if (Array.isArray(node.join)) {
       node.join.forEach((n: any) => {
@@ -624,6 +662,56 @@ function hasColumnFilter(
 }
 
 /**
+ * Whether a statement on a child table (CONFIG.parentScopedTables) scopes its
+ * rows through `parent`: the parent is joined in this statement and filtered
+ * on user_id, or an EXISTS subquery on the parent filters user_id. The AST
+ * walk never descends into subqueries (the tables inside an EXISTS are
+ * neither checked nor credited), so the EXISTS form is matched on the query
+ * text, the same way `hasExistsBudgetAccessCheck` matches budget_access.
+ */
+function scopedThroughParent(
+  stmt: any,
+  sqlText: string,
+  parent: string,
+  tables: TableReference[],
+): boolean {
+  // A joined parent counts only when the join restricts the child's rows:
+  // an inner join or the FROM list. A LEFT/RIGHT JOIN's ON predicate nulls the
+  // parent's columns and returns every child row (code review F4c).
+  const joinedParentFiltered = tables
+    .filter(
+      (t) =>
+        t.tableName === parent &&
+        (t.joinType === undefined ||
+          t.joinType === 'FROM' ||
+          t.joinType === 'JOIN'),
+    )
+    .some((p) =>
+      filtersOn(stmt, 'user_id', p, new Set([p.alias, p.tableName])),
+    );
+  if (joinedParentFiltered) return true;
+
+  // The EXISTS form is matched on the text with comments removed (the
+  // `hasExistsBudgetAccessCheck` precedent) and the `user_id =` must sit
+  // INSIDE that subquery's parentheses (one nested level allowed), not
+  // anywhere later in the statement (code review F4a, F4b).
+  const existsOnParent = new RegExp(
+    `EXISTS\\s*\\(\\s*SELECT\\s+1\\s+FROM\\s+${parent}\\b((?:[^()]|\\([^()]*\\))*)\\)`,
+    'gis',
+  );
+  const text = stripSqlComments(sqlText);
+  for (const match of text.matchAll(existsOnParent)) {
+    if (/\buser_id\s*=/i.test(match[1] ?? '')) return true;
+  }
+  return false;
+}
+
+/** SQL with line (`--`) and block comments removed, for text-level pattern checks. */
+function stripSqlComments(sql: string): string {
+  return sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/**
  * Check if query has a JOIN with budget_access or public_budget_users table.
  * Both are valid RLS verification patterns:
  * - budget_access: for shared budgets (owner/editor/viewer)
@@ -644,10 +732,7 @@ function hasBudgetAccessJoin(tables: TableReference[]): boolean {
  * Also handles SQL comments between EXISTS and SELECT.
  */
 function hasExistsBudgetAccessCheck(sql: string): boolean {
-  // Remove SQL comments to simplify pattern matching
-  const sqlNoComments = sql
-    .replace(/--[^\n]*/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const sqlNoComments = stripSqlComments(sql);
   // Match EXISTS subquery with budget_access that checks shared_with_user_id
   const budgetAccessPattern =
     /EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+budget_access\b.*?\bshared_with_user_id\s*=/is;
@@ -1018,16 +1103,26 @@ function checkRowLevelSecurity(
         const hasIdFilter =
           tableName === 'users' && filtersOn(stmt, 'id', table, aliasSet);
 
-        if (!hasUserFilter && !hasIdFilter) {
+        // A child table without user_id is scoped through its parent
+        const parent = CONFIG.parentScopedTables.get(tableName)?.parent;
+        const hasParentFilter =
+          parent !== undefined &&
+          scopedThroughParent(stmt, query.sql, parent, tables);
+
+        if (!hasUserFilter && !hasIdFilter && !hasParentFilter) {
           addVulnerability(ctx, {
             line: query.line,
             column: query.column,
             severity: 'HIGH',
             category: 'RLS_BYPASS',
             rule: 'require-user-id',
-            message: `Table '${tableName}' missing user_id filter`,
+            message: parent
+              ? `Table '${tableName}' missing user_id filter (scoped through '${parent}')`
+              : `Table '${tableName}' missing user_id filter`,
             code: query.rawCode,
-            recommendation: 'Add WHERE user_id = ${userId}',
+            recommendation: parent
+              ? `JOIN ${parent} and filter its user_id = \${userId}, or add EXISTS (SELECT 1 FROM ${parent} ... user_id = \${userId})`
+              : 'Add WHERE user_id = ${userId}',
           });
         }
       }

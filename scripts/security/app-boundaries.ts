@@ -6,7 +6,12 @@
  *      no Dockerfile, and its package.json has no `deploy*` script
  *      (admin-no-deploy.test.ts, requirement R3).
  *   2. The product apps and the admin app never import each other
- *      (app-dependency-direction.test.ts, requirement R4).
+ *      (app-dependency-direction.test.ts, requirement R4), and the staff-only
+ *      shapes stay out of the product: `apps/mobile/src` never mentions
+ *      `is_staff`, `isStaff`, `/api/admin/` or `admin-shared`, and
+ *      `packages/shared/src` never carries `is_staff` or an `internal`
+ *      message visibility (support tickets A1, requirement R5;
+ *      `findForbiddenContent`).
  *   3. The root commands `docs/admin/admin-app.md` tells the operator to run
  *      exist and do what the doc says (admin-no-deploy.test.ts, requirement
  *      R14; `findUnresolvedRootCommands`).
@@ -67,28 +72,58 @@ function lineOf(content: string, index: number): number {
 }
 
 /**
- * Every file in `files` whose content contains one of `patterns` (plain
- * substrings, case-sensitive), one hit per (file, line, pattern).
+ * What `findForbiddenContent` looks for: a plain substring (case-sensitive,
+ * matched line by line) or a RegExp (its own flags kept, e.g. `i`; matched
+ * against the WHOLE file, so a
+ * shape that spans lines - `visibility: z.enum([\n  'public',\n  'internal',\n])`
+ * - is still one hit).
  */
-export function findWorkflowMentions(
+export type ContentPattern = string | RegExp;
+
+function withGlobalFlag(re: RegExp): RegExp {
+  return re.flags.includes('g') ? re : new RegExp(re.source, `${re.flags}g`);
+}
+
+/**
+ * Every file in `files` whose content carries one of `patterns`: one hit per
+ * (file, line, pattern) for a substring, one per match for a RegExp. Plain
+ * text, not tokens: the SQL string `is_staff` inside a template literal and
+ * the word in a comment are hits too, which is the safe direction for a
+ * tripwire (a false red is visible; a false green is not).
+ */
+export function findForbiddenContent(
   files: FileEntry[],
-  patterns: string[],
+  patterns: ContentPattern[],
 ): Hit[] {
   const hits: Hit[] = [];
   for (const file of files) {
+    const fileHits: Hit[] = [];
     const lines = file.content.split('\n');
-    lines.forEach((text, i) => {
-      for (const pattern of patterns) {
-        if (text.includes(pattern)) {
-          hits.push({
-            path: file.path,
-            line: i + 1,
-            match: pattern,
-            reason: `mentions ${pattern}`,
-          });
-        }
+    for (const pattern of patterns) {
+      if (typeof pattern === 'string') {
+        lines.forEach((text, i) => {
+          if (text.includes(pattern)) {
+            fileHits.push({
+              path: file.path,
+              line: i + 1,
+              match: pattern,
+              reason: `mentions ${pattern}`,
+            });
+          }
+        });
+        continue;
       }
-    });
+      for (const m of file.content.matchAll(withGlobalFlag(pattern))) {
+        fileHits.push({
+          path: file.path,
+          line: lineOf(file.content, m.index ?? 0),
+          match: m[0],
+          reason: `matches ${pattern}`,
+        });
+      }
+    }
+    // Reported in file order (line, then pattern order), as a reader scans.
+    hits.push(...fileHits.sort((a, b) => a.line - b.line));
   }
   return hits;
 }
