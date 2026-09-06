@@ -22,6 +22,7 @@ import {
   STRANGER_USER,
   BAN_TARGET_USER,
   SHARE_TOGGLE_USER,
+  STAFF_USER,
   PRIMARY_AUTH_FILE,
   STRANGER_AUTH_FILE,
   TEST_BUDGET_ID,
@@ -320,12 +321,18 @@ setup('setup infrastructure', async () => {
     SHARE_TOGGLE_USER.PASSWORD,
     SHARE_TOGGLE_USER.DISPLAY_NAME,
   );
+  const staffFirebaseUid = await createFirebaseUser(
+    STAFF_USER.EMAIL,
+    STAFF_USER.PASSWORD,
+    STAFF_USER.DISPLAY_NAME,
+  );
 
   if (
     !testUserFirebaseUid ||
     !strangerUserFirebaseUid ||
     !banTargetFirebaseUid ||
-    !shareToggleFirebaseUid
+    !shareToggleFirebaseUid ||
+    !staffFirebaseUid
   ) {
     throw new Error('Failed to create Firebase users');
   }
@@ -334,7 +341,7 @@ setup('setup infrastructure', async () => {
   // 5. Seed test data with Firebase UIDs from emulator
   console.log('[5/6] Seeding test data...');
   execSync(
-    `DATABASE_URL=${E2E_DATABASE_URL} E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} E2E_BAN_TARGET_FIREBASE_UID=${banTargetFirebaseUid} E2E_SHARE_TOGGLE_FIREBASE_UID=${shareToggleFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
+    `DATABASE_URL=${E2E_DATABASE_URL} E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} E2E_BAN_TARGET_FIREBASE_UID=${banTargetFirebaseUid} E2E_SHARE_TOGGLE_FIREBASE_UID=${shareToggleFirebaseUid} E2E_STAFF_FIREBASE_UID=${staffFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
     {
       cwd: PROJECT_ROOT,
       stdio: 'inherit',

@@ -13,6 +13,7 @@ import { resolve } from 'path';
 import {
   E2E_SYS_CHECK_API_KEY,
   E2E_CRON_AUTH_TOKEN,
+  E2E_ADMIN_API_KEY,
   E2E_BACKEND_PORT,
   E2E_BACKEND_URL,
   E2E_DATABASE_URL,
@@ -44,6 +45,11 @@ const BACKEND_ENV = {
   // values locally; specs import the same constants from fixtures/test-env.ts.
   SYS_CHECK_API_KEY: E2E_SYS_CHECK_API_KEY,
   CRON_AUTH_TOKEN: E2E_CRON_AUTH_TOKEN,
+  // The staff API's second factor (support tickets A1, S4): `requireAdminKey`
+  // fails closed on an unset value, so without this every
+  // /api/admin/support route would answer 401 and the R16 security spec
+  // could prove nothing about the chain behind the key.
+  ADMIN_API_KEY: E2E_ADMIN_API_KEY,
   // Community-prices contributor salt (required; no fallback). Arbitrary fixed
   // value for e2e - the pool data is seeded + thrown away each run.
   RECEIPT_CONTRIBUTOR_KEY_SECRET: E2E_CONTRIBUTOR_KEY_SECRET,

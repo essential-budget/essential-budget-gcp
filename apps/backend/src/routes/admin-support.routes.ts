@@ -288,6 +288,13 @@ adminSupportApp.use('*', requireAuth);
 adminSupportApp.use('*', requireStaff);
 registerAdminSupportRoutes(adminSupportApp, REAL_ADMIN_SUPPORT_ROUTE_DEPS);
 
+/**
+ * The prefix of the one stdout line `src/scripts/print-staff-routes.ts`
+ * prints the list on. The e2e spec (which cannot import this module) carries
+ * the same literal; the script's unit test holds the script to this constant.
+ */
+export const STAFF_ROUTES_MARKER = 'staff-routes: ';
+
 /** One concrete staff route: an HTTP method and a router-relative path. */
 export interface StaffRoute {
   method: string;

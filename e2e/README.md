@@ -62,10 +62,11 @@ WebKit and mobile-safari are the usual sources of browser-specific drift
 ## Environment variables
 
 The backend webServer gets its env from `BACKEND_ENV` in
-`playwright.config.ts`. Two privileged-endpoint credentials are injected
+`playwright.config.ts`. Three privileged-endpoint credentials are injected
 automatically with arbitrary local-only defaults:
 
 - `SYS_CHECK_API_KEY` - admin endpoints (`/api/admin/users/*` ban flow)
+- `ADMIN_API_KEY` - the support desk's staff API (`/api/admin/support/*`), the `X-Admin-Key` second factor in front of the token and the `is_staff` check. `tests/security/staff-routes.spec.ts` proves the chain on every route the staff router registers, reading that list from `apps/backend/src/scripts/print-staff-routes.ts` through `runBackendScript` in `e2e/utils/backend-script.ts` (the same child-process runner `scheduled-jobs.ts` uses). The staff persona is `STAFF_USER`, flagged by the seed script with `fn_set_staff`.
 - `CRON_AUTH_TOKEN` - the one remaining `/cron` endpoint, `register-app-version`. Scheduled jobs no longer have HTTP routes (D-022); a spec that needs one to have run calls `runScheduledJob` in `e2e/utils/scheduled-jobs.ts`, which runs the same entrypoint the deployed Cloud Run Job runs.
 
 Specs that exercise those endpoints import the same values from

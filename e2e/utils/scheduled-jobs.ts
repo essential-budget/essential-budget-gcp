@@ -15,35 +15,11 @@
  * real job wiring rather than a route that no longer exists, and a job broken in
  * production is a job broken here.
  *
- * The environment is passed explicitly rather than inherited, and the values come
- * from `fixtures/test-env.ts`, the one module the playwright config also reads.
- * A job reading an ambient `DATABASE_URL` would quietly operate on the
- * developer's dev database instead of the e2e one.
+ * The child process, its explicit environment and the error surfacing live in
+ * `backend-script.ts`, shared with the staff-routes security spec.
  */
 
-import { execFile } from 'child_process';
-import { promisify } from 'util';
-import { resolve } from 'path';
-import {
-  E2E_DATABASE_URL,
-  E2E_CONTRIBUTOR_KEY_SECRET,
-  E2E_RECEIPT_STORAGE_DIR,
-} from '../fixtures/test-env';
-
-const execFileAsync = promisify(execFile);
-
-const BACKEND_DIR = resolve(__dirname, '..', '..', 'apps', 'backend');
-
-/** The slice of the backend env a job needs, from the one place that defines it. */
-const JOB_ENV: Record<string, string> = {
-  DATABASE_URL: E2E_DATABASE_URL,
-  REDIS_URL: 'redis://localhost:6379',
-  NODE_ENV: 'test',
-  FIREBASE_PROJECT_ID: 'your-firebase-app',
-  GOOGLE_CLOUD_PROJECT: 'your-firebase-app',
-  RECEIPT_CONTRIBUTOR_KEY_SECRET: E2E_CONTRIBUTOR_KEY_SECRET,
-  RECEIPT_STORAGE_DIR: E2E_RECEIPT_STORAGE_DIR,
-};
+import { runBackendScript } from './backend-script';
 
 /**
  * Run one scheduled job by its registry name and resolve when it has finished.
@@ -54,25 +30,11 @@ const JOB_ENV: Record<string, string> = {
  * what went wrong.
  */
 export async function runScheduledJob(jobName: string): Promise<string> {
-  try {
-    const { stdout } = await execFileAsync(
-      'bun',
-      ['run', 'src/scripts/run-scheduled-job.ts', jobName],
-      {
-        cwd: BACKEND_DIR,
-        env: { ...process.env, ...JOB_ENV },
-        timeout: 120_000,
-      },
-    );
-    return stdout;
-  } catch (error) {
-    const e = error as { stdout?: string; stderr?: string; message?: string };
-    throw new Error(
-      `Scheduled job "${jobName}" failed.\n` +
-        `stdout: ${e.stdout ?? ''}\n` +
-        `stderr: ${e.stderr ?? e.message ?? ''}`,
-    );
-  }
+  return runBackendScript(
+    'src/scripts/run-scheduled-job.ts',
+    [jobName],
+    `Scheduled job "${jobName}"`,
+  );
 }
 
 /**
