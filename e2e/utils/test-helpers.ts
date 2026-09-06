@@ -739,7 +739,7 @@ export async function undoHistoryItem(
 export async function clickSaveAndWaitForResponse(
   page: Page,
   modal: Locator,
-  entityType: 'budget' | 'account' | 'categor' | 'flow',
+  entityType: 'budget' | 'account' | 'categor' | 'flow' | 'support',
   timeout = 10000,
 ): Promise<void> {
   const saveButton = modal.getByRole('button', { name: 'Save', exact: true });
