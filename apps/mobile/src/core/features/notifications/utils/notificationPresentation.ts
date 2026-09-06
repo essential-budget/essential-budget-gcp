@@ -45,8 +45,10 @@ import type {
   BillDueDigestData,
   ReceiptPriceLowData,
   ReceiptRecapAnnualData,
+  SupportReplyData,
 } from '@my-eb-app/shared/schemas';
 import { NumberUtils } from '@/core/utils/NumberUtils';
+import { ROUTES, supportTicketPath } from '@/core/features/app/Routes';
 
 // Re-exported so callers can render the shared "time ago" clock glyph without
 // reaching back into ionicons directly.
@@ -423,4 +425,29 @@ export function parseTimestamp(timestamp: string | undefined | null): Date {
     return parseISO(timestamp);
   }
   return parseISO(`${timestamp}Z`);
+}
+
+/**
+ * Where a notification points, when it points at something of its own
+ * (support modal A2, R11 / S9).
+ *
+ * `null` means "this type has no destination of its own": the View action
+ * falls back to the notifications list and the row stays a plain read
+ * toggle, which is every type's behaviour except `support_reply`. A
+ * `support_reply` row whose payload lost its ticket id still points
+ * somewhere useful (the caller's own messages) rather than nowhere.
+ */
+export function notificationDeepLink(
+  notification: Notification,
+): string | null {
+  if (notification.type !== 'support_reply') return null;
+  const { ticketId } = notification.data as Partial<SupportReplyData>;
+  return typeof ticketId === 'string' && ticketId.length > 0
+    ? supportTicketPath(ticketId)
+    : ROUTES.USER_SUPPORT;
+}
+
+/** The destination of a notification's View action, per type (R11). */
+export function notificationDestination(notification: Notification): string {
+  return notificationDeepLink(notification) ?? ROUTES.USER_NOTIFICATIONS;
 }

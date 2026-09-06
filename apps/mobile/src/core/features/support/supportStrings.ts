@@ -62,6 +62,8 @@ export const SUPPORT_STRINGS = {
 
   /** The thread page (R10). */
   thread: {
+    /** The header control that returns where the reader came from (S2). */
+    back: 'Back',
     you: 'You',
     staff: 'Support',
     composerPlaceholder: 'Write a reply',

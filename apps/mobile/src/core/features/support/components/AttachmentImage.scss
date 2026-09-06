@@ -1,0 +1,21 @@
+// One screenshot in a support thread (support modal A2, R10).
+.support-attachment-image {
+  display: block;
+  max-width: 220px;
+  max-height: 220px;
+  border-radius: 8px;
+  object-fit: cover;
+
+  &__pending {
+    width: 120px;
+    height: 90px;
+    border-radius: 8px;
+    background: var(--ion-color-light);
+  }
+
+  &__failed {
+    display: block;
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+}

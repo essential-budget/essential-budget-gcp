@@ -12,15 +12,18 @@ import { useState } from 'react';
 import { Icon } from '@/core/components/Icon';
 import LegalText from '@/core/components/LegalText';
 import type { Notification } from '@my-eb-app/shared/schemas';
+import { useNavigation } from '@/core/hooks/useNavigation';
 import {
   formatTimeAgo,
   getNotificationIcon,
   getNotificationTitle,
   getNotificationDescription,
   getDigestBills,
+  notificationDeepLink,
   parseTimestamp,
   timeAgoIcon,
 } from '../utils/notificationPresentation';
+import { useNotifications } from '../contexts/NotificationContext';
 import NotificationBillBreakdown from './NotificationBillBreakdown';
 import NotificationActions, {
   hasNotificationActions,
@@ -51,14 +54,26 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
   onMarkAsRead,
 }) => {
   const [showBills, setShowBills] = useState(false);
+  const { navigate } = useNavigation();
+  const { closePanel } = useNotifications();
   const isRead = !!notification.readAt;
   const isBillDigest = notification.type === 'bill_due_digest';
   const digestBills = getDigestBills(notification);
   const hasActions = hasNotificationActions(notification);
 
+  // A type with a destination of its own (today: a support reply) opens it
+  // on tap; every other row stays the read toggle it has always been. The
+  // bell panel is a modal over the app, so it closes before the navigation
+  // or the destination would render underneath it (R11 / S9).
+  const deepLink = notificationDeepLink(notification);
+
   const handleClick = () => {
     if (!isRead) {
       onMarkAsRead(notification.id);
+    }
+    if (deepLink) {
+      closePanel();
+      navigate(deepLink);
     }
   };
 
