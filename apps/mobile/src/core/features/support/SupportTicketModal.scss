@@ -1,0 +1,26 @@
+// The "Send a message" form (support modal A2, R4 to R7).
+.support-ticket-modal {
+  &__content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__field-label {
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--ion-color-medium);
+  }
+
+  &__disclosure,
+  &__reply {
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+
+  &__facts {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--ion-color-medium);
+  }
+}

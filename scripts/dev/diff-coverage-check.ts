@@ -546,7 +546,14 @@ export function isDeclarativeRouteShellLine(line: string): boolean {
 
   // JSX route-registration element lines (open tags, the standard attributes, the
   // render-prop opener, a self-closing page element, and the bare wrapper tags).
-  if (/^<(Route|Redirect|Switch|Suspense|IonRouterOutlet|IonTabs)\b/.test(t))
+  // `PrivateRoute` / `PublicRoute` are this repo's own auth-guard wrappers around
+  // `<Route>` (core/route-guards/); they are registered with the same branch-free
+  // attributes, and their own logic lives in their own coverage-gated file.
+  if (
+    /^<(Route|PrivateRoute|PublicRoute|Redirect|Switch|Suspense|IonRouterOutlet|IonTabs)\b/.test(
+      t,
+    )
+  )
     return true;
   if (
     /^(exact|path=|from=|to=|component=|fallback=|render=|key=|slot=)/.test(t)

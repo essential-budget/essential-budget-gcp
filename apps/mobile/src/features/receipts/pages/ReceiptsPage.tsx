@@ -125,6 +125,8 @@ import TaxReportModal from '../components/TaxReportModal';
 import ReceiptsFilterModal from '../components/ReceiptsFilterModal';
 import ScanReceiptMenu from '../components/ScanReceiptMenu';
 import ReceiptScanBenefits from '../components/ReceiptScanBenefits';
+import { useSupportModal } from '@/core/features/support/SupportModalContext';
+import { SUPPORT_STRINGS } from '@/core/features/support/supportStrings';
 import ReceiptBudgetSyncButton from '../components/ReceiptBudgetSyncButton';
 import ReceiptSyncPanel from '../components/ReceiptSyncPanel';
 import { useReceiptBudgetSync } from '../hooks/useReceiptBudgetSync';
@@ -192,6 +194,9 @@ const ReceiptsPage: React.FC = () => {
   // All receipt toasts go through the central utility so they appear at the top,
   // by the logo, with a close button - not the bottom default of a raw IonToast.
   const { present } = useAppToast();
+  // R8: null unless the `support` flag is on, which is what hides the toast's
+  // Report button for everyone else.
+  const support = useSupportModal();
   // Label the header chip "Receipts" (overrides the budget name) so the page
   // names itself, like the app's other sections.
   const { setConfig } = useAppHeaderConfig();
@@ -458,10 +463,30 @@ const ReceiptsPage: React.FC = () => {
       ) {
         presentScanCapPaywall();
       } else {
-        present({ message: error.message, duration: 6000 });
+        // R8: a scan that failed is the moment a user wants to tell us. The
+        // second button opens the support modal preset to a bug report about
+        // this page; it is absent unless the `support` flag is on for them
+        // (useSupportModal answers null otherwise).
+        present({
+          message: error.message,
+          duration: 6000,
+          ...(support
+            ? {
+                buttons: [
+                  {
+                    text: SUPPORT_STRINGS.reportButton,
+                    // No `route`: the provider fills in the path the user is
+                    // actually on, which is the originating route R8 asks for
+                    // (the receipts route is a template, not a path).
+                    handler: () => support.open({ category: 'bug' }),
+                  },
+                ],
+              }
+            : {}),
+        });
       }
     },
-    [quota, present, presentScanCapPaywall],
+    [quota, present, presentScanCapPaywall, support],
   );
 
   // After a successful scan, ask an undecided user to make their one-time

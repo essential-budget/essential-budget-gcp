@@ -435,6 +435,42 @@ describe('isDeclarativeRouteShellLine', () => {
     expect(isDeclarativeRouteShellLine('        ),')).toBe(true);
   });
 
+  it("accepts the app router's auth-guarded route registrations", () => {
+    // App.tsx registers every signed-in page through PrivateRoute, the repo's
+    // own guard around <Route> (core/route-guards/PrivateRoute.tsx, which is
+    // itself coverage-gated). Its registrations are the same branch-free
+    // wiring as a plain <Route>, so a slice that only adds a route to the
+    // shell is not failed for "no test loaded App.tsx".
+    const wiring = [
+      '          <PrivateRoute',
+      '            exact',
+      '            path={ROUTES.USER_SUPPORT}',
+      '            render={() => (',
+      '              <SupportRouteGate>',
+      '                <Suspense fallback={<DelayedSpinner delay={0} />}>',
+      '                  <AppHeaderProvider>',
+      '                    <SupportPage />',
+      '                  </AppHeaderProvider>',
+      '                </Suspense>',
+      '              </SupportRouteGate>',
+      '            )}',
+      '          />',
+    ];
+    for (const line of wiring) {
+      expect(isDeclarativeRouteShellLine(line)).toBe(true);
+    }
+    // The guard's own logic is never exempt: a decision inside PrivateRoute (or
+    // any component) still has to be tested.
+    expect(
+      isDeclarativeRouteShellLine(
+        '  if (state === "off") return <Redirect />;',
+      ),
+    ).toBe(false);
+    expect(
+      isDeclarativeRouteShellLine('        <PrivateRouteThing value={x} />'),
+    ).toBe(false);
+  });
+
   it('accepts a bare PascalCase opener (provider / router composition), not one with attributes', () => {
     expect(
       isDeclarativeRouteShellLine('          <DiscardDialogProvider>'),

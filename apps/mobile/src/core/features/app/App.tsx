@@ -45,6 +45,10 @@ const UserSettingsPage = lazyWithRetry(
 const NotificationsPage = lazyWithRetry(
   () => import('../notifications/pages/NotificationsPage'),
 );
+const SupportPage = lazyWithRetry(() => import('../support/pages/SupportPage'));
+const SupportTicketPage = lazyWithRetry(
+  () => import('../support/pages/SupportTicketPage'),
+);
 const AboutPage = lazyWithRetry(() => import('../about/pages/AboutPage'));
 const AccountPage = lazyWithRetry(
   () => import('../user-account/pages/AccountPage'),
@@ -79,6 +83,8 @@ import {
 } from '@/core/components/AppHeader/AppHeaderContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { NotificationProvider } from '@/core/features/notifications/contexts/NotificationContext';
+import SupportModalProvider from '@/core/features/support/SupportModalProvider';
+import SupportRouteGate from '@/core/features/support/SupportRouteGate';
 
 /**
  * Wrapper for standalone pages that need AppHeader (outside BudgetTrackerLayout)
@@ -477,6 +483,32 @@ const AppContent: React.FC = () => {
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <NotificationsPage />
               </Suspense>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.USER_SUPPORT_TICKET}
+            render={() => (
+              <SupportRouteGate>
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <AppHeaderProvider>
+                    <SupportTicketPage />
+                  </AppHeaderProvider>
+                </Suspense>
+              </SupportRouteGate>
+            )}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.USER_SUPPORT}
+            render={() => (
+              <SupportRouteGate>
+                <Suspense fallback={<DelayedSpinner delay={0} />}>
+                  <AppHeaderProvider>
+                    <SupportPage />
+                  </AppHeaderProvider>
+                </Suspense>
+              </SupportRouteGate>
             )}
           />
           <PrivateRoute
@@ -904,8 +936,10 @@ const App: React.FC = () => {
                         <NavigationBridge />
                         <FullscreenOverlayProvider>
                           <ReceiptCameraProvider>
-                            <AppContent />
-                            <BalanceChangeToastMount />
+                            <SupportModalProvider>
+                              <AppContent />
+                              <BalanceChangeToastMount />
+                            </SupportModalProvider>
                           </ReceiptCameraProvider>
                         </FullscreenOverlayProvider>
                         <div

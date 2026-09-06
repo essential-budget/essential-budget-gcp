@@ -1,0 +1,67 @@
+// The screenshot strip of a support message (support modal A2, R7).
+.support-attachment-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &__label {
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: var(--ion-color-medium);
+  }
+
+  &__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  &__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 96px;
+  }
+
+  &__thumb {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--ion-color-light);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .is-uploading & img,
+    .is-error & img {
+      opacity: 0.4;
+    }
+  }
+
+  &__spinner {
+    position: absolute;
+  }
+
+  &__error {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 4px;
+  }
+}

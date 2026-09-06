@@ -27,6 +27,9 @@ export const SUPPORT_STRINGS = {
     screenshotsLabel: 'Screenshots (up to 3)',
     addScreenshot: 'Add screenshot',
     removeScreenshot: 'Remove',
+    retryUpload: 'Retry',
+    uploading: 'Uploading',
+    screenshotAlt: 'Screenshot',
     /** R5, verbatim (L2, D44). */
     disclosure:
       "We'll include your app version, device, plan, and recent error reports so we can help faster.",
@@ -73,6 +76,12 @@ export const SUPPORT_STRINGS = {
 
   /** The receipt-scan failure toast's second button (R8). */
   reportButton: 'Report',
+
+  /** The settings card (R8, Amendment A1 #3): it navigates to the list. */
+  settingsCard: {
+    description: 'Send us a message, or read and answer our replies.',
+    open: 'Open Support & Feedback',
+  },
 
   /** The refusal envelope, in the user's words (R13). */
   errors: {

@@ -50,7 +50,16 @@ export const ROUTES = {
   USER_PROFILE: '/user/profile',
   USER_SETTINGS: '/user/settings',
   USER_NOTIFICATIONS: '/user/notifications',
+  // Support & Feedback (A2): the caller's own messages and one conversation.
+  // Both sit behind the `support` beta flag (SupportRouteGate).
+  USER_SUPPORT: '/user/support',
+  USER_SUPPORT_TICKET: '/user/support/:ticketId',
 };
+
+/** The thread route for one ticket, with its id filled in. */
+export function supportTicketPath(ticketId: string): string {
+  return `${ROUTES.USER_SUPPORT}/${encodeURIComponent(ticketId)}`;
+}
 
 /**
  * The two share-link routes render for signed-out visitors: a published
