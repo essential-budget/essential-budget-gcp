@@ -11,8 +11,8 @@
 
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { Hono } from 'hono';
-import { HTTPException } from 'hono/http-exception';
 import type { sql } from '../../db/config';
+import { createErrorHandler } from '../error-handler';
 import {
   createRequireStaff,
   requireStaff,
@@ -53,15 +53,9 @@ function buildApp(
   app.all('/tickets', (c) =>
     c.json({ ok: true, staffUserId: c.get('staffUserId') ?? null }),
   );
-  // The shape of the real app's onError for an HTTPException with a cause
-  // (index.ts): `{ error, ...cause }` at the exception's status.
-  app.onError((err, c) => {
-    if (err instanceof HTTPException) {
-      const cause = err.cause as Record<string, unknown> | undefined;
-      return c.json({ error: err.message, ...cause }, err.status);
-    }
-    return c.json({ error: 'unexpected' }, 500);
-  });
+  // The real app's onError (index.ts installs the same factory): an
+  // HTTPException with a cause is `{ error, ...cause }` at its status.
+  app.onError(createErrorHandler([]));
   return app;
 }
 

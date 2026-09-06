@@ -6,7 +6,6 @@ process.env.DATABASE_URL =
 
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { Hono } from 'hono';
-import { HTTPException } from 'hono/http-exception';
 
 let mockBetaFeatures: string[] | null = null;
 let sqlCalls = 0;
@@ -15,7 +14,25 @@ let sqlCalls = 0;
 // process-wide, so stubbing the shared `db/config` from here replaced the real
 // client for every later test file in the run and hung the whole backend suite
 // (D-034).
-import { requireBetaFeature } from '../auth';
+import {
+  FEATURE_NOT_AVAILABLE_CODE,
+  FEATURE_NOT_AVAILABLE_MESSAGE,
+  requireBetaFeature,
+} from '../auth';
+import { createErrorHandler } from '../error-handler';
+
+/**
+ * The gate's 403 as every JSON client sees it: `{ error, code, message }`,
+ * rendered by the root `onError` from the exception's `cause`. Hono's
+ * `compose` catches a middleware's throw at that middleware's own level and
+ * hands it to `onError`, so no upstream middleware (not `requireAuth`'s
+ * catch) ever renders it: the cause IS the contract.
+ */
+const FEATURE_NOT_AVAILABLE = {
+  error: FEATURE_NOT_AVAILABLE_MESSAGE,
+  code: FEATURE_NOT_AVAILABLE_CODE,
+  message: FEATURE_NOT_AVAILABLE_MESSAGE,
+};
 
 const lookup = (pgUserId: string) => {
   void pgUserId;
@@ -33,10 +50,12 @@ function buildApp(pgUserId: string | null) {
   });
   app.use('*', requireBetaFeature('plaid', lookup));
   app.get('/protected', (c) => c.json({ ok: true }));
-  app.onError((err, c) => {
-    if (err instanceof HTTPException) return err.getResponse();
-    return c.json({ error: 'unexpected' }, 500);
-  });
+  // The real app's onError (index.ts installs the same factory): an
+  // HTTPException WITH a cause is `{ error, ...cause }` as JSON; one WITHOUT
+  // a cause falls through to `err.getResponse()`, a text/plain body. The gate
+  // must carry the cause, or a JSON API answers its refusal in plain text
+  // (A2 checker, round 1).
+  app.onError(createErrorHandler([]));
   return app;
 }
 
@@ -57,31 +76,38 @@ describe('requireBetaFeature', () => {
     expect(sqlCalls).toBe(1);
   });
 
-  it('returns 403 when user lacks the feature', async () => {
+  it('returns 403 { error, code: AUTH_ERROR, message } as JSON when user lacks the feature', async () => {
     mockBetaFeatures = ['new-charts'];
     const app = buildApp('user-1');
 
     const res = await app.request('/protected');
 
     expect(res.status).toBe(403);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual(FEATURE_NOT_AVAILABLE);
   });
 
-  it('returns 403 when user has no beta_features at all', async () => {
+  it('returns the same 403 envelope when user has no beta_features at all', async () => {
     mockBetaFeatures = null;
     const app = buildApp('user-1');
 
     const res = await app.request('/protected');
 
     expect(res.status).toBe(403);
+    expect(await res.json()).toEqual(FEATURE_NOT_AVAILABLE);
   });
 
-  it('returns 401 when pgUserId is missing from context', async () => {
+  it('returns 401 { error, code: AUTH_REQUIRED } as JSON when pgUserId is missing from context', async () => {
     mockBetaFeatures = ['plaid'];
     const app = buildApp(null);
 
     const res = await app.request('/protected');
 
     expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({
+      error: 'Authentication required',
+      code: 'AUTH_REQUIRED',
+    });
     expect(sqlCalls).toBe(0);
   });
 

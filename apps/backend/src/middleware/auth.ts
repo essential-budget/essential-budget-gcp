@@ -467,10 +467,25 @@ const lookupBetaFeatures: BetaFeatureLookup = (pgUserId) =>
     SELECT beta_features FROM users WHERE id = ${pgUserId}::uuid
   `;
 
+/** The `code` of the 403 (and the defensive 401) this gate answers with. */
+export const FEATURE_NOT_AVAILABLE_CODE = 'AUTH_ERROR';
+/** The `error` and `message` of the gate's 403. */
+export const FEATURE_NOT_AVAILABLE_MESSAGE = 'Feature not available';
+
 /**
  * `E` is the router's env, so a typed router (`Hono<SupportEnv>`) can register
  * the gate on `'*'` without a cast; it must carry `pgUserId`, which
  * `requireAuth` sets. The default is what every earlier caller had.
+ *
+ * Both refusals are `HTTPException`s carrying the API-wide envelope in their
+ * `cause` (`requireStaff` in `staff.ts` is the sibling). Hono's `compose`
+ * catches a middleware's throw at that middleware's own level and hands it
+ * to the app's `onError`, so the root handler (`index.ts`) is the ONE
+ * renderer (never `requireAuth`'s catch, which only sees its own throws):
+ * it answers `{ error, ...cause }`, so the 403 is
+ * `{ error, code: 'AUTH_ERROR', message: 'Feature not available' }` as JSON.
+ * Without the `cause` it falls through to `err.getResponse()`, a text/plain
+ * body on a JSON API (the A2 checker's round-1 finding).
  */
 export function requireBetaFeature<
   E extends { Variables: { pgUserId: string } } = {
@@ -484,13 +499,22 @@ export function requireBetaFeature<
 
     const pgUserId = c.get('pgUserId');
     if (!pgUserId) {
-      throw new HTTPException(401, { message: 'Authentication required' });
+      throw new HTTPException(401, {
+        message: 'Authentication required',
+        cause: { code: 'AUTH_REQUIRED' },
+      });
     }
 
     const [row] = await lookup(pgUserId);
 
     if (!row?.beta_features?.includes(feature)) {
-      throw new HTTPException(403, { message: 'Feature not available' });
+      throw new HTTPException(403, {
+        message: FEATURE_NOT_AVAILABLE_MESSAGE,
+        cause: {
+          code: FEATURE_NOT_AVAILABLE_CODE,
+          message: FEATURE_NOT_AVAILABLE_MESSAGE,
+        },
+      });
     }
 
     await next();

@@ -71,6 +71,7 @@ import {
 import type { SupportContextDeps } from '../../services/support-context.service';
 import type { SupportNotifyDeps } from '../../services/support-notify.service';
 import type { User } from '../../types/frontend-types';
+import { createErrorHandler } from '../../middleware/error-handler';
 import { checkRateLimit, RATE_LIMITS } from '../../utils/rate-limiter';
 import supportApp, {
   createSupportGate,
@@ -330,6 +331,9 @@ function harness(
     ...overrides,
   };
   const app = new Hono<SupportEnv>();
+  // The real root renderer (index.ts installs the same factory), so a thrown
+  // refusal reads here exactly as it does on the running server.
+  app.onError(createErrorHandler([]));
   app.use('*', async (c, next) => {
     c.set('user', { uid: FIREBASE_UID } as DecodedIdToken);
     c.set('pgUserId', PG_USER);
@@ -475,12 +479,17 @@ describe('the beta gate (R2, S8)', () => {
     const h = harness({ gate });
 
     const without = await h.app.request('/profile');
-    // The gate throws HTTPException(403, 'Feature not available'); the
-    // JSON envelope `{ error, code: 'AUTH_ERROR', message }` is the root
-    // app's `onError` (asserted against the running server by the
-    // integration suite), so here the exception's own body is what shows.
+    // The gate throws HTTPException(403) with the envelope in its `cause`;
+    // the root `onError` (installed on this harness) renders it as JSON.
+    // Same assertion against the running server: integration-tests/
+    // support-user-api.test.ts.
     expect(without.status).toBe(403);
-    expect(await without.text()).toBe('Feature not available');
+    expect(without.headers.get('content-type')).toContain('application/json');
+    expect(await json(without)).toEqual({
+      error: 'Feature not available',
+      code: 'AUTH_ERROR',
+      message: 'Feature not available',
+    });
     expect(h.repo.latestProvidedName).not.toHaveBeenCalled();
 
     flags = ['other-flag'];
@@ -1109,8 +1118,10 @@ describe('GET /tickets/:id/attachments/:aid (R10, S7)', () => {
 
     const res = await h.app.request(path);
 
+    // The root renderer's catch-all, not a body the route composed: its
+    // `message` is the raw error only in development (error-handler.test.ts).
     expect(res.status).toBe(500);
-    expect(await res.text()).not.toContain('socket hang up');
+    expect(await json(res)).toMatchObject({ error: 'Internal Server Error' });
   });
 });
 
