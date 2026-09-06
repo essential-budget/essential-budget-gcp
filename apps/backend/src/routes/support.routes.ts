@@ -1,6 +1,5 @@
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { z } from 'zod';
 import {
   CreateMessageSchema,
   CreateTicketSchema,
@@ -44,6 +43,7 @@ import {
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { jsonValidator } from '../utils/validation-helpers';
 import { notFound, refuse, refusing } from './support-errors';
+import { attachmentResponse, uuidParam } from './support-route-helpers';
 
 /**
  * User-side support API, mounted at `/api/support` (support tickets A1,
@@ -158,17 +158,6 @@ function rateLimited(
     await next();
   };
 }
-
-const UuidParam = z.uuid();
-
-/** A route parameter that can name a row, or null (a 404, never a cast error). */
-function uuidParam(c: Context, name: string): string | null {
-  const parsed = UuidParam.safeParse(c.req.param(name));
-  return parsed.success ? parsed.data : null;
-}
-
-/** Cache headers for the attachment stream: the caller's own object, immutable by id. */
-const ATTACHMENT_CACHE_CONTROL = 'private, max-age=86400, immutable';
 
 /**
  * Registers the seven handlers on `app`. The real router below passes the
@@ -330,11 +319,7 @@ export function registerSupportRoutes(
     // the driver's error in its cause): the helper logs it and answers 502
     // with no path in the body.
     const bytes = await refusing(c, () => deps.loadAttachment(found.gcsPath));
-    return c.body(new Uint8Array(bytes), 200, {
-      'Content-Type': found.attachment.mime,
-      'Content-Length': String(bytes.length),
-      'Cache-Control': ATTACHMENT_CACHE_CONTROL,
-    });
+    return attachmentResponse(c, bytes, found.attachment.mime);
   });
 
   app.get('/profile', async (c) => {

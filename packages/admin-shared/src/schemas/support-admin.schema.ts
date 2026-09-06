@@ -156,6 +156,26 @@ export const StaffThreadSchema = z.object({
 
 export type StaffThread = z.infer<typeof StaffThreadSchema>;
 
+/**
+ * `POST /api/admin/support/tickets/:id/messages` response: the message as
+ * written (audience and author included) and the ticket's status after it
+ * (`pending` once a public reply lands on an `open` ticket; unchanged by an
+ * internal note).
+ */
+export const StaffMessageResponseSchema = z.object({
+  message: StaffThreadMessageSchema,
+  status: TicketStatusSchema,
+});
+
+export type StaffMessageResponse = z.infer<typeof StaffMessageResponseSchema>;
+
+/** `PATCH /api/admin/support/tickets/:id` response: the ticket after the edit. */
+export const PatchTicketResponseSchema = z.object({
+  ticket: StaffTicketSchema,
+});
+
+export type PatchTicketResponse = z.infer<typeof PatchTicketResponseSchema>;
+
 /** `GET /api/admin/support/users/:userId/tickets` response. */
 export const StaffUserTicketsSchema = z.object({
   tickets: z.array(QueueRowSchema),

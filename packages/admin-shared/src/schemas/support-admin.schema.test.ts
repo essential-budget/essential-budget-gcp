@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MessageVisibilitySchema,
+  PatchTicketResponseSchema,
   PatchTicketSchema,
   QueuePageSchema,
   QueueQuerySchema,
@@ -8,6 +9,7 @@ import {
   STAFF_QUEUE_CURSOR_MAX,
   STAFF_QUEUE_PAGE_SIZE,
   StaffAttachmentSchema,
+  StaffMessageResponseSchema,
   StaffMessageSchema,
   StaffStatsSchema,
   StaffThreadMessageSchema,
@@ -405,6 +407,55 @@ describe('queue and thread response shapes', () => {
     expect(
       StaffUserTicketsSchema.safeParse({ tickets: [publicMessage] }).success,
     ).toBe(false);
+  });
+});
+
+describe('StaffMessageResponseSchema and PatchTicketResponseSchema (C.2 responses)', () => {
+  it('a staff message response is the staff message shape plus the status after it', () => {
+    expect(
+      StaffMessageResponseSchema.safeParse({
+        message: publicMessage,
+        status: 'pending',
+      }).success,
+    ).toBe(true);
+    expect(
+      StaffMessageResponseSchema.safeParse({
+        message: internalNote,
+        status: 'open',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuses a message without its audience, an unknown status and a missing status', () => {
+    const { visibility: _omitted, ...noAudience } = publicMessage;
+    expect(
+      StaffMessageResponseSchema.safeParse({
+        message: noAudience,
+        status: 'pending',
+      }).success,
+    ).toBe(false);
+    expect(
+      StaffMessageResponseSchema.safeParse({
+        message: publicMessage,
+        status: 'archived',
+      }).success,
+    ).toBe(false);
+    expect(
+      StaffMessageResponseSchema.safeParse({ message: publicMessage }).success,
+    ).toBe(false);
+  });
+
+  it('a patch response is the staff ticket (owner included) and nothing less', () => {
+    expect(
+      PatchTicketResponseSchema.safeParse({ ticket: staffTicket }).success,
+    ).toBe(true);
+    const { userEmail: _omitted, ...noOwner } = staffTicket;
+    expect(
+      PatchTicketResponseSchema.safeParse({ ticket: noOwner }).success,
+    ).toBe(false);
+    expect(PatchTicketResponseSchema.safeParse(staffTicket).success).toBe(
+      false,
+    );
   });
 });
 

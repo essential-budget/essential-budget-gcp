@@ -431,6 +431,11 @@ start_backend_instances() {
         # fail into a recorded email_sent event, which is what the suite asserts.
         export RECEIPT_STORAGE_DIR="$LOGS_DIR/object-storage"
         export SUPPORT_TEAM_EMAIL="support-desk@example.com"
+        # The staff API's key (support-staff-api.test.ts): requireAdminKey
+        # fails closed, so without this every /api/admin/support request is
+        # 401 and the suite cannot reach the chain behind it. The same dev
+        # placeholder .env.local carries; not a secret.
+        export ADMIN_API_KEY="local-dev-admin-key"  # pragma: allowlist secret
 
         cd "$BACKEND_ROOT"
         # Run backend and log to file (no terminal output for clean display)
@@ -771,6 +776,7 @@ run_integration_tests() {
     export REDIS_HOST="localhost"
     export REDIS_PORT=$REDIS_PORT
     export DEV_BYPASS_SUBSCRIPTION=false  # Tests must explicitly grant premium via db.grantPremiumByFirebaseUid()
+    export ADMIN_API_KEY="local-dev-admin-key"  # pragma: allowlist secret (the dev placeholder the instances above were given; support-staff-api.test.ts)
 
     # Run bun test with detailed output and capture results
     local TEST_OUTPUT_FILE="$LOGS_DIR/integration-test-results.log"
