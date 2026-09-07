@@ -192,3 +192,88 @@ export const StaffStatsSchema = z.object({
 });
 
 export type StaffStats = z.infer<typeof StaffStatsSchema>;
+
+/**
+ * Canned staff replies ("macros"), migration 149 and milestone C's R1, R2
+ * and S4.
+ *
+ * A macro is a reusable reply body a staff member picks in the composer
+ * instead of retyping the same answer. `category` is **nullable on purpose**
+ * (S4): a macro with a category is offered for tickets of that category, a
+ * macro with `null` is offered for every ticket. The desk lists every macro
+ * once and filters client-side, so picking one costs no request (S6).
+ *
+ * The bounds are the migration's CHECK bounds: title 1..80, body
+ * 1..`SUPPORT_MESSAGE_MAX` (a macro can never be longer than the message it
+ * fills). Double validation - Zod refuses before SQL, the CHECK is the
+ * backstop.
+ */
+
+/** The longest macro title, in characters (migration 149's CHECK). */
+export const MACRO_TITLE_MAX = 80;
+
+const macroTitle = z.string().trim().min(1).max(MACRO_TITLE_MAX);
+const macroBody = z.string().trim().min(1).max(SUPPORT_MESSAGE_MAX);
+/** `null` is a global macro; a member is a category-scoped one (S4). */
+const macroCategory = SupportCategorySchema.nullable();
+
+/** One `support_macros` row as the staff API returns it. */
+export const MacroSchema = z.object({
+  id: z.uuid(),
+  category: macroCategory,
+  title: macroTitle,
+  body: macroBody,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type Macro = z.infer<typeof MacroSchema>;
+
+/**
+ * `POST /api/admin/support/macros` body. `category` may be omitted or sent as
+ * `null`; both mean a global macro. Strict, like every other staff request
+ * body: `createdBy`, `updatedBy` and the timestamps are the server's alone.
+ */
+export const CreateMacroSchema = z.strictObject({
+  category: macroCategory.optional(),
+  title: macroTitle,
+  body: macroBody,
+});
+
+export type CreateMacro = z.infer<typeof CreateMacroSchema>;
+
+/**
+ * `PATCH /api/admin/support/macros/:id` body: at least one of the three
+ * editable fields, refusing `{}` the way `PatchTicketSchema` does, so an
+ * empty submit never reaches SQL. `category: null` is a real edit (it makes
+ * the macro global), which is why the check is `!== undefined`.
+ */
+export const PatchMacroSchema = z
+  .strictObject({
+    category: macroCategory.optional(),
+    title: macroTitle.optional(),
+    body: macroBody.optional(),
+  })
+  .refine(
+    (patch) =>
+      patch.category !== undefined ||
+      patch.title !== undefined ||
+      patch.body !== undefined,
+    { message: 'At least one of category, title or body is required' },
+  );
+
+export type PatchMacro = z.infer<typeof PatchMacroSchema>;
+
+/** `GET /api/admin/support/macros` response. */
+export const MacroListSchema = z.object({
+  macros: z.array(MacroSchema),
+});
+
+export type MacroList = z.infer<typeof MacroListSchema>;
+
+/** `POST` and `PATCH /api/admin/support/macros[/:id]` response. */
+export const MacroResponseSchema = z.object({
+  macro: MacroSchema,
+});
+
+export type MacroResponse = z.infer<typeof MacroResponseSchema>;

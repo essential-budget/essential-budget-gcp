@@ -44,6 +44,12 @@
  *     pending_storage_deletions, under db_app, and a path already queued is
  *     not an error (ON CONFLICT DO NOTHING).
  *
+ * Migration 149 (support desk C, R1) adds `support_macros` and is proved the
+ * same way at the end of this file: a second apply, ownership and grants, the
+ * FKs' ON DELETE SET NULL, and - the load-bearing one - EXACT member parity
+ * between `support_macros_category_check` and `SupportCategorySchema`, plus
+ * the title/body length CHECKs at their boundaries.
+ *
  * DB-direct (real Postgres; no HTTP, no emulator), the `frontend-errors`
  * shape. Every probe that writes runs in a transaction that is rolled back,
  * and the few committed rows carry a per-run marker and are removed in
@@ -65,11 +71,13 @@ import { join } from 'path';
 import { sql } from '../src/db/config';
 import {
   SUPPORT_CATEGORIES,
+  SUPPORT_MESSAGE_MAX,
   TICKET_STATUSES,
   SupportSourceSchema,
   SupportAuthorRoleSchema,
 } from '@my-eb-app/shared/schemas/support';
 import {
+  MACRO_TITLE_MAX,
   MessageVisibilitySchema,
   TicketEventKindSchema,
 } from '@my-eb-app/admin-shared';
@@ -673,5 +681,205 @@ describe('the attachment storage-deletion trigger', () => {
     });
     expect(result.deleted).toBe(2);
     expect(result.queued).toEqual([result.pathA, result.pathB].sort());
+  });
+});
+
+/**
+ * Migration 149 (support desk C, R1): the macro table.
+ *
+ * Same shape of proof as 148 above. The load-bearing assertion is the EXACT
+ * member parity between `support_macros_category_check` and
+ * `SupportCategorySchema`: a free-text category column passes any "it
+ * inserts" test, and so does a CHECK that silently omits `feedback`. Parity
+ * in both directions fails both.
+ */
+
+/** A named CHECK constraint's definition, as Postgres prints it. */
+async function namedCheckDef(table: string, conname: string): Promise<string> {
+  const rows = await sql<Array<{ def: string }>>`
+    SELECT pg_get_constraintdef(c.oid) AS def
+    FROM pg_constraint c
+    WHERE c.conrelid = ${table}::regclass
+      AND c.contype = 'c'
+      AND c.conname = ${conname}
+  `;
+  expect({ conname, found: rows.length }).toEqual({ conname, found: 1 });
+  return rows[0]!.def;
+}
+
+/** The quoted members of an `= ANY (ARRAY[...])` list inside a CHECK. */
+function quotedMembers(def: string): string[] {
+  return [...def.matchAll(/'([^']+)'::text/g)].map((m) => m[1]!);
+}
+
+describe('migration 149 is idempotent', () => {
+  test('applies a second time, the way the runner applies it, without error', async () => {
+    const file = join(
+      import.meta.dir,
+      '..',
+      'migrations',
+      '149_support_macros.sql',
+    );
+    const content = await readFile(file, 'utf-8');
+    // One transaction, as the connecting user: the same shape as the 148
+    // case above, and for the same reason.
+    await sql.begin(async (tx) => {
+      // sql-injection-ignore: the migration file from version control
+      await tx.unsafe(content);
+    });
+    const [{ count }] = await sql<Array<{ count: number }>>`
+      SELECT count(*)::int AS count FROM pg_tables
+      WHERE schemaname = 'public' AND tablename = 'support_macros'
+    `;
+    expect(count).toBe(1);
+  });
+});
+
+describe('support_macros ownership, privileges and index (R1)', () => {
+  test('the table is owned by db_owner', async () => {
+    const rows = await sql<Array<{ tableowner: string }>>`
+      SELECT tableowner FROM pg_tables
+      WHERE schemaname = 'public' AND tablename = 'support_macros'
+    `;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.tableowner).toBe('db_owner');
+  });
+
+  test('db_app holds CRUD on support_macros', async () => {
+    for (const priv of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+      const [{ ok }] = await sql<Array<{ ok: boolean }>>`
+        SELECT has_table_privilege('db_app', 'support_macros', ${priv}) AS ok
+      `;
+      expect({ priv, ok }).toEqual({ priv, ok: true });
+    }
+  });
+
+  test('idx_support_macros_category exists on (category)', async () => {
+    const rows = await sql<Array<{ indexname: string; indexdef: string }>>`
+      SELECT indexname, indexdef FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'support_macros'
+        AND indexname = 'idx_support_macros_category'
+    `;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.indexdef).toContain('(category)');
+  });
+
+  test('created_by and updated_by are ON DELETE SET NULL to users(id)', async () => {
+    const rows = await sql<Array<{ def: string; conname: string }>>`
+      SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+      WHERE conrelid = 'support_macros'::regclass AND contype = 'f'
+      ORDER BY conname
+    `;
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.def).toContain('REFERENCES users(id) ON DELETE SET NULL');
+    }
+    expect(rows.map((r) => r.def)).toEqual([
+      'FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL',
+      'FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL',
+    ]);
+  });
+});
+
+describe('the support_macros CHECKs carry the shared bounds (R1, S4)', () => {
+  test('the category CHECK members are EXACTLY SupportCategorySchema, in order', async () => {
+    const def = await namedCheckDef(
+      'support_macros',
+      'support_macros_category_check',
+    );
+    // Nullable by design (S4): a NULL macro is global, so the constraint is
+    // `category IS NULL OR category = ANY (...)`, not a bare member list.
+    expect(def).toContain('category IS NULL');
+    expect(quotedMembers(def)).toEqual([...SUPPORT_CATEGORIES]);
+  });
+
+  test('a NULL category inserts (global macro); a category outside the set is refused', async () => {
+    const inserted = await rolledBack(async (tx) => {
+      // row-security-ignore: staff-only table, probe row removed by rollback
+      const rows = await tx<Array<{ category: string | null }>>`
+        INSERT INTO support_macros (category, title, body, created_by, updated_by)
+        VALUES (NULL, 'Global macro', 'Applies to every ticket.', ${userId}, ${userId})
+        RETURNING category
+      `;
+      return rows[0]!.category;
+    });
+    expect(inserted).toBeNull();
+
+    const err = await errorOf(() =>
+      rolledBack(async (tx) => {
+        // row-security-ignore: staff-only table, probe row removed by rollback
+        await tx`
+          INSERT INTO support_macros (category, title, body)
+          VALUES ('spam', 'Not a category', 'body')
+        `;
+      }),
+    );
+    expect(err.message).toContain('support_macros_category_check');
+  });
+
+  test('every SupportCategorySchema member inserts', async () => {
+    const stored = await rolledBack(async (tx) => {
+      const seen: string[] = [];
+      for (const category of SUPPORT_CATEGORIES) {
+        // row-security-ignore: staff-only table, probe rows removed by rollback
+        const rows = await tx<Array<{ category: string }>>`
+          INSERT INTO support_macros (category, title, body)
+          VALUES (${category}, ${'Macro for ' + category}, 'body')
+          RETURNING category
+        `;
+        seen.push(rows[0]!.category);
+      }
+      return seen;
+    });
+    expect(stored).toEqual([...SUPPORT_CATEGORIES]);
+  });
+
+  test('title is 1..80 and body is 1..SUPPORT_MESSAGE_MAX, at the boundary', async () => {
+    expect(
+      await namedCheckDef('support_macros', 'support_macros_title_check'),
+    ).toBe(
+      'CHECK (((char_length(title) >= 1) AND (char_length(title) <= 80)))',
+    );
+    expect(
+      await namedCheckDef('support_macros', 'support_macros_body_check'),
+    ).toBe(
+      `CHECK (((char_length(body) >= 1) AND (char_length(body) <= ${SUPPORT_MESSAGE_MAX})))`,
+    );
+
+    // The longest accepted title and body go in.
+    const ok = await rolledBack(async (tx) => {
+      // row-security-ignore: staff-only table, probe row removed by rollback
+      const rows = await tx<Array<{ n: number }>>`
+        INSERT INTO support_macros (title, body)
+        VALUES (${'a'.repeat(MACRO_TITLE_MAX)}, ${'b'.repeat(SUPPORT_MESSAGE_MAX)})
+        RETURNING char_length(title) AS n
+      `;
+      return rows[0]!.n;
+    });
+    expect(ok).toBe(MACRO_TITLE_MAX);
+
+    for (const [conname, title, body] of [
+      ['support_macros_title_check', 'a'.repeat(MACRO_TITLE_MAX + 1), 'body'],
+      ['support_macros_title_check', '', 'body'],
+      [
+        'support_macros_body_check',
+        'title',
+        'b'.repeat(SUPPORT_MESSAGE_MAX + 1),
+      ],
+      ['support_macros_body_check', 'title', ''],
+    ] as const) {
+      const err = await errorOf(() =>
+        rolledBack(async (tx) => {
+          // row-security-ignore: staff-only table, probe row removed by rollback
+          await tx`
+            INSERT INTO support_macros (title, body) VALUES (${title}, ${body})
+          `;
+        }),
+      );
+      expect({ conname, message: err.message.includes(conname) }).toEqual({
+        conname,
+        message: true,
+      });
+    }
   });
 });

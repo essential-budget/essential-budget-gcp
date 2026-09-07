@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SUPPORT_MESSAGE_MAX,
+  SupportCategorySchema,
+} from '@my-eb-app/shared/schemas/support';
+import {
+  CreateMacroSchema,
+  MACRO_TITLE_MAX,
+  MacroListSchema,
+  MacroResponseSchema,
+  MacroSchema,
   MessageVisibilitySchema,
+  PatchMacroSchema,
   PatchTicketResponseSchema,
   PatchTicketSchema,
   QueuePageSchema,
@@ -505,5 +515,147 @@ describe('StaffStatsSchema (GET /stats)', () => {
 describe('index re-export', () => {
   it('exports the same StaffMessageSchema object', () => {
     expect(barrelStaffMessageSchema).toBe(StaffMessageSchema);
+  });
+});
+
+describe('the macro shapes (migration 149, R1, R2, S4)', () => {
+  const macro = {
+    id: UUID_A,
+    category: 'payment',
+    title: 'Refund policy',
+    body: 'We refund within 30 days of purchase.',
+    createdAt: '2026-09-06T08:00:00.000Z',
+    updatedAt: '2026-09-06T08:00:00.000Z',
+  };
+
+  it('a macro round-trips, and a null category is a global macro (S4)', () => {
+    const parsed = MacroSchema.safeParse(macro);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toEqual(macro);
+
+    const global = MacroSchema.safeParse({ ...macro, category: null });
+    expect(global.success).toBe(true);
+    expect(global.data?.category).toBeNull();
+  });
+
+  it('refuses an unknown category, a missing field and a non-uuid id', () => {
+    expect(MacroSchema.safeParse({ ...macro, category: 'spam' }).success).toBe(
+      false,
+    );
+    expect(MacroSchema.safeParse({ ...macro, id: 'macro-1' }).success).toBe(
+      false,
+    );
+    const { updatedAt: _omitted, ...noUpdatedAt } = macro;
+    expect(MacroSchema.safeParse(noUpdatedAt).success).toBe(false);
+  });
+
+  it('every SupportCategorySchema member is a valid macro category', () => {
+    for (const category of SupportCategorySchema.options) {
+      expect(MacroSchema.safeParse({ ...macro, category }).success).toBe(true);
+    }
+  });
+
+  it('a create body accepts an omitted category and an explicit null', () => {
+    expect(
+      CreateMacroSchema.safeParse({ title: 'Hello', body: 'Hi there' }).success,
+    ).toBe(true);
+    const explicitNull = CreateMacroSchema.safeParse({
+      category: null,
+      title: 'Hello',
+      body: 'Hi there',
+    });
+    expect(explicitNull.success).toBe(true);
+    expect(explicitNull.data?.category).toBeNull();
+  });
+
+  it('a create body is strict and trims, and enforces the 80/5000 bounds', () => {
+    const trimmed = CreateMacroSchema.safeParse({
+      title: '  Refund policy  ',
+      body: '  We refund.  ',
+    });
+    expect(trimmed.data).toEqual({
+      title: 'Refund policy',
+      body: 'We refund.',
+    });
+
+    expect(
+      CreateMacroSchema.safeParse({
+        title: 'a'.repeat(MACRO_TITLE_MAX),
+        body: 'b'.repeat(SUPPORT_MESSAGE_MAX),
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateMacroSchema.safeParse({
+        title: 'a'.repeat(MACRO_TITLE_MAX + 1),
+        body: 'ok',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateMacroSchema.safeParse({
+        title: 'ok',
+        body: 'b'.repeat(SUPPORT_MESSAGE_MAX + 1),
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateMacroSchema.safeParse({ title: '   ', body: 'ok' }).success,
+    ).toBe(false);
+    expect(CreateMacroSchema.safeParse({ title: 'ok', body: '' }).success).toBe(
+      false,
+    );
+
+    // Strict: the server owns authorship and the timestamps.
+    expect(
+      CreateMacroSchema.safeParse({
+        title: 'ok',
+        body: 'ok',
+        createdBy: UUID_STAFF,
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateMacroSchema.safeParse({ title: 'ok', body: 'ok', id: UUID_A })
+        .success,
+    ).toBe(false);
+  });
+
+  it('a patch takes one field at a time and refuses an empty object', () => {
+    expect(PatchMacroSchema.safeParse({}).success).toBe(false);
+    expect(PatchMacroSchema.safeParse({ title: 'New title' }).success).toBe(
+      true,
+    );
+    expect(PatchMacroSchema.safeParse({ body: 'New body' }).success).toBe(true);
+    expect(PatchMacroSchema.safeParse({ category: 'bug' }).success).toBe(true);
+    // Making a macro global is a real edit, not an absent field.
+    const toGlobal = PatchMacroSchema.safeParse({ category: null });
+    expect(toGlobal.success).toBe(true);
+    expect(toGlobal.data?.category).toBeNull();
+    // An explicit undefined is still nothing to write.
+    expect(PatchMacroSchema.safeParse({ category: undefined }).success).toBe(
+      false,
+    );
+    // Strict and bounded here too.
+    expect(PatchMacroSchema.safeParse({ updatedBy: UUID_STAFF }).success).toBe(
+      false,
+    );
+    expect(
+      PatchMacroSchema.safeParse({ title: 'a'.repeat(MACRO_TITLE_MAX + 1) })
+        .success,
+    ).toBe(false);
+  });
+
+  it('the list and single responses are envelopes, not bare payloads', () => {
+    expect(MacroListSchema.safeParse({ macros: [] }).success).toBe(true);
+    expect(MacroListSchema.safeParse({ macros: [macro] }).success).toBe(true);
+    expect(MacroListSchema.safeParse([macro]).success).toBe(false);
+    expect(
+      MacroListSchema.safeParse({ macros: [{ ...macro, category: 'spam' }] })
+        .success,
+    ).toBe(false);
+
+    expect(MacroResponseSchema.safeParse({ macro }).success).toBe(true);
+    expect(MacroResponseSchema.safeParse(macro).success).toBe(false);
+  });
+
+  it('MACRO_TITLE_MAX is the migration 149 CHECK bound', () => {
+    expect(MACRO_TITLE_MAX).toBe(80);
   });
 });
