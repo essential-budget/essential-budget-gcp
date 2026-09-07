@@ -277,6 +277,84 @@ describe('TicketFields', () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it('keeps a pending edit when a DIFFERENT field moves under it (a sent reply)', async () => {
+    // The branch review's bug, pinned. `applyPostedMessage` rebuilds the
+    // ticket object on every sent reply AND a public reply moves the status
+    // to `pending`, so BOTH an identity comparison and a whole-ticket value
+    // comparison discarded the half-typed subject here. Only the per-field
+    // derive keeps it. Revert the derive either way and this fails.
+    const { rerender } = render(
+      <TicketFields ticket={ticket()} onPatched={vi.fn()} />,
+    );
+    fireEvent.change(screen.getByLabelText(SUPPORT_STRINGS.fields.subject), {
+      target: { value: 'Half-typed' },
+    });
+
+    // A reply was sent: a NEW object, the status moved, the subject did not.
+    rerender(
+      <TicketFields
+        ticket={ticket({ status: 'pending' })}
+        onPatched={vi.fn()}
+      />,
+    );
+
+    // The operator's subject survives...
+    expect(
+      (
+        screen.getByLabelText(
+          SUPPORT_STRINGS.fields.subject,
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('Half-typed');
+    // ...and the field the server actually moved takes the server's value.
+    expect(
+      screen.getByRole('combobox', { name: SUPPORT_STRINGS.fields.status }),
+    ).toHaveTextContent(SUPPORT_STRINGS.ticketStatus.pending);
+    expect(saveButton()).toBeEnabled();
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    // Only the subject: the status the operator never touched is not resent.
+    expect(patchBody(0)).toEqual({ subject: 'Half-typed' });
+  });
+
+  it('locks the fields while a save is in flight', async () => {
+    let land: (value: { status: number; json: unknown }) => void = () => {};
+    proxyFetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          land = resolve;
+        }),
+    );
+    render(<TicketFields ticket={ticket()} onPatched={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(SUPPORT_STRINGS.fields.subject), {
+      target: { value: 'Being saved' },
+    });
+    fireEvent.click(saveButton());
+
+    // Text typed during the round trip would be rebased away when the answer
+    // lands, so nothing may be typed: the controls are locked, not just the
+    // button.
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(SUPPORT_STRINGS.fields.subject),
+      ).toBeDisabled(),
+    );
+    expect(
+      screen.getByRole('combobox', { name: SUPPORT_STRINGS.fields.status }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('combobox', { name: SUPPORT_STRINGS.fields.category }),
+    ).toBeDisabled();
+
+    land({ status: 200, json: { ticket: ticket({ subject: 'Being saved' }) } });
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(SUPPORT_STRINGS.fields.subject),
+      ).not.toBeDisabled(),
+    );
+  });
+
   it('withdraws the saved note as soon as the operator edits again', async () => {
     render(<TicketFields ticket={ticket()} onPatched={vi.fn()} />);
     await chooseOption(
