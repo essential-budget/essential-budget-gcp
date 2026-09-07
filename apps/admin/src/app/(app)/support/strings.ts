@@ -173,6 +173,41 @@ export const SUPPORT_STRINGS = {
     saved: 'Saved.',
   },
   /**
+   * The canned-reply library (milestone Amendment 4): where the macros the
+   * composer offers are written, edited and removed. Without this screen the
+   * three write routes have no caller and a macro can only be authored
+   * through a SQL client, which is the workflow this milestone replaces.
+   *
+   * A MACRO IS SHARED TEAM DATA WITH NO UNDO, so removing one is asked
+   * first: `confirmRemove` states what is lost, and `removeConfirmed` is the
+   * only control that calls the API.
+   */
+  macros: {
+    /** Back to the queue, from the library. */
+    back: 'Back to the queue',
+    /** The create form, and the button that submits it. */
+    add: 'Add a canned reply',
+    create: 'Add',
+    creating: 'Adding...',
+    /** The three editable fields, on the create form and on a row alike. */
+    category: 'Category',
+    title: 'Title',
+    body: 'Reply',
+    bodyPlaceholder: 'Type the canned reply here.',
+    /** The unset category: a macro offered on every ticket (S4). */
+    global: 'All categories',
+    /** What an operator can do to a row. */
+    edit: 'Edit',
+    save: 'Save changes',
+    saving: 'Saving...',
+    cancel: 'Cancel',
+    remove: 'Delete',
+    removing: 'Deleting...',
+    /** Asked before the one irreversible thing this screen can do. */
+    confirmRemove: 'Delete this canned reply? Everyone on the team loses it.',
+    removeConfirmed: 'Delete it',
+  },
+  /**
    * The `support_ticket_events` kinds in words (the `data` payload of a
    * change is rendered beside them, from the values themselves).
    */

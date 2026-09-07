@@ -313,6 +313,17 @@ export function SupportQueue() {
           options={CATEGORY_OPTIONS}
           onChange={changeCategory}
         />
+        {/*
+          The way into the canned-reply library (C.4). It sits with the
+          queue's own controls because the queue is where an operator is
+          standing when they notice a reply worth keeping.
+        */}
+        <Link
+          href="/support/macros"
+          className="ml-auto text-sm underline underline-offset-4"
+        >
+          {SUPPORT_STRINGS.module.macrosTitle}
+        </Link>
       </div>
       {refusal !== null && (
         <RefusalPanel refusal={refusal} onRetry={startReading} />

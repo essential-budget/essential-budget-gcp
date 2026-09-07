@@ -230,6 +230,16 @@ describe('SupportQueue', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('offers the way into the canned-reply library (C.4)', async () => {
+    answer(200, { rows: [], nextCursor: null });
+    render(<SupportQueue />);
+
+    await screen.findByText(SUPPORT_STRINGS.state.empty);
+    expect(
+      screen.getByRole('link', { name: SUPPORT_STRINGS.module.macrosTitle }),
+    ).toHaveAttribute('href', '/support/macros');
+  });
+
   it('appends the next page and drops the button on the last one', async () => {
     answer(200, {
       rows: [row({ subject: 'First' })],
