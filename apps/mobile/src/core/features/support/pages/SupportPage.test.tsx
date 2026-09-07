@@ -47,6 +47,7 @@ vi.mock('../SupportModalContext', () => ({
 
 import SupportPage from './SupportPage';
 import { SUPPORT_STRINGS } from '../supportStrings';
+import { SupportApiError } from '../services/SupportApiError';
 import { ROUTES, supportTicketPath } from '@/core/features/app/Routes';
 
 const TICKET_A = '11111111-2222-4333-8444-555555555555';
@@ -133,6 +134,20 @@ describe('the list (R9, S6)', () => {
       SUPPORT_STRINGS.list.empty,
     );
     expect(screen.queryByTestId('support-ticket-row')).toBeNull();
+  });
+
+  it('redirects home when the read is a 403: the flag went off mid-session (branch review B1)', async () => {
+    mockListTickets.mockRejectedValueOnce(
+      new SupportApiError(403, { code: 'AUTH_ERROR' }),
+    );
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('support-list-error')).toBeNull();
+    });
+    // The Redirect unmounts the page: no list, no error state, no Retry.
+    expect(screen.queryByTestId('support-list-retry')).toBeNull();
+    expect(screen.queryByTestId('support-compose')).toBeNull();
   });
 
   it('shows the error state and re-reads once on Retry', async () => {

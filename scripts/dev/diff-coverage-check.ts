@@ -549,6 +549,9 @@ export function isDeclarativeRouteShellLine(line: string): boolean {
   // `PrivateRoute` / `PublicRoute` are this repo's own auth-guard wrappers around
   // `<Route>` (core/route-guards/); they are registered with the same branch-free
   // attributes, and their own logic lives in their own coverage-gated file.
+  // A tag line carrying real logic is NOT a shell line: a ternary, a guard,
+  // or an inline block body is code a test must reach (branch review A2).
+  if (/\?|&&|\|\||=>\s*\{/.test(t)) return false;
   if (
     /^<(Route|PrivateRoute|PublicRoute|Redirect|Switch|Suspense|IonRouterOutlet|IonTabs)\b/.test(
       t,

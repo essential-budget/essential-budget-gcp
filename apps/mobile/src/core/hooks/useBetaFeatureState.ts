@@ -9,8 +9,11 @@ import type { User } from '@my-eb-app/shared/types/budget-tracker';
  * `'unknown'` until `user$` has emitted a signed-in user: a route that
  * redirects on "not on" must not bounce every signed-in user during the
  * moment before hydration, and a plain boolean cannot tell that moment from
- * a user who lacks the flag. Sign-out (a `null` user) returns to `'unknown'`
- * so a stale `'on'` never survives an account switch.
+ * a user who lacks the flag. A `null` user maps back to `'unknown'`, so a
+ * stale `'on'` cannot survive an emission for a signed-out user. Note that
+ * `AuthContext` does not currently push `null` on sign-out (defect D-112), so
+ * that reset is the hook's contract, not something the app exercises today;
+ * the server-side gate is what actually refuses a switched account.
  *
  * `useBetaFeature` is this hook's boolean view (`'on'` and nothing else).
  */

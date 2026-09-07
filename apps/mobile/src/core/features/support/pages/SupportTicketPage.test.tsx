@@ -438,6 +438,18 @@ describe('a closed conversation (R10)', () => {
 });
 
 describe('a thread that is not there (R10)', () => {
+  it('redirects home when the read is a 403: the flag went off mid-session (branch review B1)', async () => {
+    mockGetTicket.mockRejectedValueOnce(
+      new SupportApiError(403, { code: 'AUTH_ERROR' }),
+    );
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('support-thread-error')).toBeNull();
+    });
+    expect(screen.queryByTestId('support-thread-retry')).toBeNull();
+  });
+
   it('shows the not-found line with the way back to the list', async () => {
     mockGetTicket.mockRejectedValue(
       new SupportApiError(404, { code: 'NOT_FOUND' }),

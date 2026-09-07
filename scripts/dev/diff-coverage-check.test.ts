@@ -65,6 +65,30 @@ describe('isGatedSourceFile', () => {
   });
 });
 
+describe('route-shell exemption (branch review A2)', () => {
+  it('does NOT exempt a route tag line that carries logic', () => {
+    for (const line of [
+      '<PrivateRoute path={X} component={isAdmin ? A : B} />',
+      '<PrivateRoute path={X} render={() => (ok ? <A/> : <B/>)} />',
+      '<PrivateRoute path={X} render={() => flag && <A/>} />',
+      '<Route path={X} render={() => { doThing(); return <A/>; }} />',
+      '<PublicRoute path={X} component={a || b} />',
+    ]) {
+      expect(isDeclarativeRouteShellLine(line)).toBe(false);
+    }
+  });
+
+  it('still exempts the branch-free forms this repo registers', () => {
+    for (const line of [
+      '<PrivateRoute',
+      '<PrivateRoute exact path={ROUTES.USER_SUPPORT}',
+      '<PublicRoute path={ROUTES.LOGIN} component={LoginPage} />',
+    ]) {
+      expect(isDeclarativeRouteShellLine(line)).toBe(true);
+    }
+  });
+});
+
 describe('coverageExemptLines', () => {
   it('exempts the close + trailing return + brace of an EXECUTED multi-line tagged template', () => {
     const src = [

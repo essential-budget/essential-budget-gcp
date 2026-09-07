@@ -6,7 +6,7 @@ import {
   IonPage,
   IonTextarea,
 } from '@ionic/react';
-import { useParams } from 'react-router-dom';
+import { Redirect, useParams } from 'react-router-dom';
 import { arrowBackOutline } from 'ionicons/icons';
 import {
   SUPPORT_MESSAGE_MAX,
@@ -138,6 +138,9 @@ const SupportTicketPage: React.FC = () => {
     />
   );
 
+  // Same as the list (R12): a 403 is the flag going off mid-session, not a
+  // load failure, so it redirects rather than offering a Retry that re-403s.
+  if (error?.isGateOff) return <Redirect to={ROUTES.HOME} />;
   return (
     <IonPage>
       <AppHeader

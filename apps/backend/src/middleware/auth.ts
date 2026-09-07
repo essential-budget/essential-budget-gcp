@@ -467,7 +467,26 @@ const lookupBetaFeatures: BetaFeatureLookup = (pgUserId) =>
     SELECT beta_features FROM users WHERE id = ${pgUserId}::uuid
   `;
 
-/** The `code` of the 403 (and the defensive 401) this gate answers with. */
+/**
+ * The flags for this request, without a second read of `users` when
+ * `requireAuth` already loaded the row (AGENTS.md rule 9; branch review A4).
+ * `v_users` exposes the column as `beta`, so the fallback query runs only for
+ * a caller that reached the gate without a `pgUser` (a test harness, or a
+ * future mount order that sets only `pgUserId`).
+ */
+async function betaFeaturesFor(
+  c: Context,
+  pgUserId: string,
+  lookup: BetaFeatureLookup,
+): Promise<string[] | null> {
+  const loaded = (c.get('pgUser') as { beta?: string[] | null } | undefined)
+    ?.beta;
+  if (loaded !== undefined) return loaded;
+  const [row] = await lookup(pgUserId);
+  return row?.beta_features ?? null;
+}
+
+/** The `code` of this gate's 403. Its defensive 401 uses `AUTH_REQUIRED`. */
 export const FEATURE_NOT_AVAILABLE_CODE = 'AUTH_ERROR';
 /** The `error` and `message` of the gate's 403. */
 export const FEATURE_NOT_AVAILABLE_MESSAGE = 'Feature not available';
@@ -505,9 +524,9 @@ export function requireBetaFeature<
       });
     }
 
-    const [row] = await lookup(pgUserId);
+    const features = await betaFeaturesFor(c, pgUserId, lookup);
 
-    if (!row?.beta_features?.includes(feature)) {
+    if (!features?.includes(feature)) {
       throw new HTTPException(403, {
         message: FEATURE_NOT_AVAILABLE_MESSAGE,
         cause: {

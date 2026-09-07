@@ -8,7 +8,7 @@ import {
   IonNote,
   IonPage,
 } from '@ionic/react';
-import { useLocation } from 'react-router-dom';
+import { Redirect, useLocation } from 'react-router-dom';
 import { chatbubbleEllipsesOutline } from 'ionicons/icons';
 import {
   SUPPORT_CATEGORY_LABELS,
@@ -50,7 +50,7 @@ import './SupportPage.scss';
  * appears (representation decision 4).
  */
 const SupportPage: React.FC = () => {
-  const { status, tickets, reload } = useSupportTickets();
+  const { status, tickets, error, reload } = useSupportTickets();
   const support = useSupportModal();
   const { navigate, replace } = useNavigation();
   const location = useLocation();
@@ -88,6 +88,10 @@ const SupportPage: React.FC = () => {
     replace(ROUTES.USER_SUPPORT);
   }, [location.search, support, openCompose, replace]);
 
+  // A 403 from the support API means the flag went off under us (R12): the
+  // route gate cannot see it, because `user$` re-emits only on login or a
+  // profile save, so the read path redirects the same way the gate does.
+  if (error?.isGateOff) return <Redirect to={ROUTES.HOME} />;
   return (
     <IonPage>
       <AppHeader featureName={SUPPORT_STRINGS.featureName} />
