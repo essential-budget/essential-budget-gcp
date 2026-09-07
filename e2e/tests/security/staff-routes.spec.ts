@@ -12,6 +12,13 @@
  * it exists. A route registered elsewhere is not on this router and cannot be
  * reached through this mount.
  *
+ * Support desk C's slice A.2 added the four macro routes to the same router
+ * (`GET/POST /macros`, `PATCH/DELETE /macros/:id`), so the loops below cover
+ * them without a change. What DID need changing is the list's own
+ * lower bound: `>= 7` passed with every macro route missing, which is
+ * exactly the mistake the bound exists to catch, so it is now `>= 11` with
+ * each macro route asserted by name.
+ *
  * Personas: `TEST_USER` is an ordinary signed-in user (never flagged);
  * `STAFF_USER` is seeded and flagged through `fn_set_staff` by the seed
  * script's owner connection (S12). The e2e admin key comes from
@@ -131,11 +138,21 @@ test.describe('Staff routes security (R16)', () => {
   });
 
   test('the live route list is the staff router registry, not a typed copy', async () => {
-    // Not vacuous: an empty list would pass every "on every route" loop.
-    expect(routes.length).toBeGreaterThanOrEqual(7);
-    expect(routes.map((r) => `${r.method} ${r.path}`)).toContain(
-      'GET /tickets',
-    );
+    // Not vacuous: an empty list would pass every "on every route" loop, and
+    // a bound that never moves would pass with a whole feature's routes
+    // missing. A1 registered seven; support desk C's slice A.2 registered the
+    // four macro routes ON THIS SAME ROUTER, which is the only way they
+    // inherit the three-link chain - so the bound moves to eleven and the
+    // list must contain `GET /macros` by name. Mounted anywhere else, the
+    // macro routes would still answer, this list would not carry them, and
+    // every loop below would pass while nothing had proved their chain.
+    expect(routes.length).toBeGreaterThanOrEqual(11);
+    const listed = routes.map((r) => `${r.method} ${r.path}`);
+    expect(listed).toContain('GET /tickets');
+    expect(listed).toContain('GET /macros');
+    expect(listed).toContain('POST /macros');
+    expect(listed).toContain('PATCH /macros/:id');
+    expect(listed).toContain('DELETE /macros/:id');
     for (const route of routes) {
       expect(route.method, JSON.stringify(route)).not.toBe('ALL');
       expect(route.path, JSON.stringify(route)).toMatch(/^\//);

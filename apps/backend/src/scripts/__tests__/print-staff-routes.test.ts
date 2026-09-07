@@ -2,8 +2,9 @@
  * `print-staff-routes.ts` is the seam between the staff router and the R16
  * security e2e: the e2e runs it as a child process and trusts its marked
  * stdout line as the live route list. This test runs it the same way (a real
- * `bun` child, no mocking) and holds the output to the seven concrete routes
- * of spec §7, so a script that stopped printing, printed something else, or
+ * `bun` child, no mocking) and holds the output to the eleven concrete routes
+ * the router carries (the seven of spec §7 and support desk C's four macro
+ * routes), so a script that stopped printing, printed something else, or
  * left the process hanging on the pool fails here, before the e2e finds out.
  *
  * It deliberately does NOT import the router module, statically or
@@ -14,7 +15,7 @@
  * `mock.module`s `middleware/auth` process-wide (the D-034/D-035 class; the
  * failure reproduced with a static import and with a literal `import()`, and
  * vanished with neither). The link is closed transitively instead: that file
- * pins `staffRouteList()` to the same seven routes, and this one pins the
+ * pins `staffRouteList()` to the same eleven routes, and this one pins the
  * script's output to them. The marker literal is `STAFF_ROUTES_MARKER` from
  * `routes/admin-support.routes.ts`, repeated here for the same reason.
  */
@@ -28,8 +29,12 @@ const SCRIPT = 'src/scripts/print-staff-routes.ts';
 /** `STAFF_ROUTES_MARKER` in `routes/admin-support.routes.ts`, verbatim. */
 const STAFF_ROUTES_MARKER = 'staff-routes: ';
 
-/** The seven routes of spec §7, the set `admin-support.routes.test.ts` pins. */
-const SEVEN_ROUTES = [
+/**
+ * Every route the staff router carries, the set `admin-support.routes.test.ts`
+ * pins: the seven of spec §7 plus support desk C's four macro routes, which
+ * are registered on that same router so they inherit its chain (C, R3).
+ */
+const ALL_ROUTES = [
   'GET /tickets',
   'GET /tickets/:id',
   'POST /tickets/:id/messages',
@@ -37,6 +42,10 @@ const SEVEN_ROUTES = [
   'GET /users/:userId/tickets',
   'GET /stats',
   'GET /tickets/:id/attachments/:aid',
+  'GET /macros',
+  'POST /macros',
+  'PATCH /macros/:id',
+  'DELETE /macros/:id',
 ];
 
 async function runScript(): Promise<{
@@ -81,7 +90,7 @@ function markedLine(stdout: string): string | undefined {
 }
 
 describe('print-staff-routes.ts', () => {
-  it('exits 0 and prints the seven staff routes on the marked stdout line', async () => {
+  it('exits 0 and prints the eleven staff routes on the marked stdout line', async () => {
     const { exitCode, stdout, stderr } = await runScript();
 
     expect(exitCode, stderr).toBe(0);
@@ -96,10 +105,10 @@ describe('print-staff-routes.ts', () => {
       path: string;
     }>;
 
-    // Exactly the seven, each once, in the shape the e2e substitutes params
+    // Exactly the eleven, each once, in the shape the e2e substitutes params
     // into; never one of the `ALL /*` middleware entries.
     const keys = printed.map((r) => `${r.method} ${r.path}`);
-    expect([...keys].sort()).toEqual([...SEVEN_ROUTES].sort());
+    expect([...keys].sort()).toEqual([...ALL_ROUTES].sort());
     expect(new Set(keys).size).toBe(keys.length);
     for (const route of printed) {
       expect(Object.keys(route).sort()).toEqual(['method', 'path']);
