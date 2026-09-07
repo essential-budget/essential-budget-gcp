@@ -10,16 +10,23 @@
  * screen; those must come through an expression, from this table or from
  * `SUPPORT_CATEGORY_LABELS` in `@my-eb-app/shared`. The scanner is proven on
  * an inline sample FIRST, so a scanner that stopped matching fails here
- * rather than passing everything: while B.1 is the only slice in the module,
- * the live scan has almost nothing to read, and a scan that reads nothing is
- * not evidence.
+ * rather than passing everything, and (since D.1, with every screen built)
+ * the file list it produced is asserted too: a scan that reads nothing, or
+ * that stops walking into `[ticketId]/` and `macros/`, is not evidence.
+ *
+ * A SCAN IS THE WEAKER HALF OF R11 and never travelled alone: a word built
+ * in a helper or spliced into a template carries no `>literal<` for a regex
+ * to find. `strings.render.test.tsx` beside this file is the other half - it
+ * renders all three screens with every entry of the table replaced by a
+ * sentinel and fails on any other word - which is the pair the A2 modal has
+ * (its Amendment A1 #7).
  *
  * The third check is the refusal mapper, which is the reason this table
  * exists at all: `NOT_ALLOWLISTED` and `NOT_STAFF` are both `403` and send
  * an operator to two different people for the fix.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SUPPORT_CATEGORY_LABELS } from '@my-eb-app/shared/schemas/support';
 import {
@@ -258,6 +265,25 @@ describe('the support module renders only from the string table (R11)', () => {
 
   it('finds the module folder', () => {
     expect(moduleDir).toBeDefined();
+  });
+
+  it('reads every screen in the module, its subdirectories included', () => {
+    const scanned = listComponentSources(moduleDir!).map((file) =>
+      relative(moduleDir!, file),
+    );
+    // The three screens, each in its own directory: a scan that stopped
+    // recursing would still pass the assertion below while reading nothing
+    // but the queue.
+    expect(scanned).toContain('support-queue.tsx');
+    expect(scanned).toContain(join('[ticketId]', 'support-thread.tsx'));
+    expect(scanned).toContain(join('macros', 'macro-manager.tsx'));
+    // Plus the pages and the pieces they mount. The module has twelve
+    // components; the bound is a floor, not a pin, so adding one is not a
+    // failure and deleting the lot is.
+    expect(scanned.length).toBeGreaterThanOrEqual(12);
+    // A test file is not a component, and this file's own samples would fail
+    // the scan below if it were.
+    expect(scanned.filter((file) => file.includes('.test.'))).toEqual([]);
   });
 
   it('flags no literal in any component source under the support module', () => {
