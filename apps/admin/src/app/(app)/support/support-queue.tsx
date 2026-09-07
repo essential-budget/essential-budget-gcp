@@ -13,13 +13,6 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -32,6 +25,7 @@ import {
 } from '@/components/ui/table';
 import { listTickets } from '@/lib/support-api';
 import { formatMoment } from './format';
+import { LabelledSelect } from './labelled-select';
 import { RefusalPanel } from './refusal-panel';
 import { SUPPORT_STRINGS, type Refusal } from './strings';
 
@@ -135,40 +129,6 @@ export function queueQuery(
  */
 export function formatLastMessage(iso: string | null): string {
   return iso === null ? SUPPORT_STRINGS.queue.noMessages : formatMoment(iso);
-}
-
-/** One filter control. Generic so its value type survives the round trip. */
-function QueueFilter<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <Select
-      items={[...options]}
-      value={value}
-      // Base UI hands back the item's value as `unknown`; every item in
-      // `options` is a `T`, so this is the one place the narrowing happens.
-      onValueChange={(next) => onChange(next as T)}
-    >
-      <SelectTrigger size="sm" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
 }
 
 /** The first-page placeholder, so the table's shape is there before its rows. */
@@ -341,13 +301,13 @@ export function SupportQueue() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <QueueFilter
+        <LabelledSelect
           label={SUPPORT_STRINGS.queue.status}
           value={status}
           options={STATUS_OPTIONS}
           onChange={changeStatus}
         />
-        <QueueFilter
+        <LabelledSelect
           label={SUPPORT_STRINGS.queue.category}
           value={category}
           options={CATEGORY_OPTIONS}

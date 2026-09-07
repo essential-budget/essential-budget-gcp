@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { RefusalPanel, isRetryable } from './refusal-panel';
+import { InlineRefusal, RefusalPanel, isRetryable } from './refusal-panel';
 import { SUPPORT_STRINGS, toRefusal } from './strings';
 
 describe('isRetryable', () => {
@@ -65,5 +65,20 @@ describe('RefusalPanel', () => {
       screen.queryByRole('button', { name: SUPPORT_STRINGS.state.retry }),
     ).not.toBeInTheDocument();
     expect(onRetry).not.toHaveBeenCalled();
+  });
+});
+
+describe('InlineRefusal', () => {
+  it('says the same words with no Retry of its own', () => {
+    // The composer's Send and the field editor's Save ARE the retry, so this
+    // variant offers no second control - but the words still come from the
+    // one mapper, which is the part that must not be duplicated.
+    render(<InlineRefusal refusal={toRefusal('TICKET_CLOSED', 409)} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      SUPPORT_STRINGS.refusal.TICKET_CLOSED,
+    );
+    expect(
+      screen.queryByRole('button', { name: SUPPORT_STRINGS.state.retry }),
+    ).not.toBeInTheDocument();
   });
 });

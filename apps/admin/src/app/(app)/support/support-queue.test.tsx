@@ -31,6 +31,7 @@ import {
   queueQuery,
 } from './support-queue';
 import { SUPPORT_STRINGS } from './strings';
+import { chooseOption } from '@/lib/testing/select';
 
 const USER_ID = '33333333-3333-4333-8333-333333333333';
 const NOW = '2026-09-07T15:04:00.000Z';
@@ -68,20 +69,6 @@ function answer(status: number, json: unknown): void {
 /** The path of the nth request the queue made. */
 function requestPath(index: number): string {
   return proxyFetch.mock.calls[index][0] as string;
-}
-
-/** Open a filter and choose one of its options, the way a mouse does. */
-async function chooseFilter(label: string, option: string): Promise<void> {
-  const trigger = screen.getByRole('combobox', { name: label });
-  // Base UI opens this control on `mousedown`, not on `click`
-  // (`useClick(..., { event: 'mousedown' })` in its `SelectRoot`).
-  fireEvent.pointerDown(trigger, { pointerType: 'mouse' });
-  fireEvent.mouseDown(trigger);
-  const item = await screen.findByRole('option', { name: option });
-  // It commits a mouse selection only when the press started on the item, so
-  // the pointer-down half of the gesture is part of the test.
-  fireEvent.pointerDown(item, { pointerType: 'mouse' });
-  fireEvent.click(item);
 }
 
 /** The rendered subjects, in order. */
@@ -282,7 +269,7 @@ describe('SupportQueue', () => {
       rows: [row({ subject: 'Filtered', status: 'solved' })],
       nextCursor: null,
     });
-    await chooseFilter(
+    await chooseOption(
       SUPPORT_STRINGS.queue.status,
       SUPPORT_STRINGS.ticketStatus.solved,
     );
@@ -301,7 +288,7 @@ describe('SupportQueue', () => {
       rows: [row({ subject: 'Billing', category: 'payment' })],
       nextCursor: null,
     });
-    await chooseFilter(
+    await chooseOption(
       SUPPORT_STRINGS.queue.category,
       SUPPORT_CATEGORY_LABELS.payment,
     );
@@ -327,7 +314,7 @@ describe('SupportQueue', () => {
       rows: [row({ subject: 'Filtered' })],
       nextCursor: null,
     });
-    await chooseFilter(
+    await chooseOption(
       SUPPORT_STRINGS.queue.status,
       SUPPORT_STRINGS.ticketStatus.closed,
     );
@@ -405,7 +392,7 @@ describe('SupportQueue', () => {
       rows: [row({ subject: 'Filtered', status: 'solved' })],
       nextCursor: null,
     });
-    await chooseFilter(
+    await chooseOption(
       SUPPORT_STRINGS.queue.status,
       SUPPORT_STRINGS.ticketStatus.solved,
     );
@@ -423,7 +410,7 @@ describe('SupportQueue', () => {
           deliverBack = resolve;
         }),
     );
-    await chooseFilter(
+    await chooseOption(
       SUPPORT_STRINGS.queue.status,
       SUPPORT_STRINGS.queue.anyStatus,
     );

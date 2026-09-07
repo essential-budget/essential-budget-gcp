@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import type {
   StaffAttachment,
+  StaffMessageResponse,
   StaffThread,
   StaffThreadMessage,
+  StaffTicket,
   TicketEvent,
 } from '@my-eb-app/admin-shared';
 import {
@@ -21,6 +23,8 @@ import { RefusalPanel } from '../refusal-panel';
 import { SUPPORT_STRINGS, type Refusal } from '../strings';
 import { AttachmentImage } from './attachment-image';
 import { ContextCapsule } from './context-capsule';
+import { ReplyComposer } from './reply-composer';
+import { TicketFields } from './ticket-fields';
 
 /**
  * One ticket, whole (milestone R6, R7): the header, the context capsule, the
@@ -45,6 +49,16 @@ import { ContextCapsule } from './context-capsule';
  * as the queue does it. The stamp advances on Retry, so a refusal is derived
  * away rather than cleared from an effect, and a late answer to a superseded
  * read neither writes nor shows.
+ *
+ * A WRITE IS APPLIED FROM ITS OWN ANSWER, NEVER BY RE-READING (R8, R10). A
+ * sent message and a patched ticket both come back in full, so the thread
+ * folds the response into the state it already holds: no second
+ * `GET /tickets/:id`, and no window in which the screen disagrees with the
+ * write that just succeeded. Both folds refuse to write into a reading
+ * nobody is on any more, for the same reason the read path does - the
+ * operator may have navigated to another ticket while the write was in
+ * flight, and a fold that ignored the stamp would splice one ticket's reply
+ * into another ticket's conversation.
  */
 
 /** The thread, stamped with the reading that fetched it. */
@@ -121,7 +135,10 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 function TicketHeader({ ticket }: { ticket: StaffThread['ticket'] }) {
   return (
-    <Card>
+    // The status and the category are ALSO on the field editor below, as its
+    // current values; the marker keeps a test able to say which of the two it
+    // is reading.
+    <Card data-testid="ticket-header">
       <CardHeader>
         <CardTitle>{ticket.subject}</CardTitle>
       </CardHeader>
@@ -301,6 +318,38 @@ function ThreadLoading() {
   );
 }
 
+/**
+ * The thread after a staff message lands: the message appended in order and
+ * the ticket's status as the backend reported it (a public reply moves an
+ * `open` ticket to `pending`; an internal note moves nothing). An answer
+ * belonging to another reading is dropped whole.
+ */
+export function applyPostedMessage(
+  current: ThreadState | null,
+  reading: string,
+  response: StaffMessageResponse,
+): ThreadState | null {
+  if (current === null || current.reading !== reading) return current;
+  return {
+    reading,
+    thread: {
+      ...current.thread,
+      ticket: { ...current.thread.ticket, status: response.status },
+      messages: [...current.thread.messages, response.message],
+    },
+  };
+}
+
+/** The thread after a field edit: the ticket the PATCH answered with. */
+export function applyPatchedTicket(
+  current: ThreadState | null,
+  reading: string,
+  ticket: StaffTicket,
+): ThreadState | null {
+  if (current === null || current.reading !== reading) return current;
+  return { reading, thread: { ...current.thread, ticket } };
+}
+
 export function SupportThread({ ticketId }: { ticketId: string }) {
   /** Advances once per read start, so no two readings share a stamp. */
   const [generation, setGeneration] = useState(0);
@@ -345,8 +394,25 @@ export function SupportThread({ ticketId }: { ticketId: string }) {
       {thread !== null && (
         <>
           <TicketHeader ticket={thread.thread.ticket} />
+          <TicketFields
+            ticket={thread.thread.ticket}
+            onPatched={(patched) =>
+              setLoaded((current) =>
+                applyPatchedTicket(current, reading, patched),
+              )
+            }
+          />
           <ContextCapsule context={thread.thread.ticket.context} />
           <Conversation thread={thread.thread} />
+          <ReplyComposer
+            ticketId={ticketId}
+            category={thread.thread.ticket.category}
+            onPosted={(response) =>
+              setLoaded((current) =>
+                applyPostedMessage(current, reading, response),
+              )
+            }
+          />
           <History events={thread.thread.events} />
         </>
       )}

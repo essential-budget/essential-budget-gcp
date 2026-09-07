@@ -27,6 +27,21 @@ export function isRetryable(refusal: Refusal): boolean {
   return refusal.status !== 401 && refusal.status !== 403;
 }
 
+/**
+ * A refusal with NO Retry of its own, for a place that already carries the
+ * control that would retry it: the composer's Send button and the field
+ * editor's Save button ARE the retry, and a second Retry beside them would
+ * be two controls doing one thing. The WORDS are still the mapper's - which
+ * is the part `strings.ts` owns and the part that must not be duplicated.
+ */
+export function InlineRefusal({ refusal }: { refusal: Refusal }) {
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {refusal.message}
+    </p>
+  );
+}
+
 export function RefusalPanel({
   refusal,
   onRetry,
@@ -37,9 +52,7 @@ export function RefusalPanel({
   return (
     <Card>
       <CardContent className="flex items-center justify-between gap-4">
-        <p role="alert" className="text-sm text-destructive">
-          {refusal.message}
-        </p>
+        <InlineRefusal refusal={refusal} />
         {isRetryable(refusal) && (
           <Button variant="outline" size="sm" onClick={onRetry}>
             {SUPPORT_STRINGS.state.retry}

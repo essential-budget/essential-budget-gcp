@@ -32,6 +32,8 @@ vi.mock('@/lib/proxy-client', () => ({ proxyFetch, proxyFetchBlob }));
 
 import {
   SupportThread,
+  applyPatchedTicket,
+  applyPostedMessage,
   attachmentsByMessage,
   formatEventChange,
 } from './support-thread';
@@ -45,6 +47,7 @@ const USER = '44444444-4444-4444-8444-444444444444';
 const OPENED = '2026-09-01T09:00:00.000Z';
 const REPLIED = '2026-09-02T10:30:00.000Z';
 const TICKET_PATH = `api/admin/support/tickets/${TICKET}`;
+const MACROS_PATH = 'api/admin/support/macros';
 
 let nextId = 0;
 
@@ -142,14 +145,35 @@ function thread(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** What `POST /tickets/:id/messages` answers: the message and the new status. */
+function postedMessage(overrides: Record<string, unknown> = {}) {
+  return {
+    message: message({
+      authorRole: 'staff',
+      visibility: 'public',
+      body: 'The staff answer',
+    }),
+    status: 'pending' as const,
+    ...overrides,
+  };
+}
+
 /** Queue one proxied answer for the ticket read. */
 function answer(status: number, json: unknown): void {
   proxyFetch.mockResolvedValueOnce({ status, json });
 }
 
-/** How many times the ticket itself was read (S6's whole assertion). */
+/**
+ * How many times the ticket itself was READ (S6's whole assertion). Scoped
+ * to calls that carry no method, because C.3's `PATCH /tickets/:id` goes to
+ * the same path and is a write, not a second read of the thread.
+ */
 function ticketReads(): number {
-  return proxyFetch.mock.calls.filter((call) => call[0] === TICKET_PATH).length;
+  return proxyFetch.mock.calls.filter(
+    (call) =>
+      call[0] === TICKET_PATH &&
+      (call[1] as RequestInit | undefined)?.method === undefined,
+  ).length;
 }
 
 describe('formatEventChange', () => {
@@ -207,11 +231,59 @@ describe('attachmentsByMessage', () => {
   });
 });
 
+describe('applyPostedMessage and applyPatchedTicket', () => {
+  const reading = `${TICKET}|0`;
+  const state = {
+    reading,
+    thread: { ticket: ticket(), messages: [], attachments: [], events: [] },
+  };
+
+  it('appends the message and takes the status the backend reported', () => {
+    const response = postedMessage({ status: 'solved' as const });
+    const next = applyPostedMessage(state, reading, response);
+    expect(next?.thread.messages).toEqual([response.message]);
+    expect(next?.thread.ticket.status).toBe('solved');
+    // Everything else on the ticket is untouched.
+    expect(next?.thread.ticket.subject).toBe(state.thread.ticket.subject);
+  });
+
+  it('replaces the ticket a PATCH answered with, and nothing else', () => {
+    const patched = ticket({ subject: 'Renamed', status: 'closed' });
+    const next = applyPatchedTicket(state, reading, patched);
+    expect(next?.thread.ticket).toBe(patched);
+    expect(next?.thread.events).toBe(state.thread.events);
+  });
+
+  it('writes into no reading but its own', () => {
+    // The operator moved to another ticket while the write was in flight.
+    // Folding the answer in would splice one ticket's reply into another's.
+    const stale = `${TICKET}|1`;
+    expect(applyPostedMessage(state, stale, postedMessage())).toBe(state);
+    expect(applyPatchedTicket(state, stale, ticket())).toBe(state);
+    expect(applyPostedMessage(null, reading, postedMessage())).toBeNull();
+    expect(applyPatchedTicket(null, reading, ticket())).toBeNull();
+  });
+});
+
 describe('SupportThread', () => {
   beforeEach(() => {
     proxyFetch.mockReset();
     proxyFetchBlob.mockReset();
     nextId = 0;
+    // The composer C.3 mounts reads the macro library once the thread lands.
+    // Queued `answer()` values are consumed first, so every case below still
+    // reads exactly as it did; this is only what the macro path falls back
+    // to, and it keeps the two writes' paths answerable by default.
+    proxyFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === MACROS_PATH) return { status: 200, json: { macros: [] } };
+      if (init?.method === 'POST') {
+        return { status: 201, json: postedMessage() };
+      }
+      if (init?.method === 'PATCH') {
+        return { status: 200, json: { ticket: ticket({ status: 'solved' }) } };
+      }
+      return { status: 404, json: { error: 'not found', code: 'NOT_FOUND' } };
+    });
   });
 
   it('builds the whole view from one request, capsule included', async () => {
@@ -229,10 +301,13 @@ describe('SupportThread', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'The chart is blank' }),
     ).toBeInTheDocument();
+    const header = screen.getByTestId('ticket-header');
     expect(
-      screen.getByText(SUPPORT_STRINGS.ticketStatus.pending),
+      within(header).getByText(SUPPORT_STRINGS.ticketStatus.pending),
     ).toBeInTheDocument();
-    expect(screen.getByText(SUPPORT_CATEGORY_LABELS.bug)).toBeInTheDocument();
+    expect(
+      within(header).getByText(SUPPORT_CATEGORY_LABELS.bug),
+    ).toBeInTheDocument();
     expect(screen.getByText('owner@example.com')).toBeInTheDocument();
     // The ticket, the message and the event all carry the same instant, and
     // every one of them is localised rather than shown as the wire value.
@@ -547,5 +622,61 @@ describe('SupportThread', () => {
     expect(
       screen.queryByLabelText(SUPPORT_STRINGS.state.loading),
     ).not.toBeInTheDocument();
+  });
+
+  it('folds a sent reply into the conversation without re-reading the ticket', async () => {
+    answer(200, {
+      ...thread({ messages: [message({ body: 'It is blank' })] }),
+    });
+    render(<SupportThread ticketId={TICKET} />);
+    await screen.findByText('It is blank');
+
+    fireEvent.change(screen.getByLabelText(SUPPORT_STRINGS.composer.body), {
+      target: { value: 'The staff answer' },
+    });
+    fireEvent.click(
+      screen.getByRole('radio', { name: SUPPORT_STRINGS.composer.public }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: SUPPORT_STRINGS.composer.send }),
+    );
+
+    // The reply joins the thread from the POST's own answer...
+    expect(await screen.findByText('The staff answer')).toBeInTheDocument();
+    expect(screen.getAllByTestId('thread-message')).toHaveLength(2);
+    // ...the header takes the status the backend reported with it...
+    expect(
+      within(screen.getByTestId('ticket-header')).getByText(
+        SUPPORT_STRINGS.ticketStatus.pending,
+      ),
+    ).toBeInTheDocument();
+    // ...and the ticket was never read a second time (S6).
+    expect(ticketReads()).toBe(1);
+  });
+
+  it('folds a field edit in from the PATCH answer, without re-reading', async () => {
+    answer(200, { ...thread() });
+    render(<SupportThread ticketId={TICKET} />);
+    await screen.findByText(SUPPORT_STRINGS.fields.title);
+
+    const header = screen.getByTestId('ticket-header');
+    expect(
+      within(header).getByText(SUPPORT_STRINGS.ticketStatus.pending),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(SUPPORT_STRINGS.fields.subject), {
+      target: { value: 'Chart renders empty' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: SUPPORT_STRINGS.fields.save }),
+    );
+
+    // The default PATCH answer moves the ticket to `solved`.
+    expect(
+      await within(screen.getByTestId('ticket-header')).findByText(
+        SUPPORT_STRINGS.ticketStatus.solved,
+      ),
+    ).toBeInTheDocument();
+    expect(ticketReads()).toBe(1);
   });
 });

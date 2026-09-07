@@ -132,6 +132,47 @@ export const SUPPORT_STRINGS = {
     attachmentUnavailable: 'This attachment could not be loaded.',
   },
   /**
+   * The reply composer (R8, R9, S5): the one place a staff member writes on
+   * a ticket, and the one place the audience of what they write is chosen.
+   *
+   * NEITHER AUDIENCE IS PRESELECTED, which is why there is no "default"
+   * entry here. A composer that opens on "public" sends an internal aside to
+   * a customer the first time an operator types without looking.
+   */
+  composer: {
+    title: 'Reply',
+    /** The message field and the hint under it. */
+    body: 'Message',
+    bodyPlaceholder: 'Type the reply here.',
+    /** The audience choice, and its two options (S5). */
+    visibility: 'Who can read this',
+    public: 'Public reply',
+    internal: 'Internal note',
+    visibilityHint: 'Choose who can read this before sending.',
+    send: 'Send',
+    sending: 'Sending...',
+    /** The canned-reply picker: it fills the field and sends nothing. */
+    macro: 'Canned reply',
+    macroNone: 'Insert a canned reply',
+    macroEmpty: 'No canned reply applies to this ticket yet.',
+    /** After a send: the status the backend reported the ticket now holds. */
+    sent: 'Sent. The ticket now reads:',
+  },
+  /**
+   * The staff-editable ticket fields (R10). Each save sends only what
+   * changed, so two operators editing different fields do not overwrite one
+   * another.
+   */
+  fields: {
+    title: 'Ticket fields',
+    status: 'Status',
+    category: 'Category',
+    subject: 'Subject',
+    save: 'Save changes',
+    saving: 'Saving...',
+    saved: 'Saved.',
+  },
+  /**
    * The `support_ticket_events` kinds in words (the `data` payload of a
    * change is rendered beside them, from the values themselves).
    */
