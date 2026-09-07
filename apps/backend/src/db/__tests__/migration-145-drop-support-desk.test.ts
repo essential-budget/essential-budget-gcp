@@ -47,19 +47,28 @@ describe('migration 145: the reverted migrations are gone from the tree', () => 
    * being true the moment any unrelated migration lands (146 did, for the
    * in-app error log). The intent is asserted directly: no later migration's
    * statements create any table, function, trigger or column that 145 drops,
-   * with ONE authorized exception. Migration 148 re-lands the support desk
-   * (support tickets A1, `docs/plans/2026-09-05-support-tickets-a1-milestone.md`,
-   * approved 2026-09-05) under a new file number, as 145's header asks, and
-   * recreates exactly the objects that milestone specifies: the four support
-   * tables, staff_audit_log, users.is_staff with its guard, fn_set_staff and
-   * the attachment enqueue function. The allowlist is asserted in both
-   * directions so it cannot drift: 148 must create every object it is
-   * allowed to (a name that moved would silently widen the guard), and 148
-   * must NOT recreate support_macros or the two fn_admin_frontend_error_*
-   * functions, which A1 does not re-land. Every other migration after 145
-   * is held to the full list. (145 itself is not edited: the migration
-   * runner is forward-only and production has already run it; 148's header
-   * says why.)
+   * with TWO authorized exceptions, each tied to an approved milestone and
+   * each landing under a new file number, as 145's header asks.
+   *
+   *  - **148** re-lands the support desk (support tickets A1,
+   *    `docs/plans/2026-09-05-support-tickets-a1-milestone.md`, approved
+   *    2026-09-05): the four support tables, staff_audit_log, users.is_staff
+   *    with its guard, fn_set_staff and the attachment enqueue function.
+   *  - **149** re-lands `support_macros` alone (support desk C,
+   *    `docs/plans/2026-09-06-support-desk-c-milestone.md` R1, approved
+   *    2026-09-06). A1 deliberately left macros out, so until C they were
+   *    still on the stays-dropped list; C's milestone approves the table and
+   *    the four routes that read it.
+   *
+   * Each allowlist is asserted in BOTH directions so it cannot drift: the
+   * authorized migration must create every object it is allowed to (a name
+   * that moved would silently widen the guard) and must NOT create anything
+   * else 145 dropped - so 148 still may not create `support_macros`, and 149
+   * may not create the A1 objects. Everything still on `STAYS_DROPPED` (the
+   * two fn_admin_frontend_error_* functions) may be created by no migration
+   * at all, and every other migration after 145 is held to the full list.
+   * (145 itself is not edited: the migration runner is forward-only and
+   * production has already run it; 148's header says why.)
    */
   const createTable = (name: string) =>
     new RegExp(`CREATE TABLE (IF NOT EXISTS )?(public\\.)?${name}\\b`, 'i');
@@ -84,13 +93,17 @@ describe('migration 145: the reverted migrations are gone from the tree', () => 
     /ALTER TABLE (public\.)?users\s+ADD COLUMN (IF NOT EXISTS )?is_staff\b/i,
   ];
 
+  /** Support desk C, R1: the macro table and nothing else. */
+  const RELANDED_BY_149 = [createTable('support_macros')];
+
+  /** Dropped by 145 and re-landed by no migration. */
   const STAYS_DROPPED = [
-    createTable('support_macros'),
     createFunction('fn_admin_frontend_error_groups'),
     createFunction('fn_admin_frontend_error_detail'),
   ];
 
   const RELANDING = '148_support_tickets.sql';
+  const RELANDING_C = '149_support_macros.sql';
 
   const statementsOf = (file: string) =>
     readFileSync(join(MIGRATIONS_DIR, file), 'utf8')
@@ -103,12 +116,12 @@ describe('migration 145: the reverted migrations are gone from the tree', () => 
       .filter((f) => f.endsWith('.sql'))
       .filter((f) => Number.parseInt(f.slice(0, 3), 10) > 145);
 
-  it('no later migration other than the authorized re-landing recreates anything 145 drops', () => {
+  it('no later migration other than the two authorized re-landings recreates anything 145 drops', () => {
     const offenders = laterMigrations()
-      .filter((file) => file !== RELANDING)
+      .filter((file) => file !== RELANDING && file !== RELANDING_C)
       .flatMap((file) => {
         const body = statementsOf(file);
-        return [...RELANDED_BY_148, ...STAYS_DROPPED]
+        return [...RELANDED_BY_148, ...RELANDED_BY_149, ...STAYS_DROPPED]
           .filter((re) => re.test(body))
           .map((re) => `${file}: ${re}`);
       });
@@ -123,7 +136,22 @@ describe('migration 145: the reverted migrations are gone from the tree', () => 
     const missing = RELANDED_BY_148.filter((re) => !re.test(body)).map(String);
     expect(missing).toEqual([]);
 
-    const resurrected = STAYS_DROPPED.filter((re) => re.test(body)).map(String);
+    const resurrected = [...RELANDED_BY_149, ...STAYS_DROPPED]
+      .filter((re) => re.test(body))
+      .map(String);
+    expect(resurrected).toEqual([]);
+  });
+
+  it('migration 149 recreates exactly support_macros, and nothing else 145 dropped', () => {
+    expect(laterMigrations()).toContain(RELANDING_C);
+    const body = statementsOf(RELANDING_C);
+
+    const missing = RELANDED_BY_149.filter((re) => !re.test(body)).map(String);
+    expect(missing).toEqual([]);
+
+    const resurrected = [...RELANDED_BY_148, ...STAYS_DROPPED]
+      .filter((re) => re.test(body))
+      .map(String);
     expect(resurrected).toEqual([]);
   });
 

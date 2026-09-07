@@ -33,6 +33,13 @@
  *     still a 201 with a logged error;
  *   - the stream: the row's mime, the bytes, private caching, and no path in
  *     a 502 body (S7).
+ *
+ * Support desk C's slice A.2 adds the same treatment for the four MACRO
+ * routes: each reaches `deps.macroRepository` with `staffUserId`, an
+ * over-long title or body and an empty patch are 400 before the repository
+ * is touched, an unknown id is 404 with the `staff_write_zero_rows` warn
+ * carrying `macroId`, and a create that writes nothing logs `macroId: null`
+ * because an INSERT names no existing row.
  */
 
 import {
@@ -47,12 +54,16 @@ import {
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { Hono } from 'hono';
 import type {
+  CreateMacro,
+  Macro,
+  PatchMacro,
   QueuePage,
   QueueRow,
   StaffStats,
   StaffThread,
   StaffTicket,
 } from '@my-eb-app/admin-shared';
+import { MACRO_TITLE_MAX } from '@my-eb-app/admin-shared';
 import type { EmailMessage } from '../../services/email.service';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
@@ -71,6 +82,7 @@ import {
   createNotificationRepository,
   type NotificationRepository,
 } from '../../repositories/notification.repository';
+import { SupportMacroRepository } from '../../repositories/support-macro.repository';
 import {
   SupportRepository,
   SupportRepositoryError,
@@ -116,8 +128,13 @@ const expectedUserChain = [requireAuth, REAL_SUPPORT_ROUTE_DEPS.gate];
 const KEY = 'unit-test-admin-key';
 const savedEnv = process.env.ADMIN_API_KEY;
 
-/** The seven routes of spec §7, once each (a validator adds a registry entry). */
-const SEVEN_ROUTES = [
+/**
+ * The eleven routes the staff router carries, once each (a validator adds a
+ * registry entry): the seven of spec §7 and support desk C's four macro
+ * routes, which are registered on this same router so the three-link chain
+ * and `staffRouteList()` cover them without a second mount (C, R3).
+ */
+const ALL_ROUTES = [
   'GET /tickets',
   'GET /stats',
   'GET /tickets/:id',
@@ -125,6 +142,10 @@ const SEVEN_ROUTES = [
   'PATCH /tickets/:id',
   'GET /users/:userId/tickets',
   'GET /tickets/:id/attachments/:aid',
+  'GET /macros',
+  'POST /macros',
+  'PATCH /macros/:id',
+  'DELETE /macros/:id',
 ];
 
 describe('adminSupportApp (the real staff router)', () => {
@@ -147,18 +168,18 @@ describe('adminSupportApp (the real staff router)', () => {
     ]);
   });
 
-  it('registers exactly the seven routes of spec §7 after the chain', () => {
+  it("registers exactly the eleven routes (spec §7 plus C's macros) after the chain", () => {
     const concrete = adminSupportApp.routes
       .filter((route) => route.method !== 'ALL')
       .map((route) => `${route.method} ${route.path}`);
-    expect([...new Set(concrete)].sort()).toEqual([...SEVEN_ROUTES].sort());
+    expect([...new Set(concrete)].sort()).toEqual([...ALL_ROUTES].sort());
     // Nothing concrete is registered before the third chain entry.
     expect(adminSupportApp.routes.findIndex((r) => r.method !== 'ALL')).toBe(3);
   });
 
   it('staffRouteList() lists each concrete route once and never a chain entry', () => {
     const listed = staffRouteList().map((r) => `${r.method} ${r.path}`);
-    expect(listed.sort()).toEqual([...SEVEN_ROUTES].sort());
+    expect(listed.sort()).toEqual([...ALL_ROUTES].sort());
     expect(new Set(listed).size).toBe(listed.length);
     expect(staffRouteList().some((route) => route.method === 'ALL')).toBe(
       false,
@@ -202,6 +223,9 @@ describe('adminSupportApp (the real staff router)', () => {
     expect(REAL_ADMIN_SUPPORT_ROUTE_DEPS.repository(options)).toBeInstanceOf(
       SupportRepository,
     );
+    expect(
+      REAL_ADMIN_SUPPORT_ROUTE_DEPS.macroRepository(options),
+    ).toBeInstanceOf(SupportMacroRepository);
     expect(
       Object.keys(REAL_ADMIN_SUPPORT_ROUTE_DEPS.notifyDeps(options)).sort(),
     ).toEqual(['sendEmail', 'teamEmail', 'recordEvent', 'log'].sort());
@@ -271,6 +295,7 @@ const OWNER_FIREBASE_UID = 'fb-uid-ticket-owner';
 const TICKET = '44444444-4444-4444-8444-444444444444';
 const MESSAGE = '55555555-5555-4555-8555-555555555555';
 const ATT = '66666666-6666-4666-8666-666666666666';
+const MACRO_ID = '77777777-7777-4777-8777-777777777777';
 const NOW = new Date('2026-09-05T12:00:00.000Z');
 const CORRELATION = 'corr-admin-support-unit';
 
@@ -439,6 +464,43 @@ function fakeRepository() {
 }
 type FakeRepository = ReturnType<typeof fakeRepository>;
 
+/** One macro as the API returns it (C, R2): no author field, ever. */
+const macro: Macro = {
+  id: MACRO_ID,
+  category: 'bug',
+  title: 'Ask for the app version',
+  body: 'Could you tell us which version you are on?',
+  createdAt: NOW.toISOString(),
+  updatedAt: NOW.toISOString(),
+};
+
+/** The macro store seam (C, R2): what each route hands it, and what it answers. */
+function fakeMacroRepository() {
+  return {
+    list: mock(async (): Promise<Macro[]> => [macro]),
+    create: mock(
+      async (
+        _staffUserId: string,
+        input: CreateMacro,
+      ): Promise<Macro | null> => ({
+        ...macro,
+        category: input.category ?? null,
+        title: input.title,
+        body: input.body,
+      }),
+    ),
+    patch: mock(
+      async (
+        _staffUserId: string,
+        _macroId: string,
+        input: PatchMacro,
+      ): Promise<Macro | null> => ({ ...macro, ...input }),
+    ),
+    remove: mock(async (): Promise<boolean> => true),
+  };
+}
+type FakeMacroRepository = ReturnType<typeof fakeMacroRepository>;
+
 interface Outbox {
   sent: EmailMessage[];
   events: Array<{
@@ -494,6 +556,7 @@ type FakeNotifications = ReturnType<typeof fakeNotifications>;
 interface Harness {
   app: Hono<AdminSupportEnv>;
   repo: FakeRepository;
+  macros: FakeMacroRepository;
   outbox: Outbox;
   notifications: FakeNotifications;
   warns: Array<{ message: string; meta?: Record<string, unknown> }>;
@@ -503,6 +566,7 @@ interface Harness {
 
 function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
   const repo = fakeRepository();
+  const macros = fakeMacroRepository();
   const outbox: Outbox = { sent: [], events: [] };
   const notifications = fakeNotifications();
   const warns: Harness['warns'] = [];
@@ -510,6 +574,7 @@ function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
   const h: Harness = {
     app: new Hono<AdminSupportEnv>(),
     repo,
+    macros,
     outbox,
     notifications,
     warns,
@@ -518,6 +583,7 @@ function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
   };
   const deps: AdminSupportRouteDeps = {
     repository: () => repo as unknown as SupportRepository,
+    macroRepository: () => macros as unknown as SupportMacroRepository,
     notifyDeps: () => {
       h.notifyFactoryCalls++;
       return fakeNotifyDeps(outbox);
@@ -562,6 +628,10 @@ function send(
     headers: { 'Content-Type': 'application/json', ...CORRELATION_HEADER },
     body: JSON.stringify(body),
   });
+}
+
+function del(app: Hono<AdminSupportEnv>, path: string) {
+  return app.request(path, { method: 'DELETE', headers: CORRELATION_HEADER });
 }
 
 async function json(res: Response): Promise<Record<string, unknown>> {
@@ -1131,5 +1201,260 @@ describe('GET /tickets/:id/attachments/:aid (R13, S7)', () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The four macro routes (support desk C, slice A.2; R2, R3)
+// ---------------------------------------------------------------------------
+
+describe('GET /macros (C, R2)', () => {
+  it('answers { macros } for the staff id, from the macro store', async () => {
+    const h = harness();
+
+    const res = await get(h.app, '/macros');
+
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ macros: [macro] });
+    expect(h.macros.list).toHaveBeenCalledWith(STAFF);
+    // The ticket store is a different collaborator and is never touched.
+    expect(h.repo.queue).not.toHaveBeenCalled();
+  });
+
+  it('an empty library is { macros: [] }, not a 404', async () => {
+    const h = harness();
+    h.macros.list.mockImplementationOnce(() => Promise.resolve([]));
+
+    const res = await get(h.app, '/macros');
+
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ macros: [] });
+  });
+});
+
+describe('POST /macros (C, R2)', () => {
+  it('is 201 { macro } and hands the store the staff id with the validated body', async () => {
+    const h = harness();
+
+    const res = await send(h.app, 'POST', '/macros', {
+      category: 'payment',
+      title: 'Refund policy',
+      body: 'Here is how refunds work.',
+    });
+
+    expect(res.status).toBe(201);
+    expect(await json(res)).toEqual({
+      macro: {
+        ...macro,
+        category: 'payment',
+        title: 'Refund policy',
+        body: 'Here is how refunds work.',
+      },
+    });
+    expect(h.macros.create).toHaveBeenCalledWith(STAFF, {
+      category: 'payment',
+      title: 'Refund policy',
+      body: 'Here is how refunds work.',
+    });
+  });
+
+  it('an omitted category reaches the store as an absent key (a global macro, S4)', async () => {
+    const h = harness();
+
+    const res = await send(h.app, 'POST', '/macros', {
+      title: 'Global',
+      body: 'Hello',
+    });
+
+    expect(res.status).toBe(201);
+    expect(h.macros.create).toHaveBeenCalledWith(STAFF, {
+      title: 'Global',
+      body: 'Hello',
+    });
+    expect((await json(res)).macro).toMatchObject({ category: null });
+  });
+
+  it('an over-long title or body, an empty field, an unknown category or an extra key is 400 Invalid input before any call', async () => {
+    const h = harness();
+
+    for (const body of [
+      { title: 'x'.repeat(MACRO_TITLE_MAX + 1), body: 'ok' },
+      { title: 'ok', body: 'x'.repeat(5001) },
+      { title: '   ', body: 'ok' },
+      { title: 'ok', body: '   ' },
+      { title: 'ok', body: 'ok', category: 'spam' },
+      { title: 'ok', body: 'ok', createdBy: STAFF },
+      { body: 'ok' },
+    ]) {
+      const res = await send(h.app, 'POST', '/macros', body);
+      expect(res.status).toBe(400);
+      expect((await json(res)).error).toBe('Invalid input');
+    }
+    expect(h.macros.create).not.toHaveBeenCalled();
+  });
+
+  it('the boundary values are accepted (80 and 5000 are inside the CHECKs)', async () => {
+    const h = harness();
+
+    const res = await send(h.app, 'POST', '/macros', {
+      title: 'x'.repeat(MACRO_TITLE_MAX),
+      body: 'y'.repeat(5000),
+    });
+
+    expect(res.status).toBe(201);
+    expect(h.macros.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a write that lands no row is 404 with the zero-row warn carrying a null macro id', async () => {
+    const h = harness();
+    h.macros.create.mockImplementationOnce(() => Promise.resolve(null));
+
+    const res = await send(h.app, 'POST', '/macros', {
+      title: 'ok',
+      body: 'ok',
+    });
+
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({
+      error: 'Macro not found',
+      code: 'NOT_FOUND',
+    });
+    expect(h.warns).toEqual([
+      {
+        message: STAFF_WRITE_ZERO_ROWS,
+        meta: {
+          staffUserId: STAFF,
+          macroId: null,
+          method: 'POST',
+          path: '/macros',
+          correlationId: CORRELATION,
+        },
+      },
+    ]);
+  });
+});
+
+describe('PATCH /macros/:id (C, R2, S4)', () => {
+  const path = `/macros/${MACRO_ID}`;
+
+  it('sends only the fields the caller changed, with the staff id and the macro id', async () => {
+    const h = harness();
+
+    const res = await send(h.app, 'PATCH', path, { title: 'Renamed' });
+
+    expect(res.status).toBe(200);
+    expect((await json(res)).macro).toMatchObject({ title: 'Renamed' });
+    expect(h.macros.patch).toHaveBeenCalledWith(STAFF, MACRO_ID, {
+      title: 'Renamed',
+    });
+  });
+
+  it('an explicit null category reaches the store as null (the edit that makes a macro global)', async () => {
+    const h = harness();
+
+    const res = await send(h.app, 'PATCH', path, { category: null });
+
+    expect(res.status).toBe(200);
+    expect(h.macros.patch).toHaveBeenCalledWith(STAFF, MACRO_ID, {
+      category: null,
+    });
+    expect((await json(res)).macro).toMatchObject({ category: null });
+  });
+
+  it('an empty patch, an over-long field or an extra key is 400 Invalid input before any call', async () => {
+    const h = harness();
+
+    for (const body of [
+      {},
+      { title: 'x'.repeat(MACRO_TITLE_MAX + 1) },
+      { body: 'x'.repeat(5001) },
+      { title: 'ok', updatedBy: STAFF },
+    ]) {
+      const res = await send(h.app, 'PATCH', path, body);
+      expect(res.status).toBe(400);
+      expect((await json(res)).error).toBe('Invalid input');
+    }
+    expect(h.macros.patch).not.toHaveBeenCalled();
+  });
+
+  it('is 404 for an id that is not a uuid, without a store call', async () => {
+    const h = harness();
+
+    const res = await send(h.app, 'PATCH', '/macros/not-a-uuid', {
+      title: 'ok',
+    });
+
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({
+      error: 'Macro not found',
+      code: 'NOT_FOUND',
+    });
+    expect(h.macros.patch).not.toHaveBeenCalled();
+  });
+
+  it('an unknown id (or a revoke) is 404 with the zero-row warn naming the macro', async () => {
+    const h = harness();
+    h.macros.patch.mockImplementationOnce(() => Promise.resolve(null));
+
+    const res = await send(h.app, 'PATCH', path, { title: 'ok' });
+
+    expect(res.status).toBe(404);
+    expect(h.warns).toHaveLength(1);
+    expect(h.warns[0]).toEqual({
+      message: STAFF_WRITE_ZERO_ROWS,
+      meta: {
+        staffUserId: STAFF,
+        macroId: MACRO_ID,
+        method: 'PATCH',
+        path,
+        correlationId: CORRELATION,
+      },
+    });
+  });
+});
+
+describe('DELETE /macros/:id (C, R2)', () => {
+  const path = `/macros/${MACRO_ID}`;
+
+  it('is 204 with no body when the row went, for the staff id', async () => {
+    const h = harness();
+
+    const res = await del(h.app, path);
+
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect(h.macros.remove).toHaveBeenCalledWith(STAFF, MACRO_ID);
+  });
+
+  it('is 404 for an id that is not a uuid, without a store call', async () => {
+    const h = harness();
+
+    const res = await del(h.app, '/macros/not-a-uuid');
+
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({
+      error: 'Macro not found',
+      code: 'NOT_FOUND',
+    });
+    expect(h.macros.remove).not.toHaveBeenCalled();
+  });
+
+  it('an unknown id (or a revoke) is 404 with the zero-row warn naming the macro', async () => {
+    const h = harness();
+    h.macros.remove.mockImplementationOnce(() => Promise.resolve(false));
+
+    const res = await del(h.app, path);
+
+    expect(res.status).toBe(404);
+    expect(h.warns[0]).toEqual({
+      message: STAFF_WRITE_ZERO_ROWS,
+      meta: {
+        staffUserId: STAFF,
+        macroId: MACRO_ID,
+        method: 'DELETE',
+        path,
+        correlationId: CORRELATION,
+      },
+    });
   });
 });

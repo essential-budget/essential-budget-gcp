@@ -21,10 +21,15 @@
  *   - A departed STAFF member's work STAYS: their replies on other people's
  *     tickets survive with `author_user_id NULL` (a departed staff member's
  *     replies must stay in customers' threads), their `viewed_by_staff`
- *     event survives with `actor_user_id NULL`, and their `staff_audit_log`
- *     row survives with `target_user_id NULL` and the email kept. The wrong
+ *     event survives with `actor_user_id NULL`, their `staff_audit_log`
+ *     row survives with `target_user_id NULL` and the email kept, and - added
+ *     with support desk C's migration 149 - the CANNED REPLIES they authored
+ *     survive with `created_by` and `updated_by` NULL. The wrong
  *     implementation R3 names, `ON DELETE CASCADE` on
- *     `support_messages.author_user_id`, fails the first of these.
+ *     `support_messages.author_user_id`, fails the first of these; the same
+ *     mistake on `support_macros.created_by` would take the team's macro
+ *     library with a departing colleague, which is the whole reason both
+ *     columns are written `ON DELETE SET NULL`.
  *
  * DB-direct (real Postgres, no HTTP/emulator), the `receipt-product-deletion`
  * shape: users inserted straight into `users`, fixture rows inserted directly
@@ -60,6 +65,8 @@ let customerPaths: string[];
 let otherPath: string;
 let staffReplyOnOtherId: string;
 let staffViewEventOnOtherId: string;
+/** A canned reply the departing staff member authored (C, migration 149). */
+let staffMacroId: string;
 
 let publishSpy: ReturnType<typeof spyOn>;
 
@@ -130,6 +137,21 @@ async function addAttachment(
     VALUES (${id}, ${userId}, ${ticketId}, ${messageId}, ${path}, 'image/png', 1234)
   `;
   return path;
+}
+
+/**
+ * A canned reply authored by `authorId` (C, R2, migration 149). Written
+ * DB-direct like every other fixture here: the cascade does not care who
+ * wrote the row, only how the foreign keys were declared.
+ */
+async function addMacro(authorId: string, title: string): Promise<string> {
+  const id = randomUUID();
+  // row-security-ignore: fixture rows written as the test owner
+  await sql`
+    INSERT INTO support_macros (id, category, title, body, created_by, updated_by)
+    VALUES (${id}, 'bug', ${title}, 'Please tell us your app version.', ${authorId}, ${authorId})
+  `;
+  return id;
 }
 
 /** Every object path queued for this run's users, sorted in JavaScript. */
@@ -226,6 +248,9 @@ beforeAll(async () => {
     'viewed_by_staff',
   );
   otherPath = await addAttachment(otherId, otherTicketId, otherOpening);
+
+  // The team's canned reply library: one macro this staff member authored.
+  staffMacroId = await addMacro(staffId, `ask for the version ${RUN}`);
 });
 
 afterAll(async () => {
@@ -238,6 +263,8 @@ afterAll(async () => {
     WHERE object_path LIKE ANY(${createdUserIds.map((id) => `support/${id}/%`)})
   `;
   await sql`DELETE FROM staff_audit_log WHERE target_email LIKE ${'%' + RUN + '%'}`;
+  // The macro outlives its author by design, so the sweep must remove it.
+  await sql`DELETE FROM support_macros WHERE id = ${staffMacroId}::uuid`;
 });
 
 describe('deleting a customer (R3)', () => {
@@ -340,6 +367,32 @@ describe('deleting a staff member (R3)', () => {
     expect(await countRows('tickets', [otherTicketId])).toBe(1);
     expect(await countRows('messages', [otherTicketId])).toBe(2);
     expect(await queuedPaths()).toEqual(customerPaths);
+  });
+
+  test('keeps the canned replies they authored, unsigned: the team library is not one person’s (C, R2)', async () => {
+    // The staff member was deleted by the test above; the macro they wrote
+    // must still be here, with both author columns nulled by the FKs'
+    // ON DELETE SET NULL rather than the row taken by a CASCADE.
+    // row-security-ignore: read-back of a fixture row by id
+    const [macro] = await sql<
+      Array<{
+        title: string;
+        body: string;
+        category: string | null;
+        created_by: string | null;
+        updated_by: string | null;
+      }>
+    >`
+      SELECT title, body, category, created_by, updated_by
+      FROM support_macros WHERE id = ${staffMacroId}::uuid
+    `;
+    expect(macro).toEqual({
+      title: `ask for the version ${RUN}`,
+      body: 'Please tell us your app version.',
+      category: 'bug',
+      created_by: null,
+      updated_by: null,
+    });
   });
 });
 

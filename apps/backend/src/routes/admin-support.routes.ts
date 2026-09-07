@@ -1,9 +1,13 @@
 import { Hono, type Context } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import {
+  CreateMacroSchema,
+  PatchMacroSchema,
   PatchTicketSchema,
   QueueQuerySchema,
   StaffMessageSchema,
+  type MacroList,
+  type MacroResponse,
   type PatchTicketResponse,
   type QueuePage,
   type StaffMessageResponse,
@@ -20,6 +24,10 @@ import {
   createNotificationRepository,
   type NotificationRepository,
 } from '../repositories/notification.repository';
+import {
+  createSupportMacroRepository,
+  type SupportMacroRepository,
+} from '../repositories/support-macro.repository';
 import {
   createSupportRepository,
   type StaffMessageResult,
@@ -61,6 +69,22 @@ import { attachmentResponse, uuidParam } from './support-route-helpers';
  *   | GET   /users/:userId/tickets        | 200 { tickets }                                      |
  *   | GET   /stats                        | 200 { byStatus, byCategory }                         |
  *   | GET   /tickets/:id/attachments/:aid | 200 the bytes, Content-Type from the row             |
+ *   | GET   /macros                       | 200 { macros } (the whole library, newest first)     |
+ *   | POST  /macros                       | 201 { macro }                                        |
+ *   | PATCH /macros/:id                   | 200 { macro }                                        |
+ *   | DELETE /macros/:id                  | 204 no content                                       |
+ *
+ * THE FOUR MACRO ROUTES (support desk C, R2, R3; migration 149) are
+ * registered here, on `adminSupportApp`, and not on a router of their own,
+ * so they inherit the same three-link chain and `staffRouteList()` picks
+ * them up: the R16 security e2e proves the chain on every route the registry
+ * carries, so a macro route is covered the moment it exists. They reach
+ * `support-macro.repository.ts` through `deps.macroRepository`, whose every
+ * statement re-embeds the staff predicate the way the ticket statements do.
+ * A macro has no owner and no ticket: it is shared team data, so the
+ * predicate IS its row security. A write that affects no row (an unknown id,
+ * or a revoke landing mid-flight) is the same `staff_write_zero_rows` warn
+ * and the same 404 a ticket write gets.
  *
  * EVERY STATEMENT RE-EMBEDS THE STAFF CHECK. Handlers hand the repository
  * `staffUserId` (the id `requireStaff` set after reading `users.is_staff`
@@ -131,6 +155,8 @@ export type AdminSupportApp = Hono<AdminSupportEnv>;
 /** The collaborators the handlers reach through, per request. */
 export interface AdminSupportRouteDeps {
   repository: (options: RepositoryOptions) => SupportRepository;
+  /** The canned replies' store (C, R2): its own file, the same staff predicate. */
+  macroRepository: (options: RepositoryOptions) => SupportMacroRepository;
   notifyDeps: (options: RepositoryOptions) => SupportNotifyDeps;
   /** The in-app notification of a public reply (A2, R3). */
   notifications: (options: RepositoryOptions) => NotificationRepository;
@@ -150,6 +176,7 @@ export const SUPPORT_REPLY_NOTIFICATION_FAILED =
 
 export const REAL_ADMIN_SUPPORT_ROUTE_DEPS: AdminSupportRouteDeps = {
   repository: (options) => createSupportRepository(options),
+  macroRepository: (options) => createSupportMacroRepository(options),
   notifyDeps: (options) => createSupportNotifyDeps(options),
   notifications: (options) => createNotificationRepository(options),
   loadAttachment: (gcsPath) => loadAttachment(gcsPath),
@@ -194,28 +221,39 @@ async function notifyOwnerInApp(
 }
 
 /**
- * A staff write that affected no row: the ticket is gone or the caller's
- * flag was revoked between `requireStaff` and the statement (S5). Logged
- * with the staff id under the request, then the same 404 a read miss gets.
+ * The row a zero-row staff write was aiming at. `macroId` is null for a
+ * CREATE, which names no existing row: a create that writes nothing can only
+ * be the staff flag going away between `requireStaff` and the INSERT, and
+ * the warn line should say so rather than omit the field.
+ */
+type ZeroRowTarget = { ticketId: string } | { macroId: string | null };
+
+/**
+ * A staff write that affected no row: the row is gone or the caller's flag
+ * was revoked between `requireStaff` and the statement (S5). Logged with the
+ * staff id under the request, then the same 404 a read miss gets. One
+ * implementation for both tables (C, R2): the target discriminates the log
+ * field and the noun in the refusal, and nothing else differs.
  */
 function staffWriteZeroRows(
   c: Context<AdminSupportEnv>,
   deps: AdminSupportRouteDeps,
-  ticketId: string,
+  target: ZeroRowTarget,
 ) {
   deps.log.warn(STAFF_WRITE_ZERO_ROWS, {
     staffUserId: c.get('staffUserId'),
-    ticketId,
+    ...target,
     method: c.req.method,
     path: c.req.path,
     correlationId: getCorrelationId(c),
   });
-  return notFound(c, 'Ticket');
+  return notFound(c, 'ticketId' in target ? 'Ticket' : 'Macro');
 }
 
 /**
- * Registers the seven handlers on `app`. The real router below passes the
- * real collaborators; the unit test passes fakes behind a stub chain.
+ * Registers the eleven handlers on `app` (the seven of A1 plus C's four
+ * macro routes). The real router below passes the real collaborators; the
+ * unit test passes fakes behind a stub chain.
  */
 export function registerAdminSupportRoutes(
   app: AdminSupportApp,
@@ -267,7 +305,7 @@ export function registerAdminSupportRoutes(
           visibility: body.visibility,
         }),
       );
-      if (!result) throw staffWriteZeroRows(c, deps, ticketId);
+      if (!result) throw staffWriteZeroRows(c, deps, { ticketId });
 
       // After the commit (R3, R14, S11): the owner's ids and address from
       // the join, the staff member's never; an internal note delivers
@@ -308,7 +346,7 @@ export function registerAdminSupportRoutes(
     const repository = deps.repository(getRepositoryOptions(c));
 
     const ticket = await repository.patchTicket(staffUserId, ticketId, patch);
-    if (!ticket) throw staffWriteZeroRows(c, deps, ticketId);
+    if (!ticket) throw staffWriteZeroRows(c, deps, { ticketId });
 
     return c.json({ ticket } satisfies PatchTicketResponse);
   });
@@ -320,6 +358,58 @@ export function registerAdminSupportRoutes(
     const repository = deps.repository(getRepositoryOptions(c));
     const tickets = await repository.listUserTickets(staffUserId, userId);
     return c.json({ tickets } satisfies StaffUserTickets);
+  });
+
+  // -------------------------------------------------------------------------
+  // Canned replies (C, R2, R3). Registered on this same router so the chain
+  // and `staffRouteList()` cover them; nothing about them is ticket-scoped.
+  // -------------------------------------------------------------------------
+
+  app.get('/macros', async (c) => {
+    const staffUserId = c.get('staffUserId');
+    const macros = await deps
+      .macroRepository(getRepositoryOptions(c))
+      .list(staffUserId);
+    return c.json({ macros } satisfies MacroList);
+  });
+
+  app.post('/macros', jsonValidator(CreateMacroSchema), async (c) => {
+    const staffUserId = c.get('staffUserId');
+    const body = c.req.valid('json');
+    const repository = deps.macroRepository(getRepositoryOptions(c));
+
+    // Zero rows on an INSERT names no row, so the warn carries a null id: it
+    // can only be the staff flag going away mid-flight (S5).
+    const macro = await repository.create(staffUserId, body);
+    if (!macro) throw staffWriteZeroRows(c, deps, { macroId: null });
+
+    return c.json({ macro } satisfies MacroResponse, 201);
+  });
+
+  app.patch('/macros/:id', jsonValidator(PatchMacroSchema), async (c) => {
+    const staffUserId = c.get('staffUserId');
+    const patch = c.req.valid('json');
+    const macroId = uuidParam(c, 'id');
+    if (!macroId) throw notFound(c, 'Macro');
+    const repository = deps.macroRepository(getRepositoryOptions(c));
+
+    const macro = await repository.patch(staffUserId, macroId, patch);
+    if (!macro) throw staffWriteZeroRows(c, deps, { macroId });
+
+    return c.json({ macro } satisfies MacroResponse);
+  });
+
+  app.delete('/macros/:id', async (c) => {
+    const staffUserId = c.get('staffUserId');
+    const macroId = uuidParam(c, 'id');
+    if (!macroId) throw notFound(c, 'Macro');
+    const repository = deps.macroRepository(getRepositoryOptions(c));
+
+    const removed = await repository.remove(staffUserId, macroId);
+    if (!removed) throw staffWriteZeroRows(c, deps, { macroId });
+
+    // Nothing is left to return, and the desk re-reads nothing on a delete.
+    return c.body(null, 204);
   });
 
   app.get('/tickets/:id/attachments/:aid', async (c) => {
