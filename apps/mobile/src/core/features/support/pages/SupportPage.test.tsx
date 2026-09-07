@@ -136,6 +136,20 @@ describe('the list (R9, S6)', () => {
     expect(screen.queryByTestId('support-ticket-row')).toBeNull();
   });
 
+  it('does not open the compose form when the read already answered 403 (code review)', async () => {
+    mockListTickets.mockRejectedValueOnce(
+      new SupportApiError(403, { code: 'AUTH_ERROR' }),
+    );
+    renderPage('?compose=bug');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('support-list-error')).toBeNull();
+    });
+    // The form waits for the read: a 403 opens nothing and rewrites nothing.
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   it('redirects home when the read is a 403: the flag went off mid-session (branch review B1)', async () => {
     mockListTickets.mockRejectedValueOnce(
       new SupportApiError(403, { code: 'AUTH_ERROR' }),
@@ -233,6 +247,7 @@ describe('the ?compose= arrival (R8)', () => {
   it('opens nothing on arrival without the query', async () => {
     renderPage();
     await screen.findByTestId('support-ticket-row');
+    // The form waits for the read: a 403 opens nothing and rewrites nothing.
     expect(mockOpen).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
   });

@@ -74,7 +74,11 @@ const SupportPage: React.FC = () => {
   // the query is cleared with a replace, and without the guard a re-render
   // that arrives before the replace lands would open the form twice.
   useEffect(() => {
-    if (composeHandled.current || !support) return;
+    // Wait for the list read to settle before opening the form. On a 403 the
+    // flag went off under us and the redirect below fires, so opening the
+    // form first would land the user on home with a modal whose submit 403s;
+    // on any other error the form would be filled in and then fail to send.
+    if (composeHandled.current || !support || status !== 'ready') return;
     const params = new URLSearchParams(location.search);
     const compose = params.get('compose');
     if (compose === null) return;
@@ -86,7 +90,7 @@ const SupportPage: React.FC = () => {
       ...(route ? { route } : {}),
     });
     replace(ROUTES.USER_SUPPORT);
-  }, [location.search, support, openCompose, replace]);
+  }, [location.search, support, status, openCompose, replace]);
 
   // A 403 from the support API means the flag went off under us (R12): the
   // route gate cannot see it, because `user$` re-emits only on login or a
