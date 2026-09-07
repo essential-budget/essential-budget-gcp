@@ -101,6 +101,88 @@ export const SUPPORT_STRINGS = {
     /** Fetches the next page and appends it; hidden on the last page. */
     more: 'Show more',
   },
+  /** The thread screen: one ticket, its conversation and its history (R6, R7). */
+  thread: {
+    /** Back to the queue, from a ticket. */
+    back: 'Back to the queue',
+    /** The three panels, in the order they appear. */
+    conversation: 'Conversation',
+    history: 'History',
+    /** The ticket's own header fields. */
+    owner: 'Owner',
+    opened: 'Opened',
+    updated: 'Last updated',
+    firstResponse: 'First reply',
+    solved: 'Solved on',
+    closed: 'Closed on',
+    /** Who wrote a message. Staff are named by role, never by identity. */
+    fromCustomer: 'Customer',
+    fromStaff: 'Support',
+    /**
+     * The marker that separates a staff-only note from a reply the customer
+     * can read. Rendering the two alike is the mistake that leaks a note's
+     * tone into a customer conversation in the operator's head.
+     */
+    internal: 'Internal note',
+    /** Between the old and the new value of a changed field. */
+    changeArrow: '→',
+    /** An attachment: while it loads, once it is there, and when it is not. */
+    attachmentAlt: 'Attachment on this ticket',
+    attachmentPending: 'Loading an attachment',
+    attachmentUnavailable: 'This attachment could not be loaded.',
+  },
+  /**
+   * The `support_ticket_events` kinds in words (the `data` payload of a
+   * change is rendered beside them, from the values themselves).
+   */
+  eventKind: {
+    created: 'Ticket opened',
+    status_changed: 'Status changed',
+    category_changed: 'Category changed',
+    subject_changed: 'Subject changed',
+    viewed_by_staff: 'Viewed by staff',
+    message_added: 'Message added',
+    email_sent: 'Email sent',
+  },
+  /**
+   * The context capsule (R6): the allowlisted facts the backend captured
+   * when the ticket was opened, rendered from the ticket's own `context` -
+   * there is no second request for it (S6).
+   *
+   * `fields` carries one label per member of `SUPPORT_CONTEXT_FIELDS`, and
+   * the capsule renders the SHARED list rather than its own, so a field
+   * added to the capsule schema cannot quietly go unshown: the component
+   * types its lookup as a total map and the string test compares the two
+   * key sets.
+   */
+  capsule: {
+    title: 'Context',
+    /** A field whose lookup failed, or that the client never sent. */
+    unknown: 'Not recorded',
+    yes: 'Yes',
+    no: 'No',
+    /** The builder's own list of the fields it could not read. */
+    degraded: 'Some context could not be read:',
+    noRecentErrors: 'None recorded',
+    fields: {
+      appVersion: 'App version',
+      platform: 'Platform',
+      route: 'Screen',
+      userAgent: 'Browser',
+      locale: 'Locale',
+      timezone: 'Timezone',
+      isPremium: 'Premium',
+      tier: 'Tier',
+      accountAgeDays: 'Account age',
+      lastLoginAt: 'Last sign-in',
+      plaidLinked: 'Bank linked',
+      lastPlaidSyncAt: 'Last bank sync',
+      lastPlaidSyncStatus: 'Last bank sync status',
+      budgetCount: 'Budgets',
+      receiptCount: 'Receipts',
+      recentErrors: 'Recent errors',
+    },
+  },
   /** The refusal texts, by code (R5). */
   refusal: {
     NO_SESSION: 'Your admin session has ended. Sign in again.',

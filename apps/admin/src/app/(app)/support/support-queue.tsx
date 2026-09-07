@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import type { QueuePage, QueueQuery, QueueRow } from '@my-eb-app/admin-shared';
 import {
   SUPPORT_CATEGORIES,
@@ -30,6 +31,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { listTickets } from '@/lib/support-api';
+import { formatMoment } from './format';
+import { RefusalPanel } from './refusal-panel';
 import { SUPPORT_STRINGS, type Refusal } from './strings';
 
 /**
@@ -125,28 +128,13 @@ export function queueQuery(
 }
 
 /**
- * When a ticket last moved, in the operator's own locale and timezone.
- * `lastMessageAt` is a `timestamptz` the repository renders as ISO, and null
- * for a ticket nobody has written to since it was opened.
+ * When a ticket last moved. `lastMessageAt` is a `timestamptz` the
+ * repository renders as ISO, and null for a ticket nobody has written to
+ * since it was opened; the instant itself is formatted by the module's one
+ * moment formatter, so the queue and the thread cannot word it differently.
  */
-const MOMENT = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-export function formatMoment(iso: string | null): string {
-  return iso === null
-    ? SUPPORT_STRINGS.queue.noMessages
-    : MOMENT.format(new Date(iso));
-}
-
-/**
- * Retrying a refusal the operator caused nothing to change would be a lie:
- * a `401` needs a new session or the admin key, a `403` needs staff access
- * on the account. Everything else may well be transient (R5).
- */
-export function isRetryable(refusal: Refusal): boolean {
-  return refusal.status !== 401 && refusal.status !== 403;
+export function formatLastMessage(iso: string | null): string {
+  return iso === null ? SUPPORT_STRINGS.queue.noMessages : formatMoment(iso);
 }
 
 /** One filter control. Generic so its value type survives the round trip. */
@@ -180,30 +168,6 @@ function QueueFilter<T extends string>({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-/** The refusal panel: the words the mapper chose, and Retry when it can help. */
-function QueueRefusal({
-  refusal,
-  onRetry,
-}: {
-  refusal: Refusal;
-  onRetry: () => void;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex items-center justify-between gap-4">
-        <p role="alert" className="text-sm text-destructive">
-          {refusal.message}
-        </p>
-        {isRetryable(refusal) && (
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            {SUPPORT_STRINGS.state.retry}
-          </Button>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -243,7 +207,14 @@ function QueueTable({ rows }: { rows: QueueRow[] }) {
             {rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>{SUPPORT_CATEGORY_LABELS[row.category]}</TableCell>
-                <TableCell className="font-medium">{row.subject}</TableCell>
+                <TableCell className="font-medium">
+                  <Link
+                    href={`/support/${row.id}`}
+                    className="underline underline-offset-4"
+                  >
+                    {row.subject}
+                  </Link>
+                </TableCell>
                 <TableCell>
                   <Badge variant="secondary">
                     {SUPPORT_STRINGS.ticketStatus[row.status]}
@@ -257,7 +228,7 @@ function QueueTable({ rows }: { rows: QueueRow[] }) {
                     )}
                   </span>
                 </TableCell>
-                <TableCell>{formatMoment(row.lastMessageAt)}</TableCell>
+                <TableCell>{formatLastMessage(row.lastMessageAt)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -384,7 +355,7 @@ export function SupportQueue() {
         />
       </div>
       {refusal !== null && (
-        <QueueRefusal refusal={refusal} onRetry={startReading} />
+        <RefusalPanel refusal={refusal} onRetry={startReading} />
       )}
       {loading && <QueueLoading />}
       {page !== null &&

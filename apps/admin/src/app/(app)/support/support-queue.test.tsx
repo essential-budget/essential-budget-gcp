@@ -26,12 +26,11 @@ vi.mock('@/lib/proxy-client', () => ({ proxyFetch, proxyFetchBlob }));
 
 import {
   SupportQueue,
-  formatMoment,
-  isRetryable,
+  formatLastMessage,
   mergePage,
   queueQuery,
 } from './support-queue';
-import { SUPPORT_STRINGS, toRefusal } from './strings';
+import { SUPPORT_STRINGS } from './strings';
 
 const USER_ID = '33333333-3333-4333-8333-333333333333';
 const NOW = '2026-09-07T15:04:00.000Z';
@@ -132,27 +131,17 @@ describe('mergePage', () => {
   });
 });
 
-describe('formatMoment', () => {
+describe('formatLastMessage', () => {
   it('names a ticket nobody has written to, and localises the rest', () => {
-    expect(formatMoment(null)).toBe(SUPPORT_STRINGS.queue.noMessages);
-    expect(formatMoment(NOW)).toBe(
+    expect(formatLastMessage(null)).toBe(SUPPORT_STRINGS.queue.noMessages);
+    expect(formatLastMessage(NOW)).toBe(
       new Intl.DateTimeFormat(undefined, {
         dateStyle: 'medium',
         timeStyle: 'short',
       }).format(new Date(NOW)),
     );
     // Whatever the runner's locale, the raw wire value never reaches a cell.
-    expect(formatMoment(NOW)).not.toContain('T15:04');
-  });
-});
-
-describe('isRetryable', () => {
-  it('offers Retry for everything except the two the operator must fix', () => {
-    expect(isRetryable(toRefusal('NO_SESSION', 401))).toBe(false);
-    expect(isRetryable(toRefusal('NOT_STAFF', 403))).toBe(false);
-    expect(isRetryable(toRefusal('NOT_FOUND', 404))).toBe(true);
-    expect(isRetryable(toRefusal(null, 502))).toBe(true);
-    expect(isRetryable(toRefusal('NETWORK_FAILED', 0))).toBe(true);
+    expect(formatLastMessage(NOW)).not.toContain('T15:04');
   });
 });
 
@@ -163,15 +152,16 @@ describe('SupportQueue', () => {
   });
 
   it('reads the first page with no filter and no cursor, and renders every column', async () => {
+    const premium = row({
+      subject: 'The chart is blank',
+      category: 'bug',
+      status: 'pending',
+      userEmail: 'paid@example.com',
+      isPremium: true,
+    });
     answer(200, {
       rows: [
-        row({
-          subject: 'The chart is blank',
-          category: 'bug',
-          status: 'pending',
-          userEmail: 'paid@example.com',
-          isPremium: true,
-        }),
+        premium,
         row({
           subject: 'Where is my receipt',
           category: 'question',
@@ -197,7 +187,11 @@ describe('SupportQueue', () => {
     ).toBeInTheDocument();
     expect(paid.getByText('paid@example.com')).toBeInTheDocument();
     expect(paid.getByText(SUPPORT_STRINGS.queue.premium)).toBeInTheDocument();
-    expect(paid.getByText(formatMoment(NOW))).toBeInTheDocument();
+    expect(paid.getByText(formatLastMessage(NOW))).toBeInTheDocument();
+    // The subject is the way into the thread (C.2 made the address real).
+    expect(
+      paid.getByRole('link', { name: 'The chart is blank' }),
+    ).toHaveAttribute('href', `/support/${premium.id}`);
 
     const free = within(second);
     expect(
