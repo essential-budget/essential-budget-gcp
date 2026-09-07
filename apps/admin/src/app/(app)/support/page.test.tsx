@@ -13,6 +13,7 @@ vi.mock('next/navigation', () => ({ redirect }));
 import { _resetForTesting } from '@/lib/session-store';
 import { signedIn, signedOut } from '@/lib/test-support/guarded-render';
 import SupportPage, { metadata } from './page';
+import { SUPPORT_STRINGS } from './strings';
 
 describe('SupportPage', () => {
   afterEach(() => {
@@ -24,10 +25,13 @@ describe('SupportPage', () => {
     signedIn(cookies);
     render(await SupportPage());
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Support' }),
+      screen.getByRole('heading', {
+        level: 1,
+        name: SUPPORT_STRINGS.module.title,
+      }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Lands with C: the support module.'),
+      screen.getByText(SUPPORT_STRINGS.module.placeholder),
     ).toBeInTheDocument();
     expect(redirect).not.toHaveBeenCalled();
   });
@@ -39,6 +43,6 @@ describe('SupportPage', () => {
   });
 
   it('titles the document', () => {
-    expect(metadata.title).toBe('Support');
+    expect(metadata.title).toBe(SUPPORT_STRINGS.module.title);
   });
 });
