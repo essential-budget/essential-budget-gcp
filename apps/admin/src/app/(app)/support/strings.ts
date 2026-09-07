@@ -65,14 +65,41 @@ export const SUPPORT_STRINGS = {
     queueTitle: 'Ticket queue',
     threadTitle: 'Ticket',
     macrosTitle: 'Canned replies',
-    /** What the page says until C.1 replaces it with the real queue. */
-    placeholder: 'The queue lands with the next slice.',
   },
   /** States every screen in the module can be in (R5). */
   state: {
     loading: 'Loading...',
     retry: 'Try again',
     empty: 'Nothing here yet.',
+  },
+  /**
+   * The four ticket statuses in words (parent plan D43). The enum members
+   * themselves are the wire values and never reach the screen; these do, in
+   * the queue's column and in its filter.
+   */
+  ticketStatus: {
+    open: 'Open',
+    pending: 'Replied',
+    solved: 'Solved',
+    closed: 'Closed',
+  },
+  /** The queue screen (R4, R5). */
+  queue: {
+    /** The two filter controls, and the two columns of the same name. */
+    status: 'Status',
+    category: 'Category',
+    /** The unset value of each filter: every status, every category. */
+    anyStatus: 'Any status',
+    anyCategory: 'Any category',
+    subject: 'Subject',
+    owner: 'Owner',
+    lastMessage: 'Last message',
+    /** The marker on a row whose owner is a paying customer. */
+    premium: 'Premium',
+    /** A ticket nobody has written to since it was opened. */
+    noMessages: 'No messages',
+    /** Fetches the next page and appends it; hidden on the last page. */
+    more: 'Show more',
   },
   /** The refusal texts, by code (R5). */
   refusal: {
