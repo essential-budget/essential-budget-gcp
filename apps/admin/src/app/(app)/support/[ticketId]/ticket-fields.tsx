@@ -32,17 +32,24 @@ import { SUPPORT_STRINGS, type Refusal } from '../strings';
  * refused before it can be built, and `PatchTicketSchema` refuses `{}` on
  * both sides of the wire besides.
  *
- * THE DRAFT IS DERIVED FROM THE TICKET, NOT SYNCHRONISED WITH IT. It carries
- * the ticket it was taken from; when the parent hands down a new one (after
- * a save, or after a re-read), the stale draft stops matching and the fields
- * come from the new ticket. No effect writes state, which is what
+ * THE DRAFT IS DERIVED FROM THE TICKET, NOT SYNCHRONISED WITH IT, AND IT IS
+ * DERIVED PER FIELD. It carries the ticket it was taken from; each of the
+ * three fields independently takes the server's value when the server's
+ * value has MOVED since the draft was taken (a colleague's edit, or this
+ * operator's own save landing), and otherwise keeps what the operator typed.
+ * The comparison is on the field values, never on the ticket object's
+ * identity: `applyPostedMessage` rebuilds that object on every sent reply and
+ * a public reply also moves the status to `pending`, so both an identity
+ * check and a whole-ticket value check discarded a half-typed subject the
+ * moment the operator sent a message, with nothing on screen to say so
+ * (branch review). No effect writes state, which is what
  * `react-hooks/set-state-in-effect` refuses and what makes a save's answer
  * land without a render loop.
  */
 
 /** The editable fields as the operator currently has them. */
 interface TicketDraft {
-  /** The ticket this draft was taken from; identity is the whole test. */
+  /** The ticket this draft was taken from: the per-field baseline. */
   source: StaffTicket;
   status: TicketStatus;
   category: SupportCategory;
@@ -106,10 +113,35 @@ export function TicketFields({
   const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<Refusal | null>(null);
 
-  // A draft taken from a ticket nobody is looking at any more is derived
-  // away, exactly as the queue derives away a superseded page.
-  const current =
-    draft !== null && draft.source === ticket ? draft : draftOf(ticket);
+  // Derived per FIELD, not per ticket. A field takes the server's value only
+  // when the server's value has MOVED since this draft was taken (a
+  // colleague's edit, or this operator's own save landing); otherwise it
+  // keeps what the operator typed.
+  //
+  // Comparing the ticket OBJECT's identity, as this once did, threw the whole
+  // draft away on every sent reply, because `applyPostedMessage` rebuilds
+  // that object each time. Comparing the whole ticket BY VALUE would still
+  // have thrown it away, because a public reply moves the status to
+  // `pending`. Both lost a half-typed subject the moment the operator sent a
+  // message, with nothing on screen to say so (branch review).
+  const current: TicketDraft =
+    draft === null
+      ? draftOf(ticket)
+      : {
+          source: ticket,
+          status:
+            draft.source.status === ticket.status
+              ? draft.status
+              : ticket.status,
+          category:
+            draft.source.category === ticket.category
+              ? draft.category
+              : ticket.category,
+          subject:
+            draft.source.subject === ticket.subject
+              ? draft.subject
+              : ticket.subject,
+        };
   const patch = ticketPatch(ticket, current);
 
   /** One edit. The "saved" note belongs to the save it followed, not to what
@@ -145,12 +177,14 @@ export function TicketFields({
             label={SUPPORT_STRINGS.fields.status}
             value={current.status}
             options={STATUS_OPTIONS}
+            disabled={saving}
             onChange={(status) => edit({ status })}
           />
           <LabelledSelect
             label={SUPPORT_STRINGS.fields.category}
             value={current.category}
             options={CATEGORY_OPTIONS}
+            disabled={saving}
             onChange={(category) => edit({ category })}
           />
         </div>
@@ -160,6 +194,9 @@ export function TicketFields({
           id="ticket-subject"
           value={current.subject}
           maxLength={SUPPORT_SUBJECT_MAX}
+          // Locked while the save is in flight: text typed during the round
+          // trip would be rebased away when the answer lands.
+          disabled={saving}
           onChange={(changed) => edit({ subject: changed.target.value })}
         />
 

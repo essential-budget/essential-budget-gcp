@@ -28,16 +28,20 @@ export function LabelledSelect<T extends string>({
   value,
   options,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: string }>;
   onChange: (value: T) => void;
+  /** Locked while a write is in flight, so a change cannot be rebased away. */
+  disabled?: boolean;
 }) {
   return (
     <Select
       items={[...options]}
       value={value}
+      disabled={disabled}
       onValueChange={(next) => onChange(next as T)}
     >
       <SelectTrigger size="sm" aria-label={label}>

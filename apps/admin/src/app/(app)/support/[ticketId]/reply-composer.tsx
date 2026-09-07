@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { listMacros, postMessage } from '@/lib/support-api';
+
 import { LabelledSelect } from '../labelled-select';
 import { InlineRefusal } from '../refusal-panel';
 import { SUPPORT_STRINGS, type Refusal } from '../strings';
@@ -30,16 +31,20 @@ import { SUPPORT_STRINGS, type Refusal } from '../strings';
  * them to decide. The empty body is the second half of the same guard.
  *
  * A MACRO FILLS THE FIELD; IT NEVER SENDS. Picking one splices its body in
- * at the cursor and leaves the operator in the field with the text
- * selected-for-editing, because a canned reply is a starting point, not an
- * answer. The picker returns to its unselected label after every pick: its
- * value is an ACTION, not a field, and the textarea is the only state a
- * macro touches.
+ * at the cursor, because a canned reply is a starting point, not an answer.
+ * Focus stays where Base UI leaves it after the select commits, on the
+ * trigger. (An earlier comment here claimed the spliced text came back
+ * selected for editing; it never did, and the claim is removed rather than
+ * implemented, because nothing asked for it.) The picker returns to its
+ * unselected label after every pick: its value is an ACTION, not a field,
+ * and the textarea is the only state a macro touches.
  *
- * THE LIBRARY IS READ ONCE AND FILTERED HERE (S4, S6). `GET /macros` returns
- * every macro; the ones offered for this ticket are its own category's plus
- * the global (null-category) ones, so choosing a macro costs no request and
- * changing the ticket's category does not re-read the library.
+ * THE LIBRARY IS READ BY THE THREAD AND FILTERED HERE (S4, S6). It arrives as
+ * a prop because it has no data dependency on the ticket and must not queue
+ * behind `GET /tickets/:id` (see `useMacroLibrary`). The ones offered for
+ * this ticket are its own category's plus the global (null-category) ones, so
+ * choosing a macro costs no request and changing the ticket's category does
+ * not re-read the library.
  *
  * A REFUSAL HERE CARRIES NO RETRY OF ITS OWN. Send is the retry, and a
  * second control beside it would be two buttons doing one thing; the words
@@ -82,14 +87,57 @@ export function macroOptions(
   ];
 }
 
+/**
+ * The macro library as its own read, started by the THREAD rather than by
+ * this component (branch review, AGENTS.md rule 9). `listMacros()` takes no
+ * argument - the category filter is entirely client-side - so it has no data
+ * dependency on `GET /tickets/:id` and must not queue behind it. Mounting the
+ * composer only after the thread resolves made two round trips out of one
+ * wall-clock.
+ *
+ * The state is explicit for the same rule: `reading` is not `ready with no
+ * macros`. Collapsing them made every ticket paint "No canned reply applies
+ * to this ticket yet" before the answer arrived - a factual claim rendered
+ * before it was known - and made the test for that sentence pass at t=0
+ * whether or not the read ever happened.
+ */
+export type MacroLibrary =
+  | { status: 'reading' }
+  | { status: 'ready'; macros: Macro[] }
+  | { status: 'failed'; refusal: Refusal };
+
+export function useMacroLibrary(): MacroLibrary {
+  const [library, setLibrary] = useState<MacroLibrary>({ status: 'reading' });
+
+  useEffect(() => {
+    let live = true;
+    void listMacros().then((result) => {
+      if (!live) return;
+      setLibrary(
+        result.ok
+          ? { status: 'ready', macros: result.data.macros }
+          : { status: 'failed', refusal: result.refusal },
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return library;
+}
+
 export function ReplyComposer({
   ticketId,
   category,
   onPosted,
+  library,
 }: {
   ticketId: string;
   category: SupportCategory;
   onPosted: (response: StaffMessageResponse) => void;
+  /** Read by the thread so it does not queue behind `GET /tickets/:id`. */
+  library: MacroLibrary;
 }) {
   const [body, setBody] = useState('');
   /** Null until the operator chooses. There is no default, and must not be. */
@@ -98,28 +146,10 @@ export function ReplyComposer({
   /** The status the backend reported after the last successful send. */
   const [sentStatus, setSentStatus] = useState<TicketStatus | null>(null);
   const [failure, setFailure] = useState<Refusal | null>(null);
-  const [macros, setMacros] = useState<Macro[]>([]);
-  const [macroFailure, setMacroFailure] = useState<Refusal | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
 
-  // The library, once. It does not depend on the ticket, so a category edit
-  // or a sent reply never re-reads it (S6).
-  useEffect(() => {
-    let live = true;
-    void listMacros().then((result) => {
-      if (!live) return;
-      if (!result.ok) {
-        setMacroFailure(result.refusal);
-        return;
-      }
-      setMacros(result.data.macros);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const offered = macrosFor(macros, category);
+  const offered =
+    library.status === 'ready' ? macrosFor(library.macros, category) : [];
 
   const pick = (macroId: string) => {
     const macro = offered.find((candidate) => candidate.id === macroId);
@@ -164,8 +194,17 @@ export function ReplyComposer({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {macroFailure !== null && <InlineRefusal refusal={macroFailure} />}
-          {macroFailure === null &&
+          {library.status === 'failed' && (
+            <InlineRefusal refusal={library.refusal} />
+          )}
+          {/* `reading` is its own branch: saying the library is empty before
+              the answer arrives states something not yet known. */}
+          {library.status === 'reading' && (
+            <span className="text-sm text-muted-foreground">
+              {SUPPORT_STRINGS.composer.macroReading}
+            </span>
+          )}
+          {library.status === 'ready' &&
             (offered.length === 0 ? (
               <span className="text-sm text-muted-foreground">
                 {SUPPORT_STRINGS.composer.macroEmpty}
@@ -199,19 +238,29 @@ export function ReplyComposer({
           onValueChange={(next) => setVisibility(next as MessageVisibility)}
           className="flex flex-row gap-4"
         >
+          {/* Each word is a real label bound to its radio by id, rather than
+              plain text beside it. This is the one control in the module
+              where a mis-click sends an internal note to a customer, and the
+              16px dot alone was the wrong hit target for that. */}
           <span className="flex items-center gap-2 text-sm">
             <RadioGroupItem
+              id="reply-visibility-public"
               value="public"
               aria-label={SUPPORT_STRINGS.composer.public}
             />
-            <span>{SUPPORT_STRINGS.composer.public}</span>
+            <Label htmlFor="reply-visibility-public" className="font-normal">
+              {SUPPORT_STRINGS.composer.public}
+            </Label>
           </span>
           <span className="flex items-center gap-2 text-sm">
             <RadioGroupItem
+              id="reply-visibility-internal"
               value="internal"
               aria-label={SUPPORT_STRINGS.composer.internal}
             />
-            <span>{SUPPORT_STRINGS.composer.internal}</span>
+            <Label htmlFor="reply-visibility-internal" className="font-normal">
+              {SUPPORT_STRINGS.composer.internal}
+            </Label>
           </span>
         </RadioGroup>
         {visibility === null && (

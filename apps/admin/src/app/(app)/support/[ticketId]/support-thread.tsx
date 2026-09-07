@@ -23,7 +23,7 @@ import { RefusalPanel } from '../refusal-panel';
 import { SUPPORT_STRINGS, type Refusal } from '../strings';
 import { AttachmentImage } from './attachment-image';
 import { ContextCapsule } from './context-capsule';
-import { ReplyComposer } from './reply-composer';
+import { ReplyComposer, useMacroLibrary } from './reply-composer';
 import { TicketFields } from './ticket-fields';
 
 /**
@@ -373,6 +373,16 @@ export function SupportThread({ ticketId }: { ticketId: string }) {
     };
   }, [reading, ticketId]);
 
+  // Started on mount too, so it is in flight WHILE `GET /tickets/:id` is
+  // (AGENTS.md rule 9). It has no data dependency on the ticket - the
+  // category filter is client-side - so mounting the composer only after the
+  // thread resolved turned one wall-clock into two round trips.
+  //
+  // Deliberately registered AFTER the ticket's effect: both requests leave in
+  // the same commit either way, but the ticket read is the primary one and
+  // going first keeps it the first call the tests' mock sees.
+  const library = useMacroLibrary();
+
   const thread = loaded !== null && loaded.reading === reading ? loaded : null;
   const refusal =
     failure !== null && failure.reading === reading ? failure.refusal : null;
@@ -407,6 +417,7 @@ export function SupportThread({ ticketId }: { ticketId: string }) {
           <ReplyComposer
             ticketId={ticketId}
             category={thread.thread.ticket.category}
+            library={library}
             onPosted={(response) =>
               setLoaded((current) =>
                 applyPostedMessage(current, reading, response),

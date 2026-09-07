@@ -268,7 +268,25 @@ const THREAD = {
       createdAt: REPLIED,
     }),
   ],
-  attachments: [],
+  // One attachment, so the attachment component's own strings are rendered
+  // by the sentinel pass rather than resting on the source scan alone. The
+  // branch review flagged the empty list as the one remaining place a string
+  // built in a helper could pass BOTH R11 proofs, which is exactly the class
+  // that slipped through once already.
+  attachments: [
+    {
+      id: '77777777-7777-4777-8777-000000000001',
+      userId: USER,
+      ticketId: TICKET,
+      // Bound to the customer's message: `attachmentsByMessage` skips an
+      // unbound row, so a null here would render nothing and make this
+      // fixture inert.
+      messageId: '55555555-5555-4555-8555-000000000001',
+      mime: 'image/png' as const,
+      sizeBytes: 1024,
+      createdAt: OPENED,
+    },
+  ],
   events: [
     {
       id: '66666666-6666-4666-8666-000000000001',
@@ -339,6 +357,12 @@ function serveReads(
   const queue = overrides.queue ?? QUEUE_PAGE;
   const thread = overrides.thread ?? THREAD;
   const macros = overrides.macros ?? MACROS;
+  // The attachment's bytes are refused, which is the branch that renders
+  // WORDS ("this attachment could not be loaded"). Left unstubbed, the
+  // component sits in its pending state, whose only string is an aria-label
+  // - so the fixture's attachment would contribute no text and this pass
+  // would not actually cover the attachment component at all.
+  proxyFetchBlob.mockResolvedValue({ status: 404, blob: null });
   proxyFetch.mockImplementation(async (path: string) => {
     if (path === TICKET_PATH) return { status: 200, json: thread };
     if (path.startsWith(TICKETS_PATH)) return { status: 200, json: queue };

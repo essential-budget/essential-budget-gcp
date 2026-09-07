@@ -69,10 +69,23 @@ CREATE TABLE IF NOT EXISTS support_macros (
   -- and SupportCategorySchema carry them.
   category   text NULL
              CHECK (category IS NULL OR category IN ('bug', 'account', 'payment', 'feature_request', 'question', 'feedback')),
-  -- 1..80 characters (CreateMacroSchema).
-  title      text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 80),
-  -- 1..5000 characters (CreateMacroSchema, SUPPORT_MESSAGE_MAX).
-  body       text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 5000),
+  -- 1..80 characters AFTER trimming, because `macroTitle` is
+  -- `z.string().trim().min(1).max(80)` and Zod trims BEFORE it bounds. A
+  -- CHECK on the untrimmed value is not the same predicate: it admits a
+  -- whitespace-only title that Zod refuses, and this column's whole job is
+  -- to be the backstop for a write that does not come through Zod.
+  --
+  -- The character set is explicit because bare `btrim(x)` strips SPACES
+  -- ONLY, while JS `.trim()` strips every whitespace character - so a
+  -- tab-only title would have passed a bare-btrim CHECK and still failed
+  -- Zod, which is the same hole one size smaller.
+  title      text NOT NULL
+             CONSTRAINT support_macros_title_check
+             CHECK (char_length(btrim(title, E' \t\n\r\f\v')) BETWEEN 1 AND 80),
+  -- 1..5000 characters after trimming (CreateMacroSchema, SUPPORT_MESSAGE_MAX).
+  body       text NOT NULL
+             CONSTRAINT support_macros_body_check
+             CHECK (char_length(btrim(body, E' \t\n\r\f\v')) BETWEEN 1 AND 5000),
   -- SET NULL, not CASCADE: a departed staff member's canned replies stay with
   -- the team, the way their ticket replies stay in customers' threads (148).
   created_by uuid NULL REFERENCES users(id) ON DELETE SET NULL,

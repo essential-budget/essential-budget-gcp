@@ -28,6 +28,7 @@ import {
   insertAt,
   macroOptions,
   macrosFor,
+  useMacroLibrary,
 } from './reply-composer';
 import { SUPPORT_STRINGS } from '../strings';
 import { chooseOption } from '@/lib/testing/select';
@@ -112,10 +113,33 @@ function type(text: string): void {
   fireEvent.change(body(), { target: { value: text } });
 }
 
-function render1(category: 'bug' | 'payment' = 'bug', onPosted = vi.fn()) {
-  render(
-    <ReplyComposer ticketId={TICKET} category={category} onPosted={onPosted} />,
+/**
+ * The composer takes the library as a prop, but these tests drive it through
+ * the REAL `useMacroLibrary` over the faked transport, so the states they
+ * assert are the ones a browser produces - including `reading`, which is what
+ * makes the "library holds nothing" test discriminate instead of passing at
+ * t=0 off the initial value.
+ */
+function Harness({
+  category,
+  onPosted,
+}: {
+  category: 'bug' | 'payment';
+  onPosted: () => void;
+}) {
+  const library = useMacroLibrary();
+  return (
+    <ReplyComposer
+      ticketId={TICKET}
+      category={category}
+      onPosted={onPosted}
+      library={library}
+    />
   );
+}
+
+function render1(category: 'bug' | 'payment' = 'bug', onPosted = vi.fn()) {
+  render(<Harness category={category} onPosted={onPosted} />);
   return onPosted;
 }
 
@@ -283,15 +307,46 @@ describe('ReplyComposer', () => {
     ).toHaveLength(1);
   });
 
-  it('says so when the library holds nothing for this ticket', async () => {
+  it('says so when the library holds nothing for this ticket, and NOT before the answer arrives', async () => {
     macrosAre([macro({ category: 'payment', title: 'Theirs' })]);
     render1('bug');
+
+    // The discriminating half. Before the read answers the screen must say it
+    // is reading, NOT that the library is empty: the branch review found this
+    // test passed at t=0 off the initial `[]`, so it would have stayed green
+    // with the read deleted entirely.
+    expect(
+      screen.getByText(SUPPORT_STRINGS.composer.macroReading),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(SUPPORT_STRINGS.composer.macroEmpty),
+    ).not.toBeInTheDocument();
+
     expect(
       await screen.findByText(SUPPORT_STRINGS.composer.macroEmpty),
     ).toBeInTheDocument();
     expect(
+      screen.queryByText(SUPPORT_STRINGS.composer.macroReading),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('combobox', { name: SUPPORT_STRINGS.composer.macro }),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the reading state, not an empty one, until macros arrive', async () => {
+    macrosAre([macro({ category: 'bug', title: 'Ours' })]);
+    render1('bug');
+    expect(
+      screen.getByText(SUPPORT_STRINGS.composer.macroReading),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(SUPPORT_STRINGS.composer.macroEmpty),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole('combobox', {
+        name: SUPPORT_STRINGS.composer.macro,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('words a refused library by its code and still sends', async () => {

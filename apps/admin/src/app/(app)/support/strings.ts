@@ -155,6 +155,8 @@ export const SUPPORT_STRINGS = {
     macro: 'Canned reply',
     macroNone: 'Insert a canned reply',
     macroEmpty: 'No canned reply applies to this ticket yet.',
+    /** The library is still being read: not the same as 'there are none'. */
+    macroReading: 'Loading canned replies...',
     /** After a send: the status the backend reported the ticket now holds. */
     sent: 'Sent. The ticket now reads:',
   },

@@ -781,6 +781,12 @@ describe('support_macros ownership, privileges and index (R1)', () => {
   });
 });
 
+/**
+ * The whitespace set migration 149 trims by, exactly as Postgres renders it
+ * back: space, tab, newline, carriage return, form feed, vertical tab.
+ */
+const TRIM_SET = ' \t\n\r\f\v';
+
 describe('the support_macros CHECKs carry the shared bounds (R1, S4)', () => {
   test('the category CHECK members are EXACTLY SupportCategorySchema, in order', async () => {
     const def = await namedCheckDef(
@@ -835,15 +841,25 @@ describe('the support_macros CHECKs carry the shared bounds (R1, S4)', () => {
   });
 
   test('title is 1..80 and body is 1..SUPPORT_MESSAGE_MAX, at the boundary', async () => {
+    // btrim with an EXPLICIT character set, because `macroTitle`/`macroBody`
+    // are `z.string().trim().min(1).max(n)` and Zod trims BEFORE it bounds.
+    // Two holes this closes, both found by the branch review: a CHECK on the
+    // untrimmed value admits a whitespace-only title that Zod refuses, and a
+    // bare `btrim(x)` strips SPACES ONLY, so a tab-only title would still
+    // have slipped through. The blast radius of one such row is the whole
+    // library: `MacroListSchema` fails to parse, so the macro manager AND the
+    // composer's picker go blank rather than dropping the one bad macro.
+    const trimmed = (column: string) =>
+      `char_length(btrim(${column}, '${TRIM_SET}'::text))`;
     expect(
       await namedCheckDef('support_macros', 'support_macros_title_check'),
     ).toBe(
-      'CHECK (((char_length(title) >= 1) AND (char_length(title) <= 80)))',
+      `CHECK (((${trimmed('title')} >= 1) AND (${trimmed('title')} <= 80)))`,
     );
     expect(
       await namedCheckDef('support_macros', 'support_macros_body_check'),
     ).toBe(
-      `CHECK (((char_length(body) >= 1) AND (char_length(body) <= ${SUPPORT_MESSAGE_MAX})))`,
+      `CHECK (((${trimmed('body')} >= 1) AND (${trimmed('body')} <= ${SUPPORT_MESSAGE_MAX})))`,
     );
 
     // The longest accepted title and body go in.
@@ -861,12 +877,17 @@ describe('the support_macros CHECKs carry the shared bounds (R1, S4)', () => {
     for (const [conname, title, body] of [
       ['support_macros_title_check', 'a'.repeat(MACRO_TITLE_MAX + 1), 'body'],
       ['support_macros_title_check', '', 'body'],
+      // The whitespace-only pair is why the CHECK trims: Zod refuses both,
+      // and before the branch review the untrimmed CHECK let them through a
+      // direct SQL write, which then broke every read of the library.
+      ['support_macros_title_check', '   ', 'body'],
       [
         'support_macros_body_check',
         'title',
         'b'.repeat(SUPPORT_MESSAGE_MAX + 1),
       ],
       ['support_macros_body_check', 'title', ''],
+      ['support_macros_body_check', 'title', ' \t\n '],
     ] as const) {
       const err = await errorOf(() =>
         rolledBack(async (tx) => {
