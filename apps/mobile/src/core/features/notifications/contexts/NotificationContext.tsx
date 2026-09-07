@@ -43,8 +43,8 @@ import { pushApi } from '@/services/api/entities/PushApiService';
 import { getCurrentVersion, applyUpdate } from '@/core/utils/VersionUtils';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { requestNavigation } from '@/core/utils/navigation-requests';
-import { ROUTES } from '@/core/features/app/Routes';
 import { getNotificationToastMessage } from '../utils/notification-toast';
+import { notificationDestination } from '../utils/notificationPresentation';
 import { resolveChannelPref } from '@my-eb-app/shared';
 import type {
   Notification,
@@ -366,7 +366,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
           buttons: [
             {
               text: 'View',
-              handler: () => requestNavigation(ROUTES.USER_NOTIFICATIONS),
+              // Per type (R11): a support reply opens its own thread, every
+              // other type opens the notifications list.
+              handler: () =>
+                requestNavigation(notificationDestination(notification)),
             },
           ],
         });

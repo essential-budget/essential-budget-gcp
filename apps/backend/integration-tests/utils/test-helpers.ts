@@ -618,6 +618,29 @@ export const db = {
   },
 
   /**
+   * Grant or revoke a beta feature flag (migration 044 `users.beta_features`)
+   * for a user, the way the operator SQL in
+   * `docs/implementation/beta-feature-flags.md` does. Idempotent: the flag
+   * is removed before it is appended, so it never appears twice.
+   */
+  async setBetaFeatureByPgUserId(
+    pgUserId: string,
+    feature: string,
+    enabled: boolean,
+  ): Promise<void> {
+    const sql = getTestDatabaseConnection();
+    await sql`
+      UPDATE users
+      SET beta_features = CASE
+        WHEN ${enabled}::boolean
+          THEN array_append(array_remove(beta_features, ${feature}::text), ${feature}::text)
+        ELSE array_remove(beta_features, ${feature}::text)
+      END
+      WHERE id = ${pgUserId}::uuid
+    `;
+  },
+
+  /**
    * Set or clear the account-disable flag (migration 070) for a user.
    * Mirrors what the admin disable/enable endpoints do at the DB level.
    */

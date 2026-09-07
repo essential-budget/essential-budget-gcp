@@ -65,6 +65,30 @@ describe('isGatedSourceFile', () => {
   });
 });
 
+describe('route-shell exemption (branch review A2)', () => {
+  it('does NOT exempt a route tag line that carries logic', () => {
+    for (const line of [
+      '<PrivateRoute path={X} component={isAdmin ? A : B} />',
+      '<PrivateRoute path={X} render={() => (ok ? <A/> : <B/>)} />',
+      '<PrivateRoute path={X} render={() => flag && <A/>} />',
+      '<Route path={X} render={() => { doThing(); return <A/>; }} />',
+      '<PublicRoute path={X} component={a || b} />',
+    ]) {
+      expect(isDeclarativeRouteShellLine(line)).toBe(false);
+    }
+  });
+
+  it('still exempts the branch-free forms this repo registers', () => {
+    for (const line of [
+      '<PrivateRoute',
+      '<PrivateRoute exact path={ROUTES.USER_SUPPORT}',
+      '<PublicRoute path={ROUTES.LOGIN} component={LoginPage} />',
+    ]) {
+      expect(isDeclarativeRouteShellLine(line)).toBe(true);
+    }
+  });
+});
+
 describe('coverageExemptLines', () => {
   it('exempts the close + trailing return + brace of an EXECUTED multi-line tagged template', () => {
     const src = [
@@ -433,6 +457,42 @@ describe('isDeclarativeRouteShellLine', () => {
     expect(isDeclarativeRouteShellLine('')).toBe(true);
     expect(isDeclarativeRouteShellLine('  </Switch>')).toBe(true);
     expect(isDeclarativeRouteShellLine('        ),')).toBe(true);
+  });
+
+  it("accepts the app router's auth-guarded route registrations", () => {
+    // App.tsx registers every signed-in page through PrivateRoute, the repo's
+    // own guard around <Route> (core/route-guards/PrivateRoute.tsx, which is
+    // itself coverage-gated). Its registrations are the same branch-free
+    // wiring as a plain <Route>, so a slice that only adds a route to the
+    // shell is not failed for "no test loaded App.tsx".
+    const wiring = [
+      '          <PrivateRoute',
+      '            exact',
+      '            path={ROUTES.USER_SUPPORT}',
+      '            render={() => (',
+      '              <SupportRouteGate>',
+      '                <Suspense fallback={<DelayedSpinner delay={0} />}>',
+      '                  <AppHeaderProvider>',
+      '                    <SupportPage />',
+      '                  </AppHeaderProvider>',
+      '                </Suspense>',
+      '              </SupportRouteGate>',
+      '            )}',
+      '          />',
+    ];
+    for (const line of wiring) {
+      expect(isDeclarativeRouteShellLine(line)).toBe(true);
+    }
+    // The guard's own logic is never exempt: a decision inside PrivateRoute (or
+    // any component) still has to be tested.
+    expect(
+      isDeclarativeRouteShellLine(
+        '  if (state === "off") return <Redirect />;',
+      ),
+    ).toBe(false);
+    expect(
+      isDeclarativeRouteShellLine('        <PrivateRouteThing value={x} />'),
+    ).toBe(false);
   });
 
   it('accepts a bare PascalCase opener (provider / router composition), not one with attributes', () => {

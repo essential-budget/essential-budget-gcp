@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SUPPORT_ATTACHMENT_MIMES,
   SUPPORT_CATEGORIES,
+  SUPPORT_CATEGORY_LABELS,
   SupportAttachmentMimeSchema,
   SupportAuthorRoleSchema,
   SupportCategorySchema,
@@ -129,6 +130,27 @@ describe('support enums', () => {
     ]);
     expect(SupportCategorySchema.options).toEqual([...SUPPORT_CATEGORIES]);
     expect(SupportCategorySchema.safeParse('other').success).toBe(false);
+  });
+
+  it('SUPPORT_CATEGORY_LABELS names every category once, in the enum order, with the S3 words (parity)', () => {
+    // A label map missing a category, or carrying one the enum lacks, is
+    // the wrong implementation R1 names; the order is the radio list's.
+    expect(Object.keys(SUPPORT_CATEGORY_LABELS)).toEqual([
+      ...SupportCategorySchema.options,
+    ]);
+    expect(SUPPORT_CATEGORY_LABELS).toEqual({
+      bug: 'Something is broken',
+      account: 'My account',
+      payment: 'Billing or payment',
+      feature_request: 'Feature request',
+      question: 'A question',
+      feedback: 'General feedback',
+    });
+    for (const category of SupportCategorySchema.options) {
+      expect(SUPPORT_CATEGORY_LABELS[category].trim().length).toBeGreaterThan(
+        0,
+      );
+    }
   });
 
   it('TicketStatusSchema is open, pending, solved, closed (D43)', () => {

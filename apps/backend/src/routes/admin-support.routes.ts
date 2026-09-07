@@ -17,7 +17,12 @@ import { getCorrelationId } from '../middleware/correlationId';
 import { requireStaff } from '../middleware/staff';
 import type { RepositoryOptions } from '../repositories/base.repository';
 import {
+  createNotificationRepository,
+  type NotificationRepository,
+} from '../repositories/notification.repository';
+import {
   createSupportRepository,
+  type StaffMessageResult,
   type SupportRepository,
 } from '../repositories/support.repository';
 import { loadAttachment } from '../services/support-attachment.service';
@@ -71,13 +76,20 @@ import { attachmentResponse, uuidParam } from './support-route-helpers';
  *
  * A PUBLIC REPLY (R13) is one transaction in the repository: the message,
  * `open -> pending`, `first_response_at` set once, the `message_added` and
- * `status_changed` events; then, after the commit, the email to the ticket
- * OWNER (`ownerEmail`, joined by the repository from `users`; the staff
- * member's address never reaches the notify service) with the key
- * `support:message:<messageId>`, recorded as an `email_sent` event whatever
- * happened (R14). An INTERNAL note is the message and its event only: no
- * status move, no email, no event beyond `message_added` (Amendment A1 #1:
- * no in-app notification in A1). A PATCH writes one `{from, to}` event per
+ * `status_changed` events; then, after the commit, two best-effort
+ * deliveries to the ticket OWNER, neither of which can fail the request:
+ * the in-app `support_reply` notification (support modal A2, R3) through
+ * `deps.notifications(...).create(ownerPgUserId, 'support_reply',
+ * { ticketId }, ownerFirebaseUid)`, both ids joined by the repository from
+ * `users` so the SSE event routes to the owner and never to the staff
+ * member whose uid the request carries; and the email (`ownerEmail`, the
+ * same join; the staff member's address never reaches the notify service)
+ * with the key `support:message:<messageId>`, recorded as an `email_sent`
+ * event whatever happened (R14). No push builder exists for the type
+ * (Amendment A1 #1 of the A2 milestone: the settings row and the push land
+ * with D), so the row and the badge are what the owner gets. An INTERNAL
+ * note is the message and its event only: no status move, no notification,
+ * no email, no event beyond `message_added`. A PATCH writes one `{from, to}` event per
  * field whose value actually changed and stamps `solved_at` / `closed_at`
  * on the transition into that status.
  *
@@ -120,23 +132,66 @@ export type AdminSupportApp = Hono<AdminSupportEnv>;
 export interface AdminSupportRouteDeps {
   repository: (options: RepositoryOptions) => SupportRepository;
   notifyDeps: (options: RepositoryOptions) => SupportNotifyDeps;
+  /** The in-app notification of a public reply (A2, R3). */
+  notifications: (options: RepositoryOptions) => NotificationRepository;
   loadAttachment: (gcsPath: string) => Promise<Buffer>;
   log: {
     warn: (message: string, meta?: Record<string, unknown>) => void;
+    error: (message: string, meta?: Record<string, unknown>) => void;
   };
 }
 
 /** The warn line a zero-row staff write leaves (spec §6, R12). */
 export const STAFF_WRITE_ZERO_ROWS = 'staff_write_zero_rows';
 
+/** The error line a failed `support_reply` notification leaves (A2, R3). */
+export const SUPPORT_REPLY_NOTIFICATION_FAILED =
+  'support_reply_notification_failed';
+
 export const REAL_ADMIN_SUPPORT_ROUTE_DEPS: AdminSupportRouteDeps = {
   repository: (options) => createSupportRepository(options),
   notifyDeps: (options) => createSupportNotifyDeps(options),
+  notifications: (options) => createNotificationRepository(options),
   loadAttachment: (gcsPath) => loadAttachment(gcsPath),
   log: {
     warn: (message, meta) => console.warn(`[AdminSupport] ${message}`, meta),
+    error: (message, meta) => console.error(`[AdminSupport] ${message}`, meta),
   },
 };
+
+/**
+ * The owner's in-app `support_reply` row after a PUBLIC reply has committed
+ * (A2, R3): the owner's PostgreSQL id for the row and the owner's Firebase
+ * uid for the SSE event, both from the repository's `users` join. An
+ * internal note writes nothing. Best effort like the email: a failure is
+ * logged with the ids an operator needs and never reaches the response.
+ */
+async function notifyOwnerInApp(
+  c: Context<AdminSupportEnv>,
+  deps: AdminSupportRouteDeps,
+  options: RepositoryOptions,
+  result: StaffMessageResult,
+): Promise<void> {
+  if (result.message.visibility !== 'public') return;
+  try {
+    await deps
+      .notifications(options)
+      .create(
+        result.ticket.userId,
+        'support_reply',
+        { ticketId: result.ticket.id },
+        result.ticket.ownerFirebaseUid ?? undefined,
+      );
+  } catch (error) {
+    deps.log.error(SUPPORT_REPLY_NOTIFICATION_FAILED, {
+      ticketId: result.ticket.id,
+      messageId: result.message.id,
+      staffUserId: c.get('staffUserId'),
+      correlationId: getCorrelationId(c),
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
 
 /**
  * A staff write that affected no row: the ticket is gone or the caller's
@@ -214,8 +269,10 @@ export function registerAdminSupportRoutes(
       );
       if (!result) throw staffWriteZeroRows(c, deps, ticketId);
 
-      // After the commit (R14, S11): the owner's address from the join, the
-      // staff member's never; an internal note sends nothing (Amendment A1 #1).
+      // After the commit (R3, R14, S11): the owner's ids and address from
+      // the join, the staff member's never; an internal note delivers
+      // nothing. The in-app row first (a local write), then the email.
+      await notifyOwnerInApp(c, deps, options, result);
       await notifyUserOfStaffMessage(
         {
           ticket: {

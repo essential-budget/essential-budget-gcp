@@ -24,8 +24,6 @@ import { Hono } from 'hono';
 import { logger } from 'hono/logger';
 // Note: compress middleware disabled - CompressionStream not supported in Bun yet
 // import { compress } from 'hono/compress';
-import { HTTPException } from 'hono/http-exception';
-import { isVersionConflictError } from './errors/version-conflict.error';
 
 // Import route apps (Hono convention: each route file exports a Hono app)
 import authApp from './routes/auth';
@@ -84,6 +82,7 @@ import {
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { getCorsHeaders, parseAllowedOrigins } from './middleware/cors';
+import { createErrorHandler } from './middleware/error-handler';
 import {
   processTelemetryMiddleware,
   startProcessTelemetry,
@@ -251,60 +250,8 @@ app.notFound((c) => {
   );
 });
 
-// Global error handler (Hono convention: handle HTTPException)
-app.onError((err, c) => {
-  // Set CORS headers on error responses
-  const corsHeaders = getCorsHeaders(c.req.header('origin'), allowedOrigins);
-  if (corsHeaders) {
-    for (const [name, value] of Object.entries(corsHeaders)) {
-      c.header(name, value);
-    }
-  }
-
-  // Handle version conflict errors (optimistic locking)
-  if (isVersionConflictError(err)) {
-    return c.json(
-      {
-        error: err.message,
-        code: err.code,
-        currentVersion: err.currentVersion,
-        currentData: err.currentData,
-      },
-      409,
-    );
-  }
-
-  // Handle HTTPException specifically
-  if (err instanceof HTTPException) {
-    // For rate limit errors, include the cause data (resetDate, etc.) in the response
-    const cause = err.cause as Record<string, unknown> | undefined;
-    if (cause && typeof cause === 'object') {
-      return c.json(
-        {
-          error: err.message,
-          ...cause,
-        },
-        err.status,
-      );
-    }
-    return err.getResponse();
-  }
-
-  // Log unexpected errors
-  console.error(`Error handling request ${c.req.path}:`, err);
-
-  // Return appropriate error response
-  return c.json(
-    {
-      error: 'Internal Server Error',
-      message:
-        process.env.NODE_ENV === 'development'
-          ? err.message
-          : 'An error occurred',
-    },
-    500,
-  );
-});
+// Global error handler (Hono convention): the one renderer of every throw.
+app.onError(createErrorHandler(allowedOrigins));
 
 // Port configuration
 // In development, default to 3000. In production, PORT is set by Cloud Run.

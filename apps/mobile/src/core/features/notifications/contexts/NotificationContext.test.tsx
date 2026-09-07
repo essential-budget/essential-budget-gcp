@@ -428,6 +428,24 @@ describe('NotificationContext toast on arrival', () => {
     expect(getByTestId('unread').textContent).toBe('1');
   });
 
+  it('a support reply is badge-only in A2: the row and the count, no toast', async () => {
+    // Amendment A1 #1: `support_reply` has no channel-matrix entry until D,
+    // so the arrival must still count and still show as a row - it is only
+    // the in-app toast (and the push) that waits for the settings row. The
+    // View action's per-type destination is `notificationDestination`, unit
+    // tested in notificationPresentation.test.ts.
+    const { getByTestId } = await renderAndSettle();
+
+    await act(async () => {
+      await fireNotification(
+        makeNotification('support_reply', { ticketId: 'ticket-1' }),
+      );
+    });
+
+    expect(mockPresent).not.toHaveBeenCalled();
+    expect(getByTestId('unread').textContent).toBe('1');
+  });
+
   it('never toasts for types outside the channel matrix (badge-only v1 types)', async () => {
     const { getByTestId } = await renderAndSettle();
 

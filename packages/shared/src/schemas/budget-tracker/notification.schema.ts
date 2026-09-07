@@ -31,6 +31,7 @@ export const NotificationTypeSchema = z.enum([
   'receipt_price_low', // A scanned product hit the lowest price the user has seen
   'receipt_recap_annual', // Year in Receipts is ready (January announcement)
   'account_removal_notice', // 12 months of inactivity: account scheduled for removal unless the user signs in
+  'support_reply', // A staff member replied publicly on one of the user's support tickets (support modal A2)
 ]);
 
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;
@@ -258,6 +259,18 @@ export const ReceiptRecapAnnualDataSchema = z.object({
 export type ReceiptRecapAnnualData = z.infer<
   typeof ReceiptRecapAnnualDataSchema
 >;
+
+/**
+ * "Support replied" (support modal A2, R3): a staff member's PUBLIC reply on
+ * one of the user's tickets. Created by the staff router after the reply's
+ * transaction commits; an internal note creates nothing. The row is the deep
+ * link's whole payload: the thread itself is read through `/api/support`.
+ */
+export const SupportReplyDataSchema = z.object({
+  ticketId: z.uuid(),
+});
+
+export type SupportReplyData = z.infer<typeof SupportReplyDataSchema>;
 
 // ============================================================================
 // RESPONSE ACTION SCHEMA

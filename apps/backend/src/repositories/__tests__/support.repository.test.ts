@@ -704,6 +704,7 @@ describe('staff statements (R12, S5, decision 8)', () => {
           id: TICKET,
           user_id: USER_A,
           owner_email: 'a@example.com',
+          owner_firebase_uid: 'fb-owner-a',
           subject: 'The chart is blank',
           provided_name: 'Casey',
           category: 'bug',
@@ -931,8 +932,11 @@ describe('staff statements (R12, S5, decision 8)', () => {
     expect(update!.text).toContain(
       "SET status = CASE WHEN $::boolean AND t.status = 'open' THEN 'pending' ELSE t.status END, first_response_at = CASE WHEN $::boolean THEN COALESCE(t.first_response_at, now()) ELSE t.first_response_at END, updated_at = now() FROM prev, users u WHERE t.id = $::uuid AND u.id = t.user_id AND",
     );
+    // The owner's email AND Firebase uid come from the users join (A2, R3):
+    // the notification's SSE event routes on the owner's uid, never the
+    // staff member's.
     expect(update!.text).toContain(
-      'RETURNING t.id, t.user_id, u.email AS owner_email',
+      'RETURNING t.id, t.user_id, u.email AS owner_email, u.firebase_uid AS owner_firebase_uid',
     );
     expect(update!.values).toEqual([TICKET, true, true, TICKET, STAFF]);
     expect(insert!.text).toContain(
@@ -967,6 +971,7 @@ describe('staff statements (R12, S5, decision 8)', () => {
         id: TICKET,
         userId: USER_A,
         ownerEmail: 'a@example.com',
+        ownerFirebaseUid: 'fb-owner-a',
         subject: 'The chart is blank',
         providedName: 'Casey',
         category: 'bug',
@@ -984,6 +989,7 @@ describe('staff statements (R12, S5, decision 8)', () => {
             id: TICKET,
             user_id: USER_A,
             owner_email: 'a@example.com',
+            owner_firebase_uid: null,
             subject: 's',
             provided_name: null,
             category: 'bug',
@@ -1016,6 +1022,9 @@ describe('staff statements (R12, S5, decision 8)', () => {
     expect(kinds).toEqual(['message_added']);
     expect(result!.message.visibility).toBe('internal');
     expect(result!.ticket.status).toBe('open');
+    // A row with no firebase_uid (a user mid-deletion) is carried as null,
+    // so the caller skips the SSE routing rather than inventing a uid.
+    expect(result!.ticket.ownerFirebaseUid).toBeNull();
 
     const miss = stubbedRepo(() => []);
     expect(

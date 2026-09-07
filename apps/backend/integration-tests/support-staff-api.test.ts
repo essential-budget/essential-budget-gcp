@@ -24,7 +24,10 @@
  *     reaches the user's thread, and records no email. The recipient itself
  *     (the owner's address, never the staff member's) is asserted on the
  *     injected `sendEmail` in the unit tests; here the event proves the
- *     attempt was made for the public reply and not for the note.
+ *     attempt was made for the public reply and not for the note. A public
+ *     reply also writes ONE `notifications` row of type `support_reply` for
+ *     the OWNER with `{ ticketId }` (support modal A2, R3), none for the
+ *     staff member; an internal note writes none.
  *   - EACH PATCH FIELD writes its `{from, to}` event; `solved`/`closed`
  *     stamp their timestamps; an unchanged value writes nothing.
  *   - THE QUEUE pages by 50 with no gap and no overlap, filters by status and
@@ -70,7 +73,7 @@ import {
   createTestUser,
   type TestUser,
 } from './utils/test-auth';
-import { apiRequest, redis, TEST_BASE_URL } from './utils/test-helpers';
+import { apiRequest, db, redis, TEST_BASE_URL } from './utils/test-helpers';
 
 const RUN = randomUUID().slice(0, 8);
 const BASE = '/api/admin/support';
@@ -232,6 +235,18 @@ async function ownerEvents(ticketId: string): Promise<
   `;
 }
 
+/** The `support_reply` rows a user holds, oldest first (A2, R3). */
+async function supportReplyNotifications(
+  pgUserId: string,
+): Promise<Array<{ data: Record<string, unknown> }>> {
+  return sql<Array<{ data: Record<string, unknown> }>>`
+    SELECT data
+    FROM notifications
+    WHERE user_id = ${pgUserId}::uuid AND type = 'support_reply'
+    ORDER BY created_at, id
+  `;
+}
+
 async function ownerTicketRow(ticketId: string) {
   const [row] = await sql<
     Array<{
@@ -252,15 +267,20 @@ beforeAll(async () => {
   owner = await createTestUser({ displayName: `Support owner ${RUN}` });
   staff = await createTestUser({ displayName: `Support staff ${RUN}` });
 
-  // The owner's row: the first authenticated request creates it.
-  const profile = await apiRequest({
-    method: 'GET',
-    path: '/api/support/profile',
-    user: owner,
-    testName: 'support-staff-owner-profile',
-  });
-  expect(profile.status).toBe(200);
+  // The owner's row: the first authenticated request creates it, and the
+  // user router's beta gate refuses it until the fixture grants the
+  // `support` flag (A2, R2, S8).
+  const ownerProfile = () =>
+    apiRequest({
+      method: 'GET',
+      path: '/api/support/profile',
+      user: owner,
+      testName: 'support-staff-owner-profile',
+    });
+  expect((await ownerProfile()).status).toBe(403);
   pgOwner = await pgUserIdFor(owner);
+  await db.setBetaFeatureByPgUserId(pgOwner, 'support', true);
+  expect((await ownerProfile()).status).toBe(200);
   await redis.clearRateLimits(`support:*:${pgOwner}`);
 
   // The staff member's row: the first keyed, authenticated request creates
@@ -508,6 +528,13 @@ describe('thread, replies, patches (R13, R14)', () => {
       ok: false,
       emailId: null,
     });
+
+    // A2, R3: the owner's in-app row, written after the commit, carrying
+    // the ticket id; the staff member (whose token made the request) has none.
+    expect(await supportReplyNotifications(pgOwner)).toEqual([
+      { data: { ticketId } },
+    ]);
+    expect(await supportReplyNotifications(pgStaff)).toEqual([]);
   });
 
   test('the owner’s thread shows the public reply and pending', async () => {
@@ -555,6 +582,8 @@ describe('thread, replies, patches (R13, R14)', () => {
     expect(JSON.stringify(ownerView.data)).not.toContain(
       `D3 resize race again ${RUN}`,
     );
+    // No in-app notification for a note (A2, R3): still the one public row.
+    expect(await supportReplyNotifications(pgOwner)).toHaveLength(1);
 
     const staffView = await readThread(ticketId);
     expect(staffView.data.messages.map((m) => m.visibility)).toEqual([

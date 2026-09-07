@@ -25,6 +25,8 @@ import { useCallback } from 'react';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { useReceiptCamera } from '../components/ReceiptCameraProvider';
+import { openFilePicker } from '@/core/utils/openFilePicker';
+import { readFileAsDataUrl as readDataUrl } from '@/core/utils/readFileAsDataUrl';
 import {
   encodeDownscaledJpeg,
   ENCODE_SKIP_BYTES,
@@ -35,6 +37,10 @@ import type {
   CapturedPackage,
   ScanSessionOptions,
 } from '../components/ReceiptCameraModal';
+
+/** What the receipt file picker accepts: images, and the PDF an emailed receipt is. */
+export const RECEIPT_FILE_ACCEPT =
+  'image/jpeg,image/png,image/webp,image/heic,application/pdf';
 
 export interface CapturedReceiptImage {
   base64: string;
@@ -187,15 +193,6 @@ export async function fitLongReceiptSegments(
   return current;
 }
 
-function readDataUrl(file: File): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error('File read failed'));
-    reader.readAsDataURL(file);
-  });
-}
-
 async function fileToBase64(file: File): Promise<CapturedReceiptImage> {
   const dataUrl = await readDataUrl(file);
   const [prefix, base64] = dataUrl.split(',');
@@ -333,19 +330,11 @@ export function useReceiptCapture() {
    */
   const pickFiles = useCallback(
     async (src: ReceiptCaptureSource = 'file'): Promise<PreparedReceipt[]> => {
-      return new Promise((resolve) => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept =
-          'image/jpeg,image/png,image/webp,image/heic,application/pdf';
-        input.multiple = true; // multi-select IS the batch flow
-        input.onchange = () => {
-          void prepareReceiptFiles([...(input.files ?? [])], src).then(resolve);
-        };
-        // Cancel produces no change event; resolve empty on focus return
-        input.oncancel = () => resolve([]);
-        input.click();
+      const files = await openFilePicker({
+        accept: RECEIPT_FILE_ACCEPT,
+        multiple: true, // multi-select IS the batch flow
       });
+      return prepareReceiptFiles(files, src);
     },
     [],
   );

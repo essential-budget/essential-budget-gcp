@@ -61,6 +61,13 @@ const {
 vi.mock('@/services/api/entities/ErrorReportApiService', () => ({
   errorReportApi: { report: mockReport },
 }));
+// The notification row navigates for types with a destination of their own
+// (a support reply), so it now uses the router hook; the panel test renders
+// outside a Router.
+vi.mock('@/core/hooks/useNavigation', () => ({
+  useNavigation: () => ({ navigate: vi.fn() }),
+}));
+
 vi.mock('@/core/hooks/useAppToast', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@/core/hooks/useAppToast')>();

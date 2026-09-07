@@ -12,9 +12,14 @@ import {
   getDigestBills,
   groupBillsByBudget,
   formatCents,
+  getNotificationIcon,
   getNotificationTitle,
   getNotificationDescription,
+  notificationDeepLink,
+  notificationDestination,
 } from './notificationPresentation';
+import { NotificationTypeSchema } from '@my-eb-app/shared/schemas';
+import { ROUTES, supportTicketPath } from '@/core/features/app/Routes';
 import type {
   Notification,
   BillDueDigestData,
@@ -183,5 +188,65 @@ describe('permission wording in notification bodies', () => {
     ).toBe(
       'Your access to "Family Budget" changed from Owner to Can Edit because Premium ended.',
     );
+  });
+});
+
+describe('support_reply (support modal A2, representation decision 8)', () => {
+  const reply = {
+    type: 'support_reply',
+    data: { ticketId: '44444444-4444-4444-8444-444444444444' },
+  } as unknown as Notification;
+
+  it('titles the reply and points at the thread without copying its body', () => {
+    expect(getNotificationTitle(reply)).toBe('Support replied');
+    expect(getNotificationDescription(reply)).toBe(
+      'Open the message to read the reply.',
+    );
+  });
+
+  it('shows the ellipses bubble unread and the plain bubble read, never the mail fallback', () => {
+    const unread = getNotificationIcon('support_reply', false);
+    const read = getNotificationIcon('support_reply', true);
+    expect(unread.ionIcon).toBeDefined();
+    expect(read.ionIcon).toBeDefined();
+    expect(unread.ionIcon).not.toBe(read.ionIcon);
+    expect(unread.ionIcon).not.toMatch(/mail/i);
+    expect(read.ionIcon).not.toMatch(/mail/i);
+  });
+});
+
+describe('deep links (support modal A2, R11 / S9)', () => {
+  const TICKET_ID = '44444444-4444-4444-8444-444444444444';
+
+  const build = (type: string, data: Record<string, unknown> = {}) =>
+    ({ type, data }) as unknown as Notification;
+
+  it('points a support reply at its own thread', () => {
+    const reply = build('support_reply', { ticketId: TICKET_ID });
+    expect(notificationDeepLink(reply)).toBe(supportTicketPath(TICKET_ID));
+    expect(notificationDestination(reply)).toBe(supportTicketPath(TICKET_ID));
+  });
+
+  it('falls back to the caller own messages when the payload lost its ticket id', () => {
+    // A row that points nowhere is worse than one that points at the list.
+    for (const data of [{}, { ticketId: '' }, { ticketId: 7 }]) {
+      const reply = build('support_reply', data);
+      expect(notificationDeepLink(reply)).toBe(ROUTES.USER_SUPPORT);
+      expect(notificationDestination(reply)).toBe(ROUTES.USER_SUPPORT);
+    }
+  });
+
+  it('gives every other type no destination of its own, so View opens the list', () => {
+    const others = NotificationTypeSchema.options.filter(
+      (type) => type !== 'support_reply',
+    );
+    expect(others.length).toBeGreaterThan(15);
+    for (const type of others) {
+      const notification = build(type, { budgetId: 'b1', ticketId: TICKET_ID });
+      expect(notificationDeepLink(notification), type).toBeNull();
+      expect(notificationDestination(notification), type).toBe(
+        ROUTES.USER_NOTIFICATIONS,
+      );
+    }
   });
 });

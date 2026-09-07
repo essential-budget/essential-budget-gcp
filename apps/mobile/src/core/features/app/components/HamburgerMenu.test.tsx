@@ -10,6 +10,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  betaFeature: { current: false },
   creditsDisplayProps: null as null | {
     onSubscribeClick: () => void;
     onPurchaseCreditsClick: () => void;
@@ -28,7 +30,10 @@ vi.mock('@/core/features/user-account/contexts/AuthContext', () => ({
 vi.mock('@/core/config/firebase-config', () => ({ auth: {} }));
 vi.mock('firebase/auth', () => ({ signOut: vi.fn() }));
 vi.mock('@/core/hooks/useNavigation', () => ({
-  useNavigation: () => ({ navigate: vi.fn() }),
+  useNavigation: () => ({ navigate: h.navigate }),
+}));
+vi.mock('@/core/hooks/useBetaFeature', () => ({
+  useBetaFeature: () => h.betaFeature.current,
 }));
 vi.mock('@/core/hooks/usePWAInstall', () => ({
   usePWAInstall: () => ({
@@ -70,12 +75,16 @@ vi.mock('@/features/credits', () => ({
 vi.mock('./HamburgerMenu.scss', () => ({}));
 
 import HamburgerMenu from './HamburgerMenu';
+import { ROUTES } from '@/core/features/app/Routes';
+import { SUPPORT_STRINGS } from '@/core/features/support/supportStrings';
 
 describe('HamburgerMenu credits wiring (D8)', () => {
   beforeEach(() => {
     h.creditsDisplayProps = null;
     h.addAiCreditsProps = null;
     h.purchaseCreditsProps = null;
+    h.navigate.mockReset();
+    h.betaFeature.current = false;
   });
 
   it('passes the Add-500-AI-Credits callback to the credits panel; invoking it opens the modal', () => {
@@ -98,5 +107,28 @@ describe('HamburgerMenu credits wiring (D8)', () => {
     expect(screen.getByTestId('icon-credits-modal-open')).toBeInTheDocument();
     // Opening icon credits never opens the AI pack modal.
     expect(screen.queryByTestId('ai-credits-modal-open')).toBeNull();
+  });
+
+  describe('Support & Feedback (A2, R8)', () => {
+    it('shows no menu item while the support flag is off', () => {
+      h.betaFeature.current = false;
+      render(<HamburgerMenu />);
+      expect(screen.queryByTestId('menu-support')).toBeNull();
+    });
+
+    it('navigates to the list, and closes the menu on the way', () => {
+      h.betaFeature.current = true;
+      const onDismiss = vi.fn();
+      render(<HamburgerMenu onDismiss={onDismiss} />);
+
+      const item = screen.getByTestId('menu-support');
+      expect(item).toHaveTextContent(SUPPORT_STRINGS.featureName);
+
+      act(() => {
+        item.click();
+      });
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(h.navigate).toHaveBeenCalledWith(ROUTES.USER_SUPPORT);
+    });
   });
 });

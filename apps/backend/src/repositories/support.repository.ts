@@ -137,6 +137,7 @@ interface StaffReplyTicketRow {
   id: string;
   user_id: string;
   owner_email: string;
+  owner_firebase_uid: string | null;
   subject: string;
   provided_name: string | null;
   category: SupportCategory;
@@ -375,6 +376,13 @@ export interface StaffMessageResult {
     userId: string;
     /** The ticket owner's `users.email`: the ONLY address a public reply is sent to. */
     ownerEmail: string;
+    /**
+     * The ticket owner's `users.firebase_uid`, for the SSE routing of the
+     * `support_reply` notification (A2, R3): the OWNER's, never the staff
+     * member's, which is what `getRepositoryOptions(c)` would carry. Null
+     * when the row has none (a user mid-deletion).
+     */
+    ownerFirebaseUid: string | null;
     subject: string;
     providedName: string | null;
     category: SupportCategory;
@@ -777,9 +785,10 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
    * A staff message (R13). The ticket UPDATE is the existence-and-staff
    * check (zero rows: null, 404) and, for a PUBLIC reply, the `open ->
    * pending` move with `first_response_at` set once; an internal note only
-   * touches `updated_at`. The owner's email rides along from the `users`
-   * join so the notify service never has to look it up, and never gets the
-   * staff member's. Then the message row, the `message_added` event and,
+   * touches `updated_at`. The owner's email and Firebase uid ride along
+   * from the `users` join so the notify service and the notification's SSE
+   * routing never have to look them up, and never get the staff member's.
+   * Then the message row, the `message_added` event and,
    * when the status moved, the `status_changed` event.
    */
   async addStaffMessage(
@@ -805,8 +814,8 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
         WHERE t.id = ${ticketId}::uuid
           AND u.id = t.user_id
           AND EXISTS (SELECT 1 FROM users staff WHERE staff.id = ${staffUserId}::uuid AND staff.is_staff)
-        RETURNING t.id, t.user_id, u.email AS owner_email, t.subject, t.provided_name,
-                  t.category, t.status, prev.previous_status
+        RETURNING t.id, t.user_id, u.email AS owner_email, u.firebase_uid AS owner_firebase_uid,
+                  t.subject, t.provided_name, t.category, t.status, prev.previous_status
       `;
       if (!ticket) return null;
 
@@ -842,6 +851,7 @@ export class SupportRepository extends BaseRepository<SupportTicket> {
           id: ticket.id,
           userId: ticket.user_id,
           ownerEmail: ticket.owner_email,
+          ownerFirebaseUid: ticket.owner_firebase_uid,
           subject: ticket.subject,
           providedName: ticket.provided_name,
           category: ticket.category,

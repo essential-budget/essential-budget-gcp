@@ -274,6 +274,15 @@ describe('migration 145: notifications_type_check matches the shared schema', ()
    */
   const CLIENT_ONLY: readonly string[] = ['app_update'];
 
+  /**
+   * support_reply is back in the shared enum since the support modal A2
+   * (`docs/plans/2026-09-06-support-modal-a2-milestone.md`, R1), admitted
+   * by migration 148's restated CHECK, not by 145's: 145 dropped it, and a
+   * forward-only runner never re-runs 145. The 148 half is held by
+   * `integration-tests/support-schema.test.ts`.
+   */
+  const RE_ADMITTED_BY_148: readonly string[] = ['support_reply'];
+
   const constraintMembers = (() => {
     const start = statements.indexOf('CHECK (type IN (');
     const block = statements.slice(start, statements.indexOf('));', start));
@@ -282,16 +291,17 @@ describe('migration 145: notifications_type_check matches the shared schema', ()
   })();
 
   const expectedMembers = NotificationTypeSchema.options
-    .filter((t) => !CLIENT_ONLY.includes(t))
+    .filter((t) => !CLIENT_ONLY.includes(t) && !RE_ADMITTED_BY_148.includes(t))
     .slice()
     .sort();
 
-  it('admits every persisted type in NotificationTypeSchema', () => {
+  it('admits every persisted type in NotificationTypeSchema that 148 did not re-admit', () => {
     expect(constraintMembers).toEqual(expectedMembers);
   });
 
-  it('drops support_reply, which nothing inserts any more', () => {
+  it('drops support_reply (148 re-admits it; the shared enum carries it again since A2)', () => {
     expect(constraintMembers).not.toContain('support_reply');
+    expect(NotificationTypeSchema.options).toContain('support_reply');
   });
 
   it('keeps the two lifecycle types 143 first admitted', () => {

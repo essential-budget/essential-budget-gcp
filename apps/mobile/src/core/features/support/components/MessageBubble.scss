@@ -1,0 +1,51 @@
+// One message in a support thread (support modal A2, R10).
+.support-message {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ion-color-light);
+  list-style: none;
+  max-width: 85%;
+
+  &.is-user {
+    align-self: flex-end;
+    background: var(--ion-color-primary-tint);
+    color: var(--ion-color-primary-contrast);
+  }
+
+  &.is-staff {
+    align-self: flex-start;
+  }
+
+  &__header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  &__author {
+    font-weight: 600;
+  }
+
+  &__time {
+    opacity: 0.75;
+  }
+
+  &__body {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  &__attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
