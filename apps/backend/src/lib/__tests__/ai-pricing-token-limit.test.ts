@@ -57,8 +57,13 @@ describe('pinned benchmark model pricing', () => {
       promptCentsPerMillion: 150,
       completionCentsPerMillion: 750,
     });
-    // The fleet's flash model since 2026-08-18: same list rate as 3.6.
+    // The fleet's flash model 2026-08-18 to 2026-09-17: same list rate as 3.6.
     expect(getModelPricing('gemini-3.7-flash')).toMatchObject({
+      promptCentsPerMillion: 150,
+      completionCentsPerMillion: 750,
+    });
+    // The fleet's flash model since 2026-09-17: same list rate as 3.7.
+    expect(getModelPricing('gemini-3.8-flash')).toMatchObject({
       promptCentsPerMillion: 150,
       completionCentsPerMillion: 750,
     });
@@ -78,6 +83,13 @@ describe('pinned benchmark model pricing', () => {
     });
     expect(
       calculateKnownModelTokenCost('gemini-3.7-flash', 1_000_000, 1_000_000),
+    ).toEqual({
+      promptCostCents: 150,
+      completionCostCents: 750,
+      totalCostCents: 900,
+    });
+    expect(
+      calculateKnownModelTokenCost('gemini-3.8-flash', 1_000_000, 1_000_000),
     ).toEqual({
       promptCostCents: 150,
       completionCostCents: 750,

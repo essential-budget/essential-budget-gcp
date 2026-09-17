@@ -36,7 +36,7 @@ export const recipePhotoReviewSchema = z
 
 export type RecipePhotoReview = z.infer<typeof recipePhotoReviewSchema>;
 
-/** Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+/** Owner direction 2026-09-17: every flash-tier feature runs at 'high' thinking on gemini-3.8-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
  *  History: 'minimal' (a two-boolean verdict about what is visible), lifted to
  *  MEDIUM on the wire by the flash fleet's floor. Platform cost: the app pays
  *  for every call, so this line lands on margin. */

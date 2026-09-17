@@ -49,8 +49,10 @@ describe('benchmark model and SDK matrix', () => {
       // Fleet flash model 2026-08-10 to 2026-08-18; kept because the accepted
       // artifact's runs carry it.
       'gemini-3.6-flash',
-      // Fleet flash model since 2026-08-18 (owner direction).
+      // Fleet flash model 2026-08-18 to 2026-09-17.
       'gemini-3.7-flash',
+      // Fleet flash model since 2026-09-17 (owner direction).
+      'gemini-3.8-flash',
       'gemini-3.5-flash-lite',
       // Pro-tier candidate added on owner direction 2026-08-05 after the
       // production account-collapse incident (D-038).

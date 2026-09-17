@@ -106,7 +106,7 @@ const COKE_READ: NewPackageRead = {
     sizeUnit: 'floz',
     packCount: 12,
   },
-  model: 'gemini-3.7-flash',
+  model: 'gemini-3.8-flash',
 };
 
 const NOTHING_READ: NewPackageRead = {
@@ -179,7 +179,7 @@ describe('P1: a read is held for the caller, in the budget, under the edit check
       sizeUnit: 'floz',
       packCount: 12,
     });
-    expect(held!.model).toBe('gemini-3.7-flash');
+    expect(held!.model).toBe('gemini-3.8-flash');
     // The usable window is one hour from creation, computed by the database
     // from the same interval the lock's predicate uses.
     expect(held!.expiresAt.getTime() - held!.createdAt.getTime()).toBe(HOUR_MS);

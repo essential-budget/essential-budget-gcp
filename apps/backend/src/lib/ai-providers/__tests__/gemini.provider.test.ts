@@ -295,29 +295,31 @@ describe('buildGenerationConfig', () => {
     });
   });
 
-  it('treats 3.7 Flash like 3.6 Flash: level control, MEDIUM floor, no sampling', () => {
-    // 3.7 Flash has no MINIMAL level, so a 'minimal' or 'low' request must
+  it('treats 3.7 and 3.8 Flash like 3.6 Flash: level control, MEDIUM floor, no sampling', () => {
+    // 3.7/3.8 Flash have no MINIMAL level, so a 'minimal' or 'low' request must
     // never reach the wire as MINIMAL; parity with the 3.6 floor keeps the
     // fleet's measurements comparable.
-    for (const level of ['minimal', 'low', 'medium'] as const) {
-      const config = buildGenerationConfig({
-        ...base,
-        model: 'gemini-3.7-flash',
-        semanticReasoningLevel: level,
-        thinkingBudget: 2048,
-      });
-      expect(config.temperature).toBeUndefined();
-      expect(config.topP).toBeUndefined();
-      expect(config.topK).toBeUndefined();
-      expect(config.thinkingConfig).toEqual({ thinkingLevel: 'MEDIUM' });
+    for (const model of ['gemini-3.7-flash', 'gemini-3.8-flash'] as const) {
+      for (const level of ['minimal', 'low', 'medium'] as const) {
+        const config = buildGenerationConfig({
+          ...base,
+          model,
+          semanticReasoningLevel: level,
+          thinkingBudget: 2048,
+        });
+        expect(config.temperature).toBeUndefined();
+        expect(config.topP).toBeUndefined();
+        expect(config.topK).toBeUndefined();
+        expect(config.thinkingConfig).toEqual({ thinkingLevel: 'MEDIUM' });
+      }
+      expect(
+        buildGenerationConfig({
+          ...base,
+          model,
+          semanticReasoningLevel: 'high',
+        }).thinkingConfig,
+      ).toEqual({ thinkingLevel: 'HIGH' });
     }
-    expect(
-      buildGenerationConfig({
-        ...base,
-        model: 'gemini-3.7-flash',
-        semanticReasoningLevel: 'high',
-      }).thinkingConfig,
-    ).toEqual({ thinkingLevel: 'HIGH' });
   });
 
   it('uses minimal thinking for low-complexity 3.5 Flash-Lite work', () => {
@@ -348,6 +350,10 @@ describe('Gemini model capabilities', () => {
       samplingParametersSupported: false,
       thinkingControl: 'level',
     });
+    expect(getGeminiModelCapabilities('gemini-3.8-flash')).toEqual({
+      samplingParametersSupported: false,
+      thinkingControl: 'level',
+    });
     expect(getGeminiModelCapabilities('gemini-3.5-flash-lite')).toEqual({
       samplingParametersSupported: false,
       thinkingControl: 'level',
@@ -359,6 +365,12 @@ describe('Gemini model capabilities', () => {
       'MEDIUM',
     );
     expect(String(mapGeminiThinkingLevel('gemini-3.6-flash', 'high'))).toBe(
+      'HIGH',
+    );
+    expect(String(mapGeminiThinkingLevel('gemini-3.8-flash', 'low'))).toBe(
+      'MEDIUM',
+    );
+    expect(String(mapGeminiThinkingLevel('gemini-3.8-flash', 'high'))).toBe(
       'HIGH',
     );
     expect(String(mapGeminiThinkingLevel('gemini-3.5-flash-lite', 'low'))).toBe(

@@ -14,7 +14,7 @@ import type {
 } from '../../../../scripts/lib/live-receipt-parse';
 
 /** A pinned model id, so a recorded baseline can be checked for provenance. */
-export const FAKE_RECEIPT_PARSE_MODEL = 'gemini-3.7-flash';
+export const FAKE_RECEIPT_PARSE_MODEL = 'gemini-3.8-flash';
 
 export type FakeReceiptParser = LiveReceiptParseRunner & {
   calls: number;
