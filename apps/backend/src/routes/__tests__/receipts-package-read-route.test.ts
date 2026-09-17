@@ -82,7 +82,7 @@ const heldRead = {
     sizeUnit: 'oz',
     packCount: null,
   },
-  model: 'gemini-3.7-flash',
+  model: 'gemini-3.8-flash',
   createdAt: CREATED_AT,
   expiresAt: EXPIRES_AT,
 };
@@ -248,7 +248,7 @@ frontOfPackageDeps.getTrackedProvider = (() => ({
         typeof modelAnswer === 'string'
           ? modelAnswer
           : JSON.stringify(modelAnswer),
-      model: 'gemini-3.7-flash',
+      model: 'gemini-3.8-flash',
       requestId: 'package-read-request',
       tokens: { prompt: 10, completion: 5, thinking: 0, total: 15 },
     };
@@ -348,7 +348,7 @@ describe('POST /receipts/package-reads - the read (P1)', () => {
       sizeUnit: 'oz',
       packCount: null,
     });
-    expect(created().read.model).toBe('gemini-3.7-flash');
+    expect(created().read.model).toBe('gemini-3.8-flash');
   });
 
   it('hashes the DECODED bytes, so re-spelling the base64 cannot rebind a read', async () => {

@@ -213,8 +213,8 @@ describe('runFrontOfPackageBenchmark', () => {
       repetitions: 1,
       models: [
         {
-          modelId: 'gemini-3.7-flash',
-          providerModelId: 'gemini-3.7-flash',
+          modelId: 'gemini-3.8-flash',
+          providerModelId: 'gemini-3.8-flash',
         } as never,
       ],
       now: () => 0,

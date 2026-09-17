@@ -50,6 +50,7 @@ export interface GeminiModelCapabilities {
 const LEVEL_CONTROLLED_MODELS = new Set([
   'gemini-3.6-flash',
   'gemini-3.7-flash',
+  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
   // thinking_level low/medium/high per ai.google.dev/gemini-api/docs/thinking
   'gemini-3.1-pro-preview',
@@ -83,12 +84,16 @@ export function mapGeminiThinkingLevel(
   model: string,
   level: ReasoningLevel,
 ): GeminiThinkingLevel {
-  // Both flash-fleet models floor at MEDIUM. gemini-3.7-flash accepts
-  // low/medium/high but NOT minimal (ai.google.dev/gemini-api/docs/thinking,
-  // 2026-08-18), and the fleet's 3.6 measurements were all taken at this
-  // MEDIUM floor, so 3.7 keeps the same mapping for parity; LOW on 3.7 is an
+  // Flash-fleet models floor at MEDIUM. gemini-3.7-flash and gemini-3.8-flash
+  // accept low/medium/high but NOT minimal (ai.google.dev/gemini-api/docs/thinking),
+  // and the fleet's 3.6 measurements were all taken at this MEDIUM floor, so
+  // later flash IDs keep the same mapping for parity; LOW on 3.7/3.8 is an
   // unmeasured cost lever, not something to switch on silently here.
-  if (model === 'gemini-3.6-flash' || model === 'gemini-3.7-flash') {
+  if (
+    model === 'gemini-3.6-flash' ||
+    model === 'gemini-3.7-flash' ||
+    model === 'gemini-3.8-flash'
+  ) {
     return level === 'high'
       ? GEMINI_THINKING_LEVEL.high
       : GEMINI_THINKING_LEVEL.medium;

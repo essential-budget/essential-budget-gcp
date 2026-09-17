@@ -43,13 +43,27 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
     outputTokenLimit: 65535,
   },
 
-  // Gemini 3.7 Flash (Standard Paid Tier, Global). Fleet flash model since
-  // 2026-08-18. Verified against ai.google.dev/gemini-api/docs/pricing on
-  // 2026-08-18: list price identical to gemini-3.6-flash ($1.50 / $7.50,
-  // output includes thinking tokens). Google shows a promotional half rate
-  // ($0.75 / $3.75) for both models through 2026-12-31; this file books the
-  // list rate for both, as it did for 3.6, so the two entries stay comparable.
+  // Gemini 3.7 Flash (Standard Paid Tier, Global). Fleet flash model
+  // 2026-08-18 to 2026-09-17; retained for historical ai_usage rows.
+  // Verified against ai.google.dev/gemini-api/docs/pricing on 2026-08-18:
+  // list price identical to gemini-3.6-flash ($1.50 / $7.50, output includes
+  // thinking tokens). Google shows a promotional half rate ($0.75 / $3.75)
+  // through 2026-12-31; this file books the list rate, as it did for 3.6,
+  // so the entries stay comparable.
   'gemini-3.7-flash': {
+    promptCentsPerMillion: 150, // $1.50 per 1M tokens
+    completionCentsPerMillion: 750, // $7.50 per 1M tokens
+    contextWindow: 1048576,
+    outputTokenLimit: 65535,
+  },
+
+  // Gemini 3.8 Flash (Standard Paid Tier, Global). Fleet flash model since
+  // 2026-09-17. Verified against ai.google.dev/gemini-api/docs/pricing on
+  // 2026-09-17: list price identical to gemini-3.7-flash ($1.50 / $7.50,
+  // output includes thinking tokens). Google shows a promotional half rate
+  // ($0.75 / $3.75) through 2026-12-31; this file books the list rate, as
+  // it did for 3.6 and 3.7, so the entries stay comparable.
+  'gemini-3.8-flash': {
     promptCentsPerMillion: 150, // $1.50 per 1M tokens
     completionCentsPerMillion: 750, // $7.50 per 1M tokens
     contextWindow: 1048576,
@@ -67,7 +81,8 @@ export const GEMINI_PRICING: Record<string, ModelPricing> = {
   // Gemini 3.1 Pro Preview (Standard Paid Tier, prompts <= 200k tokens; the
   // >200k 2x multiplier never applies to our prompt sizes)
   // Verified against ai.google.dev/gemini-api/docs/pricing, 2026-08-05.
-  // No production route since 2026-08-18 (fleet on gemini-3.7-flash); kept
+  // No production route since 2026-08-18 (fleet on flash; gemini-3.8-flash
+  // since 2026-09-17); kept
   // as a benchmark candidate and for historical ai_usage rows.
   'gemini-3.1-pro-preview': {
     promptCentsPerMillion: 200, // $2.00 per 1M tokens (<=200k), $4.00 (>200k)
@@ -408,8 +423,9 @@ export const RECEIPT_SCAN_AI_ENDPOINT = 'receipt-parse';
  * AI usage endpoint label for the Sync engine's build call (slice S4). The
  * call draws the same unified monthly budget; the label routes the model via
  * TRACKED_AI_ENDPOINT_FEATURES ('receipt-budget-build' -> whatever
- * ai-model-policy.config.ts routes it to; gemini-3.7-flash since 2026-08-18,
- * gemini-3.1-pro-preview before) and attributes its cost for analytics.
+ * ai-model-policy.config.ts routes it to; gemini-3.8-flash since 2026-09-17,
+ * gemini-3.7-flash from 2026-08-18 until then, gemini-3.1-pro-preview
+ * before) and attributes its cost for analytics.
  */
 export const RECEIPT_BUDGET_BUILD_AI_ENDPOINT = 'receipt-budget-build';
 

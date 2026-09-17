@@ -113,7 +113,7 @@ export const PACKAGE_FRONT_JSON_SCHEMA = z.toJSONSchema(
 ) as Record<string, unknown>;
 
 /**
- * Owner direction 2026-08-18: every flash-tier feature runs at 'high' thinking on gemini-3.7-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
+ * Owner direction 2026-09-17: every flash-tier feature runs at 'high' thinking on gemini-3.8-flash. Unmeasured; the cost and accuracy effect are open until a live run records them.
  *
  * History: registered at 'minimal' (a transcription of large printed text plus
  * one comparison against a short string), which the flash fleet's MEDIUM floor
