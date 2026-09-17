@@ -34,6 +34,7 @@ SECRETS=(
     "REDIS_AUTH_TOKEN"
     "CRON_AUTH_TOKEN"
     "RECEIPT_CONTRIBUTOR_KEY_SECRET"
+    "ADMIN_API_KEY"
 )
 
 # Grant access to each secret
