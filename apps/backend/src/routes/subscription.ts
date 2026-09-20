@@ -12,6 +12,7 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { createCreditsService } from '../services/credits.service';
 import { createAiCreditsService } from '../services/ai-credits.service';
 import { processTransactionCompleted } from '../services/transaction-processor';
+import { recordSubscriptionRefund } from '../services/subscription-payment-ledger';
 import {
   applySubscriptionAdjustment,
   applySubscriptionCanceled,
@@ -511,6 +512,23 @@ app.post('/webhook', async (c) => {
         // action needed" and change nothing, so an approved chargeback left
         // the user premium after clawing the payment back.
         if (adjustment.subscription_id) {
+          if (
+            adjustment.action === 'refund' ||
+            adjustment.action === 'chargeback' ||
+            adjustment.action === 'chargeback_reverse'
+          ) {
+            try {
+              await recordSubscriptionRefund({
+                adjustment,
+                requestId,
+              });
+            } catch (error) {
+              console.error(
+                `[${requestId}] Failed to record subscription refund`,
+                error,
+              );
+            }
+          }
           const outcome = await applySubscriptionAdjustment({
             adjustment,
             requestId,

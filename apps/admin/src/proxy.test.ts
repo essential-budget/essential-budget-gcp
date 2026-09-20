@@ -14,9 +14,10 @@ function request(path: string, cookie?: string) {
 }
 
 describe('proxy.ts (optimistic session-cookie redirect)', () => {
-  it('runs only on the three module routes and their sub-paths', () => {
+  it('runs only on the four module routes and their sub-paths', () => {
     expect(config.matcher).toEqual([
       '/support/:path*',
+      '/consultants/:path*',
       '/insights/:path*',
       '/health/:path*',
     ]);

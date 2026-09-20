@@ -456,7 +456,59 @@ export class PlaidRepository {
       RETURNING *
     `;
 
-    return [...results];
+    const written = [...results];
+    await this.recordAccountMonths(
+      pgUserId,
+      written.map((row) => row.id),
+    );
+    return written;
+  }
+
+  /**
+   * Connected Plaid accounts for this user, across every Item. The product
+   * cap and Plaid's per-account monthly bill both use this count.
+   */
+  async countAccountsByUserId(pgUserId: string): Promise<number> {
+    const [row] = await this.sqlClient<Array<{ n: number }>>`
+      SELECT COUNT(*)::int AS n
+      FROM plaid_accounts pa
+      INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
+      WHERE pi.user_id = ${pgUserId}::uuid
+    `;
+    return row?.n ?? 0;
+  }
+
+  /**
+   * Plaid bills $0.10 per /accounts/balance/get call. Count them per
+   * user-month so unit economics can price the Balance product.
+   */
+  async incrementBalanceCalls(
+    pgUserId: string,
+    calls: number = 1,
+  ): Promise<void> {
+    // row-security-ignore: counter is keyed by the same pgUserId as the
+    // Item whose Balance call just succeeded.
+    await this.sqlClient`
+      SELECT fn_increment_plaid_balance_calls(
+        ${pgUserId}::uuid,
+        ${calls}::integer
+      )
+    `;
+  }
+
+  async recordAccountMonths(
+    pgUserId: string,
+    accountIds: string[],
+  ): Promise<void> {
+    if (accountIds.length === 0) return;
+    // row-security-ignore: occupancy rows are keyed by the same pgUserId
+    // as the accounts just written; ON CONFLICT DO NOTHING is idempotent.
+    await this.sqlClient`
+      SELECT fn_record_plaid_account_months(
+        ${pgUserId}::uuid,
+        ${accountIds}::uuid[]
+      )
+    `;
   }
 
   /**

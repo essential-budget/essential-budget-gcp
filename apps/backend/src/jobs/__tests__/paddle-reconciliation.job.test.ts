@@ -433,7 +433,9 @@ describe('Paddle Reconciliation Job', () => {
           createdAt: '2026-08-02T08:59:00.000Z',
           customData: { firebase_uid: 'fb-1' },
           items: [{ price: { id: 'pri_1' } }],
-          details: { totals: { total: '1199' } },
+          details: {
+            totals: { subtotal: '999', tax: '200', total: '1199' },
+          },
         },
         { id: 'txn_2', status: 'completed' },
       ]);
@@ -459,7 +461,9 @@ describe('Paddle Reconciliation Job', () => {
           created_at: '2026-08-02T08:59:00.000Z',
           custom_data: { firebase_uid: 'fb-1' },
           items: [{ price: { id: 'pri_1' } }],
-          details: { totals: { total: '1199' } },
+          details: {
+            totals: { subtotal: '999', tax: '200', total: '1199' },
+          },
         },
       ]);
 

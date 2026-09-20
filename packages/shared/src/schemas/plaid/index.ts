@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLAID_MAX_CONNECTED_ACCOUNTS } from '../../constants/plaid-limits';
 
 // ============================================
 // Request Schemas
@@ -12,14 +13,20 @@ export const FetchTransactionsRequestSchema = z.object({
   accountIds: z
     .array(z.string().uuid('Invalid account ID format'))
     .min(1, 'At least one account is required')
-    .max(5, 'Maximum 5 accounts allowed'),
+    .max(
+      PLAID_MAX_CONNECTED_ACCOUNTS,
+      `Maximum ${PLAID_MAX_CONNECTED_ACCOUNTS} accounts allowed`,
+    ),
 });
 
 export const GetStoredTransactionsRequestSchema = z.object({
   accountIds: z
     .array(z.string().uuid('Invalid account ID format'))
     .min(1, 'At least one account is required')
-    .max(5, 'Maximum 5 accounts allowed'),
+    .max(
+      PLAID_MAX_CONNECTED_ACCOUNTS,
+      `Maximum ${PLAID_MAX_CONNECTED_ACCOUNTS} accounts allowed`,
+    ),
   limit: z.number().int().min(1).max(2000).optional().default(1000),
 });
 

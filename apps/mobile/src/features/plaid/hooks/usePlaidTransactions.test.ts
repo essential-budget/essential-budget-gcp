@@ -149,13 +149,7 @@ describe('usePlaidTransactions — error handling', () => {
     expect(result.current.error?.message).toBe('Failed to fetch transactions');
   });
 
-  it('accepts up to 5 account IDs (matches backend schema and BudgetCreateDialog selector)', async () => {
-    // The backend FetchTransactionsRequestSchema and the
-    // PlaidAccountSelector in BudgetCreateDialog both cap at 5 accounts.
-    // The earlier client cap of 3 (inherited from a stale selector
-    // default) prevented users with 4 or 5 linked accounts from ever
-    // syncing. See P2 in
-    // docs/code-reviews/2026-05-07-plaid-pending-changes-review.md.
+  it('accepts 2 account IDs, matching the connect cap', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: () =>
@@ -174,9 +168,6 @@ describe('usePlaidTransactions — error handling', () => {
         accountIds: [
           '00000000-0000-4000-a000-000000000001',
           '00000000-0000-4000-a000-000000000002',
-          '00000000-0000-4000-a000-000000000003',
-          '00000000-0000-4000-a000-000000000004',
-          '00000000-0000-4000-a000-000000000005',
         ],
       });
     });
@@ -185,7 +176,7 @@ describe('usePlaidTransactions — error handling', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects 6 or more account IDs with a typed GENERIC error', async () => {
+  it('rejects more than 2 account IDs with a typed GENERIC error', async () => {
     const { result } = renderHook(() => usePlaidTransactions());
 
     let response: any;
@@ -195,16 +186,13 @@ describe('usePlaidTransactions — error handling', () => {
           '00000000-0000-4000-a000-000000000001',
           '00000000-0000-4000-a000-000000000002',
           '00000000-0000-4000-a000-000000000003',
-          '00000000-0000-4000-a000-000000000004',
-          '00000000-0000-4000-a000-000000000005',
-          '00000000-0000-4000-a000-000000000006',
         ],
       });
     });
 
     expect(response.kind).toBe('error');
     expect(response.error.type).toBe('GENERIC');
-    expect(response.error.message).toMatch(/maximum 5/i);
+    expect(response.error.message).toMatch(/maximum 2/i);
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });

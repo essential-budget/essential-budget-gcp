@@ -5,6 +5,7 @@ import {
   PlaidLinkOptions,
 } from 'react-plaid-link';
 import { useIonToast } from '@ionic/react';
+import { PLAID_ACCOUNT_LIMIT_MESSAGE } from '@my-eb-app/shared';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 
 /**
@@ -164,6 +165,7 @@ export function usePlaidReauth({
   type VerifyUpdateResult = {
     verified: boolean;
     unsupportedAccounts: UnsupportedAccount[];
+    overCapAccountCount: number;
   };
 
   const verifyUpdate = useCallback(async (): Promise<VerifyUpdateResult> => {
@@ -175,22 +177,35 @@ export function usePlaidReauth({
       });
 
       if (!response.ok) {
-        return { verified: false, unsupportedAccounts: [] };
+        return {
+          verified: false,
+          unsupportedAccounts: [],
+          overCapAccountCount: 0,
+        };
       }
 
       const data = (await response.json()) as {
         success?: boolean;
         status?: string;
         unsupportedAccounts?: UnsupportedAccount[];
+        overCapAccountCount?: number;
       };
+      const overCapAccountCount = Number(data.overCapAccountCount);
       return {
         verified: data.success === true && data.status === 'active',
         unsupportedAccounts: Array.isArray(data.unsupportedAccounts)
           ? data.unsupportedAccounts
           : [],
+        overCapAccountCount: Number.isFinite(overCapAccountCount)
+          ? overCapAccountCount
+          : 0,
       };
     } catch {
-      return { verified: false, unsupportedAccounts: [] };
+      return {
+        verified: false,
+        unsupportedAccounts: [],
+        overCapAccountCount: 0,
+      };
     }
   }, [itemId]);
 
@@ -222,6 +237,13 @@ export function usePlaidReauth({
           const noun = count === 1 ? 'account' : 'accounts';
           await presentToast({
             message: `${count} ${noun} could not be linked because the type isn't supported. Only checking and savings accounts are supported.`,
+            color: 'warning',
+            duration: 7000,
+          });
+        }
+        if (result.overCapAccountCount > 0) {
+          await presentToast({
+            message: PLAID_ACCOUNT_LIMIT_MESSAGE,
             color: 'warning',
             duration: 7000,
           });

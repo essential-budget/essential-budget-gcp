@@ -4,3 +4,4 @@
 // on it and nothing depends on this package from apps/mobile
 // (scripts/security/app-dependency-direction.test.ts enforces the split).
 export * from './schemas/support-admin.schema';
+export * from './schemas/consultants-admin.schema';

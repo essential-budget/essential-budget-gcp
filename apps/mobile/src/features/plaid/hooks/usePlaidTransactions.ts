@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { PLAID_MAX_CONNECTED_ACCOUNTS } from '@my-eb-app/shared';
 import { useAppToast } from '@/core/hooks/useAppToast';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
 import type { TransactionSyncResponse } from '@my-eb-app/shared/schemas/plaid';
@@ -82,17 +83,10 @@ export function usePlaidTransactions(): UsePlaidTransactionsReturn {
         return { kind: 'error', error: err };
       }
 
-      // Backend cap is 5 (FetchTransactionsRequestSchema in
-      // packages/shared/src/schemas/plaid/index.ts and BudgetCreateDialog's
-      // PlaidAccountSelector both allow up to five). The earlier limit of
-      // three was inherited from a previous PlaidAccountSelector default
-      // and produced a UI/backend mismatch where a budget linked to four
-      // or five Plaid accounts could not be synced. See the P2 finding in
-      // docs/code-reviews/2026-05-07-plaid-pending-changes-review.md.
-      if (options.accountIds.length > 5) {
+      if (options.accountIds.length > PLAID_MAX_CONNECTED_ACCOUNTS) {
         const err: PlaidTransactionError = {
           type: 'GENERIC',
-          message: 'Maximum 5 accounts can be selected',
+          message: `Maximum ${PLAID_MAX_CONNECTED_ACCOUNTS} accounts can be selected`,
         };
         setError(err);
         return { kind: 'error', error: err };

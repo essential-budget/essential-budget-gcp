@@ -6,6 +6,7 @@ import {
   PlaidLinkOptions,
 } from 'react-plaid-link';
 import { fetchWithAuth } from '@/services/api/fetchWithAuth';
+import { useAppToast } from '@/core/hooks/useAppToast';
 import type {
   CreateLinkTokenResponse,
   ExchangeTokenResponse,
@@ -61,6 +62,7 @@ export function usePlaidLink(
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const { presentError } = useAppToast();
 
   // Refs to track pending operations
   const pendingOpenRef = useRef(false);
@@ -99,7 +101,9 @@ export function usePlaidLink(
         }
 
         throw new Error(
-          errorData.message || 'Failed to initialize bank connection',
+          (typeof errorData.message === 'string' && errorData.message) ||
+            (typeof errorData.error === 'string' && errorData.error) ||
+            'Failed to initialize bank connection',
         );
       }
 
@@ -110,11 +114,12 @@ export function usePlaidLink(
       const fetchError =
         err instanceof Error ? err : new Error('Unknown error');
       setError(fetchError);
+      presentError(fetchError.message);
       return null;
     } finally {
       setLoading(false);
     }
-  }, [options.transactionMonths]);
+  }, [options.transactionMonths, presentError]);
 
   /**
    * Exchanges public token for access token after successful Link
@@ -136,7 +141,9 @@ export function usePlaidLink(
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
           throw new Error(
-            errorData.message || 'Failed to complete bank connection',
+            (typeof errorData.message === 'string' && errorData.message) ||
+              (typeof errorData.error === 'string' && errorData.error) ||
+              'Failed to complete bank connection',
           );
         }
 
@@ -146,12 +153,13 @@ export function usePlaidLink(
         const exchangeError =
           err instanceof Error ? err : new Error('Unknown error');
         setError(exchangeError);
+        presentError(exchangeError.message);
         return null;
       } finally {
         setLoading(false);
       }
     },
-    [],
+    [presentError],
   );
 
   /**

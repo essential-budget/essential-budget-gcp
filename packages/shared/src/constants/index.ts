@@ -105,5 +105,8 @@ export * from './receipt-quota';
 // AI credits: the only user-facing unit for the monthly AI allowance (D7)
 export * from './ai-credits';
 
+// Plaid connected-account cap (billable unit is an account, not a bank)
+export * from './plaid-limits';
+
 // Canonical category/subcategory tree (E3): seed chart + AI example
 export * from './canonical-categories';

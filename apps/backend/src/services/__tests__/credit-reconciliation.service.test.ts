@@ -701,7 +701,9 @@ describe('AI-credit pack recognition (v2 pricing D8)', () => {
           createdAt: '2026-08-09T08:59:00.000Z',
           customData: { firebase_uid: 'fb-1' },
           items: [{ price: { id: 'pri_100' } }],
-          details: { totals: { total: '999' } },
+          details: {
+            totals: { subtotal: '999', tax: '200', total: '1199' },
+          },
         }),
       },
     };
@@ -721,7 +723,9 @@ describe('AI-credit pack recognition (v2 pricing D8)', () => {
       created_at: '2026-08-09T08:59:00.000Z',
       custom_data: { firebase_uid: 'fb-1' },
       items: [{ price: { id: 'pri_100' } }],
-      details: { totals: { total: '999' } },
+      details: {
+        totals: { subtotal: '999', tax: '200', total: '1199' },
+      },
     });
   });
 

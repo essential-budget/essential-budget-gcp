@@ -156,6 +156,11 @@ let CONFIG = {
     // AI usage tracking
     'ai_sessions',
     'ai_usage',
+    'ai_cost_monthly',
+    // Plaid occupancy / Balance-call ledgers (unit economics)
+    'plaid_account_month',
+    'plaid_balance_call_month',
+    'subscription_origins',
     // Theme interactions
     'theme_likes',
     'theme_bookmarks',

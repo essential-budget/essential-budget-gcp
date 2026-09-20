@@ -139,6 +139,19 @@ mock.module('../../services/ai-credits.service', () => ({
       : realAiCredits.createAiCreditsService(...args),
 }));
 
+const realLedger = {
+  ...(await import('../../services/subscription-payment-ledger')),
+};
+const recordRefund = mock(() => Promise.resolve());
+
+mock.module('../../services/subscription-payment-ledger', () => ({
+  ...realLedger,
+  recordSubscriptionRefund: (
+    ...args: Parameters<typeof realLedger.recordSubscriptionRefund>
+  ) =>
+    stubsActive ? recordRefund() : realLedger.recordSubscriptionRefund(...args),
+}));
+
 process.env.PADDLE_WEBHOOK_SECRET =
   process.env.PADDLE_WEBHOOK_SECRET || 'test-webhook-secret';
 

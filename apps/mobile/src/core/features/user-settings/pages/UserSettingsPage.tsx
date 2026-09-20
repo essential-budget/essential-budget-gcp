@@ -36,7 +36,12 @@ import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
-import { DateFormatType } from '@my-eb-app/shared';
+import {
+  DateFormatType,
+  PLAID_ACCOUNT_LIMIT_MESSAGE,
+  atPlaidAccountLimit,
+  countConnectedPlaidAccounts,
+} from '@my-eb-app/shared';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { notificationApi } from '@/services/api/entities/NotificationApiService';
 import NotificationSettingsModal from '@/core/features/notifications/components/NotificationSettingsModal';
@@ -85,6 +90,9 @@ export const UserSettingsPage: React.FC = () => {
   // added, so the card renders in a paused state instead of vanishing.
   const hasPausedBanks = !hasPlaidAccess && plaidItems.length > 0;
   const showsLinkedAccounts = hasPlaidAccess || hasPausedBanks;
+  const atPlaidCap = atPlaidAccountLimit(
+    countConnectedPlaidAccounts(plaidItems),
+  );
   const { openLink: openPlaidLink, loading: plaidLinkLoading } = usePlaidLink({
     onSuccess: () => {
       void refreshPlaidAccounts();
@@ -675,8 +683,15 @@ export const UserSettingsPage: React.FC = () => {
                       <IconButton
                         ionIcon={addOutline}
                         onClick={openPlaidLink}
-                        disabled={plaidLinkLoading}
-                        ariaLabel="Connect bank"
+                        disabled={plaidLinkLoading || atPlaidCap}
+                        ariaLabel={
+                          atPlaidCap
+                            ? PLAID_ACCOUNT_LIMIT_MESSAGE
+                            : 'Connect bank'
+                        }
+                        title={
+                          atPlaidCap ? PLAID_ACCOUNT_LIMIT_MESSAGE : undefined
+                        }
                         className="connect-bank-button"
                       />
                     )}

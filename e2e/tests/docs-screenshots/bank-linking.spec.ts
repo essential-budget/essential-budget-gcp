@@ -77,7 +77,7 @@ test.describe('Bank linking documentation screenshots', () => {
     // A Premium user opens straight onto AI Generated with Connect Bank
     // selected, so the picker needs no navigation to reach.
     const picker = modal.locator('.plaid-account-selection');
-    await expect(picker.getByText('Select up to 5 accounts')).toBeVisible();
+    await expect(picker.getByText('Select up to 2 accounts')).toBeVisible();
     await expect(picker.getByText('Everyday Checking')).toBeVisible();
     await expect(picker.getByText('Reserve Savings')).toBeVisible();
     // Only accounts on a healthy connection are offered, so Riverbend Credit
@@ -87,7 +87,7 @@ test.describe('Bank linking documentation screenshots', () => {
       .locator('ion-item')
       .filter({ hasText: 'Everyday Checking' })
       .click();
-    await expect(picker.getByText('(1/5)')).toBeVisible();
+    await expect(picker.getByText('(1/2)')).toBeVisible();
     await captureDocShot(page, picker, 'bank-linking-create-budget');
   });
 
