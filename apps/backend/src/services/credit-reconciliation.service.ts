@@ -16,6 +16,7 @@ import {
   createAiCreditRepository,
   type AiCreditRepository,
 } from '../repositories/ai-credit.repository';
+import { paddleTransactionDetails } from './subscription-payment-ledger';
 import {
   processTransactionCompleted,
   type PaddleTransaction,
@@ -90,13 +91,7 @@ export async function defaultFetchTransaction(
     items: transaction.items?.map((item) => ({
       price: item.price ? { id: item.price.id } : undefined,
     })),
-    details: transaction.details
-      ? {
-          totals: {
-            total: transaction.details.totals?.total ?? undefined,
-          },
-        }
-      : undefined,
+    details: paddleTransactionDetails(transaction.details),
   };
 }
 

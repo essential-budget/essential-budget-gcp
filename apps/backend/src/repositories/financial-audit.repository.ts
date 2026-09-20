@@ -140,6 +140,20 @@ export function createFinancialAuditRepository(
         );
       }
 
+      // Both partial unique indexes require paddle_transaction_id IS NOT NULL.
+      // A null id makes this a plain insert, so a retried webhook would
+      // double-count. Skip rather than book the same money twice.
+      if (
+        params.paddleTransactionId == null ||
+        params.paddleTransactionId === ''
+      ) {
+        console.warn('logOnce skipped: missing paddleTransactionId', {
+          eventType: params.eventType,
+          userId: params.userId,
+        });
+        return null;
+      }
+
       const values = {
         userId: params.userId,
         userEmail: params.userEmail,

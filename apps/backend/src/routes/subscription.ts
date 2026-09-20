@@ -514,7 +514,8 @@ app.post('/webhook', async (c) => {
         if (adjustment.subscription_id) {
           if (
             adjustment.action === 'refund' ||
-            adjustment.action === 'chargeback'
+            adjustment.action === 'chargeback' ||
+            adjustment.action === 'chargeback_reverse'
           ) {
             try {
               await recordSubscriptionRefund({

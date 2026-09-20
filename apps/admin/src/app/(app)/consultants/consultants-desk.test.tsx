@@ -77,6 +77,10 @@ function requestPath(index: number): string {
 
 beforeEach(() => {
   proxyFetch.mockReset();
+  vi.stubGlobal(
+    'confirm',
+    vi.fn(() => true),
+  );
 });
 
 describe('ConsultantsDesk', () => {
@@ -123,6 +127,53 @@ describe('ConsultantsDesk', () => {
     expect(requestPath(2)).toBe(LIST_PATH);
     expect(screen.getByText('8%')).toBeInTheDocument();
     expect(screen.getByText('2026-12-31')).toBeInTheDocument();
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Add disabled when the percent field is blank', async () => {
+    answers(200, { consultants: [] });
+    render(<ConsultantsDesk />);
+    await screen.findByText(CONSULTANT_STRINGS.list.empty);
+
+    fireEvent.change(screen.getByLabelText(CONSULTANT_STRINGS.add.name), {
+      target: { value: 'Jordan Lee' },
+    });
+    fireEvent.change(screen.getByLabelText(CONSULTANT_STRINGS.add.startsOn), {
+      target: { value: '2026-09-20' },
+    });
+    fireEvent.change(
+      screen.getByLabelText(CONSULTANT_STRINGS.add.equityPercent),
+      { target: { value: '' } },
+    );
+
+    expect(
+      screen.getByRole('button', { name: CONSULTANT_STRINGS.add.submit }),
+    ).toBeDisabled();
+  });
+
+  it('does not create when the operator declines closing a live window', async () => {
+    answers(200, { consultants: [jordan] });
+    vi.stubGlobal(
+      'confirm',
+      vi.fn(() => false),
+    );
+    render(<ConsultantsDesk />);
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Jordan Lee' }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(CONSULTANT_STRINGS.add.name), {
+      target: { value: 'Jordan Lee' },
+    });
+    fireEvent.change(screen.getByLabelText(CONSULTANT_STRINGS.add.startsOn), {
+      target: { value: '2027-01-01' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: CONSULTANT_STRINGS.add.submit }),
+    );
+
+    await waitFor(() => expect(window.confirm).toHaveBeenCalled());
+    expect(proxyFetch.mock.calls.length).toBe(1);
   });
 
   it('loads a statement for the selected contract and downloads CSV', async () => {

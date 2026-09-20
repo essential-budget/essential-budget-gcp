@@ -21,7 +21,7 @@ import {
   RefreshLinkTokenRequestSchema,
 } from '@my-eb-app/shared/schemas';
 import { jsonValidator } from '../utils/validation-helpers';
-import { isValidUuid, takeAccountsUnderCap } from '@my-eb-app/shared';
+import { isValidUuid, takeReplacementThenCap } from '@my-eb-app/shared';
 import {
   PlaidService,
   PlaidApiError,
@@ -463,13 +463,15 @@ app.post(
           0,
           totalConnected - accountsToDelete.length,
         );
-        const accountsToInsert = takeAccountsUnderCap(
-          remainingAfterDelete,
-          newPlaidAccounts,
-        );
-        if (accountsToInsert.length < newPlaidAccounts.length) {
+        const { toInsert: accountsToInsert, skippedOverCap } =
+          takeReplacementThenCap(
+            remainingAfterDelete,
+            accountsToDelete.length,
+            newPlaidAccounts,
+          );
+        if (skippedOverCap.length > 0) {
           console.log(
-            `[Plaid] verify-update skipped ${newPlaidAccounts.length - accountsToInsert.length} account(s) over the connected-account cap for item ${itemId}`,
+            `[Plaid] verify-update skipped ${skippedOverCap.length} account(s) over the connected-account cap for item ${itemId}`,
           );
         }
 
@@ -566,6 +568,7 @@ app.post(
             name: a.name,
             subtype: a.subtype,
           })),
+          overCapAccountCount: skippedOverCap.length,
         });
       } catch (plaidError) {
         // Token still not working

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CONSULTANT_EQUITY_RANGE_MAX_DAYS,
   CONSULTANT_NAME_MAX,
   CONSULTANT_NOTES_MAX,
   ConsultantEquityQuerySchema,
@@ -105,7 +106,7 @@ describe('CreateConsultantSchema', () => {
     ).toBeNull();
   });
 
-  it('refuses endsOn before startsOn, a blank name, and percent outside 0-100', () => {
+  it('refuses endsOn before startsOn, a blank name, and percent outside (0, 100]', () => {
     expect(
       CreateConsultantSchema.safeParse({
         ...create,
@@ -114,6 +115,9 @@ describe('CreateConsultantSchema', () => {
     ).toBe(false);
     expect(
       CreateConsultantSchema.safeParse({ ...create, name: '  ' }).success,
+    ).toBe(false);
+    expect(
+      CreateConsultantSchema.safeParse({ ...create, equityPercent: 0 }).success,
     ).toBe(false);
     expect(
       CreateConsultantSchema.safeParse({ ...create, equityPercent: -0.01 })
@@ -171,13 +175,20 @@ describe('ConsultantEquityQuerySchema', () => {
     ).toBe('2026-09-01');
   });
 
-  it('refuses an inverted range and an unknown field', () => {
+  it('refuses an inverted range, a range wider than the max, and an unknown field', () => {
     expect(
       ConsultantEquityQuerySchema.safeParse({
         from: '2026-10-01',
         to: '2026-09-30',
       }).success,
     ).toBe(false);
+    expect(
+      ConsultantEquityQuerySchema.safeParse({
+        from: '1900-01-01',
+        to: '9999-12-31',
+      }).success,
+    ).toBe(false);
+    expect(CONSULTANT_EQUITY_RANGE_MAX_DAYS).toBe(731);
     expect(
       ConsultantEquityQuerySchema.safeParse({
         from: '2026-09-01',

@@ -11,6 +11,8 @@ import { createSubscriptionRepository } from '../repositories/subscription.repos
 
 export interface LedgerPaddleTotals {
   subtotal?: string;
+  tax?: string;
+  discount?: string;
   total?: string;
 }
 
@@ -34,18 +36,72 @@ export interface LedgerPaddleAdjustment {
   totals?: LedgerPaddleTotals;
 }
 
+function parsePaddleMinor(raw?: string | null): number | null {
+  if (raw == null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Copy the Paddle SDK totals we book from. Both reconciliation mappers must
+ * carry the same fields as the live webhook, or logOnce makes the first
+ * observer's figure permanent.
+ */
+export function mapPaddleSdkTotals(
+  totals?: {
+    subtotal?: string | null;
+    tax?: string | null;
+    discount?: string | null;
+    total?: string | null;
+  } | null,
+): LedgerPaddleTotals | undefined {
+  if (!totals) return undefined;
+  const mapped: LedgerPaddleTotals = {};
+  if (totals.subtotal != null && totals.subtotal !== '') {
+    mapped.subtotal = String(totals.subtotal);
+  }
+  if (totals.tax != null && totals.tax !== '') {
+    mapped.tax = String(totals.tax);
+  }
+  if (totals.discount != null && totals.discount !== '') {
+    mapped.discount = String(totals.discount);
+  }
+  if (totals.total != null && totals.total !== '') {
+    mapped.total = String(totals.total);
+  }
+  return Object.keys(mapped).length === 0 ? undefined : mapped;
+}
+
+export function paddleTransactionDetails(
+  details?: {
+    totals?: Parameters<typeof mapPaddleSdkTotals>[0];
+  } | null,
+): { totals: LedgerPaddleTotals } | undefined {
+  const totals = mapPaddleSdkTotals(details?.totals);
+  return totals ? { totals } : undefined;
+}
+
 /**
  * Paddle Billing stores totals in the smallest currency unit as a string.
  * financial_audit_log.amount is dollars (the table's existing convention).
- * Prefer subtotal so sales tax is not treated as revenue.
+ * Book collected money after discount, excluding tax remitted to the
+ * authority: total minus tax. Subtotal is before discount, so it is not
+ * revenue. When total is missing, fall back to subtotal minus discount.
  */
 export function paddleTotalsToDollars(
   totals?: LedgerPaddleTotals | null,
 ): number {
-  const raw = totals?.subtotal ?? totals?.total;
-  if (raw == null || raw === '') return 0;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n / 100 : 0;
+  const total = parsePaddleMinor(totals?.total);
+  const tax = parsePaddleMinor(totals?.tax) ?? 0;
+  if (total != null) {
+    return Math.max(0, total - tax) / 100;
+  }
+  const subtotal = parsePaddleMinor(totals?.subtotal);
+  const discount = parsePaddleMinor(totals?.discount) ?? 0;
+  if (subtotal != null) {
+    return Math.max(0, subtotal - discount) / 100;
+  }
+  return 0;
 }
 
 function chargePaidAt(transaction: LedgerPaddleTransaction): Date {
@@ -98,7 +154,8 @@ export async function recordSubscriptionRefund(params: {
 }): Promise<void> {
   const { adjustment, requestId } = params;
   const action = adjustment.action ?? '';
-  if (action !== 'refund' && action !== 'chargeback') {
+  const isReverse = action === 'chargeback_reverse';
+  if (action !== 'refund' && action !== 'chargeback' && !isReverse) {
     return;
   }
 
@@ -126,7 +183,7 @@ export async function recordSubscriptionRefund(params: {
     userId: row.pgUserId,
     userEmail: row.email,
     eventType: 'subscription_payment_refund',
-    amount: -Math.abs(amount),
+    amount: isReverse ? Math.abs(amount) : -Math.abs(amount),
     currency: adjustment.currency_code || 'USD',
     paddleTransactionId:
       adjustment.id ?? adjustment.transaction_id ?? undefined,

@@ -40,8 +40,8 @@ RETURNS TABLE (
   total_cost_cents bigint,
   profit_cents bigint
 )
+-- VOLATILE (default): DROP/CREATE TEMP TABLE is rejected in a STABLE function.
 LANGUAGE plpgsql
-STABLE
 AS $$
 DECLARE
   month_start date := date_trunc('month', p_month)::date;
@@ -54,7 +54,7 @@ DECLARE
   plaid_bal integer := fn_unit_economics_cents('plaid_balance_cents_per_call', 10);
   paddle_fee integer := fn_unit_economics_cents('paddle_fee_cents_per_transaction', 99);
   n_users integer;
-  hosting_each bigint;
+  leftover bigint;
 BEGIN
   DROP TABLE IF EXISTS tmp_ue_users;
   CREATE TEMP TABLE tmp_ue_users ON COMMIT DROP AS
@@ -74,93 +74,119 @@ BEGIN
           SELECT 1 FROM subscriptions s
           WHERE s.user_id = u.id
             AND s.source = 'paddle'
-            AND s.tier = 'premium'
-            AND s.status IN ('active', 'premium', 'past_due', 'trial', 'trialing')
+            AND s.tier <> 'free'
+            AND (
+              s.status = 'active'
+              OR (
+                s.status = 'canceled'
+                AND s.current_period_end IS NOT NULL
+                AND s.current_period_end > NOW()
+              )
+            )
         )
       )
     );
 
   SELECT COUNT(*)::integer INTO n_users FROM tmp_ue_users;
-  IF n_users IS NULL OR n_users = 0 THEN
-    hosting_each := 0;
-  ELSE
-    hosting_each := GREATEST(hosting_cents - hosting_base, 0)::bigint / n_users;
-  END IF;
+  leftover := GREATEST(hosting_cents - hosting_base, 0)::bigint;
 
   RETURN QUERY
   SELECT
-    t.user_id,
-    t.email,
-    t.is_manual_premium,
-    COALESCE(rev.revenue_cents, 0),
-    COALESCE(rev.paddle_payments, 0),
-    COALESCE(rev.paddle_payments, 0) * paddle_fee,
-    COALESCE(ai.cost_cents, 0)::bigint,
-    COALESCE(plaid.acct_count, 0),
-    COALESCE(plaid.acct_count, 0) * (plaid_tx + plaid_rec),
-    COALESCE(bal.call_count, 0)::bigint,
-    COALESCE(bal.call_count, 0)::bigint * plaid_bal,
-    hosting_each,
+    d.user_id,
+    d.email,
+    d.is_manual_premium,
+    d.revenue_cents,
+    d.paddle_payments,
+    d.paddle_fee_cents,
+    d.ai_cost_cents,
+    d.plaid_accounts,
+    d.plaid_account_cost_cents,
+    d.plaid_balance_calls,
+    d.plaid_balance_cost_cents,
+    d.hosting_allocated_cents,
     (
-      COALESCE(rev.paddle_payments, 0) * paddle_fee
-      + COALESCE(ai.cost_cents, 0)::bigint
-      + COALESCE(plaid.acct_count, 0) * (plaid_tx + plaid_rec)
-      + COALESCE(bal.call_count, 0)::bigint * plaid_bal
-      + hosting_each
+      d.paddle_fee_cents
+      + d.ai_cost_cents
+      + d.plaid_account_cost_cents
+      + d.plaid_balance_cost_cents
+      + d.hosting_allocated_cents
     ),
-    COALESCE(rev.revenue_cents, 0) - (
-      COALESCE(rev.paddle_payments, 0) * paddle_fee
-      + COALESCE(ai.cost_cents, 0)::bigint
-      + COALESCE(plaid.acct_count, 0) * (plaid_tx + plaid_rec)
-      + COALESCE(bal.call_count, 0)::bigint * plaid_bal
-      + hosting_each
+    d.revenue_cents - (
+      d.paddle_fee_cents
+      + d.ai_cost_cents
+      + d.plaid_account_cost_cents
+      + d.plaid_balance_cost_cents
+      + d.hosting_allocated_cents
     )
-  FROM tmp_ue_users t
-  LEFT JOIN LATERAL (
+  FROM (
     SELECT
-      COALESCE(SUM(ROUND(fal.amount * 100)) FILTER (
-        WHERE fal.event_type IN ('subscription_payment_success', 'subscription_payment_refund')
-      ), 0)::bigint AS revenue_cents,
-      COUNT(*) FILTER (
-        WHERE fal.event_type = 'subscription_payment_success'
-      )::bigint AS paddle_payments
-    FROM financial_audit_log fal
-    WHERE fal.user_id = t.user_id
-      AND fal.created_at::date BETWEEN month_start AND month_end
-  ) rev ON true
-  LEFT JOIN LATERAL (
-    SELECT GREATEST(
-      COALESCE((
-        SELECT m.cost_cents FROM ai_cost_monthly m
-        WHERE m.user_id = t.user_id AND m.month = month_start
-      ), 0),
-      CASE WHEN is_current THEN COALESCE((
-        SELECT SUM(au.total_cost_cents) FROM ai_usage au
-        WHERE au.user_id = t.user_id
-          AND au.created_at >= month_start
-          AND au.created_at < month_start + INTERVAL '1 month'
-      ), 0) ELSE 0 END
-    ) AS cost_cents
-  ) ai ON true
-  LEFT JOIN LATERAL (
-    SELECT GREATEST(
-      COALESCE((
-        SELECT COUNT(*) FROM plaid_account_month pam
-        WHERE pam.user_id = t.user_id AND pam.month = month_start
-      ), 0),
-      CASE WHEN is_current THEN COALESCE((
-        SELECT COUNT(*) FROM plaid_accounts pa
-        INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
-        WHERE pi.user_id = t.user_id
-      ), 0) ELSE 0 END
-    )::bigint AS acct_count
-  ) plaid ON true
-  LEFT JOIN LATERAL (
-    SELECT COALESCE(b.call_count, 0) AS call_count
-    FROM plaid_balance_call_month b
-    WHERE b.user_id = t.user_id AND b.month = month_start
-  ) bal ON true
-  ORDER BY t.email;
+      t.user_id,
+      t.email,
+      t.is_manual_premium,
+      COALESCE(rev.revenue_cents, 0) AS revenue_cents,
+      COALESCE(rev.paddle_payments, 0) AS paddle_payments,
+      COALESCE(rev.paddle_payments, 0) * paddle_fee AS paddle_fee_cents,
+      COALESCE(ai.cost_cents, 0)::bigint AS ai_cost_cents,
+      COALESCE(plaid.acct_count, 0) AS plaid_accounts,
+      COALESCE(plaid.acct_count, 0) * (plaid_tx + plaid_rec) AS plaid_account_cost_cents,
+      COALESCE(bal.call_count, 0)::bigint AS plaid_balance_calls,
+      COALESCE(bal.call_count, 0)::bigint * plaid_bal AS plaid_balance_cost_cents,
+      CASE
+        WHEN n_users IS NULL OR n_users = 0 THEN 0
+        ELSE leftover / n_users
+          + CASE
+            WHEN ROW_NUMBER() OVER (ORDER BY t.user_id)
+              <= leftover % n_users
+            THEN 1 ELSE 0
+          END
+      END AS hosting_allocated_cents
+    FROM tmp_ue_users t
+    LEFT JOIN LATERAL (
+      SELECT
+        COALESCE(SUM(ROUND(fal.amount * 100)) FILTER (
+          WHERE fal.event_type IN ('subscription_payment_success', 'subscription_payment_refund')
+        ), 0)::bigint AS revenue_cents,
+        COUNT(*) FILTER (
+          WHERE fal.event_type = 'subscription_payment_success'
+        )::bigint AS paddle_payments
+      FROM financial_audit_log fal
+      WHERE fal.user_id = t.user_id
+        AND fal.created_at::date BETWEEN month_start AND month_end
+    ) rev ON true
+    LEFT JOIN LATERAL (
+      SELECT GREATEST(
+        COALESCE((
+          SELECT m.cost_cents FROM ai_cost_monthly m
+          WHERE m.user_id = t.user_id AND m.month = month_start
+        ), 0),
+        CASE WHEN is_current THEN COALESCE((
+          SELECT SUM(au.total_cost_cents) FROM ai_usage au
+          WHERE au.user_id = t.user_id
+            AND au.created_at >= month_start
+            AND au.created_at < month_start + INTERVAL '1 month'
+        ), 0) ELSE 0 END
+      ) AS cost_cents
+    ) ai ON true
+    LEFT JOIN LATERAL (
+      SELECT GREATEST(
+        COALESCE((
+          SELECT COUNT(*) FROM plaid_account_month pam
+          WHERE pam.user_id = t.user_id AND pam.month = month_start
+        ), 0),
+        CASE WHEN is_current THEN COALESCE((
+          SELECT COUNT(*) FROM plaid_accounts pa
+          INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
+          WHERE pi.user_id = t.user_id
+        ), 0) ELSE 0 END
+      )::bigint AS acct_count
+    ) plaid ON true
+    LEFT JOIN LATERAL (
+      SELECT COALESCE(b.call_count, 0) AS call_count
+      FROM plaid_balance_call_month b
+      WHERE b.user_id = t.user_id AND b.month = month_start
+    ) bal ON true
+  ) d
+  ORDER BY d.email;
 END;
 $$;
 
@@ -183,10 +209,9 @@ RETURNS TABLE (
   avg_profit_cents_per_user bigint
 )
 LANGUAGE sql
-STABLE
 AS $$
   SELECT
-    date_trunc('month', p_month)::date,
+    date_trunc('month', p_month)::date;
     COUNT(*)::bigint,
     COALESCE(SUM(d.revenue_cents), 0),
     COALESCE(SUM(d.ai_cost_cents), 0),
@@ -231,7 +256,6 @@ RETURNS TABLE (
   equity_owed_cents bigint
 )
 LANGUAGE plpgsql
-STABLE
 AS $$
 DECLARE
   c consultants%ROWTYPE;
@@ -239,8 +263,6 @@ DECLARE
   plaid_tx integer := fn_unit_economics_cents('plaid_transactions_cents_per_account_month', 30);
   plaid_rec integer := fn_unit_economics_cents('plaid_recurring_cents_per_account_month', 15);
   plaid_bal integer := fn_unit_economics_cents('plaid_balance_cents_per_call', 10);
-  hosting_cents integer := fn_unit_economics_cents('hosting_cost_cents_month', 20000);
-  hosting_base integer := fn_unit_economics_cents('hosting_base_cents', 20000);
   v_revenue bigint := 0;
   v_payments bigint := 0;
   v_ai bigint := 0;
@@ -251,12 +273,14 @@ DECLARE
   v_costs bigint := 0;
   v_profit bigint := 0;
   month_cursor date;
-  n_premium integer;
-  n_book integer;
-  hosting_each bigint;
+  v_hosting_month bigint;
 BEGIN
   IF p_from IS NULL OR p_to IS NULL OR p_from > p_to THEN
     RAISE EXCEPTION 'p_from and p_to are required and p_from must be on or before p_to';
+  END IF;
+  -- Inclusive span must stay inside CONSULTANT_EQUITY_RANGE_MAX_DAYS (731).
+  IF (p_to - p_from) > 730 THEN
+    RAISE EXCEPTION 'INVALID_CONSULTANT: Report range must be 731 calendar dates or fewer';
   END IF;
 
   SELECT * INTO c FROM consultants WHERE id = p_consultant_id;
@@ -302,6 +326,7 @@ BEGIN
       date_trunc('month', p_to)::date,
       INTERVAL '1 month'
     ) AS gs(month)
+    WHERE gs.month >= date_trunc('month', b.originated_on)::date
   ) inner_ai;
 
   SELECT COALESCE(SUM(inner_p.acct), 0)::bigint INTO v_plaid_acct
@@ -326,33 +351,26 @@ BEGIN
       date_trunc('month', p_to)::date,
       INTERVAL '1 month'
     ) AS gs(month)
+    WHERE gs.month >= date_trunc('month', b.originated_on)::date
   ) inner_p;
 
   SELECT COALESCE(SUM(bcm.call_count), 0)::bigint INTO v_plaid_calls
   FROM plaid_balance_call_month bcm
-  WHERE bcm.user_id IN (SELECT b.user_id FROM fn_consultant_book(p_consultant_id) b)
-    AND bcm.month BETWEEN date_trunc('month', p_from)::date
-      AND date_trunc('month', p_to)::date;
+  INNER JOIN fn_consultant_book(p_consultant_id) b ON b.user_id = bcm.user_id
+  WHERE bcm.month BETWEEN date_trunc('month', p_from)::date
+      AND date_trunc('month', p_to)::date
+    AND bcm.month >= date_trunc('month', b.originated_on)::date;
 
   v_hosting := 0;
   month_cursor := date_trunc('month', p_from)::date;
   WHILE month_cursor <= date_trunc('month', p_to)::date LOOP
-    SELECT COUNT(*)::integer INTO n_premium
-    FROM admin_premium_unit_economics_detail(month_cursor);
-
-    SELECT COUNT(*)::integer INTO n_book
-    FROM fn_consultant_book(p_consultant_id) b
-    WHERE EXISTS (
-      SELECT 1 FROM admin_premium_unit_economics_detail(month_cursor) d
-      WHERE d.user_id = b.user_id
+    SELECT COALESCE(SUM(d.hosting_allocated_cents), 0)::bigint
+    INTO v_hosting_month
+    FROM admin_premium_unit_economics_detail(month_cursor) d
+    WHERE d.user_id IN (
+      SELECT b.user_id FROM fn_consultant_book(p_consultant_id) b
     );
-
-    IF n_premium IS NULL OR n_premium = 0 THEN
-      hosting_each := 0;
-    ELSE
-      hosting_each := GREATEST(hosting_cents - hosting_base, 0)::bigint / n_premium;
-    END IF;
-    v_hosting := v_hosting + hosting_each * COALESCE(n_book, 0);
+    v_hosting := v_hosting + COALESCE(v_hosting_month, 0);
     month_cursor := (month_cursor + INTERVAL '1 month')::date;
   END LOOP;
 
@@ -402,7 +420,7 @@ STABLE
 AS $$
   SELECT b.user_id, u.email, b.originated_on
   FROM fn_consultant_book(p_consultant_id) b
-  INNER JOIN users u ON u.id = b.user_id
+  LEFT JOIN users u ON u.id = b.user_id
   ORDER BY b.originated_on, u.email;
 $$;
 

@@ -31,7 +31,7 @@ export function countConnectedPlaidAccounts(
 
 /**
  * Keep only as many newly authorised accounts as the cap still has room for.
- * Existing over-cap connections are left as they are; extras are not stored.
+ * Extras are not stored.
  */
 export function takeAccountsUnderCap<T>(
   existingCount: number,
@@ -39,4 +39,24 @@ export function takeAccountsUnderCap<T>(
 ): T[] {
   const slots = Math.max(0, PLAID_MAX_CONNECTED_ACCOUNTS - existingCount);
   return incoming.slice(0, slots);
+}
+
+/**
+ * Re-grants that replace rows this same mutation is deleting do not consume
+ * cap slots. Only accounts genuinely new to the user are capped.
+ */
+export function takeReplacementThenCap<T>(
+  remainingAfterDelete: number,
+  deletedCount: number,
+  incoming: readonly T[],
+): { toInsert: T[]; skippedOverCap: T[] } {
+  const replacementSlots = Math.max(0, deletedCount);
+  const replacements = incoming.slice(0, replacementSlots);
+  const genuinelyNew = incoming.slice(replacements.length);
+  const afterReplacements = remainingAfterDelete + replacements.length;
+  const cappedNew = takeAccountsUnderCap(afterReplacements, genuinelyNew);
+  return {
+    toInsert: [...replacements, ...cappedNew],
+    skippedOverCap: genuinelyNew.slice(cappedNew.length),
+  };
 }

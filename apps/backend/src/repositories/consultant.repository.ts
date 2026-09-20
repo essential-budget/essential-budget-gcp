@@ -180,7 +180,9 @@ export class ConsultantRepository extends BaseRepository<Consultant> {
 
   /**
    * A new contract. Same-name, same-type open windows are closed the date
-   * before `startsOn`. Null when the caller is no longer staff.
+   * before `startsOn`. Concurrent creates serialize on an advisory lock
+   * and the table's exclusion constraint. Null when the caller is no
+   * longer staff.
    */
   async create(
     staffUserId: string,

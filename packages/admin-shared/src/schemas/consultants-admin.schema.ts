@@ -30,7 +30,10 @@ export type IsoDate = z.infer<typeof IsoDateSchema>;
 
 const consultantName = z.string().trim().min(1).max(CONSULTANT_NAME_MAX);
 const consultantNotes = z.string().trim().max(CONSULTANT_NOTES_MAX);
-const equityPercent = z.number().min(0).max(100);
+const equityPercent = z.number().gt(0).max(100);
+
+/** Inclusive calendar-date span for an equity statement. */
+export const CONSULTANT_EQUITY_RANGE_MAX_DAYS = 731;
 
 /**
  * Consultant roles. Add a value here and in the
@@ -121,7 +124,19 @@ export const ConsultantEquityQuerySchema = z
   .refine((query) => query.from <= query.to, {
     message: 'from must be on or before to',
     path: ['to'],
-  });
+  })
+  .refine(
+    (query) => {
+      const from = Date.parse(`${query.from}T00:00:00.000Z`);
+      const to = Date.parse(`${query.to}T00:00:00.000Z`);
+      const inclusiveDays = Math.round((to - from) / 86_400_000) + 1;
+      return inclusiveDays <= CONSULTANT_EQUITY_RANGE_MAX_DAYS;
+    },
+    {
+      message: `range must be ${CONSULTANT_EQUITY_RANGE_MAX_DAYS} calendar dates or fewer`,
+      path: ['to'],
+    },
+  );
 
 export type ConsultantEquityQuery = z.infer<typeof ConsultantEquityQuerySchema>;
 

@@ -3,6 +3,7 @@ import type { Consultant } from '@my-eb-app/admin-shared';
 import {
   groupConsultantsByName,
   groupConsultantsByType,
+  openContractClosedBy,
 } from './consultant-groups';
 
 const NOW = '2026-09-20T16:00:00.000Z';
@@ -72,5 +73,38 @@ describe('groupConsultantsByType', () => {
       'Alex Park',
       'Jordan Lee',
     ]);
+  });
+});
+
+describe('openContractClosedBy', () => {
+  it('names the open same-name same-type window a later start would close', () => {
+    const live = contract({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Jordan Lee',
+      startsOn: '2026-01-01',
+    });
+    expect(
+      openContractClosedBy([live], {
+        name: 'jordan lee',
+        consultantType: 'social_media',
+        startsOn: '2026-07-01',
+      })?.id,
+    ).toBe(live.id);
+  });
+
+  it('ignores a different type and a window that already ended', () => {
+    const ended = contract({
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Jordan Lee',
+      startsOn: '2026-01-01',
+      endsOn: '2026-03-31',
+    });
+    expect(
+      openContractClosedBy([ended], {
+        name: 'Jordan Lee',
+        consultantType: 'social_media',
+        startsOn: '2026-07-01',
+      }),
+    ).toBeNull();
   });
 });

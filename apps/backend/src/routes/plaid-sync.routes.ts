@@ -449,7 +449,14 @@ app.get('/balances', requirePremium, async (c) => {
         const accessToken = await plaidRepo.getAccessToken(pgUserId, itemId);
         if (!accessToken) continue;
         const plaidBalances = await plaidService.getBalances(accessToken);
-        await plaidRepo.incrementBalanceCalls(pgUserId, 1);
+        try {
+          await plaidRepo.incrementBalanceCalls(pgUserId, 1);
+        } catch (metricsError) {
+          console.error(
+            `[Plaid] Failed to record balance-call metrics for item ${itemId}:`,
+            metricsError,
+          );
+        }
 
         for (const plaidBalance of plaidBalances) {
           const account = itemAccounts.find(

@@ -56,3 +56,23 @@ export function groupConsultantsByType(
     people: groupConsultantsByName(byType.get(consultantType)!),
   }));
 }
+
+/**
+ * The open or covering same-name, same-type row that `fn_add_consultant`
+ * would close when inserting `draft`. Null when this create does not
+ * shorten anyone.
+ */
+export function openContractClosedBy(
+  consultants: readonly Consultant[],
+  draft: Pick<Consultant, 'name' | 'consultantType' | 'startsOn'>,
+): Consultant | null {
+  const name = draft.name.trim().toLowerCase();
+  const covering = consultants.filter(
+    (contract) =>
+      contract.name.trim().toLowerCase() === name &&
+      contract.consultantType === draft.consultantType &&
+      contract.startsOn < draft.startsOn &&
+      (contract.endsOn === null || contract.endsOn >= draft.startsOn),
+  );
+  return covering[0] ?? null;
+}

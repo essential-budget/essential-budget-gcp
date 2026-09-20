@@ -892,10 +892,7 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                           accounts={activePlaidAccounts}
                           selectedIds={selectedPlaidAccountIds}
                           onSelectionChange={setSelectedPlaidAccountIds}
-                          maxSelections={Math.max(
-                            PLAID_MAX_CONNECTED_ACCOUNTS,
-                            activePlaidAccounts.length,
-                          )}
+                          maxSelections={PLAID_MAX_CONNECTED_ACCOUNTS}
                           onAddBank={openLink}
                           addBankLoading={plaidLinkLoading}
                           disableAddBank={atPlaidAccountLimit(

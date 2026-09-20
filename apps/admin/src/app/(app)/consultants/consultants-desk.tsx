@@ -38,7 +38,10 @@ import {
   getConsultantEquity,
   listConsultants,
 } from '@/lib/consultant-api';
-import { groupConsultantsByType } from '@/lib/consultant-groups';
+import {
+  groupConsultantsByType,
+  openContractClosedBy,
+} from '@/lib/consultant-groups';
 import {
   calendarMonthRange,
   downloadTextFile,
@@ -81,7 +84,11 @@ function windowLabel(contract: Consultant): string {
 }
 
 function draftToBody(draft: Draft): CreateConsultant | null {
-  const equityPercent = Number(draft.equityPercent);
+  const trimmedPercent = draft.equityPercent.trim();
+  const equityPercent = Number(trimmedPercent);
+  if (trimmedPercent === '' || !Number.isFinite(equityPercent)) {
+    return null;
+  }
   const body = {
     name: draft.name,
     consultantType: draft.consultantType,
@@ -94,7 +101,13 @@ function draftToBody(draft: Draft): CreateConsultant | null {
   return parsed.success ? parsed.data : null;
 }
 
-function ConsultantForm({ onCreated }: { onCreated: () => Promise<void> }) {
+function ConsultantForm({
+  consultants,
+  onCreated,
+}: {
+  consultants: Consultant[];
+  onCreated: () => Promise<void>;
+}) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Refusal | null>(null);
@@ -102,6 +115,16 @@ function ConsultantForm({ onCreated }: { onCreated: () => Promise<void> }) {
 
   const submit = async () => {
     if (body === null) return;
+    const closing = openContractClosedBy(consultants, body);
+    if (closing !== null && (body.endsOn == null || closing.endsOn !== null)) {
+      const message = CONSULTANT_STRINGS.add.closeOpen
+        .replace('{type}', consultantTypeLabel(closing.consultantType))
+        .replace('{name}', closing.name)
+        .replace('{window}', windowLabel(closing));
+      if (!window.confirm(message)) {
+        return;
+      }
+    }
     setBusy(true);
     setFailure(null);
     const result = await createConsultant(body);
@@ -164,7 +187,7 @@ function ConsultantForm({ onCreated }: { onCreated: () => Promise<void> }) {
         <Input
           id="consultant-percent"
           type="number"
-          min={0}
+          min={0.0001}
           max={100}
           step="0.0001"
           value={draft.equityPercent}
@@ -478,7 +501,7 @@ export function ConsultantsDesk() {
 
   return (
     <div className="flex flex-col gap-6">
-      <ConsultantForm onCreated={load} />
+      <ConsultantForm consultants={consultants} onCreated={load} />
       <Card>
         <CardHeader>
           <CardTitle>{CONSULTANT_STRINGS.list.title}</CardTitle>

@@ -36,8 +36,7 @@ interface PlaidAccountSelectorProps {
 
 /**
  * Account selector for choosing which Plaid accounts to sync.
- * Maximum is the product connection cap unless the caller passes more
- * (grandfathered connections already over the cap).
+ * Maximum is the product connection cap.
  */
 export function PlaidAccountSelector({
   accounts,

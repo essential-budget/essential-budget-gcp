@@ -247,6 +247,16 @@ describe('GET /consultants/:id/equity', () => {
     expect(repo.equity.mock.calls).toEqual([]);
   });
 
+  it('is 400 before the repository on a range wider than 731 calendar dates', async () => {
+    const { app, repo } = harness();
+    const res = await app.request(
+      `/consultants/${CONSULTANT}/equity?from=1900-01-01&to=9999-12-31`,
+      { headers },
+    );
+    expect(res.status).toBe(400);
+    expect(repo.equity.mock.calls).toEqual([]);
+  });
+
   it('is 404 on a malformed id without calling the repository', async () => {
     const { app, repo } = harness();
     const res = await app.request(

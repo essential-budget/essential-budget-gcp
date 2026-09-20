@@ -48,12 +48,19 @@ BEGIN
   IF p_starts_on IS NULL THEN
     RAISE EXCEPTION 'INVALID_CONSULTANT: starts_on is required';
   END IF;
-  IF p_equity_percent IS NULL OR p_equity_percent < 0 OR p_equity_percent > 100 THEN
-    RAISE EXCEPTION 'INVALID_CONSULTANT: equity_percent must be between 0 and 100';
+  IF p_equity_percent IS NULL OR p_equity_percent <= 0 OR p_equity_percent > 100 THEN
+    RAISE EXCEPTION 'INVALID_CONSULTANT: equity_percent must be greater than 0 and at most 100';
   END IF;
   IF p_ends_on IS NOT NULL AND p_ends_on < p_starts_on THEN
     RAISE EXCEPTION 'INVALID_CONSULTANT: ends_on must be on or after starts_on';
   END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext(lower(v_name) || chr(1) || v_type));
+  PERFORM 1
+  FROM consultants
+  WHERE lower(btrim(name)) = lower(v_name)
+    AND consultant_type = v_type
+  FOR UPDATE;
 
   SELECT * INTO v_open
   FROM consultants
@@ -66,6 +73,22 @@ BEGIN
     RAISE EXCEPTION
       'CONTRACT_OVERLAP: An open contract for this name and type already starts on or after %. End it first, or pick a later start.',
       p_starts_on;
+  END IF;
+
+  -- Closing an open-ended earlier window at p_starts_on - 1 leaves a gap
+  -- after a bounded new row. Refuse that; the operator must leave the new
+  -- window open-ended or end the live contract first.
+  SELECT * INTO v_open
+  FROM consultants
+  WHERE lower(btrim(name)) = lower(v_name)
+    AND consultant_type = v_type
+    AND ends_on IS NULL
+    AND starts_on < p_starts_on
+  LIMIT 1;
+  IF FOUND AND p_ends_on IS NOT NULL THEN
+    RAISE EXCEPTION
+      'CONTRACT_OVERLAP: Adding a bounded window would close the open-ended contract that started on % and leave a gap after %. End that contract first, or leave the new window open-ended.',
+      v_open.starts_on, p_ends_on;
   END IF;
 
   -- A later higher percent: close or shorten any window that still covers
@@ -195,7 +218,6 @@ RETURNS TABLE (
   equity_owed_cents bigint
 )
 LANGUAGE plpgsql
-STABLE
 AS $$
 BEGIN
   IF NOT EXISTS (
@@ -212,3 +234,59 @@ $$;
 
 ALTER FUNCTION fn_staff_consultant_equity(uuid, uuid, date, date) OWNER TO db_owner;
 GRANT EXECUTE ON FUNCTION fn_staff_consultant_equity(uuid, uuid, date, date) TO db_app;
+
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE consultants DROP CONSTRAINT IF EXISTS consultants_name_type_daterange_excl;
+ALTER TABLE consultants
+  ADD CONSTRAINT consultants_name_type_daterange_excl
+  EXCLUDE USING gist (
+    (lower(btrim(name))) WITH =,
+    consultant_type WITH =,
+    daterange(starts_on, COALESCE(ends_on, 'infinity'::date), '[]') WITH &&
+  );
+
+ALTER TABLE consultants DROP CONSTRAINT IF EXISTS consultants_equity_chk;
+ALTER TABLE consultants
+  ADD CONSTRAINT consultants_equity_chk CHECK (
+    equity_percent > 0 AND equity_percent <= 100
+  );
+
+-- Origins must outlive the user row (same reason financial_audit_log has
+-- no users FK). DROP IF EXISTS covers a 150 that still had CASCADE.
+ALTER TABLE subscription_origins
+  DROP CONSTRAINT IF EXISTS subscription_origins_user_id_fkey;
+
+-- Idempotent with migration 150: if 150 already ran before the origin
+-- backfill landed, this still seeds existing Premium users so they cannot
+-- enter a later consultant book on their first renewal after deploy.
+INSERT INTO subscription_origins (user_id, originated_on, paddle_subscription_id)
+SELECT
+  u.id,
+  COALESCE(
+    paid.first_paid_on,
+    sub.first_sub_on,
+    u.created_at::date
+  ),
+  sub.paddle_subscription_id
+FROM users u
+LEFT JOIN LATERAL (
+  SELECT MIN(fal.created_at)::date AS first_paid_on
+  FROM financial_audit_log fal
+  WHERE fal.user_id = u.id
+    AND fal.event_type = 'subscription_payment_success'
+) paid ON TRUE
+LEFT JOIN LATERAL (
+  SELECT s.created_at::date AS first_sub_on, s.subscription_id AS paddle_subscription_id
+  FROM subscriptions s
+  WHERE s.user_id = u.id
+    AND s.source = 'paddle'
+    AND s.tier <> 'free'
+  ORDER BY s.created_at ASC
+  LIMIT 1
+) sub ON TRUE
+WHERE
+  paid.first_paid_on IS NOT NULL
+  OR sub.first_sub_on IS NOT NULL
+  OR COALESCE(u.manual_premium_override, false)
+ON CONFLICT (user_id) DO NOTHING;

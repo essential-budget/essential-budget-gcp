@@ -33,6 +33,7 @@ import {
   getPaddleClient,
   PADDLE_TRANSACTION_PAGE_SIZE,
 } from '../lib/services/paddle-client';
+import { paddleTransactionDetails } from '../services/subscription-payment-ledger';
 import {
   processTransactionCompleted,
   type PaddleTransaction,
@@ -181,13 +182,7 @@ export async function defaultFetchTransactionsSince(
       items: txn.items?.map((item) => ({
         price: item.price ? { id: item.price.id } : undefined,
       })),
-      details: txn.details
-        ? {
-            totals: {
-              total: txn.details.totals?.total ?? undefined,
-            },
-          }
-        : undefined,
+      details: paddleTransactionDetails(txn.details),
     });
 
     // Stop if we've reached the limit

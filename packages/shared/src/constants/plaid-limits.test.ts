@@ -4,6 +4,7 @@ import {
   atPlaidAccountLimit,
   countConnectedPlaidAccounts,
   takeAccountsUnderCap,
+  takeReplacementThenCap,
   wouldExceedPlaidAccountLimit,
 } from './plaid-limits';
 
@@ -38,5 +39,24 @@ describe('Plaid account cap', () => {
     expect(takeAccountsUnderCap(3, ['a'])).toEqual([]);
     expect(takeAccountsUnderCap(1, ['a', 'b', 'c'])).toEqual(['a']);
     expect(takeAccountsUnderCap(0, ['a', 'b'])).toEqual(['a', 'b']);
+  });
+
+  it('lets re-grants replace deleted accounts without consuming cap slots', () => {
+    expect(takeReplacementThenCap(0, 2, ['a', 'b'])).toEqual({
+      toInsert: ['a', 'b'],
+      skippedOverCap: [],
+    });
+    expect(takeReplacementThenCap(1, 1, ['new'])).toEqual({
+      toInsert: ['new'],
+      skippedOverCap: [],
+    });
+    expect(takeReplacementThenCap(2, 0, ['new'])).toEqual({
+      toInsert: [],
+      skippedOverCap: ['new'],
+    });
+    expect(takeReplacementThenCap(1, 0, ['a', 'b'])).toEqual({
+      toInsert: ['a'],
+      skippedOverCap: ['b'],
+    });
   });
 });

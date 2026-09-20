@@ -53,6 +53,8 @@ export interface PaddleTransaction {
   details?: {
     totals?: {
       subtotal?: string;
+      tax?: string;
+      discount?: string;
       total?: string;
     };
   };

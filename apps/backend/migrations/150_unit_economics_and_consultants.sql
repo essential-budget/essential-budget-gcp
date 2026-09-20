@@ -93,7 +93,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON plaid_balance_call_month TO db_app;
 -- First paid Premium charge (consultant attribution / "created")
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS subscription_origins (
-  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  user_id uuid PRIMARY KEY,
   originated_on date NOT NULL,
   paddle_subscription_id text,
   created_at timestamptz NOT NULL DEFAULT NOW()
@@ -103,7 +103,7 @@ ALTER TABLE subscription_origins OWNER TO db_owner;
 GRANT SELECT, INSERT, UPDATE, DELETE ON subscription_origins TO db_app;
 
 COMMENT ON TABLE subscription_origins IS
-  'First successful paid Premium charge per user. Consultant equity uses originated_on as the subscription created date. ON CONFLICT DO NOTHING keeps the first charge.';
+  'First successful paid Premium charge per user. Consultant equity uses originated_on as the subscription created date. ON CONFLICT DO NOTHING keeps the first charge. No FK to users: the row must survive account deletion the same way financial_audit_log does, or a past payout cannot be reproduced. Existing Premium users are backfilled from the earliest known paid charge, else subscription/user created_at, so they cannot enter a later consultant book.';
 
 CREATE INDEX IF NOT EXISTS idx_subscription_origins_on
   ON subscription_origins (originated_on);
@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS consultants (
   CONSTRAINT consultants_type_chk CHECK (consultant_type IN ('social_media')),
   CONSTRAINT consultants_dates_chk CHECK (ends_on IS NULL OR ends_on >= starts_on),
   CONSTRAINT consultants_equity_chk CHECK (
-    equity_percent >= 0 AND equity_percent <= 100
+    equity_percent > 0 AND equity_percent <= 100
   )
 );
 
@@ -331,8 +331,8 @@ BEGIN
   IF p_starts_on IS NULL THEN
     RAISE EXCEPTION 'starts_on is required';
   END IF;
-  IF p_equity_percent IS NULL OR p_equity_percent < 0 OR p_equity_percent > 100 THEN
-    RAISE EXCEPTION 'equity_percent must be between 0 and 100';
+  IF p_equity_percent IS NULL OR p_equity_percent <= 0 OR p_equity_percent > 100 THEN
+    RAISE EXCEPTION 'equity_percent must be greater than 0 and at most 100';
   END IF;
   IF p_ends_on IS NOT NULL AND p_ends_on < p_starts_on THEN
     RAISE EXCEPTION 'ends_on must be on or after starts_on';
@@ -374,3 +374,39 @@ ON CONFLICT (user_id, month) DO UPDATE SET
   cost_cents = GREATEST(ai_cost_monthly.cost_cents, EXCLUDED.cost_cents),
   request_count = GREATEST(ai_cost_monthly.request_count, EXCLUDED.request_count),
   updated_at = NOW();
+
+-- Existing Premium users have no live-path origin yet. Without this, the
+-- first renewal after deploy becomes originated_on and they enter any
+-- contract whose window covers that renewal. Prefer the earliest paid
+-- audit row; otherwise the subscription or user created_at, which is
+-- before any contract this table can hold.
+INSERT INTO subscription_origins (user_id, originated_on, paddle_subscription_id)
+SELECT
+  u.id,
+  COALESCE(
+    paid.first_paid_on,
+    sub.first_sub_on,
+    u.created_at::date
+  ),
+  sub.paddle_subscription_id
+FROM users u
+LEFT JOIN LATERAL (
+  SELECT MIN(fal.created_at)::date AS first_paid_on
+  FROM financial_audit_log fal
+  WHERE fal.user_id = u.id
+    AND fal.event_type = 'subscription_payment_success'
+) paid ON TRUE
+LEFT JOIN LATERAL (
+  SELECT s.created_at::date AS first_sub_on, s.subscription_id AS paddle_subscription_id
+  FROM subscriptions s
+  WHERE s.user_id = u.id
+    AND s.source = 'paddle'
+    AND s.tier <> 'free'
+  ORDER BY s.created_at ASC
+  LIMIT 1
+) sub ON TRUE
+WHERE
+  paid.first_paid_on IS NOT NULL
+  OR sub.first_sub_on IS NOT NULL
+  OR COALESCE(u.manual_premium_override, false)
+ON CONFLICT (user_id) DO NOTHING;

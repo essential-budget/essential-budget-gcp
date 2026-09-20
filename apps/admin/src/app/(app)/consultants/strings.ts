@@ -23,6 +23,8 @@ export const CONSULTANT_STRINGS = {
     submit: 'Add contract',
     rateNote:
       'The same person can have several rows. Adding a new start date for an existing name and type closes any open contract on the date before.',
+    closeOpen:
+      'This will close the open {type} contract for {name} ({window}) on the date before the new start. Continue?',
   },
   list: {
     title: 'Contracts',

@@ -499,4 +499,43 @@ describe('usePlaidReauth — unsupported-subtype info toast (KEEP 10)', () => {
     );
     expect(warningCalls.length).toBe(0);
   });
+
+  it('presents the account-limit toast when verify-update skipped accounts over the cap', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ linkToken: 'link-token' }),
+    });
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve({
+          success: true,
+          status: 'active',
+          unsupportedAccountCount: 0,
+          unsupportedAccounts: [],
+          overCapAccountCount: 1,
+        }),
+    });
+
+    const { result } = renderHook(() =>
+      usePlaidReauth({ itemId: 'item-uuid-over-cap' }),
+    );
+
+    await act(async () => {
+      await result.current.startReauth();
+    });
+    await act(async () => {
+      await lastPlaidConfig?.onSuccess?.('public-token-unused', {
+        institution: { name: 'Test Bank' },
+      });
+    });
+
+    const warningCalls = mockPresentToast.mock.calls.filter(
+      (call) => call[0]?.color === 'warning',
+    );
+    expect(warningCalls.length).toBe(1);
+    expect(warningCalls[0][0]?.message).toMatch(/up to 2 bank accounts/i);
+  });
 });

@@ -72,14 +72,31 @@ describe('subscription payment ledger', () => {
   });
 
   describe('paddleTotalsToDollars', () => {
-    it('prefers tax-exclusive subtotal over total', () => {
-      expect(paddleTotalsToDollars({ subtotal: '1199', total: '1295' })).toBe(
-        11.99,
-      );
+    it('books total minus tax so a discount is not treated as collected', () => {
+      expect(
+        paddleTotalsToDollars({
+          subtotal: '1199',
+          discount: '600',
+          tax: '0',
+          total: '599',
+        }),
+      ).toBe(5.99);
     });
 
-    it('falls back to total when subtotal is missing', () => {
-      expect(paddleTotalsToDollars({ total: '1199' })).toBe(11.99);
+    it('excludes tax remitted to the authority', () => {
+      expect(
+        paddleTotalsToDollars({
+          subtotal: '999',
+          tax: '200',
+          total: '1199',
+        }),
+      ).toBe(9.99);
+    });
+
+    it('falls back to subtotal minus discount when total is missing', () => {
+      expect(paddleTotalsToDollars({ subtotal: '1199', discount: '600' })).toBe(
+        5.99,
+      );
     });
 
     it('returns 0 for empty totals', () => {
@@ -97,7 +114,7 @@ describe('subscription payment ledger', () => {
           id: 'txn_1',
           subscription_id: 'sub_1',
           billed_at: '2026-09-01T12:00:00.000Z',
-          details: { totals: { subtotal: '1199' } },
+          details: { totals: { subtotal: '1199', tax: '0', total: '1199' } },
         },
       });
 
@@ -143,7 +160,7 @@ describe('subscription payment ledger', () => {
           action: 'refund',
           transaction_id: 'txn_1',
           subscription_id: 'sub_1',
-          totals: { subtotal: '1199' },
+          totals: { subtotal: '1199', tax: '0', total: '1199' },
         },
       });
 
@@ -157,7 +174,7 @@ describe('subscription payment ledger', () => {
       );
     });
 
-    it('does nothing when the adjustment is not a refund or chargeback', async () => {
+    it('does nothing when the adjustment is not a refund, chargeback, or reverse', async () => {
       await recordSubscriptionRefund({
         requestId: 'req-1',
         adjustment: {
@@ -169,6 +186,27 @@ describe('subscription payment ledger', () => {
 
       expect(findByPaddleIds).not.toHaveBeenCalled();
       expect(logOnce).not.toHaveBeenCalled();
+    });
+
+    it('books a chargeback reverse as a positive refund so the book is not left negative', async () => {
+      await recordSubscriptionRefund({
+        requestId: 'req-1',
+        adjustment: {
+          id: 'adj_rev',
+          action: 'chargeback_reverse',
+          transaction_id: 'txn_1',
+          subscription_id: 'sub_1',
+          totals: { total: '1199', tax: '0' },
+        },
+      });
+
+      expect(logOnce).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: 'subscription_payment_refund',
+          amount: 11.99,
+          paddleTransactionId: 'adj_rev',
+        }),
+      );
     });
   });
 });
