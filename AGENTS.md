@@ -187,7 +187,7 @@ The product is hosted only in the United States. Write American English (en-US) 
 
 Never use British checkbox language: **tick**, **ticked**, **untick**. Write **select**, **check**, or **clear**, matching the control. Copy UI labels verbatim from the app; those labels must themselves be American English.
 
-Other British forms to avoid: colour, organise, behaviour, labelled, cancelled, grey (the color), whilst, favourite, learnt.
+Other British forms to avoid: colour, organise, behaviour, labelled, cancelled, grey (the color), neighbouring, towards, summarise, acknowledgement, whilst, favourite, learnt.
 
 Engineering docs, code identifiers, and comments are unaffected, except that new user-visible strings in code follow this rule.
 

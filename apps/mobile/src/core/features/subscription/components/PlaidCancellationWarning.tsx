@@ -38,7 +38,7 @@ export const PlaidCancellationWarning: React.FC = () => (
       color="var(--ion-color-warning-shade)"
     />
     <span>
-      Cancelling your subscription will disconnect all linked bank accounts. To
+      Canceling your subscription will disconnect all linked bank accounts. To
       reconnect, you would need to create a new budget from Plaid after
       resubscribing.
     </span>
