@@ -211,7 +211,7 @@ RETURNS TABLE (
 LANGUAGE sql
 AS $$
   SELECT
-    date_trunc('month', p_month)::date;
+    date_trunc('month', p_month)::date,
     COUNT(*)::bigint,
     COALESCE(SUM(d.revenue_cents), 0),
     COALESCE(SUM(d.ai_cost_cents), 0),
