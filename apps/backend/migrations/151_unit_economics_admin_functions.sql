@@ -12,7 +12,7 @@ STABLE
 AS $$
   SELECT so.user_id, so.originated_on
   FROM subscription_origins so
-  INNER JOIN social_media_consultants c ON c.id = p_consultant_id
+  INNER JOIN consultants c ON c.id = p_consultant_id
   WHERE so.originated_on >= c.starts_on
     AND so.originated_on <= COALESCE(c.ends_on, DATE '9999-12-31');
 $$;
@@ -214,6 +214,7 @@ CREATE OR REPLACE FUNCTION admin_consultant_equity(
 RETURNS TABLE (
   consultant_id uuid,
   consultant_name text,
+  consultant_type text,
   contract_starts_on date,
   contract_ends_on date,
   equity_percent numeric,
@@ -233,7 +234,7 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 DECLARE
-  c social_media_consultants%ROWTYPE;
+  c consultants%ROWTYPE;
   paddle_fee integer := fn_unit_economics_cents('paddle_fee_cents_per_transaction', 99);
   plaid_tx integer := fn_unit_economics_cents('plaid_transactions_cents_per_account_month', 30);
   plaid_rec integer := fn_unit_economics_cents('plaid_recurring_cents_per_account_month', 15);
@@ -258,7 +259,7 @@ BEGIN
     RAISE EXCEPTION 'p_from and p_to are required and p_from must be on or before p_to';
   END IF;
 
-  SELECT * INTO c FROM social_media_consultants WHERE id = p_consultant_id;
+  SELECT * INTO c FROM consultants WHERE id = p_consultant_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Consultant not found: %', p_consultant_id;
   END IF;
@@ -365,6 +366,7 @@ BEGIN
 
   consultant_id := c.id;
   consultant_name := c.name;
+  consultant_type := c.consultant_type;
   contract_starts_on := c.starts_on;
   contract_ends_on := c.ends_on;
   equity_percent := c.equity_percent;
@@ -407,14 +409,14 @@ $$;
 ALTER FUNCTION admin_consultant_book(uuid) OWNER TO db_owner;
 GRANT EXECUTE ON FUNCTION admin_consultant_book(uuid) TO db_app;
 
-CREATE OR REPLACE FUNCTION fn_list_social_media_consultants()
-RETURNS SETOF social_media_consultants
+CREATE OR REPLACE FUNCTION fn_list_consultants()
+RETURNS SETOF consultants
 LANGUAGE sql
 STABLE
 AS $$
-  SELECT * FROM social_media_consultants
-  ORDER BY starts_on, name;
+  SELECT * FROM consultants
+  ORDER BY consultant_type, starts_on, name;
 $$;
 
-ALTER FUNCTION fn_list_social_media_consultants() OWNER TO db_owner;
-GRANT EXECUTE ON FUNCTION fn_list_social_media_consultants() TO db_app;
+ALTER FUNCTION fn_list_consultants() OWNER TO db_owner;
+GRANT EXECUTE ON FUNCTION fn_list_consultants() TO db_app;

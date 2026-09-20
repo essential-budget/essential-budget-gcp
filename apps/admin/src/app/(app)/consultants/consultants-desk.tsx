@@ -5,9 +5,12 @@ import { NumberUtils } from '@my-eb-app/shared';
 import {
   CONSULTANT_NAME_MAX,
   CONSULTANT_NOTES_MAX,
+  CONSULTANT_TYPE_OPTIONS,
   CreateConsultantSchema,
+  consultantTypeLabel,
   type Consultant,
   type ConsultantEquity,
+  type ConsultantType,
   type CreateConsultant,
 } from '@my-eb-app/admin-shared';
 import { Button } from '@/components/ui/button';
@@ -35,7 +38,7 @@ import {
   getConsultantEquity,
   listConsultants,
 } from '@/lib/consultant-api';
-import { groupConsultantsByName } from '@/lib/consultant-groups';
+import { groupConsultantsByType } from '@/lib/consultant-groups';
 import {
   calendarMonthRange,
   downloadTextFile,
@@ -44,6 +47,7 @@ import {
   statementHtml,
 } from '@/lib/consultant-statement';
 import { InlineRefusal, RefusalPanel } from '@/app/(app)/support/refusal-panel';
+import { LabelledSelect } from '@/app/(app)/support/labelled-select';
 import type { Refusal } from '@/app/(app)/support/strings';
 import { CONSULTANT_STRINGS } from './strings';
 
@@ -51,6 +55,7 @@ const USD = 'USD';
 
 interface Draft {
   name: string;
+  consultantType: ConsultantType;
   startsOn: string;
   endsOn: string;
   equityPercent: string;
@@ -59,6 +64,7 @@ interface Draft {
 
 const EMPTY_DRAFT: Draft = {
   name: '',
+  consultantType: 'social_media',
   startsOn: '',
   endsOn: '',
   equityPercent: '5',
@@ -78,6 +84,7 @@ function draftToBody(draft: Draft): CreateConsultant | null {
   const equityPercent = Number(draft.equityPercent);
   const body = {
     name: draft.name,
+    consultantType: draft.consultantType,
     startsOn: draft.startsOn,
     endsOn: draft.endsOn.trim() === '' ? null : draft.endsOn,
     equityPercent,
@@ -120,6 +127,13 @@ function ConsultantForm({ onCreated }: { onCreated: () => Promise<void> }) {
           value={draft.name}
           maxLength={CONSULTANT_NAME_MAX}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+        />
+        <Label>{CONSULTANT_STRINGS.add.consultantType}</Label>
+        <LabelledSelect
+          label={CONSULTANT_STRINGS.add.consultantType}
+          value={draft.consultantType}
+          options={CONSULTANT_TYPE_OPTIONS}
+          onChange={(consultantType) => setDraft({ ...draft, consultantType })}
         />
         <Label htmlFor="consultant-starts">
           {CONSULTANT_STRINGS.add.startsOn}
@@ -190,7 +204,7 @@ function ContractTable({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const groups = groupConsultantsByName(consultants);
+  const groups = groupConsultantsByType(consultants);
   if (groups.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -200,48 +214,57 @@ function ContractTable({
   }
   return (
     <div className="flex flex-col gap-6">
-      {groups.map((group) => (
-        <div key={group.name.toLowerCase()}>
-          <h3 className="mb-2 text-sm font-medium">{group.name}</h3>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{CONSULTANT_STRINGS.add.startsOn}</TableHead>
-                <TableHead>{CONSULTANT_STRINGS.add.endsOn}</TableHead>
-                <TableHead>{CONSULTANT_STRINGS.add.equityPercent}</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {group.contracts.map((contract) => {
-                const selected = contract.id === selectedId;
-                return (
-                  <TableRow
-                    key={contract.id}
-                    data-state={selected ? 'selected' : undefined}
-                  >
-                    <TableCell>{contract.startsOn}</TableCell>
-                    <TableCell>
-                      {contract.endsOn ?? CONSULTANT_STRINGS.list.open}
-                    </TableCell>
-                    <TableCell>{contract.equityPercent}%</TableCell>
-                    <TableCell>
-                      <Button
-                        variant={selected ? 'secondary' : 'outline'}
-                        size="sm"
-                        aria-pressed={selected}
-                        onClick={() => onSelect(contract.id)}
-                      >
-                        {selected
-                          ? CONSULTANT_STRINGS.list.selected
-                          : CONSULTANT_STRINGS.list.select}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+      {groups.map((typeGroup) => (
+        <div key={typeGroup.consultantType}>
+          <h2 className="mb-3 text-base font-semibold">{typeGroup.label}</h2>
+          <div className="flex flex-col gap-6">
+            {typeGroup.people.map((group) => (
+              <div key={group.name.toLowerCase()}>
+                <h3 className="mb-2 text-sm font-medium">{group.name}</h3>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{CONSULTANT_STRINGS.add.startsOn}</TableHead>
+                      <TableHead>{CONSULTANT_STRINGS.add.endsOn}</TableHead>
+                      <TableHead>
+                        {CONSULTANT_STRINGS.add.equityPercent}
+                      </TableHead>
+                      <TableHead />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {group.contracts.map((contract) => {
+                      const selected = contract.id === selectedId;
+                      return (
+                        <TableRow
+                          key={contract.id}
+                          data-state={selected ? 'selected' : undefined}
+                        >
+                          <TableCell>{contract.startsOn}</TableCell>
+                          <TableCell>
+                            {contract.endsOn ?? CONSULTANT_STRINGS.list.open}
+                          </TableCell>
+                          <TableCell>{contract.equityPercent}%</TableCell>
+                          <TableCell>
+                            <Button
+                              variant={selected ? 'secondary' : 'outline'}
+                              size="sm"
+                              aria-pressed={selected}
+                              onClick={() => onSelect(contract.id)}
+                            >
+                              {selected
+                                ? CONSULTANT_STRINGS.list.selected
+                                : CONSULTANT_STRINGS.list.select}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+          </div>
         </div>
       ))}
     </div>
@@ -297,7 +320,8 @@ function StatementPanel({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm">
-        {selected.name} · {windowLabel(selected)} · {selected.equityPercent}%
+        {selected.name} · {consultantTypeLabel(selected.consultantType)} ·{' '}
+        {windowLabel(selected)} · {selected.equityPercent}%
       </p>
       <div className="flex flex-wrap gap-3">
         <div className="flex flex-col gap-1">

@@ -1,6 +1,6 @@
 /**
  * Unit coverage for the consultant repository: which statements it issues
- * and what they bind. `social_media_consultants` has no `user_id`, so the
+ * and what they bind. `consultants` has no `user_id`, so the
  * staff gate is the `fn_staff_*` functions' `is_staff` check; this file
  * asserts every statement names those functions and binds the caller's id
  * first. Postgres RAISE mapping is asserted without a live database.
@@ -33,6 +33,7 @@ function consultantRow(overrides: Record<string, unknown> = {}) {
   return {
     id: CONSULTANT,
     name: 'Jordan Lee',
+    consultant_type: 'social_media',
     starts_on: '2026-09-20',
     ends_on: null,
     equity_percent: '5.0000',
@@ -47,6 +48,7 @@ function equityRow(overrides: Record<string, unknown> = {}) {
   return {
     consultant_id: CONSULTANT,
     consultant_name: 'Jordan Lee',
+    consultant_type: 'social_media',
     contract_starts_on: '2026-09-20',
     contract_ends_on: null,
     equity_percent: '5.0000',
@@ -72,10 +74,10 @@ function stubbedRepo(rows: Record<string, unknown[]> = {}, throws?: Error) {
     const text = collapse(strings.join(' '));
     statements.push({ text, values });
     if (throws) return Promise.reject(throws);
-    if (text.includes('fn_staff_list_social_media_consultants')) {
+    if (text.includes('fn_staff_list_consultants')) {
       return Promise.resolve(rows.list ?? []);
     }
-    if (text.includes('fn_staff_add_social_media_consultant')) {
+    if (text.includes('fn_staff_add_consultant')) {
       return Promise.resolve(rows.insert ?? []);
     }
     if (text.includes('fn_staff_consultant_equity')) {
@@ -101,14 +103,13 @@ describe('list', () => {
     const consultants = await repo.list(STAFF);
 
     expect(statements).toHaveLength(1);
-    expect(statements[0]!.text).toContain(
-      'fn_staff_list_social_media_consultants( ::uuid)',
-    );
+    expect(statements[0]!.text).toContain('fn_staff_list_consultants( ::uuid)');
     expect(statements[0]!.values).toEqual([STAFF]);
     expect(consultants).toEqual([
       {
         id: CONSULTANT,
         name: 'Jordan Lee',
+        consultantType: 'social_media',
         startsOn: '2026-09-20',
         endsOn: null,
         equityPercent: 5,
@@ -119,6 +120,7 @@ describe('list', () => {
       {
         id: CONSULTANT,
         name: 'Jordan Lee',
+        consultantType: 'social_media',
         startsOn: '2026-09-20',
         endsOn: '2026-12-31',
         equityPercent: 5,
@@ -141,17 +143,17 @@ describe('create', () => {
 
     const created = await repo.create(STAFF, {
       name: 'Jordan Lee',
+      consultantType: 'social_media',
       startsOn: '2026-09-20',
       equityPercent: 5,
       notes: 'YouTube + social',
     });
 
-    expect(statements[0]!.text).toContain(
-      'fn_staff_add_social_media_consultant(',
-    );
+    expect(statements[0]!.text).toContain('fn_staff_add_consultant(');
     expect(statements[0]!.values).toEqual([
       STAFF,
       'Jordan Lee',
+      'social_media',
       '2026-09-20',
       null,
       5,
@@ -166,6 +168,7 @@ describe('create', () => {
     expect(
       await repo.create(STAFF, {
         name: 'Jordan Lee',
+        consultantType: 'social_media',
         startsOn: '2026-09-20',
         equityPercent: 5,
       }),
@@ -182,6 +185,7 @@ describe('create', () => {
     await expect(
       overlap.repo.create(STAFF, {
         name: 'Jordan Lee',
+        consultantType: 'social_media',
         startsOn: '2026-09-20',
         equityPercent: 8,
       }),
@@ -200,6 +204,7 @@ describe('create', () => {
     try {
       await invalid.repo.create(STAFF, {
         name: 'Jordan Lee',
+        consultantType: 'social_media',
         startsOn: '2026-09-20',
         equityPercent: 5,
       });
@@ -238,6 +243,7 @@ describe('equity', () => {
     expect(row).toEqual({
       consultantId: CONSULTANT,
       consultantName: 'Jordan Lee',
+      consultantType: 'social_media',
       contractStartsOn: '2026-09-20',
       contractEndsOn: null,
       equityPercent: 5,

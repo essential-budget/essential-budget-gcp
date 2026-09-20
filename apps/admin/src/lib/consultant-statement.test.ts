@@ -12,6 +12,7 @@ import {
 const equity: ConsultantEquity = {
   consultantId: '77777777-7777-4777-8777-777777777777',
   consultantName: 'Jordan, Lee',
+  consultantType: 'social_media',
   contractStartsOn: '2026-09-20',
   contractEndsOn: null,
   equityPercent: 5,
@@ -62,13 +63,14 @@ describe('statementHtml', () => {
     expect(html).toContain('Jordan &lt;Lee&gt;');
     expect(html).not.toContain('Jordan <Lee>');
     expect(html).toContain(CONSULTANT_STRINGS.statement.htmlLead);
+    expect(html).toContain('Social Media');
   });
 });
 
 describe('statementFilename', () => {
   it('slugs the name', () => {
     expect(statementFilename(equity, 'csv')).toBe(
-      'jordan-lee-equity-2026-09-01-2026-09-30.csv',
+      'jordan-lee-social-media-equity-2026-09-01-2026-09-30.csv',
     );
   });
 });

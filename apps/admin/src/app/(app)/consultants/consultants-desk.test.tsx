@@ -26,6 +26,7 @@ const LIST_PATH = 'api/admin/support/consultants';
 const jordan: Consultant = {
   id: ID,
   name: 'Jordan Lee',
+  consultantType: 'social_media',
   startsOn: '2026-09-20',
   endsOn: null,
   equityPercent: 5,
@@ -49,6 +50,7 @@ const closed: Consultant = {
 const equity: ConsultantEquity = {
   consultantId: ID,
   consultantName: 'Jordan Lee',
+  consultantType: 'social_media',
   contractStartsOn: '2026-09-20',
   contractEndsOn: null,
   equityPercent: 5,
@@ -112,6 +114,7 @@ describe('ConsultantsDesk', () => {
     expect(proxyFetch.mock.calls[1][1]).toMatchObject({ method: 'POST' });
     expect(JSON.parse(String(proxyFetch.mock.calls[1][1]?.body))).toEqual({
       name: 'Jordan Lee',
+      consultantType: 'social_media',
       startsOn: '2027-01-01',
       endsOn: null,
       equityPercent: 8,
@@ -171,7 +174,9 @@ describe('ConsultantsDesk', () => {
         name: CONSULTANT_STRINGS.statement.downloadCsv,
       }),
     );
-    expect(link.download).toBe('jordan-lee-equity-2026-09-01-2026-09-30.csv');
+    expect(link.download).toBe(
+      'jordan-lee-social-media-equity-2026-09-01-2026-09-30.csv',
+    );
     expect(click).toHaveBeenCalled();
     vi.unstubAllGlobals();
   });

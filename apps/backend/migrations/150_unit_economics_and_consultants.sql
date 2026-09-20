@@ -1,5 +1,5 @@
 -- ============================================================================
--- 150: Unit economics ledgers, Social Media consultant equity, cost snapshots
+-- 150: Unit economics ledgers, consultant equity, cost snapshots
 -- ============================================================================
 -- Accurate Premium P&L needs four facts that the product did not persist:
 --
@@ -11,10 +11,10 @@
 --   4. Each completed Premium payment (and refund), not only the latest
 --      subscriptions.transaction_id.
 --
--- Social Media consultants earn a percentage of *profit* on Premium
--- subscriptions whose first paid charge (origin) falls inside their
--- contract window. That book then trails: a later query range still
--- includes those originations, matching the creator-services contract.
+-- Consultants earn a percentage of *profit* on Premium subscriptions whose
+-- first paid charge (origin) falls inside their contract window. consultant_type
+-- is the role (social_media, and later values added to the CHECK). That book
+-- then trails: a later query range still includes those originations.
 --
 -- Request-level ai_usage still deletes after 30 days (privacy). The monthly
 -- cost rollup has no prompts, tokens, or endpoints.
@@ -109,29 +109,34 @@ CREATE INDEX IF NOT EXISTS idx_subscription_origins_on
   ON subscription_origins (originated_on);
 
 -- ---------------------------------------------------------------------------
--- Social Media consultants
+-- Consultants (typed contracts: social_media, and later roles)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS social_media_consultants (
+CREATE TABLE IF NOT EXISTS consultants (
   id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
   name text NOT NULL,
+  consultant_type text NOT NULL,
   starts_on date NOT NULL,
   ends_on date,
   equity_percent numeric(7, 4) NOT NULL,
   notes text,
   created_at timestamptz NOT NULL DEFAULT NOW(),
   updated_at timestamptz NOT NULL DEFAULT NOW(),
-  CONSTRAINT social_media_consultants_name_chk CHECK (length(btrim(name)) > 0),
-  CONSTRAINT social_media_consultants_dates_chk CHECK (ends_on IS NULL OR ends_on >= starts_on),
-  CONSTRAINT social_media_consultants_equity_chk CHECK (
+  CONSTRAINT consultants_name_chk CHECK (length(btrim(name)) > 0),
+  CONSTRAINT consultants_type_chk CHECK (consultant_type IN ('social_media')),
+  CONSTRAINT consultants_dates_chk CHECK (ends_on IS NULL OR ends_on >= starts_on),
+  CONSTRAINT consultants_equity_chk CHECK (
     equity_percent >= 0 AND equity_percent <= 100
   )
 );
 
-ALTER TABLE social_media_consultants OWNER TO db_owner;
-GRANT SELECT, INSERT, UPDATE, DELETE ON social_media_consultants TO db_app;
+ALTER TABLE consultants OWNER TO db_owner;
+GRANT SELECT, INSERT, UPDATE, DELETE ON consultants TO db_app;
 
-COMMENT ON TABLE social_media_consultants IS
-  'Social Media consultant contracts. equity_percent is percent of profit (5.0000 = 5%) on Premium subscriptions whose first paid charge falls on [starts_on, ends_on].';
+COMMENT ON TABLE consultants IS
+  'Consultant contracts. consultant_type is the role (social_media today; add values to consultants_type_chk and CONSULTANT_TYPES together). equity_percent is percent of profit (5.0000 = 5%) on Premium subscriptions whose first paid charge falls on [starts_on, ends_on].';
+
+COMMENT ON COLUMN consultants.consultant_type IS
+  'Role for this contract. Keep the CHECK in sync with CONSULTANT_TYPES in packages/admin-shared.';
 
 -- ---------------------------------------------------------------------------
 -- Payment idempotency + refund event type
@@ -304,20 +309,24 @@ GRANT EXECUTE ON FUNCTION fn_snapshot_unit_economics() TO db_app;
 -- ---------------------------------------------------------------------------
 -- Consultant CRUD (Cloud SQL Studio)
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION fn_add_social_media_consultant(
+CREATE OR REPLACE FUNCTION fn_add_consultant(
   p_name text,
+  p_consultant_type text,
   p_starts_on date,
   p_ends_on date,
   p_equity_percent numeric,
   p_notes text DEFAULT NULL
-) RETURNS social_media_consultants
+) RETURNS consultants
 LANGUAGE plpgsql
 AS $$
 DECLARE
-  result social_media_consultants;
+  result consultants;
 BEGIN
   IF p_name IS NULL OR btrim(p_name) = '' THEN
     RAISE EXCEPTION 'Consultant name is required';
+  END IF;
+  IF p_consultant_type IS NULL OR p_consultant_type NOT IN ('social_media') THEN
+    RAISE EXCEPTION 'consultant_type is required';
   END IF;
   IF p_starts_on IS NULL THEN
     RAISE EXCEPTION 'starts_on is required';
@@ -329,10 +338,10 @@ BEGIN
     RAISE EXCEPTION 'ends_on must be on or after starts_on';
   END IF;
 
-  INSERT INTO social_media_consultants (
-    name, starts_on, ends_on, equity_percent, notes
+  INSERT INTO consultants (
+    name, consultant_type, starts_on, ends_on, equity_percent, notes
   ) VALUES (
-    btrim(p_name), p_starts_on, p_ends_on, p_equity_percent, p_notes
+    btrim(p_name), p_consultant_type, p_starts_on, p_ends_on, p_equity_percent, p_notes
   )
   RETURNING * INTO result;
 
@@ -340,8 +349,8 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION fn_add_social_media_consultant(text, date, date, numeric, text) OWNER TO db_owner;
-GRANT EXECUTE ON FUNCTION fn_add_social_media_consultant(text, date, date, numeric, text) TO db_app;
+ALTER FUNCTION fn_add_consultant(text, text, date, date, numeric, text) OWNER TO db_owner;
+GRANT EXECUTE ON FUNCTION fn_add_consultant(text, text, date, date, numeric, text) TO db_app;
 
 -- ---------------------------------------------------------------------------
 -- Seed occupancy and AI costs from rows that still exist

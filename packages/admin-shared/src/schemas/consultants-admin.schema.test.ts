@@ -18,6 +18,7 @@ const NOW = '2026-09-20T16:00:00.000Z';
 const consultant = {
   id: ID,
   name: 'Jordan Lee',
+  consultantType: 'social_media',
   startsOn: '2026-09-20',
   endsOn: null,
   equityPercent: 5,
@@ -29,6 +30,7 @@ const consultant = {
 const equity = {
   consultantId: ID,
   consultantName: 'Jordan Lee',
+  consultantType: 'social_media',
   contractStartsOn: '2026-09-20',
   contractEndsOn: null,
   equityPercent: 5,
@@ -77,6 +79,7 @@ describe('ConsultantSchema', () => {
 describe('CreateConsultantSchema', () => {
   const create = {
     name: 'Jordan Lee',
+    consultantType: 'social_media' as const,
     startsOn: '2026-09-20',
     equityPercent: 5,
   };
@@ -120,6 +123,17 @@ describe('CreateConsultantSchema', () => {
       CreateConsultantSchema.safeParse({ ...create, equityPercent: 100.01 })
         .success,
     ).toBe(false);
+  });
+
+  it('refuses an unknown type and a missing type', () => {
+    expect(
+      CreateConsultantSchema.safeParse({
+        ...create,
+        consultantType: 'advisor',
+      }).success,
+    ).toBe(false);
+    const { consultantType: _ignored, ...withoutType } = create;
+    expect(CreateConsultantSchema.safeParse(withoutType).success).toBe(false);
   });
 
   it('refuses an unknown field and an over-long name or notes', () => {

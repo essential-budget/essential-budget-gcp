@@ -1,5 +1,8 @@
 import { NumberUtils } from '@my-eb-app/shared';
-import type { ConsultantEquity } from '@my-eb-app/admin-shared';
+import {
+  consultantTypeLabel,
+  type ConsultantEquity,
+} from '@my-eb-app/admin-shared';
 import { CONSULTANT_STRINGS } from '@/app/(app)/consultants/strings';
 
 const USD = 'USD';
@@ -45,13 +48,14 @@ export function statementFilename(
   equity: ConsultantEquity,
   extension: 'csv' | 'html',
 ): string {
-  return `${slug(equity.consultantName)}-equity-${equity.rangeFrom}-${equity.rangeTo}.${extension}`;
+  return `${slug(equity.consultantName)}-${equity.consultantType.replaceAll('_', '-')}-equity-${equity.rangeFrom}-${equity.rangeTo}.${extension}`;
 }
 
 /** Consultant-facing CSV: no cost internals, no subscriber emails. */
 export function statementCsv(equity: ConsultantEquity): string {
   const header = [
     'Consultant',
+    'Type',
     'Contract start',
     'Contract end',
     'Equity percent',
@@ -63,6 +67,7 @@ export function statementCsv(equity: ConsultantEquity): string {
   ];
   const row = [
     equity.consultantName,
+    consultantTypeLabel(equity.consultantType),
     equity.contractStartsOn,
     contractEnd(equity.contractEndsOn),
     String(equity.equityPercent),
@@ -80,6 +85,10 @@ export function statementHtml(equity: ConsultantEquity): string {
   const owed = NumberUtils.formatCurrency(equity.equityOwedCents, USD);
   const profit = NumberUtils.formatCurrency(equity.profitCents, USD);
   const rows: Array<[string, string]> = [
+    [
+      CONSULTANT_STRINGS.statement.type,
+      consultantTypeLabel(equity.consultantType),
+    ],
     [
       CONSULTANT_STRINGS.statement.contract,
       `${equity.contractStartsOn} – ${contractEnd(equity.contractEndsOn)}`,

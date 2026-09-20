@@ -1,18 +1,20 @@
 import { z } from 'zod';
 
 /**
- * Staff-only shapes for `/api/admin/support/consultants` (Social Media
- * consultant contracts and the equity statement the operator can export).
+ * Staff-only shapes for `/api/admin/support/consultants` (consultant
+ * contracts and the equity statement the operator can export).
  *
  * Wire names are camelCase; the backend repository maps the snake_case
- * `social_media_consultants` row and `admin_consultant_equity` columns.
- * Money on the wire is integer cents. `equityPercent` is percent of profit
- * (5 = 5%). Dates are calendar `YYYY-MM-DD`.
+ * `consultants` row and `admin_consultant_equity` columns. Money on the
+ * wire is integer cents. `equityPercent` is percent of profit (5 = 5%).
+ * Dates are calendar `YYYY-MM-DD`. `consultantType` is the role
+ * (`social_media`, and later values added to `CONSULTANT_TYPES` plus the
+ * `consultants.consultant_type` CHECK).
  *
  * One person over time is several rows: a later higher percent is a new
  * row with a new `startsOn`. The add function closes any open contract for
- * the same name on the date before the new start so the books do not
- * overlap.
+ * the same name and type on the date before the new start so the books do
+ * not overlap. The same name may hold two types at once.
  */
 
 /** Longest consultant name, in characters. */
@@ -30,10 +32,38 @@ const consultantName = z.string().trim().min(1).max(CONSULTANT_NAME_MAX);
 const consultantNotes = z.string().trim().max(CONSULTANT_NOTES_MAX);
 const equityPercent = z.number().min(0).max(100);
 
-/** One `social_media_consultants` row as the staff API returns it. */
+/**
+ * Consultant roles. Add a value here and in the
+ * `consultants.consultant_type` CHECK in the same change.
+ */
+export const CONSULTANT_TYPES = ['social_media'] as const;
+
+export type ConsultantType = (typeof CONSULTANT_TYPES)[number];
+
+export const ConsultantTypeSchema = z.enum(CONSULTANT_TYPES);
+
+/** Operator-facing labels for `consultantType`. */
+export const CONSULTANT_TYPE_LABELS = {
+  social_media: 'Social Media',
+} as const satisfies Record<ConsultantType, string>;
+
+export const CONSULTANT_TYPE_OPTIONS: ReadonlyArray<{
+  value: ConsultantType;
+  label: string;
+}> = CONSULTANT_TYPES.map((value) => ({
+  value,
+  label: CONSULTANT_TYPE_LABELS[value],
+}));
+
+export function consultantTypeLabel(type: ConsultantType): string {
+  return CONSULTANT_TYPE_LABELS[type];
+}
+
+/** One `consultants` row as the staff API returns it. */
 export const ConsultantSchema = z.object({
   id: z.uuid(),
   name: consultantName,
+  consultantType: ConsultantTypeSchema,
   startsOn: IsoDateSchema,
   endsOn: IsoDateSchema.nullable(),
   equityPercent,
@@ -51,6 +81,7 @@ export type Consultant = z.infer<typeof ConsultantSchema>;
 export const CreateConsultantSchema = z
   .strictObject({
     name: consultantName,
+    consultantType: ConsultantTypeSchema,
     startsOn: IsoDateSchema,
     endsOn: IsoDateSchema.nullable().optional(),
     equityPercent,
@@ -100,6 +131,7 @@ const cents = z.number().int();
 export const ConsultantEquitySchema = z.object({
   consultantId: z.uuid(),
   consultantName: consultantName,
+  consultantType: ConsultantTypeSchema,
   contractStartsOn: IsoDateSchema,
   contractEndsOn: IsoDateSchema.nullable(),
   equityPercent,

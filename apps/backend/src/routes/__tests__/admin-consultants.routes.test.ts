@@ -43,6 +43,7 @@ const NOW = '2026-09-20T16:00:00.000Z';
 const consultant: Consultant = {
   id: CONSULTANT,
   name: 'Jordan Lee',
+  consultantType: 'social_media',
   startsOn: '2026-09-20',
   endsOn: null,
   equityPercent: 5,
@@ -54,6 +55,7 @@ const consultant: Consultant = {
 const equity: ConsultantEquity = {
   consultantId: CONSULTANT,
   consultantName: 'Jordan Lee',
+  consultantType: 'social_media',
   contractStartsOn: '2026-09-20',
   contractEndsOn: null,
   equityPercent: 5,
@@ -72,6 +74,7 @@ const equity: ConsultantEquity = {
 
 const createBody: CreateConsultant = {
   name: 'Jordan Lee',
+  consultantType: 'social_media',
   startsOn: '2026-09-20',
   equityPercent: 5,
   notes: 'YouTube + social',
@@ -167,12 +170,23 @@ describe('POST /consultants', () => {
     expect(repo.create.mock.calls).toEqual([]);
   });
 
+  it('is 400 before the repository on an unknown type', async () => {
+    const { app, repo } = harness();
+    const res = await app.request('/consultants', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...createBody, consultantType: 'advisor' }),
+    });
+    expect(res.status).toBe(400);
+    expect(repo.create.mock.calls).toEqual([]);
+  });
+
   it('is 409 CONTRACT_OVERLAP when the repository raises it', async () => {
     const { app } = harness({
       create: mock(async () => {
         throw new ConsultantRepositoryError(
           'CONTRACT_OVERLAP',
-          'This window overlaps an existing contract for the same name (starts 2026-07-01). End or shorten that row first.',
+          'This window overlaps an existing contract for the same name and type (starts 2026-07-01). End or shorten that row first.',
         );
       }),
     });
@@ -184,7 +198,7 @@ describe('POST /consultants', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
       error:
-        'This window overlaps an existing contract for the same name (starts 2026-07-01). End or shorten that row first.',
+        'This window overlaps an existing contract for the same name and type (starts 2026-07-01). End or shorten that row first.',
       code: 'CONTRACT_OVERLAP',
     });
   });

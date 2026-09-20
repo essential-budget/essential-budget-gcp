@@ -1,21 +1,22 @@
-import type {
-  Consultant,
-  ConsultantEquity,
-  CreateConsultant,
+import {
+  ConsultantTypeSchema,
+  type Consultant,
+  type ConsultantEquity,
+  type CreateConsultant,
 } from '@my-eb-app/admin-shared';
 import { BaseRepository, type RepositoryOptions } from './base.repository';
 
 /**
- * Social Media consultant contracts for the staff desk. Team data: no
- * `user_id` and no budget path, so row security is
- * `users.is_staff` inside the `fn_staff_*` functions this class calls
- * (migration 152). `requireAdminKey -> requireAuth -> requireStaff` decides
- * whether the request may run; those functions decide whether the statement
- * may, so a revoke that lands between the middleware and SQL reads or writes
- * zero rows.
+ * Consultant contracts for the staff desk. Team data: no `user_id` and no
+ * budget path, so row security is `users.is_staff` inside the `fn_staff_*`
+ * functions this class calls (migration 152). `requireAdminKey ->
+ * requireAuth -> requireStaff` decides whether the request may run; those
+ * functions decide whether the statement may, so a revoke that lands
+ * between the middleware and SQL reads or writes zero rows.
  *
- * A later higher percent for the same person is a new row. `fn_add` closes
- * any still-open window for that name on the date before the new start.
+ * A later higher percent for the same name and type is a new row. `fn_add`
+ * closes any still-open window for that name and type on the date before
+ * the new start.
  */
 
 export type ConsultantErrorCode =
@@ -40,6 +41,7 @@ export class ConsultantRepositoryError extends Error {
 interface ConsultantRow {
   id: string;
   name: string;
+  consultant_type: string;
   starts_on: Date | string;
   ends_on: Date | string | null;
   equity_percent: number | string;
@@ -51,6 +53,7 @@ interface ConsultantRow {
 interface EquityRow {
   consultant_id: string;
   consultant_name: string;
+  consultant_type: string;
   contract_starts_on: Date | string;
   contract_ends_on: Date | string | null;
   equity_percent: number | string;
@@ -94,6 +97,7 @@ function toConsultant(row: ConsultantRow): Consultant {
   return {
     id: row.id,
     name: row.name,
+    consultantType: ConsultantTypeSchema.parse(row.consultant_type),
     startsOn: isoDate(row.starts_on),
     endsOn: isoDateOrNull(row.ends_on),
     equityPercent: asNumber(row.equity_percent),
@@ -107,6 +111,7 @@ function toEquity(row: EquityRow): ConsultantEquity {
   return {
     consultantId: row.consultant_id,
     consultantName: row.consultant_name,
+    consultantType: ConsultantTypeSchema.parse(row.consultant_type),
     contractStartsOn: isoDate(row.contract_starts_on),
     contractEndsOn: isoDateOrNull(row.contract_ends_on),
     equityPercent: asNumber(row.equity_percent),
@@ -166,16 +171,16 @@ export class ConsultantRepository extends BaseRepository<Consultant> {
    * is no longer staff.
    */
   async list(staffUserId: string): Promise<Consultant[]> {
-    // row-security-ignore: staff route; caller is requireAdminKey -> requireAuth -> requireStaff and fn_staff_list_social_media_consultants embeds EXISTS (SELECT 1 FROM users staff WHERE staff.id = p_staff_user_id AND staff.is_staff)
+    // row-security-ignore: staff route; caller is requireAdminKey -> requireAuth -> requireStaff and fn_staff_list_consultants embeds EXISTS (SELECT 1 FROM users staff WHERE staff.id = p_staff_user_id AND staff.is_staff)
     const rows = await this.sqlClient<ConsultantRow[]>`
-      SELECT * FROM fn_staff_list_social_media_consultants(${staffUserId}::uuid)
+      SELECT * FROM fn_staff_list_consultants(${staffUserId}::uuid)
     `;
     return rows.map(toConsultant);
   }
 
   /**
-   * A new contract. Same-name open windows are closed the date before
-   * `startsOn`. Null when the caller is no longer staff.
+   * A new contract. Same-name, same-type open windows are closed the date
+   * before `startsOn`. Null when the caller is no longer staff.
    */
   async create(
     staffUserId: string,
@@ -184,11 +189,12 @@ export class ConsultantRepository extends BaseRepository<Consultant> {
     const endsOn = input.endsOn ?? null;
     const notes = input.notes ?? null;
     try {
-      // row-security-ignore: staff route; caller is requireAdminKey -> requireAuth -> requireStaff and fn_staff_add_social_media_consultant returns no row unless EXISTS (SELECT 1 FROM users staff WHERE staff.id = p_staff_user_id AND staff.is_staff)
+      // row-security-ignore: staff route; caller is requireAdminKey -> requireAuth -> requireStaff and fn_staff_add_consultant returns no row unless EXISTS (SELECT 1 FROM users staff WHERE staff.id = p_staff_user_id AND staff.is_staff)
       const [row] = await this.sqlClient<ConsultantRow[]>`
-        SELECT * FROM fn_staff_add_social_media_consultant(
+        SELECT * FROM fn_staff_add_consultant(
           ${staffUserId}::uuid,
           ${input.name}::text,
+          ${input.consultantType}::text,
           ${input.startsOn}::date,
           ${endsOn}::date,
           ${input.equityPercent}::numeric,

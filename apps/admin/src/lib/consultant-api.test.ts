@@ -24,6 +24,7 @@ const BASE = 'api/admin/support/consultants';
 const consultant: Consultant = {
   id: ID,
   name: 'Jordan Lee',
+  consultantType: 'social_media',
   startsOn: '2026-09-20',
   endsOn: null,
   equityPercent: 5,
@@ -35,6 +36,7 @@ const consultant: Consultant = {
 const equity: ConsultantEquity = {
   consultantId: ID,
   consultantName: 'Jordan Lee',
+  consultantType: 'social_media',
   contractStartsOn: '2026-09-20',
   contractEndsOn: null,
   equityPercent: 5,
@@ -91,6 +93,7 @@ describe('listConsultants', () => {
 describe('createConsultant', () => {
   const body = {
     name: 'Jordan Lee',
+    consultantType: 'social_media' as const,
     startsOn: '2026-09-20',
     equityPercent: 5,
     notes: 'YouTube + social',

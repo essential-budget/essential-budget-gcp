@@ -165,7 +165,7 @@ export interface AdminSupportRouteDeps {
   repository: (options: RepositoryOptions) => SupportRepository;
   /** The canned replies' store (C, R2): its own file, the same staff predicate. */
   macroRepository: (options: RepositoryOptions) => SupportMacroRepository;
-  /** Social Media consultant contracts and equity statements. */
+  /** Consultant contracts and equity statements. */
   consultantRepository: (options: RepositoryOptions) => ConsultantRepository;
   notifyDeps: (options: RepositoryOptions) => SupportNotifyDeps;
   /** The in-app notification of a public reply (A2, R3). */

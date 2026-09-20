@@ -20,8 +20,8 @@ import { uuidParam } from './support-route-helpers';
 import type { AdminSupportApp, AdminSupportEnv } from './admin-support.routes';
 
 /**
- * Social Media consultant routes, registered on the staff support router so
- * they inherit `requireAdminKey -> requireAuth -> requireStaff` and
+ * Consultant routes, registered on the staff support router so they
+ * inherit `requireAdminKey -> requireAuth -> requireStaff` and
  * `staffRouteList()` covers them the moment they exist.
  *
  *   | GET  /consultants                | 200 { consultants }              |
