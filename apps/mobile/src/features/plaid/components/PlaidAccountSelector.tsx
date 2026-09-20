@@ -15,6 +15,10 @@ import {
 } from 'ionicons/icons';
 import { IconButton } from '@/core/components/IconButton';
 import type { PlaidAccount } from '@my-eb-app/shared/schemas/plaid';
+import {
+  PLAID_ACCOUNT_LIMIT_MESSAGE,
+  PLAID_MAX_CONNECTED_ACCOUNTS,
+} from '@my-eb-app/shared';
 import './PlaidAccountSelector.scss';
 
 interface PlaidAccountSelectorProps {
@@ -26,20 +30,24 @@ interface PlaidAccountSelectorProps {
   /** Callback to connect another bank — renders a + icon next to the header */
   onAddBank?: () => void;
   addBankLoading?: boolean;
+  /** Hide/disable Connect another bank when the user is at the account cap. */
+  disableAddBank?: boolean;
 }
 
 /**
  * Account selector for choosing which Plaid accounts to sync.
- * Maximum 3 accounts can be selected (configurable).
+ * Maximum is the product connection cap unless the caller passes more
+ * (grandfathered connections already over the cap).
  */
 export function PlaidAccountSelector({
   accounts,
   selectedIds,
   onSelectionChange,
-  maxSelections = 3,
+  maxSelections = PLAID_MAX_CONNECTED_ACCOUNTS,
   disabled = false,
   onAddBank,
   addBankLoading = false,
+  disableAddBank = false,
 }: PlaidAccountSelectorProps) {
   const handleToggle = useCallback(
     (accountId: string) => {
@@ -92,9 +100,14 @@ export function PlaidAccountSelector({
         {onAddBank && (
           <IconButton
             ionIcon={addOutline}
-            ariaLabel="Connect another bank"
+            ariaLabel={
+              disableAddBank
+                ? PLAID_ACCOUNT_LIMIT_MESSAGE
+                : 'Connect another bank'
+            }
+            title={disableAddBank ? PLAID_ACCOUNT_LIMIT_MESSAGE : undefined}
             onClick={onAddBank}
-            disabled={addBankLoading}
+            disabled={addBankLoading || disableAddBank}
             style={{ color: 'var(--ion-color-primary)', marginRight: '1rem' }}
           />
         )}

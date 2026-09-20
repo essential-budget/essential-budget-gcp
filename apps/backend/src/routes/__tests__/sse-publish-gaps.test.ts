@@ -331,6 +331,9 @@ const createItem = mock<(...args: unknown[]) => Promise<unknown>>(
 const createAccounts = mock<(...args: unknown[]) => Promise<unknown[]>>(
   async () => [PLAID_ACCOUNT_ROW],
 );
+const countAccountsByUserId = mock<(pgUserId: string) => Promise<number>>(
+  async () => 0,
+);
 
 mock.module('../../repositories/plaid.repository', () => ({
   ...realPlaidRepoModule,
@@ -351,6 +354,7 @@ mock.module('../../repositories/plaid.repository', () => ({
           upsertInstitution,
           createItem,
           createAccounts,
+          countAccountsByUserId,
         } as unknown as ReturnType<
           typeof realPlaidRepoModule.createPlaidRepository
         >)
@@ -595,6 +599,7 @@ function publishedEvents(): Array<Record<string, unknown>> {
 beforeEach(() => {
   redisPublish.mockClear();
   getAccountById.mockImplementation(async () => PLAID_ACCOUNT_ROW);
+  countAccountsByUserId.mockImplementation(async () => 0);
   themeIsRevoked.mockImplementation(async () => false);
   themeRevoke.mockImplementation(async () => true);
   iconSetIsRevoked.mockImplementation(async () => false);

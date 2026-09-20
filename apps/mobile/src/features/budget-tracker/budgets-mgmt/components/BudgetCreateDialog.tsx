@@ -37,6 +37,9 @@ import {
   DateUtils,
   DEFAULT_RECEIPTS_FIRST_BUDGET_NAME,
   RECEIPT_QUOTA_FREE_LIFETIME,
+  PLAID_MAX_CONNECTED_ACCOUNTS,
+  atPlaidAccountLimit,
+  countConnectedPlaidAccounts,
 } from '@my-eb-app/shared';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { receiptApiService } from '@/features/receipts/services/ReceiptApiService';
@@ -889,9 +892,15 @@ export const BudgetCreateDialog: React.FC<BudgetCreateDialogProps> = ({
                           accounts={activePlaidAccounts}
                           selectedIds={selectedPlaidAccountIds}
                           onSelectionChange={setSelectedPlaidAccountIds}
-                          maxSelections={5}
+                          maxSelections={Math.max(
+                            PLAID_MAX_CONNECTED_ACCOUNTS,
+                            activePlaidAccounts.length,
+                          )}
                           onAddBank={openLink}
                           addBankLoading={plaidLinkLoading}
+                          disableAddBank={atPlaidAccountLimit(
+                            countConnectedPlaidAccounts(plaidItems),
+                          )}
                         />
                       </>
                     ) : (

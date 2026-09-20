@@ -39,7 +39,7 @@ describe('AppLayout (the guarded module frame)', () => {
     expect(
       screen.getByRole('button', { name: 'Toggle Sidebar' }),
     ).toBeInTheDocument();
-    for (const name of ['Support', 'Insights', 'Health']) {
+    for (const name of ['Support', 'Consultants', 'Insights', 'Health']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
     expect(screen.getByRole('link', { name: 'Health' })).toHaveAttribute(

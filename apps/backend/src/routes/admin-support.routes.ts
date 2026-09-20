@@ -33,6 +33,11 @@ import {
   type StaffMessageResult,
   type SupportRepository,
 } from '../repositories/support.repository';
+import {
+  createConsultantRepository,
+  type ConsultantRepository,
+} from '../repositories/consultant.repository';
+import { registerConsultantRoutes } from './admin-consultants.routes';
 import { loadAttachment } from '../services/support-attachment.service';
 import {
   createSupportNotifyDeps,
@@ -73,6 +78,9 @@ import { attachmentResponse, uuidParam } from './support-route-helpers';
  *   | POST  /macros                       | 201 { macro }                                        |
  *   | PATCH /macros/:id                   | 200 { macro }                                        |
  *   | DELETE /macros/:id                  | 204 no content                                       |
+ *   | GET   /consultants                  | 200 { consultants }                                  |
+ *   | POST  /consultants                  | 201 { consultant }                                   |
+ *   | GET   /consultants/:id/equity       | 200 { equity } ?from=&to=                             |
  *
  * THE FOUR MACRO ROUTES (support desk C, R2, R3; migration 149) are
  * registered here, on `adminSupportApp`, and not on a router of their own,
@@ -157,6 +165,8 @@ export interface AdminSupportRouteDeps {
   repository: (options: RepositoryOptions) => SupportRepository;
   /** The canned replies' store (C, R2): its own file, the same staff predicate. */
   macroRepository: (options: RepositoryOptions) => SupportMacroRepository;
+  /** Social Media consultant contracts and equity statements. */
+  consultantRepository: (options: RepositoryOptions) => ConsultantRepository;
   notifyDeps: (options: RepositoryOptions) => SupportNotifyDeps;
   /** The in-app notification of a public reply (A2, R3). */
   notifications: (options: RepositoryOptions) => NotificationRepository;
@@ -177,6 +187,7 @@ export const SUPPORT_REPLY_NOTIFICATION_FAILED =
 export const REAL_ADMIN_SUPPORT_ROUTE_DEPS: AdminSupportRouteDeps = {
   repository: (options) => createSupportRepository(options),
   macroRepository: (options) => createSupportMacroRepository(options),
+  consultantRepository: (options) => createConsultantRepository(options),
   notifyDeps: (options) => createSupportNotifyDeps(options),
   notifications: (options) => createNotificationRepository(options),
   loadAttachment: (gcsPath) => loadAttachment(gcsPath),
@@ -226,7 +237,10 @@ async function notifyOwnerInApp(
  * be the staff flag going away between `requireStaff` and the INSERT, and
  * the warn line should say so rather than omit the field.
  */
-type ZeroRowTarget = { ticketId: string } | { macroId: string | null };
+type ZeroRowTarget =
+  | { ticketId: string }
+  | { macroId: string | null }
+  | { consultantId: string | null };
 
 /**
  * A staff write that affected no row: the row is gone or the caller's flag
@@ -247,13 +261,19 @@ function staffWriteZeroRows(
     path: c.req.path,
     correlationId: getCorrelationId(c),
   });
-  return notFound(c, 'ticketId' in target ? 'Ticket' : 'Macro');
+  const what =
+    'ticketId' in target
+      ? 'Ticket'
+      : 'macroId' in target
+        ? 'Macro'
+        : 'Consultant';
+  return notFound(c, what);
 }
 
 /**
- * Registers the eleven handlers on `app` (the seven of A1 plus C's four
- * macro routes). The real router below passes the real collaborators; the
- * unit test passes fakes behind a stub chain.
+ * Registers the staff handlers on `app` (the seven of A1, C's four macro
+ * routes, and the three consultant routes). The real router below passes
+ * the real collaborators; the unit test passes fakes behind a stub chain.
  */
 export function registerAdminSupportRoutes(
   app: AdminSupportApp,
@@ -430,6 +450,10 @@ export function registerAdminSupportRoutes(
     const bytes = await refusing(c, () => deps.loadAttachment(found.gcsPath));
     return attachmentResponse(c, bytes, found.attachment.mime);
   });
+
+  registerConsultantRoutes(app, deps, (c, consultantId) =>
+    staffWriteZeroRows(c, deps, { consultantId }),
+  );
 }
 
 export const adminSupportApp: AdminSupportApp = new Hono<AdminSupportEnv>();

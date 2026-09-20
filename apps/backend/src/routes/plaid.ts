@@ -13,6 +13,10 @@ import { jsonValidator } from '../utils/validation-helpers';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { ExchangeTokenRequestSchema } from '@my-eb-app/shared/schemas';
+import {
+  atPlaidAccountLimit,
+  wouldExceedPlaidAccountLimit,
+} from '@my-eb-app/shared';
 import { PlaidService, PlaidApiError } from '../services/PlaidService';
 import { createPlaidRepository } from '../repositories/plaid.repository';
 import { transaction } from '../db/config';
@@ -27,6 +31,7 @@ import {
   publishPlaidEvent,
   createPlaidItemUpdatedEvent,
 } from '../services/PlaidEventPublisher';
+import { plaidAccountLimitException } from '../utils/plaid-account-limit';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import syncRoutes from './plaid-sync.routes';
 import manageRoutes from './plaid-manage.routes';
@@ -66,6 +71,12 @@ app.post(
   async (c) => {
     const pgUserId = c.get('pgUserId')!;
     const { transactionMonths } = c.req.valid('json');
+
+    const plaidRepo = createPlaidRepository();
+    const existingCount = await plaidRepo.countAccountsByUserId(pgUserId);
+    if (atPlaidAccountLimit(existingCount)) {
+      throw plaidAccountLimitException();
+    }
 
     // Convert months to days (approximate: 30 days per month)
     const daysRequested = transactionMonths * 30;
@@ -124,6 +135,21 @@ app.post(
 
       // 3. Fetch accounts from Plaid (Plaid API call - outside transaction)
       const plaidAccounts = await plaidService.getAccounts(accessToken);
+
+      const plaidRepoForCount = createPlaidRepository();
+      const existingCount =
+        await plaidRepoForCount.countAccountsByUserId(pgUserId);
+      if (wouldExceedPlaidAccountLimit(existingCount, plaidAccounts.length)) {
+        try {
+          await plaidService.removeItem(accessToken);
+        } catch (removeError) {
+          console.error(
+            '[Plaid] Failed to remove over-cap Item after token exchange',
+            removeError,
+          );
+        }
+        throw plaidAccountLimitException();
+      }
 
       // 4. Store item, accounts, and institution metadata in database atomically
       const { item, accounts } = await transaction(async (txClient) => {

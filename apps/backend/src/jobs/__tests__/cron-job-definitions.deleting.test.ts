@@ -142,23 +142,32 @@ describe('transaction-hashes', () => {
 });
 
 describe('ai-metadata', () => {
-  it('deletes ai_usage rows older than 30 days and nothing newer', async () => {
-    const { sql, calls } = createFakeSql([[{ id: 'a1' }, { id: 'a2' }]]);
+  it('snapshots unit economics then deletes ai_usage rows older than 30 days', async () => {
+    const { sql, calls } = createFakeSql([
+      [{ ai_months_upserted: 4, plaid_accounts_upserted: 2 }],
+      [{ id: 'a1' }, { id: 'a2' }],
+    ]);
 
     const result = await runAiMetadata({ sql, now: fixedNow() });
 
-    const query = onlyQuery(calls);
-    expect(query.text).toContain('DELETE FROM ai_usage');
-    expect(query.text).toContain('WHERE created_at < ?');
-    expect(query.values).toEqual([THIRTY_DAYS_BEFORE_FIXED_NOW]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].text).toContain('fn_snapshot_unit_economics()');
+    expect(calls[1].text).toContain('DELETE FROM ai_usage');
+    expect(calls[1].text).toContain('WHERE created_at < ?');
+    expect(calls[1].values).toEqual([THIRTY_DAYS_BEFORE_FIXED_NOW]);
     expect(result).toEqual({
       recordsDeleted: 2,
       cutoffDate: THIRTY_DAYS_BEFORE_FIXED_NOW.toISOString(),
+      aiMonthsUpserted: 4,
+      plaidAccountsUpserted: 2,
     });
   });
 
   it('counts the returned rows, so the log cannot report a deletion that did not happen', async () => {
-    const { sql } = createFakeSql([[]]);
+    const { sql } = createFakeSql([
+      [{ ai_months_upserted: 0, plaid_accounts_upserted: 0 }],
+      [],
+    ]);
 
     const result = await runAiMetadata({ sql, now: fixedNow() });
 
@@ -167,7 +176,10 @@ describe('ai-metadata', () => {
 
   it('does not mutate the clock it was handed', async () => {
     const shared = new Date(FIXED_NOW);
-    const { sql } = createFakeSql([[]]);
+    const { sql } = createFakeSql([
+      [{ ai_months_upserted: 0, plaid_accounts_upserted: 0 }],
+      [],
+    ]);
 
     await runAiMetadata({ sql, now: () => shared });
 

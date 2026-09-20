@@ -37,6 +37,16 @@ vi.mock('@/services/api/fetchWithAuth', () => ({
   fetchWithAuth: (...args: unknown[]) => mockFetch(...args),
 }));
 
+const presentError = vi.fn();
+vi.mock('@/core/hooks/useAppToast', () => ({
+  useAppToast: () => ({
+    presentError,
+    presentSuccess: vi.fn(),
+    presentWarning: vi.fn(),
+    presentInfo: vi.fn(),
+  }),
+}));
+
 // Mock react-plaid-link
 vi.mock('react-plaid-link', () => ({
   usePlaidLink: vi.fn(() => ({
@@ -205,6 +215,34 @@ describe('usePlaidLink', () => {
       });
 
       expect(result.current.error?.message).toBe('Server error occurred');
+    });
+
+    it('toasts the account-cap message from a 409 JSON envelope', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        json: () =>
+          Promise.resolve({
+            error:
+              'You can connect up to 2 bank accounts. Disconnect one to add another.',
+            code: 'PLAID_ACCOUNT_LIMIT',
+            message:
+              'You can connect up to 2 bank accounts. Disconnect one to add another.',
+          }),
+      });
+
+      const { result } = renderHook(() => usePlaidLink());
+
+      await act(async () => {
+        await result.current.openLink();
+      });
+
+      expect(result.current.error?.message).toContain(
+        'You can connect up to 2 bank accounts',
+      );
+      expect(presentError).toHaveBeenCalledWith(
+        expect.stringContaining('You can connect up to 2 bank accounts'),
+      );
     });
 
     it('should reset error with resetError', async () => {

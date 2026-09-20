@@ -54,6 +54,8 @@ import {
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { Hono } from 'hono';
 import type {
+  Consultant,
+  ConsultantEquity,
   CreateMacro,
   Macro,
   PatchMacro,
@@ -83,6 +85,7 @@ import {
   type NotificationRepository,
 } from '../../repositories/notification.repository';
 import { SupportMacroRepository } from '../../repositories/support-macro.repository';
+import { ConsultantRepository } from '../../repositories/consultant.repository';
 import {
   SupportRepository,
   SupportRepositoryError,
@@ -129,10 +132,11 @@ const KEY = 'unit-test-admin-key';
 const savedEnv = process.env.ADMIN_API_KEY;
 
 /**
- * The eleven routes the staff router carries, once each (a validator adds a
- * registry entry): the seven of spec §7 and support desk C's four macro
- * routes, which are registered on this same router so the three-link chain
- * and `staffRouteList()` cover them without a second mount (C, R3).
+ * The fourteen routes the staff router carries, once each (a validator adds a
+ * registry entry): the seven of spec §7, support desk C's four macro
+ * routes, and the three consultant routes, which are registered on this
+ * same router so the three-link chain and `staffRouteList()` cover them
+ * without a second mount.
  */
 const ALL_ROUTES = [
   'GET /tickets',
@@ -146,6 +150,9 @@ const ALL_ROUTES = [
   'POST /macros',
   'PATCH /macros/:id',
   'DELETE /macros/:id',
+  'GET /consultants',
+  'POST /consultants',
+  'GET /consultants/:id/equity',
 ];
 
 describe('adminSupportApp (the real staff router)', () => {
@@ -168,7 +175,7 @@ describe('adminSupportApp (the real staff router)', () => {
     ]);
   });
 
-  it("registers exactly the eleven routes (spec §7 plus C's macros) after the chain", () => {
+  it("registers exactly the fourteen routes (spec §7, C's macros, consultants) after the chain", () => {
     const concrete = adminSupportApp.routes
       .filter((route) => route.method !== 'ALL')
       .map((route) => `${route.method} ${route.path}`);
@@ -226,6 +233,9 @@ describe('adminSupportApp (the real staff router)', () => {
     expect(
       REAL_ADMIN_SUPPORT_ROUTE_DEPS.macroRepository(options),
     ).toBeInstanceOf(SupportMacroRepository);
+    expect(
+      REAL_ADMIN_SUPPORT_ROUTE_DEPS.consultantRepository(options),
+    ).toBeInstanceOf(ConsultantRepository);
     expect(
       Object.keys(REAL_ADMIN_SUPPORT_ROUTE_DEPS.notifyDeps(options)).sort(),
     ).toEqual(['sendEmail', 'teamEmail', 'recordEvent', 'log'].sort());
@@ -501,6 +511,15 @@ function fakeMacroRepository() {
 }
 type FakeMacroRepository = ReturnType<typeof fakeMacroRepository>;
 
+function fakeConsultantRepository() {
+  return {
+    list: mock(async (): Promise<Consultant[]> => []),
+    create: mock(async (): Promise<Consultant | null> => null),
+    equity: mock(async (): Promise<ConsultantEquity | null> => null),
+  };
+}
+type FakeConsultantRepository = ReturnType<typeof fakeConsultantRepository>;
+
 interface Outbox {
   sent: EmailMessage[];
   events: Array<{
@@ -557,6 +576,7 @@ interface Harness {
   app: Hono<AdminSupportEnv>;
   repo: FakeRepository;
   macros: FakeMacroRepository;
+  consultants: FakeConsultantRepository;
   outbox: Outbox;
   notifications: FakeNotifications;
   warns: Array<{ message: string; meta?: Record<string, unknown> }>;
@@ -567,6 +587,7 @@ interface Harness {
 function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
   const repo = fakeRepository();
   const macros = fakeMacroRepository();
+  const consultants = fakeConsultantRepository();
   const outbox: Outbox = { sent: [], events: [] };
   const notifications = fakeNotifications();
   const warns: Harness['warns'] = [];
@@ -575,6 +596,7 @@ function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
     app: new Hono<AdminSupportEnv>(),
     repo,
     macros,
+    consultants,
     outbox,
     notifications,
     warns,
@@ -584,6 +606,7 @@ function harness(overrides: Partial<AdminSupportRouteDeps> = {}): Harness {
   const deps: AdminSupportRouteDeps = {
     repository: () => repo as unknown as SupportRepository,
     macroRepository: () => macros as unknown as SupportMacroRepository,
+    consultantRepository: () => consultants as unknown as ConsultantRepository,
     notifyDeps: () => {
       h.notifyFactoryCalls++;
       return fakeNotifyDeps(outbox);

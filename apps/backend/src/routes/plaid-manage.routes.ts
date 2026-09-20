@@ -21,7 +21,7 @@ import {
   RefreshLinkTokenRequestSchema,
 } from '@my-eb-app/shared/schemas';
 import { jsonValidator } from '../utils/validation-helpers';
-import { isValidUuid } from '@my-eb-app/shared';
+import { isValidUuid, takeAccountsUnderCap } from '@my-eb-app/shared';
 import {
   PlaidService,
   PlaidApiError,
@@ -458,6 +458,21 @@ app.post(
           (a) => !isSupportedSubtype(a),
         );
 
+        const totalConnected = await plaidRepo.countAccountsByUserId(pgUserId);
+        const remainingAfterDelete = Math.max(
+          0,
+          totalConnected - accountsToDelete.length,
+        );
+        const accountsToInsert = takeAccountsUnderCap(
+          remainingAfterDelete,
+          newPlaidAccounts,
+        );
+        if (accountsToInsert.length < newPlaidAccounts.length) {
+          console.log(
+            `[Plaid] verify-update skipped ${newPlaidAccounts.length - accountsToInsert.length} account(s) over the connected-account cap for item ${itemId}`,
+          );
+        }
+
         if (unsupportedNewAccounts.length > 0) {
           console.log(
             `[Plaid] verify-update filtered ${unsupportedNewAccounts.length} unsupported-subtype account(s) for item ${itemId}`,
@@ -489,11 +504,11 @@ app.post(
             );
 
             let added = 0;
-            if (newPlaidAccounts.length > 0) {
+            if (accountsToInsert.length > 0) {
               const inserted = await txPlaidRepo.createAccounts(
                 pgUserId,
                 itemId,
-                newPlaidAccounts.map((a) => ({
+                accountsToInsert.map((a) => ({
                   accountId: a.accountId,
                   name: a.name,
                   officialName: a.officialName,

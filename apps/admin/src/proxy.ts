@@ -17,5 +17,10 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   // Constants only: Next reads the matcher at build time.
-  matcher: ['/support/:path*', '/insights/:path*', '/health/:path*'],
+  matcher: [
+    '/support/:path*',
+    '/consultants/:path*',
+    '/insights/:path*',
+    '/health/:path*',
+  ],
 };

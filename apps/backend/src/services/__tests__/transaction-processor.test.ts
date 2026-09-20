@@ -11,6 +11,13 @@ import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test';
 // Type-only: erased at runtime, so it does not disturb the mock ordering below.
 import type { SubscriptionWriteGuard } from '../../repositories/subscription.repository';
 
+process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
+process.env.PADDLE_CREDITS_100_PRICE_ID ||= 'pri_100';
+process.env.PADDLE_CREDITS_250_PRICE_ID ||= 'pri_250';
+process.env.PADDLE_CREDITS_500_PRICE_ID ||= 'pri_500';
+process.env.PADDLE_CREDITS_1000_PRICE_ID ||= 'pri_1000';
+process.env.PADDLE_AI_CREDITS_PRICE_ID ||= 'pri_ai_500';
+
 // Mock the dependencies
 const mockCreditsService = {
   processPurchase: mock(() => Promise.resolve()),
@@ -33,6 +40,8 @@ const mockSubscriptionRepo = {
       Promise.resolve({ id: 'sub-row-1', status: 'active', tier: 'premium' }),
   ),
 };
+
+const mockRecordCompletedSubscriptionPayment = mock(() => Promise.resolve());
 
 // bun's mock.module is process-global with no unmock, and file PRELOADING can
 // race test execution (D-034/D-035): a naked replacement here rewires the
@@ -86,6 +95,22 @@ mock.module('../../repositories/subscription.repository', () => ({
       : realSubscriptionRepoModule.createSubscriptionRepository(...args),
 }));
 
+const realLedgerModule = {
+  ...(await import('../subscription-payment-ledger')),
+};
+
+mock.module('../subscription-payment-ledger', () => ({
+  ...realLedgerModule,
+  recordCompletedSubscriptionPayment: (
+    ...args: Parameters<
+      typeof realLedgerModule.recordCompletedSubscriptionPayment
+    >
+  ) =>
+    processorMocksActive
+      ? mockRecordCompletedSubscriptionPayment()
+      : realLedgerModule.recordCompletedSubscriptionPayment(...args),
+}));
+
 // Import after mocks are set up
 import {
   processTransactionCompleted,
@@ -102,6 +127,7 @@ describe('Transaction Processor Service', () => {
     mockSubscriptionRepo.upsert.mockImplementation(() =>
       Promise.resolve({ id: 'sub-row-1', status: 'active', tier: 'premium' }),
     );
+    mockRecordCompletedSubscriptionPayment.mockClear();
   });
 
   afterEach(() => {
@@ -285,6 +311,7 @@ describe('Transaction Processor Service', () => {
         });
 
         expect(result.type).toBe('subscription');
+        expect(mockRecordCompletedSubscriptionPayment).toHaveBeenCalledTimes(1);
         expect(mockSubscriptionRepo.upsert).toHaveBeenCalledTimes(1);
         expect(mockSubscriptionRepo.upsert).toHaveBeenCalledWith(
           expect.objectContaining({

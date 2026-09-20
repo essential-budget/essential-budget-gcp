@@ -16,6 +16,7 @@ export type FinancialEventType =
   | 'subscription_canceled'
   | 'subscription_payment_success'
   | 'subscription_payment_failed'
+  | 'subscription_payment_refund'
   | 'credits_purchased'
   | 'credits_expired'
   | 'credits_revoked_refund'
@@ -60,6 +61,17 @@ export interface AuditLogEntry {
 
 export interface FinancialAuditRepository {
   log(params: AuditLogParams): Promise<string>; // Returns audit log ID
+  /**
+   * Same write as `log`, but a replay of the same Paddle payment or refund
+   * is a no-op. Returns the new row id, or null when the unique index
+   * already held this event.
+   */
+  logOnce(params: AuditLogParams): Promise<string | null>;
+  recordSubscriptionOrigin(
+    pgUserId: string,
+    originatedOn: Date,
+    paddleSubscriptionId: string | null,
+  ): Promise<void>;
   findByUserId(userId: string, limit?: number): Promise<AuditLogEntry[]>;
   findByTransactionId(transactionId: string): Promise<AuditLogEntry[]>;
 }
@@ -116,6 +128,90 @@ export function createFinancialAuditRepository(
         RETURNING id
       `;
       return row.id;
+    },
+
+    async logOnce(params: AuditLogParams): Promise<string | null> {
+      if (
+        params.eventType !== 'subscription_payment_success' &&
+        params.eventType !== 'subscription_payment_refund'
+      ) {
+        throw new Error(
+          `logOnce only accepts subscription payment events, got ${params.eventType}`,
+        );
+      }
+
+      const values = {
+        userId: params.userId,
+        userEmail: params.userEmail,
+        eventType: params.eventType,
+        amount: params.amount ?? 0,
+        currency: params.currency ?? 'USD',
+        paddleTransactionId: params.paddleTransactionId ?? null,
+        paddleSubscriptionId: params.paddleSubscriptionId ?? null,
+        creditPackId: params.creditPackId ?? null,
+        eventData: JSON.stringify(params.eventData),
+        ipAddress: params.ipAddress ?? null,
+        userAgent: params.userAgent ?? null,
+      };
+
+      // Partial unique indexes on paddle_transaction_id per event type.
+      // Inference requires the ON CONFLICT predicate to match the index.
+      const rows =
+        params.eventType === 'subscription_payment_success'
+          ? await client`
+              INSERT INTO financial_audit_log (
+                user_id, user_email, event_type, amount, currency,
+                paddle_transaction_id, paddle_subscription_id, credit_pack_id,
+                event_data, ip_address, user_agent
+              ) VALUES (
+                ${values.userId}, ${values.userEmail}, ${values.eventType},
+                ${values.amount}, ${values.currency},
+                ${values.paddleTransactionId}, ${values.paddleSubscriptionId},
+                ${values.creditPackId}, ${values.eventData}::jsonb,
+                ${values.ipAddress}, ${values.userAgent}
+              )
+              ON CONFLICT (paddle_transaction_id)
+                WHERE event_type = 'subscription_payment_success'
+                  AND paddle_transaction_id IS NOT NULL
+              DO NOTHING
+              RETURNING id
+            `
+          : await client`
+              INSERT INTO financial_audit_log (
+                user_id, user_email, event_type, amount, currency,
+                paddle_transaction_id, paddle_subscription_id, credit_pack_id,
+                event_data, ip_address, user_agent
+              ) VALUES (
+                ${values.userId}, ${values.userEmail}, ${values.eventType},
+                ${values.amount}, ${values.currency},
+                ${values.paddleTransactionId}, ${values.paddleSubscriptionId},
+                ${values.creditPackId}, ${values.eventData}::jsonb,
+                ${values.ipAddress}, ${values.userAgent}
+              )
+              ON CONFLICT (paddle_transaction_id)
+                WHERE event_type = 'subscription_payment_refund'
+                  AND paddle_transaction_id IS NOT NULL
+              DO NOTHING
+              RETURNING id
+            `;
+      return (rows[0]?.id as string | undefined) ?? null;
+    },
+
+    async recordSubscriptionOrigin(
+      pgUserId: string,
+      originatedOn: Date,
+      paddleSubscriptionId: string | null,
+    ): Promise<void> {
+      const originatedOnDate = originatedOn.toISOString().slice(0, 10);
+      // row-security-ignore: Premium origin is keyed by the paying user's
+      // pgUserId; ON CONFLICT DO NOTHING keeps the first successful charge.
+      await client`
+        SELECT fn_record_subscription_origin(
+          ${pgUserId}::uuid,
+          ${originatedOnDate}::date,
+          ${paddleSubscriptionId}
+        )
+      `;
     },
 
     /**

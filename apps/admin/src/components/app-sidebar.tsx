@@ -17,6 +17,7 @@ import {
 
 export const MODULES: ReadonlyArray<{ title: string; href: Route }> = [
   { title: 'Support', href: '/support' },
+  { title: 'Consultants', href: '/consultants' },
   { title: 'Insights', href: '/insights' },
   { title: 'Health', href: '/health' },
 ];

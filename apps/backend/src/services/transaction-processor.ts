@@ -18,6 +18,7 @@ import { createCreditsService } from './credits.service';
 import { createAiCreditsService } from './ai-credits.service';
 import { createSubscriptionRepository } from '../repositories/subscription.repository';
 import { AI_CREDITS_PACK_CREDITS } from '@my-eb-app/shared';
+import { recordCompletedSubscriptionPayment } from './subscription-payment-ledger';
 
 // ============================================================================
 // TYPES
@@ -51,6 +52,7 @@ export interface PaddleTransaction {
   }>;
   details?: {
     totals?: {
+      subtotal?: string;
       total?: string;
     };
   };
@@ -154,6 +156,14 @@ export async function processTransactionCompleted(
     // SUBSCRIPTION PAYMENT
     // ==========================================
     const subscriptionRepo = createSubscriptionRepository();
+
+    await recordCompletedSubscriptionPayment({
+      pgUserId,
+      userEmail,
+      transaction,
+      ipAddress,
+      userAgent,
+    });
 
     const recorded = await subscriptionRepo.upsert(
       {

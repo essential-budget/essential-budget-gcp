@@ -28,26 +28,29 @@ describe('AppSidebar', () => {
     route.pathname = '/health';
   });
 
-  it('links to the three modules', () => {
+  it('links to the four modules', () => {
     renderSidebar('/health');
     expect(screen.getByText('EB Admin')).toBeInTheDocument();
     expect(screen.getByText('Modules')).toBeInTheDocument();
     const links = screen.getAllByRole('link');
     expect(links.map((a) => a.textContent)).toEqual([
       'Support',
+      'Consultants',
       'Insights',
       'Health',
     ]);
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/support',
+      '/consultants',
       '/insights',
       '/health',
     ]);
-    expect(MODULES).toHaveLength(3);
+    expect(MODULES).toHaveLength(4);
   });
 
   it.each([
     ['/support', 'Support'],
+    ['/consultants', 'Consultants'],
     ['/insights', 'Insights'],
     ['/health', 'Health'],
     ['/support/tickets/42', 'Support'],

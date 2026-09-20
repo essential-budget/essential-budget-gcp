@@ -224,6 +224,13 @@ export const runAiMetadata = async (
 ): Promise<JobResult> => {
   const thirtyDaysAgo = daysBefore(deps.now(), 30);
 
+  // Persist monthly AI cost (no prompts) and current Plaid occupancy
+  // before the request-level ai_usage rows are deleted.
+  // row-security-ignore: Cron job - system snapshot, protected by CRON_AUTH_TOKEN middleware
+  const snapshot = await deps.sql<
+    Array<{ ai_months_upserted: number; plaid_accounts_upserted: number }>
+  >`SELECT * FROM fn_snapshot_unit_economics()`;
+
   // row-security-ignore: Cron job - system cleanup operation, protected by CRON_AUTH_TOKEN middleware
   const result = await deps.sql<Array<{ id: string }>>`
       DELETE FROM ai_usage
@@ -234,6 +241,8 @@ export const runAiMetadata = async (
   return {
     recordsDeleted: result.length,
     cutoffDate: thirtyDaysAgo.toISOString(),
+    aiMonthsUpserted: snapshot[0]?.ai_months_upserted ?? 0,
+    plaidAccountsUpserted: snapshot[0]?.plaid_accounts_upserted ?? 0,
   };
 };
 

@@ -1,0 +1,128 @@
+import { z } from 'zod';
+
+/**
+ * Staff-only shapes for `/api/admin/support/consultants` (Social Media
+ * consultant contracts and the equity statement the operator can export).
+ *
+ * Wire names are camelCase; the backend repository maps the snake_case
+ * `social_media_consultants` row and `admin_consultant_equity` columns.
+ * Money on the wire is integer cents. `equityPercent` is percent of profit
+ * (5 = 5%). Dates are calendar `YYYY-MM-DD`.
+ *
+ * One person over time is several rows: a later higher percent is a new
+ * row with a new `startsOn`. The add function closes any open contract for
+ * the same name on the date before the new start so the books do not
+ * overlap.
+ */
+
+/** Longest consultant name, in characters. */
+export const CONSULTANT_NAME_MAX = 120;
+
+/** Longest notes field, in characters. */
+export const CONSULTANT_NOTES_MAX = 2000;
+
+/** A calendar date as `YYYY-MM-DD`. */
+export const IsoDateSchema = z.iso.date();
+
+export type IsoDate = z.infer<typeof IsoDateSchema>;
+
+const consultantName = z.string().trim().min(1).max(CONSULTANT_NAME_MAX);
+const consultantNotes = z.string().trim().max(CONSULTANT_NOTES_MAX);
+const equityPercent = z.number().min(0).max(100);
+
+/** One `social_media_consultants` row as the staff API returns it. */
+export const ConsultantSchema = z.object({
+  id: z.uuid(),
+  name: consultantName,
+  startsOn: IsoDateSchema,
+  endsOn: IsoDateSchema.nullable(),
+  equityPercent,
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type Consultant = z.infer<typeof ConsultantSchema>;
+
+/**
+ * `POST /api/admin/support/consultants` body. `endsOn` omitted or null is an
+ * open contract. Strict: ids and timestamps are the server's.
+ */
+export const CreateConsultantSchema = z
+  .strictObject({
+    name: consultantName,
+    startsOn: IsoDateSchema,
+    endsOn: IsoDateSchema.nullable().optional(),
+    equityPercent,
+    notes: consultantNotes.nullable().optional(),
+  })
+  .refine((body) => !body.endsOn || body.endsOn >= body.startsOn, {
+    message: 'endsOn must be on or after startsOn',
+    path: ['endsOn'],
+  });
+
+export type CreateConsultant = z.infer<typeof CreateConsultantSchema>;
+
+/** `GET /api/admin/support/consultants` response. */
+export const ConsultantListSchema = z.object({
+  consultants: z.array(ConsultantSchema),
+});
+
+export type ConsultantList = z.infer<typeof ConsultantListSchema>;
+
+/** `POST /api/admin/support/consultants` response. */
+export const ConsultantResponseSchema = z.object({
+  consultant: ConsultantSchema,
+});
+
+export type ConsultantResponse = z.infer<typeof ConsultantResponseSchema>;
+
+/**
+ * `GET /api/admin/support/consultants/:id/equity` query. The contract window
+ * decides who is in the book; this range decides which money of that book
+ * to include.
+ */
+export const ConsultantEquityQuerySchema = z
+  .strictObject({
+    from: IsoDateSchema,
+    to: IsoDateSchema,
+  })
+  .refine((query) => query.from <= query.to, {
+    message: 'from must be on or before to',
+    path: ['to'],
+  });
+
+export type ConsultantEquityQuery = z.infer<typeof ConsultantEquityQuerySchema>;
+
+const cents = z.number().int();
+
+/** One equity statement row (`admin_consultant_equity`). */
+export const ConsultantEquitySchema = z.object({
+  consultantId: z.uuid(),
+  consultantName: consultantName,
+  contractStartsOn: IsoDateSchema,
+  contractEndsOn: IsoDateSchema.nullable(),
+  equityPercent,
+  rangeFrom: IsoDateSchema,
+  rangeTo: IsoDateSchema,
+  bookSubscriptions: z.number().int().nonnegative(),
+  revenueCents: cents,
+  aiCostCents: cents,
+  plaidCostCents: cents,
+  paddleFeeCents: cents,
+  hostingCostCents: cents,
+  totalCostCents: cents,
+  profitCents: cents,
+  equityOwedCents: cents,
+});
+
+export type ConsultantEquity = z.infer<typeof ConsultantEquitySchema>;
+
+/** `GET /api/admin/support/consultants/:id/equity` response. */
+export const ConsultantEquityResponseSchema = z.object({
+  equity: ConsultantEquitySchema,
+});
+
+export type ConsultantEquityResponse = z.infer<
+  typeof ConsultantEquityResponseSchema
+>;
