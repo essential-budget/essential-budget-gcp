@@ -109,7 +109,7 @@ test.describe('Billing page', () => {
     await waitForAppReady(authedPage);
 
     const warning = authedPage
-      .getByText(/Cancelling your subscription will disconnect/i)
+      .getByText(/Canceling your subscription will disconnect/i)
       .first();
     await expect(warning).toBeVisible({ timeout: 15000 });
 
@@ -179,7 +179,7 @@ test.describe('Billing page', () => {
       timeout: 15000,
     });
     await expect(
-      authedPage.getByText(/Cancelling your subscription will disconnect/i),
+      authedPage.getByText(/Canceling your subscription will disconnect/i),
     ).toHaveCount(0);
   });
 });

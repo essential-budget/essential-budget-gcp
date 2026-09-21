@@ -181,6 +181,16 @@ This rule applies only to `docs/user-documentation/`. Engineering docs, code com
 
 **Why:** the user-documentation tree is published to a static Astro site for end users. Em dashes are a tell of AI-written prose and we want the public-facing copy to read like a person wrote it.
 
+### 11. AMERICAN ENGLISH IN USER-FACING PROSE
+
+The product is hosted only in the United States. Write American English (en-US) in every string and page a user reads: `docs/user-documentation/`, in-app copy, and support replies. Do not write British English.
+
+Never use British checkbox language: **tick**, **ticked**, **untick**. Write **select**, **check**, or **clear**, matching the control. Copy UI labels verbatim from the app; those labels must themselves be American English.
+
+Other British forms to avoid: colour, organise, behaviour, labelled, cancelled, grey (the color), neighbouring, towards, summarise, acknowledgement, whilst, favourite, learnt.
+
+Engineering docs, code identifiers, and comments are unaffected, except that new user-visible strings in code follow this rule.
+
 ---
 
 ## QUICK REFERENCE
@@ -518,6 +528,11 @@ function createTestItem(
 - Run independent reads concurrently and gate only the restricted content
 - Deduplicate fallbacks and protect shared state from account-switch races
 - See **Prevent Page-Load Waterfalls** above
+
+22. British English in user-facing copy → **Wrong audience** (US-only product)
+
+- Write American English. Checkboxes are selected or checked, never ticked
+- See **American English in user-facing prose** above
 
 ---
 
