@@ -118,7 +118,7 @@ export async function processRecipePhoto(
 ): Promise<ProcessedRecipePhoto> {
   const sha256 = crypto.createHash('sha256').update(rawUpload).digest('hex');
 
-  let metadata: sharp.Metadata;
+  let metadata;
   try {
     metadata = await sharp(rawUpload).metadata();
   } catch (error) {
