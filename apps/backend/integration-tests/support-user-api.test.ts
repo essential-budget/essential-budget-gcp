@@ -23,11 +23,6 @@
  *     every team email is attempted after the commit, fails, and is recorded
  *     as an `email_sent` event with `ok: false` and the spec's key while the
  *     request still answers 201 (R14).
- *   - THE BETA GATE (support modal A2, R2, S8): a signed-in user without the
- *     `support` flag is `403 Feature not available` on the router (the row
- *     `requireAuth` created is refused by `requireBetaFeature`); with the
- *     flag, 200. The fixture grants the flag to its personas the way the
- *     operator SQL does.
  *
  * Runs under `bun run test:integration` (the distributed runner exports
  * `SUPPORT_TEAM_EMAIL` and `RECEIPT_STORAGE_DIR` to the backend instances;
@@ -57,15 +52,9 @@ import {
   createTestUser,
   type TestUser,
 } from './utils/test-auth';
-import { apiRequest, db, redis, TEST_BASE_URL } from './utils/test-helpers';
+import { apiRequest, redis, TEST_BASE_URL } from './utils/test-helpers';
 
 const RUN = randomUUID().slice(0, 8);
-/** The gate's refusal, rendered by the app's `onError` (A2 ground truth §2). */
-const FEATURE_NOT_AVAILABLE = {
-  error: 'Feature not available',
-  code: 'AUTH_ERROR',
-  message: 'Feature not available',
-};
 
 let userA: TestUser;
 let userB: TestUser;
@@ -224,29 +213,16 @@ beforeAll(async () => {
   userA = await createTestUser({ displayName: `Support A ${RUN}` });
   userB = await createTestUser({ displayName: `Support B ${RUN}` });
   userC = await createTestUser({ displayName: `Support C ${RUN}` });
-  // The first authenticated request creates the users row (requireAuth),
-  // and the beta gate then refuses it: a new account has no `support` flag
-  // (A2, R2). The profile read is the cheapest route for that.
+  // The first authenticated request creates the users row (requireAuth).
+  // The profile must be empty for a new account.
   for (const user of [userA, userB, userC]) {
-    const gated = await profile(user);
-    expect(gated.status).toBe(403);
-    expect(gated.data as ErrorBody).toEqual(FEATURE_NOT_AVAILABLE);
-  }
-  pgUserA = await pgUserIdFor(userA);
-  pgUserB = await pgUserIdFor(userB);
-  pgUserC = await pgUserIdFor(userC);
-  // The fixture grants the flag (S8); the profile must be empty for a new
-  // account.
-  for (const [user, pgUserId] of [
-    [userA, pgUserA],
-    [userB, pgUserB],
-    [userC, pgUserC],
-  ] as const) {
-    await db.setBetaFeatureByPgUserId(pgUserId, 'support', true);
     const res = await profile(user);
     expect(res.status).toBe(200);
     expect(res.data).toEqual({ providedName: null });
   }
+  pgUserA = await pgUserIdFor(userA);
+  pgUserB = await pgUserIdFor(userB);
+  pgUserC = await pgUserIdFor(userC);
   await redis.clearRateLimits(`support:*:${pgUserA}`);
   await redis.clearRateLimits(`support:*:${pgUserB}`);
   await redis.clearRateLimits(`support:*:${pgUserC}`);
@@ -292,21 +268,7 @@ describe('authentication', () => {
     ]);
   });
 
-  test('GET /tickets is 403 Feature not available without the support flag and 200 with it (A2, R2, S8)', async () => {
-    await db.setBetaFeatureByPgUserId(pgUserB, 'support', false);
-    try {
-      const gated = await listTickets(userB);
-      expect(gated.status).toBe(403);
-      expect(gated.data as ErrorBody).toEqual(FEATURE_NOT_AVAILABLE);
-      // The gate answers on every route, not only the list.
-      const gatedCreate = await createTicket(userB, createBody(`gated ${RUN}`));
-      expect(gatedCreate.status).toBe(403);
-      expect(gatedCreate.data as ErrorBody).toEqual(FEATURE_NOT_AVAILABLE);
-      expect(await ticketCount(pgUserB)).toBe(0);
-    } finally {
-      await db.setBetaFeatureByPgUserId(pgUserB, 'support', true);
-    }
-
+  test('GET /tickets is 200 { tickets: [] } for a signed-in user with none', async () => {
     const open = await listTickets(userB);
     expect(open.status).toBe(200);
     expect(open.data).toEqual({ tickets: [] });

@@ -84,7 +84,6 @@ import {
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { NotificationProvider } from '@/core/features/notifications/contexts/NotificationContext';
 import SupportModalProvider from '@/core/features/support/SupportModalProvider';
-import SupportRouteGate from '@/core/features/support/SupportRouteGate';
 
 /**
  * Wrapper for standalone pages that need AppHeader (outside BudgetTrackerLayout)
@@ -489,26 +488,22 @@ const AppContent: React.FC = () => {
             exact
             path={ROUTES.USER_SUPPORT_TICKET}
             render={() => (
-              <SupportRouteGate>
-                <Suspense fallback={<DelayedSpinner delay={0} />}>
-                  <AppHeaderProvider>
-                    <SupportTicketPage />
-                  </AppHeaderProvider>
-                </Suspense>
-              </SupportRouteGate>
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <AppHeaderProvider>
+                  <SupportTicketPage />
+                </AppHeaderProvider>
+              </Suspense>
             )}
           />
           <PrivateRoute
             exact
             path={ROUTES.USER_SUPPORT}
             render={() => (
-              <SupportRouteGate>
-                <Suspense fallback={<DelayedSpinner delay={0} />}>
-                  <AppHeaderProvider>
-                    <SupportPage />
-                  </AppHeaderProvider>
-                </Suspense>
-              </SupportRouteGate>
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <AppHeaderProvider>
+                  <SupportPage />
+                </AppHeaderProvider>
+              </Suspense>
             )}
           />
           <PrivateRoute

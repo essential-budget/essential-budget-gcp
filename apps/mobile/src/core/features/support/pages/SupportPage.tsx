@@ -75,9 +75,9 @@ const SupportPage: React.FC = () => {
   // that arrives before the replace lands would open the form twice.
   useEffect(() => {
     // Wait for the list read to settle before opening the form. On a 403 the
-    // flag went off under us and the redirect below fires, so opening the
-    // form first would land the user on home with a modal whose submit 403s;
-    // on any other error the form would be filled in and then fail to send.
+    // redirect below fires, so opening the form first would land the user
+    // on home with a modal whose submit also 403s; on any other error the
+    // form would be filled in and then fail to send.
     if (composeHandled.current || !support || status !== 'ready') return;
     const params = new URLSearchParams(location.search);
     const compose = params.get('compose');
@@ -92,9 +92,7 @@ const SupportPage: React.FC = () => {
     replace(ROUTES.USER_SUPPORT);
   }, [location.search, support, status, openCompose, replace]);
 
-  // A 403 from the support API means the flag went off under us (R12): the
-  // route gate cannot see it, because `user$` re-emits only on login or a
-  // profile save, so the read path redirects the same way the gate does.
+  // A 403 from the support API is not a retryable load failure (R12).
   if (error?.isGateOff) return <Redirect to={ROUTES.HOME} />;
   return (
     <IonPage>

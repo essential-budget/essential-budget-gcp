@@ -18,7 +18,6 @@ import {
   shieldOutline,
   documentOutline,
   mailOutline,
-  callOutline,
   locationOutline,
   cardOutline,
   globeOutline,
@@ -117,13 +116,6 @@ export const AboutPage: React.FC = () => {
                       <br />
                       Sheridan, WY 82801
                     </p>
-                  </IonLabel>
-                </IonItem>
-                <IonItem lines="none">
-                  <Icon ionIcon={callOutline} slot="start" />
-                  <IonLabel>
-                    <h3>Phone</h3>
-                    <p>(555) 555-0100</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">

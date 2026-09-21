@@ -33,8 +33,6 @@ import { ROUTES } from '@/core/features/app/Routes';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { usePWAInstall } from '@/core/hooks/usePWAInstall';
 import { getCurrentVersion } from '@/core/utils/VersionUtils';
-import { useBetaFeature } from '@/core/hooks/useBetaFeature';
-import { SUPPORT_BETA_FEATURE } from '@/core/features/support/SupportModalContext';
 import { SUPPORT_STRINGS } from '@/core/features/support/supportStrings';
 import { PurchaseCreditsModal, AddAiCreditsModal } from '@/features/credits';
 import { SubscribeToPremiumModal } from '@/core/features/subscription/components/SubscribeToPremiumModal';
@@ -56,8 +54,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   const { navigate } = useNavigation();
   const { canShowInstall, canPromptInstall, platform, promptInstall } =
     usePWAInstall();
-  // R8: the item exists only for a user the `support` flag is on for.
-  const hasSupport = useBetaFeature(SUPPORT_BETA_FEATURE);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   const [showAddAiCreditsModal, setShowAddAiCreditsModal] = useState(false);
@@ -440,27 +436,25 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           <IonLabel>Company</IonLabel>
         </IonItemDivider>
 
-        {/* Support & Feedback (A2, R8): the list, which owns "Send a message" */}
-        {hasSupport && (
-          <IonItem
-            button
-            lines="full"
-            data-testid="menu-support"
-            onClick={handleSupportClick}
-            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        {/* Support & Feedback: the list, which owns "Send a message" */}
+        <IonItem
+          button
+          lines="full"
+          data-testid="menu-support"
+          onClick={handleSupportClick}
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <Icon ionIcon={chatbubbleEllipsesOutline} slot="start" />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
           >
-            <Icon ionIcon={chatbubbleEllipsesOutline} slot="start" />
-            <IonLabel
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {SUPPORT_STRINGS.featureName}
-            </IonLabel>
-          </IonItem>
-        )}
+            {SUPPORT_STRINGS.featureName}
+          </IonLabel>
+        </IonItem>
 
         {/* About Menu */}
         <IonItem

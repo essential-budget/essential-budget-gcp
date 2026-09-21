@@ -50,8 +50,7 @@ export const ROUTES = {
   USER_PROFILE: '/user/profile',
   USER_SETTINGS: '/user/settings',
   USER_NOTIFICATIONS: '/user/notifications',
-  // Support & Feedback (A2): the caller's own messages and one conversation.
-  // Both sit behind the `support` beta flag (SupportRouteGate).
+  // Support & Feedback: the caller's own messages and one conversation.
   USER_SUPPORT: '/user/support',
   USER_SUPPORT_TICKET: '/user/support/:ticketId',
 };

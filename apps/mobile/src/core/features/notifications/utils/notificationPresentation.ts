@@ -357,7 +357,7 @@ export function getNotificationDescription(notification: Notification): string {
     }
     case 'support_reply':
       // The reply's body is never copied into the row (it is read through
-      // /api/support behind the beta gate); the row only points at it.
+      // /api/support); the row only points at it.
       return `Open the message to read the reply.`;
     default: {
       const _exhaustive: never = notification.type;

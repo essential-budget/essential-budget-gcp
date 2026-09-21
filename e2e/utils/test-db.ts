@@ -116,12 +116,11 @@ export async function markUserPremiumByFirebaseUid(
 }
 
 /**
- * Turn a beta feature flag on for a user (support modal A2, S10).
+ * Turn a beta feature flag on for a user.
  *
  * `users.beta_features` has no write endpoint by design - the owner enables a
  * flag per account with the SQL in `docs/implementation/beta-feature-flags.md`
- * - so a spec for a gated feature (the Support & Feedback UI and the whole of
- * `/api/support/*`) grants it here, through the same
+ * - so a spec for a gated feature grants it here, through the same
  * `array_append(array_remove(...))` shape the documented SQL uses: applying it
  * twice leaves one entry, so a re-run against a database that was not reset
  * behaves exactly like the first run.

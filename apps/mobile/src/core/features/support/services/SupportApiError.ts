@@ -33,7 +33,7 @@ export class SupportApiError extends Error {
     if (envelope.ticketId !== undefined) this.ticketId = envelope.ticketId;
   }
 
-  /** Any 403 from the support API means the flag is off (S8, R12). */
+  /** Any 403 from the support API. */
   get isGateOff(): boolean {
     return this.status === 403;
   }

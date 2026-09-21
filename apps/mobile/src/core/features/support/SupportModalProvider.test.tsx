@@ -2,20 +2,18 @@
  * SupportModalProvider (support modal A2, S1, Amendment A1 #4).
  *
  * The provider is the only mount point of the modal and the only way to open
- * it. What is pinned: with the flag off (or not yet known) `useSupportModal`
- * answers null and no modal exists, so every entry point hides itself (R8);
- * with it on, `open()` captures the route the user is actually on unless the
- * caller names one, carries the preset category and the `onCreated` callback
- * through to the modal, and closing leaves the modal mounted (an entry point
- * can open it again).
+ * it. What is pinned: `open()` captures the route the user is actually on
+ * unless the caller names one, carries the preset category and the
+ * `onCreated` callback through to the modal, closing leaves the modal
+ * mounted (an entry point can open it again), and `useSupportModal` is null
+ * outside a provider.
  */
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const { mockUseBetaFeatureState, modalProps } = vi.hoisted(() => ({
-  mockUseBetaFeatureState: vi.fn(),
+const { modalProps } = vi.hoisted(() => ({
   modalProps: {
     current: null as null | {
       isOpen: boolean;
@@ -23,10 +21,6 @@ const { mockUseBetaFeatureState, modalProps } = vi.hoisted(() => ({
       onClose: () => void;
     },
   },
-}));
-
-vi.mock('@/core/hooks/useBetaFeatureState', () => ({
-  useBetaFeatureState: mockUseBetaFeatureState,
 }));
 
 vi.mock('./SupportTicketModal', () => ({
@@ -43,7 +37,6 @@ vi.mock('./SupportTicketModal', () => ({
 import SupportModalProvider from './SupportModalProvider';
 import {
   useSupportModal,
-  SUPPORT_BETA_FEATURE,
   type SupportModalOpenOptions,
 } from './SupportModalContext';
 
@@ -64,11 +57,9 @@ const Consumer: React.FC<{ options?: SupportModalOpenOptions }> = ({
 };
 
 function renderProvider(
-  state: 'unknown' | 'on' | 'off',
   options?: SupportModalOpenOptions,
   route = '/tracker/budget/b1/receipts',
 ) {
-  mockUseBetaFeatureState.mockReturnValue(state);
   return render(
     <MemoryRouter initialEntries={[route]}>
       <SupportModalProvider>
@@ -81,43 +72,19 @@ function renderProvider(
 beforeEach(() => {
   modalProps.current = null;
   seen.api = undefined;
-  mockUseBetaFeatureState.mockReset();
 });
 
-describe('the flag gate (R8, S1)', () => {
-  it('asks for the support flag by its shared name', () => {
-    renderProvider('on');
-    expect(mockUseBetaFeatureState).toHaveBeenCalledWith(SUPPORT_BETA_FEATURE);
-    expect(SUPPORT_BETA_FEATURE).toBe('support');
-  });
-
-  it('offers no api and mounts no modal while the flag is off', () => {
-    renderProvider('off');
-    expect(seen.api).toBeNull();
-    expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('offers no api before the user has hydrated', () => {
-    renderProvider('unknown');
-    expect(seen.api).toBeNull();
-    expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('a click on an entry point with the flag off does nothing', () => {
-    renderProvider('off');
-    fireEvent.click(screen.getByTestId('open'));
-    expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('mounts the modal closed with the flag on', () => {
-    renderProvider('on');
+describe('the provider', () => {
+  it('offers the api and mounts the modal closed', () => {
+    renderProvider();
+    expect(seen.api).toEqual({ open: expect.any(Function) });
     expect(screen.getByTestId('modal')).toHaveAttribute('data-open', 'false');
   });
 });
 
 describe('open() (S1)', () => {
   it('defaults the route to the one the user is on', () => {
-    renderProvider('on', {}, '/tracker/budget/b1/receipts');
+    renderProvider({}, '/tracker/budget/b1/receipts');
     fireEvent.click(screen.getByTestId('open'));
 
     expect(screen.getByTestId('modal')).toHaveAttribute('data-open', 'true');
@@ -127,14 +94,14 @@ describe('open() (S1)', () => {
   });
 
   it('keeps a route the caller named', () => {
-    renderProvider('on', { route: '/receipts' }, '/user/settings');
+    renderProvider({ route: '/receipts' }, '/user/settings');
     fireEvent.click(screen.getByTestId('open'));
     expect(modalProps.current?.preset.route).toBe('/receipts');
   });
 
   it('carries the preset category and the onCreated callback', () => {
     const onCreated = vi.fn();
-    renderProvider('on', { category: 'bug', onCreated });
+    renderProvider({ category: 'bug', onCreated });
     fireEvent.click(screen.getByTestId('open'));
 
     expect(modalProps.current?.preset.category).toBe('bug');
@@ -142,14 +109,14 @@ describe('open() (S1)', () => {
   });
 
   it('opens with no preset when the caller passes none', () => {
-    renderProvider('on');
+    renderProvider();
     fireEvent.click(screen.getByTestId('open'));
     expect(modalProps.current?.preset.category).toBeUndefined();
     expect(modalProps.current?.preset.onCreated).toBeUndefined();
   });
 
   it('closes without unmounting, and can be reopened', () => {
-    renderProvider('on');
+    renderProvider();
     fireEvent.click(screen.getByTestId('open'));
     expect(screen.getByTestId('modal')).toHaveAttribute('data-open', 'true');
 

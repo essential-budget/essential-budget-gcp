@@ -1,31 +1,23 @@
 /**
  * Support & Feedback create smoke (support modal A2, R14 / R4 / R7 / R9).
  *
- * One end-to-end round trip through the REAL support pipeline: the beta flag
- * is granted the way the owner grants it (SQL, no endpoint), the user opens
- * `/user/support`, sends a message with one PNG screenshot through the modal,
- * and the ticket comes back on the list and in its thread with the image.
+ * One end-to-end round trip through the REAL support pipeline: the user
+ * opens `/user/support`, sends a message with one PNG screenshot through
+ * the modal, and the ticket comes back on the list and in its thread with
+ * the image.
  *
- * Why this exists: every unit test of the modal fakes `SupportApiService`, so
- * the whole seam below it - `fetchWithAuth`'s bearer token, the strict
- * `CreateTicketSchema` body the client assembles from five browser facts, the
- * base64 upload, the beta gate on `/api/support/*`, the derived subject - is
- * only ever proven here. The spec asserts the create's 201 itself rather than
- * trusting the optimistic UI, for the same reason `mutation-smoke.spec.ts`
- * does.
- *
- * The flag helper is load-bearing, not decorative: without it every
- * `/api/support/*` call answers 403 and the routes redirect home, so the spec
- * FAILS (it never skips) if the grant is removed - which is R14's evidence
- * that the gate is real.
+ * Why this exists: every unit test of the modal fakes `SupportApiService`,
+ * so the whole seam below it - `fetchWithAuth`'s bearer token, the strict
+ * `CreateTicketSchema` body the client assembles from five browser facts,
+ * the base64 upload, the derived subject - is only ever proven here. The
+ * spec asserts the create's 201 itself rather than trusting the optimistic
+ * UI, for the same reason `mutation-smoke.spec.ts` does.
  *
  * Runs in `e2e/tests/smoke/`, so `bun run test:e2e:smoke` and the pre-push
  * critical suite both carry it.
  */
 
 import { test, expect } from '../../fixtures/auth.fixture';
-import { createApiClient } from '../../utils/api-factory';
-import { markUserBetaFeatureByFirebaseUid } from '../../utils/test-db';
 import {
   clickSaveAndWaitForResponse,
   waitForModalInteractive,
@@ -42,17 +34,6 @@ const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABlElEQVR42hWRURFEMQjEkFAJSKgEJFQCEiohEiqhEpCAhEpAAhLuHt87THYjIgxBhSmYsAQXtoBwhCuEkMITSmhBZDAGOpgDG6yBD/aAwRncQQxy8AY16IGIMhRVpmLKUlzZCspRrhJKKk8ppRWRyZjoZE5ssiY+2RMmZ3InMcnJm9SkJyLGMNSYhhnLcGMbGMe4RhhpPKOMNkQWY6GLubDFWvhiL1icxV3EIhdvUYteiDjDUWc65izHne3gHOc64aTznHLaEdmMjW7mxjZr45u9YXM2dxOb3LxNbXoj8g2IfiWxDwT/wt8duBCQ8KCg/3rkMA56mAc7rIMf9vni53APccjDO9Shz9/DZVz0Mi92WRe/7Ps9P5d7iUte3qUuff8eghFoMAMLVuDBjg/lBDeIIIMXVNDx95CMRJOZWLIST3Z+4Ce5SSSZvKSSzr+Hx3joYz7ssR7+2O+reR73EY98vEc9+v09FKPQYhZWrMKLXd8op7hFFFm8ooquv4dmNNrMxprVeLP7m/A0t4kmm9dU080PiAJwEJ0YhngAAAAASUVORK5CYII=';
 
 test.describe('Support ticket create smoke', () => {
-  test.beforeAll(async () => {
-    // `users.beta_features` has no write endpoint (the owner runs SQL), so the
-    // grant goes through the fixture seam, keyed by the seeded user's own UID.
-    const client = await createApiClient();
-    try {
-      await markUserBetaFeatureByFirebaseUid(client.firebaseUid, 'support');
-    } finally {
-      await client.dispose();
-    }
-  });
-
   test('sends a support message with a screenshot through the real pipeline', async ({
     authedPage,
   }) => {

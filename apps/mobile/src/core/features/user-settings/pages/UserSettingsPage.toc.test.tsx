@@ -10,21 +10,16 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import React from 'react';
 
-const { mockNotificationApi, mockNavigate, betaFeature } = vi.hoisted(() => ({
+const { mockNotificationApi, mockNavigate } = vi.hoisted(() => ({
   mockNotificationApi: {
     getBlockedUsers: vi.fn().mockResolvedValue([]),
     unblockUser: vi.fn(),
   },
   mockNavigate: vi.fn(),
-  betaFeature: { current: false },
 }));
 
 vi.mock('@/core/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
-}));
-
-vi.mock('@/core/hooks/useBetaFeature', () => ({
-  useBetaFeature: () => betaFeature.current,
 }));
 
 vi.mock('@/core/contexts/ThemeContext', () => ({
@@ -107,14 +102,7 @@ import { SUPPORT_STRINGS } from '@/core/features/support/supportStrings';
 
 beforeEach(() => {
   mockNavigate.mockReset();
-  betaFeature.current = false;
 });
-
-function sectionIds(container: HTMLElement): (string | null)[] {
-  return Array.from(
-    container.querySelectorAll('.settings-toc button[data-section-id]'),
-  ).map((el) => el.getAttribute('data-section-id'));
-}
 
 describe('UserSettingsPage table of contents', () => {
   it('lists every rendered settings card, in card order', () => {
@@ -130,29 +118,12 @@ describe('UserSettingsPage table of contents', () => {
 
     expect(tocSectionIds.length).toBeGreaterThan(0);
     expect(tocSectionIds).toEqual(cardIds);
-  });
-
-  it('keeps the two lists together with the support card on (A2, R8)', () => {
-    betaFeature.current = true;
-    const { container } = render(<UserSettingsPage />);
-
-    const cardIds = Array.from(container.querySelectorAll('ion-card[id]')).map(
-      (el) => el.getAttribute('id'),
-    );
     expect(cardIds).toContain('support');
-    expect(sectionIds(container)).toEqual(cardIds);
   });
 });
 
-describe('the Support & Feedback settings card (A2, R8)', () => {
-  it('is absent while the support flag is off', () => {
-    const { container } = render(<UserSettingsPage />);
-    expect(container.querySelector('ion-card#support')).toBeNull();
-    expect(sectionIds(container)).not.toContain('support');
-  });
-
+describe('the Support & Feedback settings card', () => {
   it('navigates to the list rather than opening the modal', () => {
-    betaFeature.current = true;
     const { getByTestId, getByText } = render(<UserSettingsPage />);
 
     expect(getByText(SUPPORT_STRINGS.settingsCard.description)).toBeTruthy();

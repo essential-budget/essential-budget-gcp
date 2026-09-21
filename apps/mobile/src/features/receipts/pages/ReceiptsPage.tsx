@@ -194,8 +194,7 @@ const ReceiptsPage: React.FC = () => {
   // All receipt toasts go through the central utility so they appear at the top,
   // by the logo, with a close button - not the bottom default of a raw IonToast.
   const { present } = useAppToast();
-  // R8: null unless the `support` flag is on, which is what hides the toast's
-  // Report button for everyone else.
+  // The receipt-scan failure toast's Report button opens the support modal.
   const support = useSupportModal();
   // Label the header chip "Receipts" (overrides the budget name) so the page
   // names itself, like the app's other sections.
@@ -465,7 +464,7 @@ const ReceiptsPage: React.FC = () => {
       } else {
         // R8: a scan that failed is the moment a user wants to tell us. The
         // second button opens the support modal preset to a bug report about
-        // this page; it is absent unless the `support` flag is on for them
+        // this page; it is absent only when there is no modal provider
         // (useSupportModal answers null otherwise).
         present({
           message: error.message,

@@ -11,7 +11,6 @@ import { render, screen, act } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
   navigate: vi.fn(),
-  betaFeature: { current: false },
   creditsDisplayProps: null as null | {
     onSubscribeClick: () => void;
     onPurchaseCreditsClick: () => void;
@@ -31,9 +30,6 @@ vi.mock('@/core/config/firebase-config', () => ({ auth: {} }));
 vi.mock('firebase/auth', () => ({ signOut: vi.fn() }));
 vi.mock('@/core/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: h.navigate }),
-}));
-vi.mock('@/core/hooks/useBetaFeature', () => ({
-  useBetaFeature: () => h.betaFeature.current,
 }));
 vi.mock('@/core/hooks/usePWAInstall', () => ({
   usePWAInstall: () => ({
@@ -84,7 +80,6 @@ describe('HamburgerMenu credits wiring (D8)', () => {
     h.addAiCreditsProps = null;
     h.purchaseCreditsProps = null;
     h.navigate.mockReset();
-    h.betaFeature.current = false;
   });
 
   it('passes the Add-500-AI-Credits callback to the credits panel; invoking it opens the modal', () => {
@@ -109,15 +104,8 @@ describe('HamburgerMenu credits wiring (D8)', () => {
     expect(screen.queryByTestId('ai-credits-modal-open')).toBeNull();
   });
 
-  describe('Support & Feedback (A2, R8)', () => {
-    it('shows no menu item while the support flag is off', () => {
-      h.betaFeature.current = false;
-      render(<HamburgerMenu />);
-      expect(screen.queryByTestId('menu-support')).toBeNull();
-    });
-
+  describe('Support & Feedback', () => {
     it('navigates to the list, and closes the menu on the way', () => {
-      h.betaFeature.current = true;
       const onDismiss = vi.fn();
       render(<HamburgerMenu onDismiss={onDismiss} />);
 

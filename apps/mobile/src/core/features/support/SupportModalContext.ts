@@ -13,9 +13,7 @@ import type {
  * `fetchWithAuth`, Firebase) into the caller's module graph.
  *
  * `useSupportModal()` answers `null` when there is no provider above the
- * caller OR when the `support` beta flag is not on for this user, so every
- * entry point hides its own affordance by asking for the API and getting
- * nothing (R8: each surface renders only with the flag on).
+ * caller, so an entry point outside the tree hides its own affordance.
  */
 export interface SupportModalOpenOptions {
   /** Preselect a category (the receipt-scan report opens on `bug`). */
@@ -29,9 +27,6 @@ export interface SupportModalOpenOptions {
 export interface SupportModalApi {
   open: (options?: SupportModalOpenOptions) => void;
 }
-
-/** The beta flag both the client surfaces and `/api/support` are gated on. */
-export const SUPPORT_BETA_FEATURE = 'support';
 
 export const SupportModalContext = createContext<SupportModalApi | null>(null);
 

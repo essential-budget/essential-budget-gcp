@@ -58,9 +58,7 @@ import { addOutline, peopleOutline } from 'ionicons/icons';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import ReceiptShareSettings from '@/features/receipts/sharing/ReceiptShareSettings';
 import { useNavigation } from '@/core/hooks/useNavigation';
-import { useBetaFeature } from '@/core/hooks/useBetaFeature';
 import { ROUTES } from '@/core/features/app/Routes';
-import { SUPPORT_BETA_FEATURE } from '@/core/features/support/SupportModalContext';
 import { SUPPORT_STRINGS } from '@/core/features/support/supportStrings';
 import './UserSettingsPage.scss';
 
@@ -72,8 +70,6 @@ export const UserSettingsPage: React.FC = () => {
   const { user } = useAuth();
   const { settings, refreshSettings } = useApp();
   const { navigate } = useNavigation();
-  // R8: the card exists only for a user the `support` flag is on for.
-  const hasSupport = useBetaFeature(SUPPORT_BETA_FEATURE);
   const { canUsePlaid: hasPlaidAccess } = usePlaidAccess({
     requireBudgetPlaid: false,
   });
@@ -319,17 +315,11 @@ export const UserSettingsPage: React.FC = () => {
       label: 'Community Prices',
       icon: peopleOutline,
     },
-    // Support & Feedback (A2, R8): only for a user the `support` flag is on
-    // for. The card navigates to the list, which owns "Send a message".
-    ...(hasSupport
-      ? [
-          {
-            id: 'support',
-            label: SUPPORT_STRINGS.featureName,
-            icon: chatbubbleEllipsesOutline,
-          },
-        ]
-      : []),
+    {
+      id: 'support',
+      label: SUPPORT_STRINGS.featureName,
+      icon: chatbubbleEllipsesOutline,
+    },
     { id: 'clear-data', label: 'Clear Local Data', lucideIcon: 'Trash' },
   ];
 
@@ -733,36 +723,34 @@ export const UserSettingsPage: React.FC = () => {
               </IonCardContent>
             </IonCard>
 
-            {hasSupport && (
-              <IonCard id="support">
-                <IonCardHeader>
-                  <IonCardTitle>
-                    <div className="section-header">
-                      <Icon ionIcon={chatbubbleEllipsesOutline} />
-                      <span>{SUPPORT_STRINGS.featureName}</span>
-                    </div>
-                  </IonCardTitle>
-                </IonCardHeader>
-                <IonCardContent>
-                  <p
-                    style={{
-                      color: 'var(--ion-color-medium)',
-                      marginBottom: '16px',
-                    }}
-                  >
-                    {SUPPORT_STRINGS.settingsCard.description}
-                  </p>
-                  <IonButton
-                    expand="block"
-                    fill="outline"
-                    data-testid="settings-open-support"
-                    onClick={() => navigate(ROUTES.USER_SUPPORT)}
-                  >
-                    {SUPPORT_STRINGS.settingsCard.open}
-                  </IonButton>
-                </IonCardContent>
-              </IonCard>
-            )}
+            <IonCard id="support">
+              <IonCardHeader>
+                <IonCardTitle>
+                  <div className="section-header">
+                    <Icon ionIcon={chatbubbleEllipsesOutline} />
+                    <span>{SUPPORT_STRINGS.featureName}</span>
+                  </div>
+                </IonCardTitle>
+              </IonCardHeader>
+              <IonCardContent>
+                <p
+                  style={{
+                    color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
+                  }}
+                >
+                  {SUPPORT_STRINGS.settingsCard.description}
+                </p>
+                <IonButton
+                  expand="block"
+                  fill="outline"
+                  data-testid="settings-open-support"
+                  onClick={() => navigate(ROUTES.USER_SUPPORT)}
+                >
+                  {SUPPORT_STRINGS.settingsCard.open}
+                </IonButton>
+              </IonCardContent>
+            </IonCard>
 
             <IonCard id="clear-data">
               <IonCardHeader>

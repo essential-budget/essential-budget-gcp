@@ -3,9 +3,7 @@
  *
  * A scan that failed is the moment a user wants to tell us, so the failure
  * toast carries a second button that opens the support modal preset to a bug
- * report. What is pinned: the button is absent unless the `support` flag is
- * on (`useSupportModal` answers null) and tapping it opens the modal rather
- * than navigating.
+ * report. What is pinned: tapping it opens the modal rather than navigating.
  */
 
 import React from 'react';
@@ -23,7 +21,6 @@ const {
   mockScreenSegments,
   mockStartBatch,
   mockSupportOpen,
-  supportAvailable,
 } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Subject } = require('rxjs');
@@ -36,7 +33,6 @@ const {
     mockScreenSegments: vi.fn(),
     mockStartBatch: vi.fn(),
     mockSupportOpen: vi.fn(),
-    supportAvailable: { current: true },
     libraryPick: {
       current: [
         {
@@ -62,8 +58,7 @@ vi.mock('../utils/receiptQualityGate', () => ({
   longReceiptQualityMessage: (issue: string) => `QLONG:${issue}`,
 }));
 vi.mock('@/core/features/support/SupportModalContext', () => ({
-  useSupportModal: () =>
-    supportAvailable.current ? { open: mockSupportOpen } : null,
+  useSupportModal: () => ({ open: mockSupportOpen }),
 }));
 vi.mock('react-router', () => ({
   useParams: () => ({ budgetId: 'b1' }),
@@ -248,7 +243,6 @@ beforeEach(() => {
   mockQueryList.mockReset().mockResolvedValue({ receipts: [], reviewCount: 0 });
   mockPresent.mockReset();
   mockSupportOpen.mockReset();
-  supportAvailable.current = true;
   mockScreenPrepared
     .mockReset()
     .mockImplementation(async (prepared: unknown[]) => ({
@@ -283,13 +277,4 @@ it('offers Report on the failure toast and opens the modal on a bug report', asy
   toast.buttons![0].handler();
   // No route: the provider fills in the path the user is actually on.
   expect(mockSupportOpen).toHaveBeenCalledWith({ category: 'bug' });
-});
-
-it('offers no Report button when the support flag is off', async () => {
-  supportAvailable.current = false;
-  const toast = await failingScan();
-
-  expect(toast.message).toBe('Scan failed');
-  expect(toast.buttons).toBeUndefined();
-  expect(mockSupportOpen).not.toHaveBeenCalled();
 });

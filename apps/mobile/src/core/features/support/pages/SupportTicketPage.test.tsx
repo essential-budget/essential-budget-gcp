@@ -427,7 +427,7 @@ describe('a closed conversation (R10)', () => {
     expect(mockNavigate).toHaveBeenCalledWith(supportTicketPath(NEW_TICKET_ID));
   });
 
-  it('offers no new-message action when the flag is off', async () => {
+  it('offers no new-message action when there is no modal api', async () => {
     modalApi.current = null;
     mockGetTicket.mockResolvedValue(buildThread({ status: 'closed' }));
     renderPage();
@@ -438,7 +438,7 @@ describe('a closed conversation (R10)', () => {
 });
 
 describe('a thread that is not there (R10)', () => {
-  it('redirects home when the read is a 403: the flag went off mid-session (branch review B1)', async () => {
+  it('redirects home when the read is a 403 (branch review B1)', async () => {
     mockGetTicket.mockRejectedValueOnce(
       new SupportApiError(403, { code: 'AUTH_ERROR' }),
     );
