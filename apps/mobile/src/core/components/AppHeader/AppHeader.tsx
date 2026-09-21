@@ -11,7 +11,6 @@ import { ROUTES } from '@/core/features/app/Routes';
 import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import NotificationBadge from '@/core/features/notifications/components/NotificationBadge';
 import NotificationPanel from '@/core/features/notifications/components/NotificationPanel';
-import { SUPPORT_STRINGS } from '@/core/features/support/supportStrings';
 import './AppHeader.scss';
 
 // Approximate icon button width in pixels (scales with font size via rem)
@@ -21,12 +20,7 @@ const ICON_BUTTON_WIDTH = 44;
 // against whichever slot carries the feature's name: the title (featureName,
 // e.g. Shopping Lists / Recipes) or the context chip (contextName, e.g. the
 // Receipts list page). Single source of truth for the header beta marker.
-const BETA_FEATURES = new Set([
-  'Receipts',
-  'Shopping Lists',
-  'Recipes',
-  SUPPORT_STRINGS.featureName,
-]);
+const BETA_FEATURES = new Set(['Receipts', 'Shopping Lists', 'Recipes']);
 
 const BetaBadge = () => (
   <span className="beta-badge" aria-label="Beta feature">

@@ -108,7 +108,7 @@ import {
   type AdminSupportEnv,
   type AdminSupportRouteDeps,
 } from '../admin-support.routes';
-import supportApp, { REAL_SUPPORT_ROUTE_DEPS } from '../support.routes';
+import supportApp from '../support.routes';
 
 type RouterLike = {
   routes: Array<{ method: string; path: string; handler: unknown }>;
@@ -125,8 +125,7 @@ const staffFirst = adminSupportApp.routes[0]?.handler;
 const userChain = chainOf(supportApp);
 const userFirst = supportApp.routes[0]?.handler;
 const expectedStaffChain = [requireAdminKey, requireAuth, requireStaff];
-// A2 (R2, S8): the beta gate follows requireAuth, from the router's deps.
-const expectedUserChain = [requireAuth, REAL_SUPPORT_ROUTE_DEPS.gate];
+const expectedUserChain = [requireAuth];
 
 const KEY = 'unit-test-admin-key';
 const savedEnv = process.env.ADMIN_API_KEY;
@@ -279,10 +278,9 @@ describe('adminSupportApp (the real staff router)', () => {
 });
 
 describe('supportApp (user router)', () => {
-  it('registers requireAuth first, then the beta gate from its deps, on every route (R2, S8)', () => {
+  it('registers requireAuth first on every route', () => {
     expect(userChain).toEqual(expectedUserChain);
     expect(userFirst).toBe(requireAuth);
-    expect(typeof REAL_SUPPORT_ROUTE_DEPS.gate).toBe('function');
   });
 });
 

@@ -138,8 +138,7 @@ const SupportTicketPage: React.FC = () => {
     />
   );
 
-  // Same as the list (R12): a 403 is the flag going off mid-session, not a
-  // load failure, so it redirects rather than offering a Retry that re-403s.
+  // Same as the list (R12): a 403 is not a retryable load failure.
   if (error?.isGateOff) return <Redirect to={ROUTES.HOME} />;
   return (
     <IonPage>

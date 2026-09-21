@@ -6,8 +6,8 @@ import { SUPPORT_STRINGS } from './supportStrings';
  * modal A2, R13 / S13).
  *
  * The server answers `{ error, code, ...extra }` (`support-errors.ts` in the
- * backend): a 409 carries `ticketId`, a 429 `retryAfterSeconds`. The beta
- * gate answers `403 { error, code: 'AUTH_ERROR', message }`; a Zod failure
+ * backend): a 409 carries `ticketId`, a 429 `retryAfterSeconds`. A 403 is
+ * `{ error, code: 'AUTH_ERROR', message }`; a Zod failure
  * `400 { error: 'Invalid input', details }` with no code. The shared
  * `ApiErrorHandler.sanitize` keeps none of `retryAfterSeconds`, `ticketId`
  * or (outside 403 and 410) the code, which is why this file reads the
@@ -23,7 +23,7 @@ export type SupportErrorCode =
   | 'CURSOR_INVALID'
   | 'STORAGE_UNAVAILABLE'
   | 'RATE_LIMITED'
-  /** Any 403: the flag is off for this account (S8). */
+  /** Any 403: the caller is not allowed this request. */
   | 'AUTH_ERROR'
   /** A 400 without a support code: the body failed validation. */
   | 'INVALID_INPUT'

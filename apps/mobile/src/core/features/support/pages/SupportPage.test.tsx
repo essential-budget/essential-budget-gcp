@@ -150,7 +150,7 @@ describe('the list (R9, S6)', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it('redirects home when the read is a 403: the flag went off mid-session (branch review B1)', async () => {
+  it('redirects home when the read is a 403 (branch review B1)', async () => {
     mockListTickets.mockRejectedValueOnce(
       new SupportApiError(403, { code: 'AUTH_ERROR' }),
     );
@@ -197,7 +197,7 @@ describe('sending a message from the list (R8, S11)', () => {
     await waitFor(() => expect(mockListTickets).toHaveBeenCalledTimes(2));
   });
 
-  it('does nothing when the flag is off (no modal api, no crash)', async () => {
+  it('does nothing when there is no modal api (no crash)', async () => {
     modalApi.current = null;
     renderPage();
     await screen.findByTestId('support-ticket-row');

@@ -1,9 +1,7 @@
 import React, { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useBetaFeatureState } from '@/core/hooks/useBetaFeatureState';
 import SupportTicketModal from './SupportTicketModal';
 import {
-  SUPPORT_BETA_FEATURE,
   SupportModalContext,
   type SupportModalApi,
   type SupportModalOpenOptions,
@@ -18,13 +16,8 @@ import {
  * when they asked for help, and the modal renders where every other modal
  * does. Every entry point calls `useSupportModal()?.open(...)`; nothing else
  * renders a `SupportTicketModal`.
- *
- * With the `support` flag off (or not yet known) the context value is `null`
- * and no modal is mounted, so an entry point that asks for the API gets
- * nothing and renders no affordance (R8).
  */
 export function SupportModalProvider({ children }: { children: ReactNode }) {
-  const gate = useBetaFeatureState(SUPPORT_BETA_FEATURE);
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   // Kept across the close animation on purpose: clearing it with `isOpen`
@@ -46,18 +39,12 @@ export function SupportModalProvider({ children }: { children: ReactNode }) {
 
   const close = useCallback(() => setIsOpen(false), []);
 
-  const isOn = gate === 'on';
-  const api = useMemo<SupportModalApi | null>(
-    () => (isOn ? { open } : null),
-    [isOn, open],
-  );
+  const api = useMemo<SupportModalApi>(() => ({ open }), [open]);
 
   return (
     <SupportModalContext.Provider value={api}>
       {children}
-      {isOn && (
-        <SupportTicketModal isOpen={isOpen} preset={preset} onClose={close} />
-      )}
+      <SupportTicketModal isOpen={isOpen} preset={preset} onClose={close} />
     </SupportModalContext.Provider>
   );
 }

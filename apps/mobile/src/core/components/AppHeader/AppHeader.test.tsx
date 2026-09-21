@@ -47,6 +47,11 @@ describe('AppHeader beta badge', () => {
     expect(screen.getAllByText('Beta').length).toBeGreaterThan(0);
   });
 
+  it('does not show the Beta badge for Support & Feedback', () => {
+    render(<AppHeader featureName="Support & Feedback" />);
+    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+  });
+
   it('does not show the Beta badge for a non-beta feature title', () => {
     render(<AppHeader featureName="Budgets" />);
     expect(screen.queryByText('Beta')).not.toBeInTheDocument();

@@ -73,7 +73,7 @@ import {
   createTestUser,
   type TestUser,
 } from './utils/test-auth';
-import { apiRequest, db, redis, TEST_BASE_URL } from './utils/test-helpers';
+import { apiRequest, redis, TEST_BASE_URL } from './utils/test-helpers';
 
 const RUN = randomUUID().slice(0, 8);
 const BASE = '/api/admin/support';
@@ -267,9 +267,7 @@ beforeAll(async () => {
   owner = await createTestUser({ displayName: `Support owner ${RUN}` });
   staff = await createTestUser({ displayName: `Support staff ${RUN}` });
 
-  // The owner's row: the first authenticated request creates it, and the
-  // user router's beta gate refuses it until the fixture grants the
-  // `support` flag (A2, R2, S8).
+  // The owner's row: the first authenticated request creates it.
   const ownerProfile = () =>
     apiRequest({
       method: 'GET',
@@ -277,10 +275,8 @@ beforeAll(async () => {
       user: owner,
       testName: 'support-staff-owner-profile',
     });
-  expect((await ownerProfile()).status).toBe(403);
-  pgOwner = await pgUserIdFor(owner);
-  await db.setBetaFeatureByPgUserId(pgOwner, 'support', true);
   expect((await ownerProfile()).status).toBe(200);
+  pgOwner = await pgUserIdFor(owner);
   await redis.clearRateLimits(`support:*:${pgOwner}`);
 
   // The staff member's row: the first keyed, authenticated request creates
