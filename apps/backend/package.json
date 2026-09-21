@@ -60,7 +60,7 @@
     "potrace": "^2.1.8",
     "protobufjs": "^7.6.5",
     "rss-parser": "^3.13.0",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.4",
     "snoowrap": "^1.23.0",
     "svg-path-bbox": "^2.1.0",
     "svgo": "^4.0.0",
