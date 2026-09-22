@@ -34,8 +34,6 @@ interface ScanReceiptMenuProps {
   onChooseLibrary: () => void;
   onPickFiles: () => void;
   onLongReceipt: () => void;
-  /** Long-receipt sweep (prototype); present only when the web camera supports it. */
-  onLongReceiptSweep?: () => void;
   /** Files dropped onto the desktop dialog's drop zone. */
   onDropFiles: (files: File[]) => void;
 }
@@ -48,7 +46,6 @@ export default function ScanReceiptMenu({
   onChooseLibrary,
   onPickFiles,
   onLongReceipt,
-  onLongReceiptSweep,
   onDropFiles,
 }: ScanReceiptMenuProps) {
   const { isMobile } = useApp();
@@ -92,19 +89,12 @@ export default function ScanReceiptMenu({
           onSelect: onPickFiles,
         },
         {
-          // Multi-photo phone flows: the desktop dialog never offers them.
+          // Multi-photo phone flow: the desktop dialog never offers it.
           id: 'long',
           text: 'Long Receipt (several photos)',
           icon: cameraOutline,
           available: hasCamera,
           onSelect: onLongReceipt,
-        },
-        {
-          id: 'long-sweep',
-          text: 'Long Receipt (sweep)',
-          icon: cameraOutline,
-          available: hasCamera && !!onLongReceiptSweep,
-          onSelect: onLongReceiptSweep ?? (() => {}),
         },
       ]}
       dropzone={{

@@ -2176,11 +2176,11 @@ it('renders every row unmarked when the detail ranked nothing (D.6)', () => {
 // ---------------------------------------------------------------------------
 // The scan wiring reaches the card (barcode identity C.5; photo-first capture
 // D.1, P12/P14). This column is the only thing between the page's `scan` and
-// the card, so this is where the arm-then-tap flow and the dialog's Scan again
-// either work or are silently dropped. The card is not mocked here.
+// the card, so this is where the dialog's Scan Package either works or is
+// silently dropped. The card is not mocked here.
 // ---------------------------------------------------------------------------
 
-it("forwards the scan wiring to the card: the armed tap and the dialog's Scan again both reach it (D.1, P12, P14)", async () => {
+it('forwards the scan wiring to the card: Scan Package reaches it (D.1, P12, P14)', async () => {
   setProposal({
     receiptId: 'r-1',
     buckets: [],
@@ -2212,23 +2212,16 @@ it("forwards the scan wiring to the card: the armed tap and the dialog's Scan ag
       scan={scan}
     />,
   );
-  // The armed tap: the session is opened for the row, expecting the barcode
+  // Scan Package: the session is opened for the row, expecting the barcode
   // its record holds, and what it read resolves to the row's line.
-  fireEvent.click(screen.getByTestId('scan-item'));
-  fireEvent.click(screen.getByRole('button', { name: 'Scan Milk' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Package' }));
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
+  expect(scan.onScan).toHaveBeenCalledTimes(1);
   expect(scan.onScan).toHaveBeenLastCalledWith({
     expectedGtin: SCANNED_RECORD.gtin,
   });
   expect(scan.onResolved).toHaveBeenLastCalledWith(SCANNED_RECORD.gtin, [
     'l-1',
   ]);
-  // The dialog's Scan again: the same session, for the same row.
-  fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
-  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(2));
-  expect(scan.onScan).toHaveBeenCalledTimes(2);
-  expect(scan.onScan).toHaveBeenLastCalledWith({
-    expectedGtin: SCANNED_RECORD.gtin,
-  });
 });

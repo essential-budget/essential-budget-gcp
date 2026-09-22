@@ -1,12 +1,12 @@
 /**
  * Provider + hook to open the custom web receipt camera and await its result,
  * the way useFullscreenOverlay works. useReceiptCapture calls openCamera() (a
- * single still), openSweep() (a long-receipt sweep, several overlapping
- * stills) or openScanSession() (the photo-first scan session) on the web;
- * native builds never mount this and fall back to the system camera. The hook
- * returns null when no provider is present, so callers degrade gracefully.
+ * single still) or openScanSession() (the photo-first scan session) on the
+ * web; native builds never mount this and fall back to the system camera. The
+ * hook returns null when no provider is present, so callers degrade
+ * gracefully.
  *
- * All three resolve ONCE, when the camera closes. That is what makes the scan
+ * Both resolve ONCE, when the camera closes. That is what makes the scan
  * session a session rather than three cameras: openScanSession resolves the
  * whole list of packages captured while the stream stayed open (barcode
  * identity B.3, R9; photo-first capture P11), not one per package.
@@ -37,8 +37,6 @@ import type { CapturedStill } from '../utils/cameraCapture';
 interface ReceiptCameraContextValue {
   /** Open the camera for one still; resolves to it, or null if cancelled. */
   openCamera: () => Promise<CapturedStill | null>;
-  /** Long-receipt sweep: resolves the captured segments, or null if cancelled. */
-  openSweep: () => Promise<CapturedStill[] | null>;
   /**
    * The photo-first scan session: the camera opens once and stays open until
    * the user is done, then resolves every package captured in it (null when
@@ -63,13 +61,10 @@ export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
     null,
   );
   // Separate resolvers keep the single path's contract (one still) intact while
-  // sweep resolves an array of stills and a scan session an array of packages;
-  // only one is ever armed at a time.
+  // a scan session resolves an array of packages; only one is ever armed at a
+  // time.
   const singleResolverRef = useRef<
     ((image: CapturedStill | null) => void) | null
-  >(null);
-  const sweepResolverRef = useRef<
-    ((stills: CapturedStill[] | null) => void) | null
   >(null);
   const scanResolverRef = useRef<
     ((packages: CapturedPackage[] | null) => void) | null
@@ -80,16 +75,6 @@ export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
       new Promise<CapturedStill | null>((resolve) => {
         singleResolverRef.current = resolve;
         setMode('single');
-        setIsOpen(true);
-      }),
-    [],
-  );
-
-  const openSweep = useCallback(
-    () =>
-      new Promise<CapturedStill[] | null>((resolve) => {
-        sweepResolverRef.current = resolve;
-        setMode('sweep');
         setIsOpen(true);
       }),
     [],
@@ -113,33 +98,22 @@ export function ReceiptCameraProvider({ children }: { children: ReactNode }) {
     resolve?.(image);
   }, []);
 
-  const handleSweepResult = useCallback((stills: CapturedStill[]) => {
-    setIsOpen(false);
-    const resolve = sweepResolverRef.current;
-    sweepResolverRef.current = null;
-    // No segments captured reads as a cancel.
-    resolve?.(stills.length > 0 ? stills : null);
-  }, []);
-
   const handleScanResult = useCallback((packages: CapturedPackage[]) => {
     setIsOpen(false);
     const resolve = scanResolverRef.current;
     scanResolverRef.current = null;
     setScanOptions(null);
-    // Nothing captured reads as a cancel, the same way an empty sweep does.
+    // Nothing captured reads as a cancel.
     resolve?.(packages.length > 0 ? packages : null);
   }, []);
 
   return (
-    <ReceiptCameraContext.Provider
-      value={{ openCamera, openSweep, openScanSession }}
-    >
+    <ReceiptCameraContext.Provider value={{ openCamera, openScanSession }}>
       {children}
       <ReceiptCameraModal
         isOpen={isOpen}
         mode={mode}
         onResult={handleResult}
-        onSweepResult={handleSweepResult}
         scan={scanOptions ?? undefined}
         onScanResult={handleScanResult}
       />

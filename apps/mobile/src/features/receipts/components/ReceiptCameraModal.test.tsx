@@ -445,29 +445,6 @@ it('Retake returns to the live preview', async () => {
   expect(screen.queryByTestId('camera-crop')).toBeNull();
 }, 15000);
 
-it('sweep mode shows the segment counter and cancels with no segments', async () => {
-  const onSweepResult = vi.fn();
-  render(
-    <ReceiptCameraModal
-      isOpen
-      mode="sweep"
-      onResult={vi.fn()}
-      onSweepResult={onSweepResult}
-    />,
-  );
-  // camera-guide only renders once the live preview is up.
-  await screen.findByTestId('camera-guide');
-  expect(screen.getByTestId('camera-sweep-count').textContent).toContain(
-    'Long receipt sweep',
-  );
-  const done = screen.getByTestId('camera-sweep-done');
-  expect(done.textContent).toContain('Cancel');
-  await act(async () => {
-    fireEvent.click(done);
-  });
-  expect(onSweepResult).toHaveBeenCalledWith([]);
-});
-
 it('single mode has no framing guide and keeps the shutter enabled', async () => {
   render(<ReceiptCameraModal isOpen onResult={vi.fn()} />);
   // Wait until the live preview is up (shutter present and enabled).
@@ -475,8 +452,8 @@ it('single mode has no framing guide and keeps the shutter enabled', async () =>
     const shutter = screen.getByTestId('camera-shutter') as HTMLButtonElement;
     expect(shutter.disabled).toBe(false);
   });
-  // The yellow framing square is sweep-only now; single capture is unassisted
-  // and framing never gates the shutter.
+  // Single capture is unassisted: no framing guide, and framing never gates
+  // the shutter.
   expect(screen.queryByTestId('camera-guide')).toBeNull();
 });
 
@@ -660,7 +637,7 @@ it('a frame the canvas cannot read costs nothing', async () => {
   expect(currentTrack.stop).not.toHaveBeenCalled();
 }, 25000);
 
-it('the decoder is handed the wide analysis frame, not the sweep gate’s tiny one', async () => {
+it('the decoder is handed the wide analysis frame, not the 160px auto-crop frame', async () => {
   // At 160px a UPC-A's 95 modules are sub-pixel and nothing decodes; the
   // frame the flow asks for through `decodeFrame` is read at up to 1280px.
   mockDecode.mockResolvedValue([]);

@@ -80,7 +80,7 @@ export async function screenPreparedReceipts(
 }
 
 /**
- * Screen the segments of ONE long receipt (manual parts or sweep). Cut-off is
+ * Screen the segments of ONE long receipt (several photos). Cut-off is
  * not checked (segments clip by design); the first blur/glare issue rejects
  * the whole capture, since the merged parse needs every part readable.
  */

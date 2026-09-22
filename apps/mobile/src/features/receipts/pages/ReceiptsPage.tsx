@@ -203,14 +203,8 @@ const ReceiptsPage: React.FC = () => {
     setConfig({ contextName: 'Receipts' });
     return () => setConfig({});
   }, [setConfig]);
-  const {
-    captureFromCamera,
-    pickFromLibrary,
-    pickFiles,
-    captureLongReceipt,
-    captureLongReceiptSweep,
-    canSweep,
-  } = useReceiptCapture();
+  const { captureFromCamera, pickFromLibrary, pickFiles, captureLongReceipt } =
+    useReceiptCapture();
   const batchUpload = useReceiptBatchUpload(budgetId);
   // The Sync flow's one state owner (S7): the toolbar button and the page's
   // sync surfaces (progress/failed/confirm/review) share this controller.
@@ -645,9 +639,9 @@ const ReceiptsPage: React.FC = () => {
     [batchUpload, reload, uploadAll, present],
   );
 
-  // Shared upload for a captured long receipt (manual multi-photo OR sweep): the
-  // capture step already downscaled to fit the caps; upload the segments as one
-  // scan the server merges. Kept separate so both capture flows reuse it.
+  // Shared upload for a captured long receipt: the capture step already
+  // downscaled to fit the caps; upload the segments as one scan the server
+  // merges.
   const uploadReceiptSegments = useCallback(
     async (segments: CapturedReceiptImage[]) => {
       if (segments.length === 0) return;
@@ -746,12 +740,6 @@ const ReceiptsPage: React.FC = () => {
     );
     await uploadReceiptSegments(segments);
   }, [captureLongReceipt, uploadReceiptSegments]);
-
-  // Prototype: long receipt captured as one continuous top-to-bottom sweep.
-  const uploadLongReceiptSweep = useCallback(async () => {
-    const segments = await captureLongReceiptSweep();
-    await uploadReceiptSegments(segments);
-  }, [captureLongReceiptSweep, uploadReceiptSegments]);
 
   // Capture sources, passed to ScanReceiptMenu which decides which to show per
   // platform (e.g. "Choose from Library" only on native; camera options only
@@ -1149,7 +1137,6 @@ const ReceiptsPage: React.FC = () => {
           onChooseLibrary={handleChooseLibrary}
           onPickFiles={handlePickFiles}
           onLongReceipt={uploadLongReceipt}
-          onLongReceiptSweep={canSweep ? uploadLongReceiptSweep : undefined}
           onDropFiles={handleFiles}
         />
 

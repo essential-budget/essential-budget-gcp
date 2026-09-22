@@ -8,7 +8,7 @@
  * the one write path behind every scan (photo-first capture D.1): the Keep /
  * Use package name prompt (P9), the capture riding the first write of a
  * fan-out only (D5), the in-place refresh after the write (P10), and the
- * pre-resolved targets of the armed tap and Scan again (P12, P14).
+ * pre-resolved target of Scan Package (P12, P14).
  */
 
 import React from 'react';
@@ -1282,8 +1282,8 @@ it('the TOOLBAR session carries its capture to the write too', async () => {
 
 // ---------------------------------------------------------------------------
 // The page wiring of the photo-first session (photo-first capture D.1):
-// P9 (Keep / Use package name), P10 (refresh in place), P12 / P14 (the armed
-// tap and Scan again target the row and its barcode).
+// P9 (Keep / Use package name), P10 (refresh in place), P12 / P14 (Scan
+// Package targets the row and its barcode).
 // ---------------------------------------------------------------------------
 
 it('labels the toolbar action "Scan a product" (D.1)', async () => {
