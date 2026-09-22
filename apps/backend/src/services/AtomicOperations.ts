@@ -144,8 +144,9 @@ export class AtomicOperations {
       /** Review row: keep the transaction already on the event, or add the
        * bank charge as its own transaction (omitted = add). */
       recorded?: 'keep' | 'add';
-      /** Set when recorded is keep and the existing transaction is a receipt,
-       * so the deferred amount is applied. */
+      /** Set when recorded is keep and the existing transaction is a receipt.
+       * The server confirms that receipt posted on this event, then runs
+       * settlement (hash, dismissal, alias, deferred balance). */
       existingReceiptId?: string;
     }>,
     correlationId?: string,
@@ -187,6 +188,7 @@ export class AtomicOperations {
         let resolvedCount = 0;
         let transactionsAddedCount = 0;
         let keptCount = 0;
+        const keptEventKeys: string[] = [];
         let failedCount = 0;
         const failures: Array<{
           itemId: string;
@@ -286,27 +288,88 @@ export class AtomicOperations {
           atomicOperationsDeps.createTransactionRepository(txOptions);
 
         if (keepMatches.length > 0) {
-          const { applyDeferredBalance } = await import(
-            './receipt/apply-deferred-balance'
+          const { createReceiptRepository } = await import(
+            '../repositories/receipt.repository'
           );
           for (const match of keepMatches) {
-            await transactionRepository.bulkInsertHashes(pgUserId, budgetId, [
+            if (!match.existingReceiptId) {
+              await transactionRepository.bulkInsertHashes(pgUserId, budgetId, [
+                {
+                  flowId: match.itemId,
+                  hash: match.transaction.hash,
+                  date: match.transaction.date,
+                },
+              ]);
+              keptCount += 1;
+              continue;
+            }
+            const hash = match.transaction.hash;
+            if (!hash) {
+              failedCount += 1;
+              failures.push({
+                itemId: match.itemId,
+                eventPos: match.eventPos,
+                error: 'Bank charge has no hash',
+              });
+              continue;
+            }
+            // The client names the receipt. Prove it posted a transaction on
+            // this event before settlement dismisses the bank charge.
+            const [onEvent] = await tx<{ ok: number }[]>`
+              SELECT 1 AS ok
+              FROM transactions t
+              WHERE t.budget_id = ${budgetId}::uuid
+                AND t.receipt_id = ${match.existingReceiptId}::uuid
+                AND t.flow_id = ${match.itemId}::uuid
+                AND t.position = ${match.eventPos}
+                AND t.in_history = false
+                AND EXISTS (
+                  SELECT 1 FROM budget_access ba
+                  WHERE ba.budget_id = t.budget_id
+                    AND ba.shared_with_user_id = ${pgUserId}::uuid
+                    AND ba.accepted_at IS NOT NULL
+                    AND ba.permission IN ('edit', 'owner')
+                )
+              LIMIT 1
+            `;
+            if (!onEvent) {
+              failedCount += 1;
+              failures.push({
+                itemId: match.itemId,
+                eventPos: match.eventPos,
+                error: 'Receipt is not on this event',
+              });
+              continue;
+            }
+            const receiptRepository = createReceiptRepository({
+              transactionClient: tx,
+              firebaseUid,
+              correlationId,
+              eventQueue: txOptions.eventQueue,
+            });
+            const settled = await receiptRepository.applySettlement(
+              pgUserId,
+              budgetId,
+              match.existingReceiptId,
               {
-                flowId: match.itemId,
-                hash: match.transaction.hash,
+                hash,
                 date: match.transaction.date,
+                description: match.transaction.description,
+                amount: match.transaction.amount,
+                flowId: match.itemId,
               },
-            ]);
-            if (match.existingReceiptId) {
-              await applyDeferredBalance(
-                tx,
-                pgUserId,
-                budgetId,
-                { receiptId: match.existingReceiptId },
-                { correlationId, firebaseUid },
-              );
+            );
+            if (!settled) {
+              failedCount += 1;
+              failures.push({
+                itemId: match.itemId,
+                eventPos: match.eventPos,
+                error: 'Receipt is not on this budget',
+              });
+              continue;
             }
             keptCount += 1;
+            keptEventKeys.push(`${match.itemId}|${match.eventPos}`);
           }
         }
 
@@ -709,6 +772,7 @@ export class AtomicOperations {
         const allAffectedEventKeys = [
           ...resolvedEventKeys,
           ...updatedTrackingEventKeys,
+          ...keptEventKeys,
         ];
 
         if (allAffectedEventKeys.length > 0 || createdHistoryIds.length > 0) {
@@ -731,8 +795,9 @@ export class AtomicOperations {
           // Fetch change records for tracking flows that need UI updates
           // These have new transactions but aren't resolved yet
           let changeRecordsData: unknown[] = [];
-          if (updatedTrackingEventKeys.length > 0) {
-            const changeRecordIds = updatedTrackingEventKeys.map((key) => {
+          const openEventKeys = [...updatedTrackingEventKeys, ...keptEventKeys];
+          if (openEventKeys.length > 0) {
+            const changeRecordIds = openEventKeys.map((key) => {
               const [flowId, pos] = key.split('|');
               return { flowId, position: parseInt(pos, 10) };
             });

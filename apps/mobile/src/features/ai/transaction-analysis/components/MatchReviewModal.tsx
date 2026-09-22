@@ -64,6 +64,10 @@ export interface TransactionMatch {
     hash?: string; // Transaction hash for duplicate detection
   };
   flowEvent?: FlowEvent;
+  /** Set at confirm when the row corresponds to spend already on the event. */
+  recorded?: 'keep' | 'add';
+  /** Receipt that already posted the kept transaction. */
+  existingReceiptId?: string;
 }
 
 // Returned by onConfirm so the modal can show truthful, API-driven counts
@@ -84,6 +88,35 @@ interface MatchReviewModalProps {
     selectedMatches: TransactionMatch[],
   ) => void | MatchConfirmResult | Promise<void | MatchConfirmResult>;
   onCancel: () => void;
+}
+
+/**
+ * Magnitude this selected row will move. Don't add again on a typed or
+ * already-applied row moves nothing. Don't add again on a deferred receipt
+ * moves that receipt's still-waiting postings on this event. Add this too,
+ * and every ordinary match, moves the bank amount.
+ */
+function selectedKeepOrBankCents(
+  match: TransactionMatch & { id: string },
+  edgeMode: Record<string, 'keep' | 'add'>,
+): number | null {
+  const hit = recordedSpend(match);
+  if (hit && (edgeMode[match.id] ?? 'keep') === 'keep') {
+    if (!hit.rcptId || !hit.def) return 0;
+    const txs = match.flowEvent?.change?.txs ?? [];
+    const deferred = txs.filter(
+      (tx: { rcptId?: string; def?: boolean; amount: number }) =>
+        tx.rcptId === hit.rcptId && tx.def,
+    );
+    if (deferred.length === 0) return Math.abs(hit.amount);
+    return deferred.reduce(
+      (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+      0,
+    );
+  }
+  const amt = match.transaction?.amount;
+  if (typeof amt !== 'number') return null;
+  return Math.abs(amt);
 }
 
 export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
@@ -407,16 +440,18 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   // can move two accounts' projections at once. Computed across the whole
   // selection (not per-account) so a transfer's destination delta lands on
   // the destination account even if no source-side match is on it.
+  // Don't add again moves nothing for a typed or already-applied row, and
+  // moves the deferred receipt amount (not the bank amount) when the
+  // receipt is still waiting.
   const accountBalanceDeltas = useMemo(() => {
     const deltas = new Map<string, number>();
     for (const match of enhancedMatches) {
       if (!selectedMatchIds.has(match.id)) continue;
-      const amt = match.transaction?.amount;
-      if (typeof amt !== 'number') continue;
+      const absAmt = selectedKeepOrBankCents(match, edgeMode);
+      if (absAmt === null || absAmt === 0) continue;
       const item = match.flowEvent?.item;
       if (!item?.account?.id) continue;
 
-      const absAmt = Math.abs(amt);
       const categoryType = item.category?.typ;
       const sourceId = item.account.id;
       const destId = item.xfr;
@@ -430,7 +465,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       }
     }
     return deltas;
-  }, [enhancedMatches, selectedMatchIds]);
+  }, [enhancedMatches, selectedMatchIds, edgeMode]);
 
   const handleToggleMatch = (matchId: string) => {
     setSelectedMatchIds((prev) => {

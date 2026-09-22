@@ -1,23 +1,42 @@
 import type postgres from 'postgres';
-import { createAccountRepository } from '../../repositories/account.repository';
+import {
+  createAccountRepository,
+  type AccountBalanceChange,
+} from '../../repositories/account.repository';
+import type { DataChangeEvent } from '../../types/events';
 
 type DeferredFilter =
   | { receiptId: string }
   | { scheduleId: string; position: number };
 
+const noImpact = {
+  affectedAccountIds: [] as string[],
+  balanceChanges: [] as AccountBalanceChange[],
+};
+
 /**
  * Move still-waiting receipt rows into the account balance and stamp them
  * applied. Inert rows (balance_deferred false) are left alone. A second call
  * is a no-op because the stamp clears the flag inside the same statement
- * that would otherwise re-apply them.
+ * that would otherwise re-apply them. The returned impact is broadcast as an
+ * account update when a Firebase uid is present, so the balance and the
+ * before/after toast update.
  */
+
 export async function applyDeferredBalance(
   sql: postgres.Sql,
   pgUserId: string,
   budgetId: string,
   filter: DeferredFilter,
-  opts: { correlationId?: string; firebaseUid?: string },
-): Promise<void> {
+  opts: {
+    correlationId?: string;
+    firebaseUid?: string;
+    eventQueue?: DataChangeEvent[];
+  },
+): Promise<{
+  affectedAccountIds: string[];
+  balanceChanges: AccountBalanceChange[];
+}> {
   const rows =
     'receiptId' in filter
       ? await sql<Array<{ id: string; flow_id: string; amount: number }>>`
@@ -51,14 +70,15 @@ export async function applyDeferredBalance(
             )
           FOR UPDATE OF t
         `;
-  if (rows.length === 0) return;
+  if (rows.length === 0) return noImpact;
 
   const accountRepository = createAccountRepository({
     transactionClient: sql as postgres.TransactionSql,
     correlationId: opts.correlationId,
     firebaseUid: opts.firebaseUid,
+    eventQueue: opts.eventQueue,
   });
-  await accountRepository.applyTransactionBalanceImpact(
+  const impact = await accountRepository.applyTransactionBalanceImpact(
     pgUserId,
     budgetId,
     rows.map((row) => ({
@@ -75,4 +95,14 @@ export async function applyDeferredBalance(
       AND id = ANY(${ids}::uuid[])
       AND balance_deferred = true
   `;
+
+  if (opts.firebaseUid) {
+    await accountRepository.broadcastBalanceChanges(
+      pgUserId,
+      budgetId,
+      impact.balanceChanges,
+      'receipt',
+    );
+  }
+  return impact;
 }

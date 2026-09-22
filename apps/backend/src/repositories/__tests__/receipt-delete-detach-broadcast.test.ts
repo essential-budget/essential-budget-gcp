@@ -262,6 +262,7 @@ describe('ReceiptRepository Record-mode + settlement paths (renamed flow_id)', (
       receipt?: Record<string, unknown>;
       unlinkedRows?: unknown[];
       postedRow?: unknown[];
+      deferredRows?: unknown[];
     },
   ): postgres.TransactionSql {
     const rec = { ...receiptRow, ...(opts.receipt ?? {}) };
@@ -275,6 +276,8 @@ describe('ReceiptRepository Record-mode + settlement paths (renamed flow_id)', (
       if (/DELETE FROM transaction_hashes/.test(q)) return Promise.resolve([]);
       if (/DELETE FROM receipt_transaction_lines/.test(q))
         return Promise.resolve([]);
+      if (/balance_deferred = true/.test(q))
+        return Promise.resolve(opts.deferredRows ?? []);
       if (/SELECT t\.flow_id FROM transactions t/.test(q))
         return Promise.resolve(opts.postedRow ?? [{ flow_id: ITEM }]);
       if (/INSERT INTO transaction_hashes/.test(q)) return Promise.resolve([]);
@@ -290,6 +293,22 @@ describe('ReceiptRepository Record-mode + settlement paths (renamed flow_id)', (
       if (/SELECT i\.\* FROM flows i/.test(q)) return Promise.resolve([]);
       if (/UPDATE\s+accounts\s+a/.test(q))
         return Promise.resolve([{ balance: 0 }]);
+      if (/FROM\s+accounts\s+a/.test(q))
+        return Promise.resolve([
+          {
+            id: values[0],
+            budget_id: BUDGET,
+            name: 'Checking',
+            description: null,
+            balance: 0,
+            icon_name: null,
+            sort_order: 0,
+            type: 1,
+            version: 1,
+            updated_at: new Date(),
+            plaid_account_id: null,
+          },
+        ]);
       if (/budget_row/.test(q))
         return Promise.resolve([{ access_type: 1, firebase_uid: 'fb-uid' }]);
       if (/UPDATE receipts r/.test(q)) return Promise.resolve([rec]);
@@ -392,6 +411,34 @@ describe('ReceiptRepository Record-mode + settlement paths (renamed flow_id)', (
     expect(
       hashInsert.values.some((v) => Array.isArray(v) && v[0] === ITEM),
     ).toBe(true);
+  });
+
+  it('applySettlement publishes the account whose deferred receipt balance was applied', async () => {
+    const queue: DataChangeEvent[] = [];
+    const r = richRepo(
+      [],
+      {
+        deferredRows: [
+          {
+            id: '55555555-5555-4555-8555-555555555555',
+            flow_id: ITEM,
+            amount: -2500,
+          },
+        ],
+      },
+      queue,
+    );
+    await r.applySettlement(PG_USER, BUDGET, RECEIPT, {
+      hash: 'bankhash5',
+      date: '2026-06-15',
+      description: 'WALMART',
+      amount: -2500,
+    });
+    const accts = accountEvents(queue);
+    expect(accts).toHaveLength(1);
+    expect(accts[0].entityId).toBe(ACC);
+    expect(accts[0].balanceSource).toBe('receipt');
+    expect(accts[0].balanceChange).toBeDefined();
   });
 
   it('applySettlement throws the flow-worded error when nothing posted', async () => {

@@ -4,6 +4,8 @@ export interface ExistingSpend {
   date: Date | string;
   rcptId?: string;
   bnk?: boolean;
+  /** Still waiting to move the account balance. */
+  def?: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

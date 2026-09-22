@@ -1176,6 +1176,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           {
             correlationId: this.correlationId,
             firebaseUid: this.firebaseUid,
+            eventQueue: this.eventQueue,
           },
         );
       }

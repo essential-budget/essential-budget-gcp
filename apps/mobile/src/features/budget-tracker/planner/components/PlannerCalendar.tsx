@@ -32,6 +32,7 @@ import {
   type CategoryForColor,
 } from '@my-eb-app/shared';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { calendarTileAmount } from '../utils/calendarTileDisplay';
 
 interface PlannerCalendarProps {
   events: GridFlowEvent[];
@@ -363,6 +364,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           const cached = cache.get(eventId);
           const isSelected = eventId === selectedFlowEvent?.id;
           const wasSelected = cached?.borderColor === '#fbbf24';
+          const tile = calendarTileAmount(flowEvent);
 
           const needsUpdate =
             !cached ||
@@ -371,10 +373,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             cached.order !== originalIndex ||
             cached.start.getTime() !==
               new Date(flowEvent.payOn).setHours(12, 0, 0, 0) ||
-            cached.extendedProps.amount !==
-              ((flowEvent.txTotal ?? 0) > 0 && flowEvent.remAmt === 0
-                ? Math.abs(flowEvent.amt)
-                : Math.abs(flowEvent.remAmt)) ||
+            cached.extendedProps.amount !== tile.amount ||
+            Boolean(cached.extendedProps.strikeAmount) !== tile.strikeAmount ||
             cached.extendedProps.isPaid !==
               (flowEvent.sts === FlowEventStatus.Paid) ||
             // Display properties
@@ -410,11 +410,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           // tracking events with transactions, this is `budget − Σ|tx|`
           // (zero if over-budget); for everything else it equals the
           // budgeted amount.
-          const covered =
-            (flowEvent.txTotal ?? 0) > 0 && flowEvent.remAmt === 0;
-          const amount = covered
-            ? Math.abs(flowEvent.amt)
-            : Math.abs(flowEvent.remAmt);
+          const amount = tile.amount;
+          const covered = tile.strikeAmount;
           const categoryId = flowEvent.item?.category?.id;
           const colorData = categoryId
             ? categoryColorMap.get(categoryId)

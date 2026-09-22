@@ -954,3 +954,63 @@ describe('MatchReviewModal — recorded match edge', () => {
     expect(screen.getByText(/Resolve 0 Selected Matches/)).toBeTruthy();
   });
 });
+
+describe('MatchReviewModal — recorded keep projection', () => {
+  const accountEvent = (tx: Record<string, unknown>) =>
+    buildEvent({
+      change: { txs: [{ amount: -10000, date: '2026-04-20', ...tx }] },
+    } as any);
+
+  function renderKeep(event: FlowEvent, bankAmount: number) {
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[
+          buildMatch({
+            transaction: {
+              date: '2026-04-20',
+              description: 'Walmart',
+              amount: bankAmount,
+              hash: 'h-keep',
+            },
+          }),
+        ]}
+        transactions={[]}
+        flowEvents={[event]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+  }
+
+  it("projects no movement for a typed row left on Don't add again", async () => {
+    renderKeep(
+      buildEvent({
+        change: { txs: [{ amount: -16572, date: '2026-04-20' }] },
+      } as any),
+      16572,
+    );
+    await screen.findByText(/Resolve 1 Selected Match/);
+    expect(screen.queryByText('Projected Balance:')).toBeNull();
+  });
+
+  it('projects the deferred receipt amount, then the bank amount after Add this too', async () => {
+    renderKeep(
+      accountEvent({ rcptId: 'receipt-1', def: true, amount: -10000 }),
+      10400,
+    );
+    await screen.findByText(/Resolve 1 Selected Match/);
+    expect(screen.getByText('$1800.00')).toBeTruthy();
+    expect(screen.queryByText('$1796.00')).toBeNull();
+
+    fireEvent.click(screen.getByText('Wells Fargo …7056'));
+    fireEvent.click(screen.getByTestId('recorded-edge'));
+    expect(screen.getByText('$1796.00')).toBeTruthy();
+  });
+
+  it('projects no movement when the receipt was already applied', async () => {
+    renderKeep(accountEvent({ rcptId: 'receipt-1', amount: -10000 }), 10400);
+    await screen.findByText(/Resolve 1 Selected Match/);
+    expect(screen.queryByText('Projected Balance:')).toBeNull();
+  });
+});
