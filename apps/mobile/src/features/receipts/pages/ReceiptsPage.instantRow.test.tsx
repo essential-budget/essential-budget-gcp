@@ -72,8 +72,6 @@ vi.mock('../hooks/useReceiptCapture', () => ({
     pickFromLibrary: vi.fn(() => Promise.resolve(libraryPick.current)),
     pickFiles: vi.fn(),
     captureLongReceipt: vi.fn(() => Promise.resolve(longCapture.current)),
-    captureLongReceiptSweep: vi.fn(),
-    canSweep: false,
   }),
   prepareReceiptFiles: vi.fn().mockResolvedValue([]),
   segmentsFitUploadCaps: () => true,

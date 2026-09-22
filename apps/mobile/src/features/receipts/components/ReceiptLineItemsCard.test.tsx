@@ -116,7 +116,7 @@ vi.mock('@ionic/react', () => ({
 // stands in for itself so these tests assert only WHEN the card opens it, and
 // WITH WHAT. The record and the photo it is given ride on data attributes
 // rather than in the text, so the "which line was opened" assertions stay
-// exact, and its Scan again is a button so the hand-off can be tapped.
+// exact, and its Scan Package is a button so the hand-off can be tapped.
 vi.mock('./ReceiptItemDetailsModal', () => ({
   default: ({
     isOpen,
@@ -124,7 +124,7 @@ vi.mock('./ReceiptItemDetailsModal', () => ({
     product,
     photoUrl,
     onClose,
-    onScanAgain,
+    onScanPackage,
     scanBusy,
   }: any) =>
     isOpen ? (
@@ -134,16 +134,16 @@ vi.mock('./ReceiptItemDetailsModal', () => ({
         data-code-origin={product?.gtinSrc ?? ''}
         data-name-origin={product?.nmSrc ?? ''}
         data-photo={photoUrl ?? ''}
-        data-scan-again={String(!!onScanAgain)}
+        data-scan-package={String(!!onScanPackage)}
         data-scan-busy={String(!!scanBusy)}
       >
         {line.id}
         <button type="button" aria-label="Close details" onClick={onClose} />
-        {onScanAgain && (
+        {onScanPackage && (
           <button
             type="button"
-            aria-label="Scan again"
-            onClick={() => onScanAgain(line)}
+            aria-label="Scan Package"
+            onClick={() => onScanPackage(line)}
           />
         )}
       </div>
@@ -805,15 +805,9 @@ it('opens the same dialog from the thumbnail tap, and the tap reaches nothing el
   expect(modal.getAttribute('data-photo')).toBe('blob:mystery-front.jpg');
   fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
 
-  // While a scan is ARMED the row indicates the line; the thumbnail still
-  // opens the details, and never runs the scan (its tap does not reach the
-  // row).
-  fireEvent.click(screen.getByTestId('scan-item'));
-  fireEvent.click(screen.getByTestId('line-thumb-group-u1'));
-  expect(screen.getByTestId('item-details-modal').textContent).toBe('u1');
-  expect(scan.onScan).not.toHaveBeenCalled();
-  // A key press on the button does not reach the row's key handler either.
-  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+  // A key press on the thumbnail does not reach the row's key handler, and
+  // never starts a scan: the picture opens the dialog, Scan Package starts
+  // the camera.
   fireEvent.keyDown(screen.getByTestId('line-thumb-group-u1'), {
     key: 'Enter',
   });
@@ -821,19 +815,18 @@ it('opens the same dialog from the thumbnail tap, and the tap reaches nothing el
   expect(screen.queryByTestId('item-details-modal')).toBeNull();
 });
 
-it("the dialog's Scan again runs the SAME scan as the armed tap, for the line's own row, closing the dialog first (P14, D11)", async () => {
+it("Scan Package runs the row's scan, closing the dialog first (P14, D11)", async () => {
   // A row with no record: the session expects no barcode, and what it reads
-  // resolves to the row's own lines through `resolveScan`, exactly as an
-  // armed tap on that row would.
+  // resolves to the row's own lines through `resolveScan`.
   const scan = makeScan();
   renderCard({ scan });
   fireEvent.click(
     screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
   );
   expect(
-    screen.getByTestId('item-details-modal').getAttribute('data-scan-again'),
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-package'),
   ).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Package' }));
   // What follows is the camera: the dialog is gone before it opens.
   expect(screen.queryByTestId('item-details-modal')).toBeNull();
   expect(scan.onScan).toHaveBeenCalledTimes(1);
@@ -842,15 +835,15 @@ it("the dialog's Scan again runs the SAME scan as the armed tap, for the line's 
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['u1']);
 });
 
-it("Scan again on a row with a record expects that record's barcode (P14)", async () => {
-  // Scan again REPLACES (D3): the session is opened for the product the row
-  // already resolves to, so it can only ever come back with that product.
+it("Scan Package on a row with a record expects that record's barcode (P14)", async () => {
+  // A known product REPLACES (D3): the session is opened for the product the
+  // row already resolves to, so it can only ever come back with that product.
   const scan = makeScan();
   renderCard({ scan, productByLineId: new Map([['m1', SCANNED_RECORD]]) });
   fireEvent.click(
     screen.getByRole('button', { name: 'Details for Whole Milk' }),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Package' }));
   expect(scan.onScan).toHaveBeenCalledWith({
     expectedGtin: SCANNED_RECORD.gtin,
   });
@@ -858,27 +851,27 @@ it("Scan again on a row with a record expects that record's barcode (P14)", asyn
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['m1']);
 });
 
-it('Scan again from a heading over member rows scans the member row the dialog is about, never the heading (B1)', async () => {
+it('Scan Package from a heading over member rows scans the member row the dialog is about, never the heading (B1)', async () => {
   // "Facial tissue" heads t1 (Face Tissue) and t2 (GV Tissue 250): its dialog
-  // is t1's, so its Scan again resolves t1 alone.
+  // is t1's, so Scan Package resolves t1 alone.
   const scan = makeScan();
   renderCard({ scan });
   fireEvent.click(
     screen.getByRole('button', { name: 'Details for Facial tissue' }),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Package' }));
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['t1']);
 });
 
-it('offers no Scan again where the card was handed no scan wiring, and offers it exactly when scanning is on (P14)', () => {
+it('offers no Scan Package where the card was handed no scan wiring, and offers it exactly when scanning is on (P14)', () => {
   renderCard();
   fireEvent.click(
     screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
   );
-  // No camera, no Scan again: the dialog still shows its facts.
+  // No camera, no Scan Package: the dialog still shows its facts.
   expect(
-    screen.getByTestId('item-details-modal').getAttribute('data-scan-again'),
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-package'),
   ).toBe('false');
   fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
 
@@ -890,48 +883,27 @@ it('offers no Scan again where the card was handed no scan wiring, and offers it
     screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
   );
   expect(
-    screen.getByTestId('item-details-modal').getAttribute('data-scan-again'),
+    screen.getByTestId('item-details-modal').getAttribute('data-scan-package'),
   ).toBe('true');
 });
 
-it('opens no session while a scan is busy: an armed row and Scan again both wait, and the dialog says so', async () => {
+it('opens no session while a scan is busy: Scan Package waits, and the dialog says so', async () => {
   // The page reports busy for a session or write it knows about (the toolbar's
-  // session, a picker answer's write). The arm button is disabled for it; a
-  // row armed BEFORE it flipped, and the dialog's Scan again, refuse too, so
-  // no session opens over captures a running write still owns.
+  // session, a picker answer's write). Scan Package refuses too, so no session
+  // opens over captures a running write still owns.
   const scan = makeScan();
-  const { rerender } = renderCard({ scan });
-  fireEvent.click(screen.getByTestId('scan-item'));
-  expect(screen.getByTestId('scan-arm-note')).toBeTruthy();
-  rerender(
-    <ReceiptLineItemsCard {...cardProps({ scan: { ...scan, busy: true } })} />,
-  );
-  expect((screen.getByTestId('scan-item') as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Scan avocados' }));
-  expect(scan.onScan).not.toHaveBeenCalled();
-  // Busy over: the arming can be cancelled again, and the rows read.
-  rerender(<ReceiptLineItemsCard {...cardProps({ scan })} />);
-  fireEvent.click(screen.getByTestId('scan-item'));
-  expect(screen.queryByTestId('scan-arm-note')).toBeNull();
-
-  // Busy again, with the dialog open: Scan again is handed the busy state
-  // and refuses as well.
-  rerender(
-    <ReceiptLineItemsCard {...cardProps({ scan: { ...scan, busy: true } })} />,
-  );
+  const { rerender } = renderCard({ scan: { ...scan, busy: true } });
   fireEvent.click(
     screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
   );
   expect(
     screen.getByTestId('item-details-modal').getAttribute('data-scan-busy'),
   ).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Package' }));
   expect(scan.onScan).not.toHaveBeenCalled();
   expect(scan.onResolved).not.toHaveBeenCalled();
 
-  // Busy over: the same Scan again opens the session.
+  // Busy over: the same Scan Package opens the session.
   rerender(<ReceiptLineItemsCard {...cardProps({ scan })} />);
   fireEvent.click(
     screen.getByRole('button', { name: 'Details for MYSTERY ITEM' }),
@@ -939,7 +911,7 @@ it('opens no session while a scan is busy: an armed row and Scan again both wait
   expect(
     screen.getByTestId('item-details-modal').getAttribute('data-scan-busy'),
   ).toBe('false');
-  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Package' }));
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
 });
 
@@ -1124,66 +1096,48 @@ function makeScan(
   };
 }
 
-it('offers no scan affordance at all when the card was handed no scan wiring', () => {
-  renderCard();
-  expect(screen.queryByTestId('line-items-scan-toolbar')).toBeNull();
-  expect(screen.queryByRole('button', { name: /^Scan / })).toBeNull();
+/** Open the named row and tap Scan Package. */
+function scanPackage(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Details for ${label}` }));
+  fireEvent.click(screen.getByRole('button', { name: 'Scan Package' }));
+}
+
+it('puts Scan Package on the item, not above the list', () => {
+  renderCard({ scan: makeScan() });
+  expect(screen.queryByRole('button', { name: 'Scan Package' })).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Details for avocados' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Details for avocados' }));
+  expect(screen.getByRole('button', { name: 'Scan Package' })).toBeTruthy();
 });
 
 it('one scan resolves the whole collapsed duplicate group (R17, B15)', async () => {
   // avocados is two lines at $4.36 collapsed into one "2 x $4.36" row.
   const scan = makeScan();
   renderCard({ scan });
-  fireEvent.click(screen.getByTestId('scan-item'));
-  // A group with no member rows of its own is scanned from its head, and a
-  // group that shows member rows is scanned from those, never from the head
-  // (whose ids span every product the canonical collapsed).
-  expect(
-    screen.getByRole('button', { name: 'Scan MYSTERY ITEM' }),
-  ).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Scan Avocados' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Scan avocados' }));
+  scanPackage('avocados');
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['a1', 'a2']);
   expect(scan.onScan).toHaveBeenCalledTimes(1);
-  // The arming ends with the attachment, so the next row tap reads a line
-  // rather than scanning it again.
-  expect(screen.queryByTestId('scan-arm-note')).toBeNull();
-});
-
-it("the armed tap opens the session FOR the row: expecting its record's barcode when it has one, nothing when it has none (P12, P14)", async () => {
-  const scan = makeScan();
-  renderCard({ scan, productByLineId: new Map([['m1', SCANNED_RECORD]]) });
-  fireEvent.click(screen.getByTestId('scan-item'));
-  fireEvent.click(screen.getByRole('button', { name: 'Scan Whole Milk' }));
-  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
-  // The row's record names the barcode the session expects, so a scan on a
-  // known product can only replace that product (D3), never re-pair the row.
-  expect(scan.onScan).toHaveBeenLastCalledWith({
-    expectedGtin: SCANNED_RECORD.gtin,
-  });
-  expect(scan.onResolved).toHaveBeenLastCalledWith(CAN_GTIN, ['m1']);
-  // A row nothing has been recorded for expects nothing.
-  fireEvent.click(screen.getByTestId('scan-item'));
-  fireEvent.click(screen.getByRole('button', { name: 'Scan avocados' }));
-  await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(2));
-  expect(scan.onScan).toHaveBeenLastCalledWith({ expectedGtin: undefined });
+  // The dialog closed for the camera, and a clean attach leaves no note.
+  expect(screen.queryByTestId('item-details-modal')).toBeNull();
+  expect(screen.queryByTestId('scan-note')).toBeNull();
 });
 
 it('does not fan a scan over a canonical group whose members differ (B1)', async () => {
   // "Face Tissue" $2.24 and "GV Tissue 250" $2.26 are ONE canonical group and
-  // two trade items. Indicating one must resolve one.
+  // two trade items. Scanning one must resolve one.
   const scan = makeScan();
   renderCard({ scan });
-  fireEvent.click(screen.getByTestId('scan-item'));
-  fireEvent.click(screen.getByRole('button', { name: 'Scan Face Tissue' }));
+  scanPackage('Face Tissue');
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['t1']);
 });
 
 it('attaches nothing when the barcode contradicts the code printed on the line (B1)', async () => {
   const scan = makeScan({ onScan: vi.fn(async () => [OTHER_GTIN]) });
-  renderCard({
+  const { rerender } = renderCard({
     lines: [
       line({
         id: 'w1',
@@ -1197,55 +1151,40 @@ it('attaches nothing when the barcode contradicts the code printed on the line (
     mappedItemByLineId: new Map(),
     scan,
   });
-  fireEvent.click(screen.getByTestId('scan-item'));
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Scan Great Value Pinto Beans' }),
-  );
+  scanPackage('Great Value Pinto Beans');
   await waitFor(() =>
     expect(screen.getByTestId('scan-note').textContent).toContain(
       'not the code printed on this line',
     ),
   );
   expect(scan.onResolved).not.toHaveBeenCalled();
-});
-
-it('leaves the item details dialog alone until a scan is armed, and restores it after', async () => {
-  const scan = makeScan();
-  renderCard({ scan });
-  // Not armed: the row is still the details affordance (P14).
-  fireEvent.click(screen.getByRole('button', { name: 'Details for avocados' }));
-  expect(screen.getByTestId('item-details-modal').textContent).toBe('a1');
-  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
-  // Armed: the same row indicates the line for the scan instead.
-  fireEvent.click(screen.getByTestId('scan-item'));
-  expect(
-    screen.queryByRole('button', { name: 'Details for avocados' }),
-  ).toBeNull();
-  expect(screen.getByTestId('scan-arm-note').textContent).toContain(
-    'Tap the line',
+  // Edit mode takes the rows over, so the note goes with them.
+  rerender(
+    <ReceiptLineItemsCard
+      {...cardProps({
+        lines: [
+          line({
+            id: 'w1',
+            nm: 'Great Value Pinto Beans',
+            prod: 'beans',
+            tot: 108,
+            upc: '040822346139',
+            line: 1,
+          }),
+        ],
+        mappedItemByLineId: new Map(),
+        scan,
+        edit: makeEdit(),
+      })}
+    />,
   );
-  // Cancelling gives the rows back.
-  fireEvent.click(screen.getByTestId('scan-item'));
-  expect(
-    screen.getByRole('button', { name: 'Details for avocados' }),
-  ).toBeTruthy();
-});
-
-it('never arms a scan in edit mode, where the rows carry controls', () => {
-  const scan = makeScan();
-  const { rerender } = renderCard({ scan });
-  fireEvent.click(screen.getByTestId('scan-item'));
-  expect(screen.getByTestId('scan-arm-note')).toBeTruthy();
-  rerender(<ReceiptLineItemsCard {...cardProps({ scan, edit: makeEdit() })} />);
-  expect(screen.queryByTestId('line-items-scan-toolbar')).toBeNull();
-  expect(screen.queryByRole('button', { name: /^Scan / })).toBeNull();
+  expect(screen.queryByTestId('scan-note')).toBeNull();
 });
 
 it('attaches only the first barcode of a session that read several, and says so', async () => {
   const scan = makeScan({ onScan: vi.fn(async () => [CAN_GTIN, OTHER_GTIN]) });
   renderCard({ scan });
-  fireEvent.click(screen.getByTestId('scan-item'));
-  fireEvent.click(screen.getByRole('button', { name: 'Scan avocados' }));
+  scanPackage('avocados');
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['a1', 'a2']);
   expect(screen.getByTestId('scan-note').textContent).toContain(
@@ -1503,10 +1442,9 @@ it('guides effort without gating it: an UNMARKED row is still fully scannable (6
   const scan = makeScan();
   renderCard({ scan, scanHintLineNos: HINTED });
 
-  fireEvent.click(screen.getByTestId('scan-item'));
-  const unmarked = screen.getByRole('button', { name: 'Scan avocados' });
+  const unmarked = screen.getByRole('button', { name: 'Details for avocados' });
   expect(marked(unmarked)).toBeNull();
-  fireEvent.click(unmarked);
+  scanPackage('avocados');
   await waitFor(() => expect(scan.onResolved).toHaveBeenCalledTimes(1));
   expect(scan.onResolved).toHaveBeenCalledWith(CAN_GTIN, ['a1', 'a2']);
 });

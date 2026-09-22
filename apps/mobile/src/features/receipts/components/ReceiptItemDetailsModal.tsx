@@ -4,7 +4,7 @@
  * Tapping a read-mode row, or its thumbnail, opens this: the package photo full
  * width when one is held, then the product's own facts (Name, Size, Pack,
  * Barcode) each with the word for where it came from, then what THIS receipt
- * says about the line (Bought, Total), and one action, Scan again. It REPLACES
+ * says about the line (Bought, Total), and one action, Scan Package. It REPLACES
  * the provenance view the barcode identity milestone shipped (R18); there is
  * one dialog for a row, not two.
  *
@@ -12,8 +12,10 @@
  * changed, and the capture flow's confirm step is the only place a name, a size
  * or a pack count is adjusted, and only for the capture in progress. So this
  * dialog contains no input at all: a `StandardModalLayout` with no Save, and
- * Scan again as its one action, which hands the row back to the caller to open
- * the photo-first session with the row's barcode as the one it expects.
+ * Scan Package as its one action, which hands the row back to the caller to
+ * open the photo-first session with the row's barcode as the one it expects.
+ * The same button is the first scan and a later one: the session shortens
+ * itself when the row already holds a product record.
  *
  * ONE WORD NEVER NAMES TWO FACTS (D13). The product's facts are Name / Size /
  * Pack / Barcode, the same three words the confirm step uses for what it reads
@@ -42,15 +44,23 @@
  * reaches this view through `product`. A line with no record still answers
  * honestly (P15): `rem` reads as remembered, and everything else on the line
  * is the parse's read of a photograph no person has confirmed (guessed). That
- * is not a placeholder for a better answer, it IS the answer, and Scan again is
- * offered exactly so the person can supply a better one.
+ * is not a placeholder for a better answer, it IS the answer, and Scan Package
+ * is offered exactly so the person can supply a better one.
  *
  * The money is never re-derived here: `tot` and `unitPrice` are shown through
  * `formatCents`, the one currency formatter this feature uses.
  */
 
 import React from 'react';
-import { IonButton, IonItem, IonLabel, IonList, IonNote } from '@ionic/react';
+import {
+  IonButton,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonNote,
+} from '@ionic/react';
+import { barcodeOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
 import type {
@@ -242,9 +252,9 @@ interface ReceiptItemDetailsModalProps {
    * scan (no camera, or the caller offered no scan wiring), and never offered
    * for a reduction, which is a coupon rather than a package.
    */
-  onScanAgain?: (line: ReceiptLineItem) => void;
+  onScanPackage?: (line: ReceiptLineItem) => void;
   /**
-   * A scan session, or the write behind one, is in flight: Scan again waits
+   * A scan session, or the write behind one, is in flight: Scan Package waits
    * (disabled, still shown) rather than opening a second session over it.
    */
   scanBusy?: boolean;
@@ -257,7 +267,7 @@ const ReceiptItemDetailsModal: React.FC<ReceiptItemDetailsModalProps> = ({
   product,
   photoUrl,
   cur,
-  onScanAgain,
+  onScanPackage,
   scanBusy = false,
 }) => {
   const rows = receiptLineProvenance(line, product);
@@ -329,16 +339,17 @@ const ReceiptItemDetailsModal: React.FC<ReceiptItemDetailsModalProps> = ({
           </IonLabel>
         </IonItem>
       </IonList>
-      {onScanAgain && !line.disc && (
+      {onScanPackage && !line.disc && (
         <div className="receipt-item-details__actions">
           <IonButton
             expand="block"
             fill="outline"
-            data-testid="item-details-scan-again"
+            data-testid="item-details-scan-package"
             disabled={scanBusy}
-            onClick={() => onScanAgain(line)}
+            onClick={() => onScanPackage(line)}
           >
-            Scan again
+            <IonIcon slot="start" icon={barcodeOutline} aria-hidden="true" />
+            Scan Package
           </IonButton>
         </div>
       )}

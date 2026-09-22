@@ -2,7 +2,7 @@
  * Base64-image decode + downscaled RGBA analysis frame for the receipt
  * photo-quality pre-check (v2 pricing P2, decision D4). DOM-facing (Image +
  * canvas); the pure heuristics that consume the frame live in
- * receiptQualityCheck.ts, mirroring the sweepScan/receiptFraming split.
+ * receiptQualityCheck.ts, mirroring the luma/receiptFraming split.
  *
  * Fails OPEN: any environment or decode problem (no 2d canvas, a corrupt
  * image) returns null and the caller skips the quality check. The pre-check

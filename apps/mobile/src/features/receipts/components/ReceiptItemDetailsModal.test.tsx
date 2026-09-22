@@ -3,9 +3,9 @@
  * P14, P15; D7, D13).
  *
  * The headline tests are the milestone's evidence lines: the photo renders
- * when a URL is given, all four origin words appear in ONE view, Scan again
+ * when a URL is given, all four origin words appear in ONE view, Scan Package
  * hands the row back, there is no editable field, and a row with no record
- * still opens with its name, its origin and Scan again. The rest pin the
+ * still opens with its name, its origin and Scan Package. The rest pin the
  * labels D13 locked (Name / Size / Pack / Barcode; Bought / Total), the name
  * precedence P5 states (typed > record > parse), the fold from the five stored
  * provenances to the four words, and the read-only shape of the dialog.
@@ -65,6 +65,7 @@ vi.mock('@ionic/react', () => ({
   IonNote: ({ children, ...rest }: any) => (
     <span data-testid={rest['data-testid']}>{children}</span>
   ),
+  IonIcon: () => null,
   IonButton: ({ children, onClick, disabled, ...rest }: any) => (
     <button
       type="button"
@@ -126,7 +127,7 @@ function renderModal(
       onClose={vi.fn()}
       line={line({ id: 'l1', nm: 'Hummus', tot: 349 })}
       cur="USD"
-      onScanAgain={vi.fn()}
+      onScanPackage={vi.fn()}
       {...over}
     />,
   );
@@ -137,7 +138,7 @@ const origin = (key: string) =>
   screen.getByTestId(`item-details-origin-${key}`).textContent;
 
 // ---------------------------------------------------------------------------
-// P14: the photo, the four words, Scan again, and no editable field
+// P14: the photo, the four words, Scan Package, and no editable field
 // ---------------------------------------------------------------------------
 
 describe('the dialog (P14)', () => {
@@ -190,15 +191,18 @@ describe('the dialog (P14)', () => {
     expect(origin('code')).toBe('Scanned');
   });
 
-  it('offers ONE action, Scan again, which hands the row back', () => {
-    const onScanAgain = vi.fn();
+  it('offers ONE action, Scan Package, which hands the row back', () => {
+    const onScanPackage = vi.fn();
     const target = line({ id: 'l1', nm: 'Hummus', tot: 349 });
-    renderModal({ line: target, onScanAgain });
+    renderModal({ line: target, onScanPackage });
     const buttons = screen.getAllByRole('button');
-    // Close (the header's) and Scan again: nothing else is a control.
-    expect(buttons.map((b) => b.textContent)).toEqual(['Close', 'Scan again']);
-    fireEvent.click(screen.getByTestId('item-details-scan-again'));
-    expect(onScanAgain).toHaveBeenCalledWith(target);
+    // Close (the header's) and Scan Package: nothing else is a control.
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+      'Close',
+      'Scan Package',
+    ]);
+    fireEvent.click(screen.getByTestId('item-details-scan-package'));
+    expect(onScanPackage).toHaveBeenCalledWith(target);
   });
 
   it('contains NO editable field (D7): no textbox, no combobox, no checkbox, no Save', () => {
@@ -223,28 +227,28 @@ describe('the dialog (P14)', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
-  it('Scan again waits, still shown, while a scan is busy', () => {
+  it('Scan Package waits, still shown, while a scan is busy', () => {
     // A session or the write behind one is in flight: the action stays where
     // it is (a control that vanishes for a few seconds reads as a glitch) and
     // opens nothing until it is over.
-    const onScanAgain = vi.fn();
-    renderModal({ onScanAgain, scanBusy: true });
-    const again = screen.getByTestId('item-details-scan-again');
+    const onScanPackage = vi.fn();
+    renderModal({ onScanPackage, scanBusy: true });
+    const again = screen.getByTestId('item-details-scan-package');
     expect(again.hasAttribute('disabled')).toBe(true);
     fireEvent.click(again);
-    expect(onScanAgain).not.toHaveBeenCalled();
+    expect(onScanPackage).not.toHaveBeenCalled();
   });
 
-  it('offers no Scan again where nothing can scan, and never for a reduction', () => {
-    renderModal({ onScanAgain: undefined });
-    expect(screen.queryByTestId('item-details-scan-again')).toBeNull();
+  it('offers no Scan Package where nothing can scan, and never for a reduction', () => {
+    renderModal({ onScanPackage: undefined });
+    expect(screen.queryByTestId('item-details-scan-package')).toBeNull();
 
     cleanup();
     // A reduction is a coupon, not a package: there is nothing to photograph.
     renderModal({
       line: line({ id: 'c1', nm: 'Coupon', tot: 50, disc: true }),
     });
-    expect(screen.queryByTestId('item-details-scan-again')).toBeNull();
+    expect(screen.queryByTestId('item-details-scan-package')).toBeNull();
   });
 });
 
@@ -253,10 +257,10 @@ describe('the dialog (P14)', () => {
 // ---------------------------------------------------------------------------
 
 describe('a row with no product record (P15)', () => {
-  it('opens with the parse name as guessed, no photo, and Scan again offered', () => {
-    const onScanAgain = vi.fn();
+  it('opens with the parse name as guessed, no photo, and Scan Package offered', () => {
+    const onScanPackage = vi.fn();
     const target = line({ id: 'l1', nm: 'Hummus', tot: 349 });
-    renderModal({ line: target, product: null, photoUrl: null, onScanAgain });
+    renderModal({ line: target, product: null, photoUrl: null, onScanPackage });
     expect(screen.getByTestId('item-details-name').textContent).toContain(
       'Hummus',
     );
@@ -266,8 +270,8 @@ describe('a row with no product record (P15)', () => {
     expect(screen.queryByTestId('item-details-size')).toBeNull();
     expect(screen.queryByTestId('item-details-pack')).toBeNull();
     expect(screen.queryByTestId('item-details-code')).toBeNull();
-    fireEvent.click(screen.getByTestId('item-details-scan-again'));
-    expect(onScanAgain).toHaveBeenCalledWith(target);
+    fireEvent.click(screen.getByTestId('item-details-scan-package'));
+    expect(onScanPackage).toHaveBeenCalledWith(target);
   });
 
   it('reads a budget-named line as remembered', () => {

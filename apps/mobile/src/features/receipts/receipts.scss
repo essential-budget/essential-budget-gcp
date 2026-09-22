@@ -724,6 +724,14 @@
   margin-bottom: $r-space-2;
 }
 
+// A Scan Package that attached nothing, or only the first of several barcodes.
+.receipt-line-items__scan-note {
+  display: block;
+  margin-bottom: $r-space-2;
+  font-size: $r-text-sub;
+  line-height: 1.4;
+}
+
 .receipt-line-items__toolbar-row {
   display: flex;
   align-items: center;
@@ -1271,7 +1279,7 @@
 
 // The item details dialog (photo-first capture C.1; P14, P15; D7, D13): the
 // package photo full width, then the product's facts and the receipt's own,
-// as inset lists, then Scan again. Read-only, so there is no input to style.
+// as inset lists, then Scan Package. Read-only, so there is no input to style.
 // The photo is the focal point when there is one: it takes the dialog's width
 // inside the same 16px inset the lists sit at, on a quiet surface tint so a
 // portrait photo narrower than the frame reads as framed rather than floating.

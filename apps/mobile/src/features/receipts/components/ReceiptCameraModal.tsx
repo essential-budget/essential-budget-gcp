@@ -18,13 +18,6 @@
  * this crop yet - that is tracked in
  * docs/plans/2026-07-08-native-receipt-crop-slice-plan.md.
  *
- * `mode='sweep'` is the long-receipt prototype: instead of one still, the user
- * pans the phone down the receipt and the camera auto-captures overlapping
- * segments (gated on sharpness + overlap + framing) that feed the same model
- * merge as the manual multi-photo flow. Sweep auto-captures straight to
- * onSweepResult and never enters the crop/review phase, so sweep segments are
- * uploaded uncropped. Native builds keep the system camera.
- *
  * `mode='scan'` is the SCAN SESSION (barcode identity B.3, R9; photo-first
  * capture C.2, P8/P11). It captures products, one package per pass, in the
  * order the photo-first milestone fixed: photograph the FRONT of the package,
@@ -81,19 +74,6 @@ import {
   type CropRect,
 } from '../utils/cropImage';
 import { initialCropRect } from '../utils/receiptAutoCrop';
-import {
-  analyzeReceiptFraming,
-  type FramingStatus,
-} from '../utils/receiptFraming';
-import {
-  estimateSharpness,
-  isPeakSharp,
-  verticalProfile,
-  bestVerticalShift,
-  sweepGate,
-  type SweepAction,
-} from '../utils/sweepScan';
-import { MAX_LONG_RECEIPT_PARTS } from '../hooks/useReceiptCapture';
 import { selectBarcodeDecoder } from '../utils/decoder/selectBarcodeDecoder';
 import type {
   BarcodeDecoder,
@@ -106,7 +86,7 @@ import ReceiptPackageCapture, {
 } from './ReceiptPackageCapture';
 import './ReceiptCameraModal.scss';
 
-export type ReceiptCameraMode = 'single' | 'sweep' | 'scan';
+export type ReceiptCameraMode = 'single' | 'scan';
 export type {
   CapturedPackage,
   ScanSessionOptions,
@@ -115,15 +95,12 @@ export type {
 interface ReceiptCameraModalProps {
   isOpen: boolean;
   /**
-   * 'single' = one still; 'sweep' = long-receipt pan capture; 'scan' = the
-   * photo-first scan session (the stream is held open across every step and
-   * every package).
+   * 'single' = one still; 'scan' = the photo-first scan session (the stream
+   * is held open across every step and every package).
    */
   mode?: ReceiptCameraMode;
   /** Single mode: resolves the still to use, or null if cancelled. */
   onResult: (image: CapturedStill | null) => void;
-  /** Sweep mode: resolves the captured segments (empty = cancel). */
-  onSweepResult?: (stills: CapturedStill[]) => void;
   /** Scan mode: what the session was opened for (the budget, and the one
    * barcode it expects when it is a Scan again). */
   scan?: ScanSessionOptions;
@@ -133,26 +110,8 @@ interface ReceiptCameraModalProps {
 
 type Phase = 'starting' | 'preview' | 'review' | 'crop' | 'error';
 
-/** Downscaled width of the per-frame analysis canvas (framing + sweep). */
+/** Downscaled width of the per-frame analysis canvas (auto-crop). */
 const ANALYZE_WIDTH = 160;
-
-/** A frame counts as sharp when its focus score is at least this fraction of the
- * recent peak - a self-calibrating "as sharp as it has been" gate that rejects
- * motion-blurred frames without an absolute, device-specific threshold. */
-const SWEEP_SHARP_RATIO = 0.82;
-
-/** Frames to observe before trusting a "sharp" verdict, so the very first
- * segment is never snapped before autofocus settles (~0.9s at the tick rate). */
-const SWEEP_WARMUP_FRAMES = 4;
-
-/** Live sweep guidance copy, keyed by the gate's action. */
-const SWEEP_HINT: Record<SweepAction, string> = {
-  align: 'Point at the top of the receipt and hold steady.',
-  advance: 'Good. Now move down slowly.',
-  slow: 'Slow down and hold steady.',
-  'too-far': 'You moved too far. Back up a little.',
-  snap: 'Captured.',
-};
 
 /**
  * Longest edge of the frame handed to the barcode decoder.
@@ -167,16 +126,14 @@ const SCAN_FRAME_MAX_WIDTH = 1280;
 
 /** Static single-mode instruction. The live "move closer / move back" framing
  * nudge was removed: it drove users too close (clipping the receipt's top out of
- * frame) and the width guide it coloured was misleading, so single capture is now
- * unassisted - tap to focus, then shoot. Framing detection lives on only inside
- * the sweep gate. */
+ * frame) and the width guide it coloured was misleading, so single capture is
+ * unassisted: tap to focus, then shoot. */
 const SINGLE_HINT = 'Tap the receipt to focus, then press the button.';
 
 const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   isOpen,
   mode = 'single',
   onResult,
-  onSweepResult,
   scan,
   onScanResult,
 }) => {
@@ -193,16 +150,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   // the auto-detected receipt bounds (full frame when detection is not
   // confident), so a prior crop never leaks into the next capture.
   const [cropRect, setCropRect] = useState<CropRect>(FULL_CROP);
-
-  // Sweep-mode state: the captured segments, the profile of the last snapped
-  // frame (the reference the advance is measured from), a rolling sharpness peak
-  // for the relative sharpness gate, and a guard so only one async snap runs.
-  const sweepSegmentsRef = useRef<CapturedStill[]>([]);
-  const sweepRefProfileRef = useRef<Float64Array | null>(null);
-  const sweepSharpWindowRef = useRef<number[]>([]);
-  const sweepSnappingRef = useRef(false);
-  const [sweepCount, setSweepCount] = useState(0);
-  const [sweepAction, setSweepAction] = useState<SweepAction>('align');
 
   // Scan-mode state: the decoder this session owns (the flow reads frames
   // through it, and only in its barcode step), and the packages the flow has
@@ -253,14 +200,7 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     if (!isOpen) return;
     let cancelled = false;
     setPhase('starting');
-    // Reset sweep accumulation for a fresh session (harmless in single mode).
-    sweepSegmentsRef.current = [];
-    sweepRefProfileRef.current = null;
-    sweepSharpWindowRef.current = [];
-    sweepSnappingRef.current = false;
-    setSweepCount(0);
-    setSweepAction('align');
-    // Reset scan accumulation for a fresh session (harmless in the other modes).
+    // Reset scan accumulation for a fresh session (harmless in single mode).
     scanResultsRef.current = [];
     setScanCount(0);
     setScanAttempt(0);
@@ -321,10 +261,10 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
 
   // Draw a downscaled copy of the FULL preview frame (what actually gets
   // captured) for a per-frame consumer. Two callers, one implementation and
-  // one reused offscreen canvas: the sweep gate takes the default tiny frame
-  // (framing + sharpness + advance), the scan session asks for a much wider
-  // one because a barcode has to survive the downscale. Never upscales: a
-  // stream narrower than the request is read at its own width.
+  // one reused offscreen canvas: auto-crop takes the default tiny frame, the
+  // scan session asks for a much wider one because a barcode has to survive
+  // the downscale. Never upscales: a stream narrower than the request is
+  // read at its own width.
   const readAnalysisFrame = useCallback(
     (maxWidth: number = ANALYZE_WIDTH): ImageData | null => {
       const v = videoRef.current;
@@ -348,85 +288,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     },
     [],
   );
-
-  // Sweep mode: auto-capture overlapping segments as the user pans down. Every
-  // candidate frame must pass three gates - sharpness (reject motion blur),
-  // advance (enough overlap that the model can merge and no lines are skipped),
-  // and framing (fills the width) - before it is snapped. The snapped stills go
-  // through the SAME model overlap-merge as the manual flow, so the parse stays
-  // as reliable; only frame selection is automated.
-  //
-  // Guarded on `isOpen` as well as on the mode and the phase, and that is what
-  // ends the tick: a closed camera renders null but does NOT unmount (the
-  // provider holds one modal for the life of the app), and neither `phase` nor
-  // `mode` is reset on the way out. A tick that only tested those would go on
-  // firing for the life of the provider, reading a frame off a <video> that is
-  // no longer on screen.
-  useEffect(() => {
-    if (!isOpen || mode !== 'sweep' || phase !== 'preview') return;
-    const tick = () => {
-      if (sweepSnappingRef.current) return;
-      if (sweepSegmentsRef.current.length >= MAX_LONG_RECEIPT_PARTS) return;
-      const frame = readAnalysisFrame();
-      if (!frame) return;
-
-      const framingStatus = analyzeReceiptFraming(frame).status;
-      const sharpness = estimateSharpness(frame);
-      const profile = verticalProfile(frame);
-
-      // Relative sharpness: near the recent peak means not motion-blurred. The
-      // warmup keeps the FIRST segment from snapping before autofocus settles.
-      const sharpWindow = sweepSharpWindowRef.current;
-      sharpWindow.push(sharpness);
-      if (sharpWindow.length > 8) sharpWindow.shift();
-      const sharp = isPeakSharp(sharpWindow, {
-        warmupFrames: SWEEP_WARMUP_FRAMES,
-        ratio: SWEEP_SHARP_RATIO,
-      });
-
-      const ref = sweepRefProfileRef.current;
-      let advanceFraction = 0;
-      let confidence = 1;
-      if (ref) {
-        const result = bestVerticalShift(
-          ref,
-          profile,
-          Math.floor(frame.height * 0.65),
-        );
-        advanceFraction = result.shift / frame.height;
-        confidence = result.confidence;
-      }
-
-      const action = sweepGate({
-        isFirst: ref === null,
-        sharp,
-        framedWidth: framingStatus === 'good',
-        advanceFraction,
-        confidence,
-      });
-      setSweepAction(action);
-      if (action !== 'snap') return;
-
-      const v = videoRef.current;
-      if (!v) return;
-      sweepSnappingRef.current = true;
-      void (async () => {
-        try {
-          const still = await blobToBase64(await captureStill(v));
-          sweepSegmentsRef.current = [...sweepSegmentsRef.current, still];
-          // Measure the next segment's advance from the frame we just kept.
-          sweepRefProfileRef.current = profile;
-          setSweepCount(sweepSegmentsRef.current.length);
-        } catch {
-          // Snap failed; the next tick retries.
-        } finally {
-          sweepSnappingRef.current = false;
-        }
-      })();
-    };
-    const id = window.setInterval(tick, 220);
-    return () => window.clearInterval(id);
-  }, [isOpen, mode, phase, readAnalysisFrame]);
 
   // Scan mode: pick this device's decoder, ONCE per session.
   //
@@ -553,12 +414,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     setPhase('preview');
   }, [clearReview]);
 
-  // Sweep: hand back the captured segments (empty reads as a cancel upstream).
-  const finishSweep = useCallback(() => {
-    stopStream();
-    onSweepResult?.(sweepSegmentsRef.current);
-  }, [stopStream, onSweepResult]);
-
   // Scan: hand back every package captured this session. THIS is where the
   // stream stops, once, at the end - not between packages.
   const finishScan = useCallback(() => {
@@ -566,7 +421,7 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
     onScanResult?.(scanResultsRef.current);
   }, [stopStream, onScanResult]);
 
-  // The X. Single and sweep cancel outright. A scan session hands back what
+  // The X. Single mode cancels outright. A scan session hands back what
   // was COMPLETED: a package is a photograph, a confirmation and a barcode
   // read, and throwing those away on the one button a person reaches for to
   // leave is a trap; a package in progress is dropped, and a session with
@@ -574,10 +429,9 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   const handleClose = useCallback(() => {
     stopStream();
     clearReview();
-    if (mode === 'sweep') onSweepResult?.([]);
-    else if (mode === 'scan') onScanResult?.(scanResultsRef.current);
+    if (mode === 'scan') onScanResult?.(scanResultsRef.current);
     else onResult(null);
-  }, [mode, onResult, onSweepResult, onScanResult, stopStream, clearReview]);
+  }, [mode, onResult, onScanResult, stopStream, clearReview]);
 
   const handleTapFocus = useCallback((e: React.PointerEvent) => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -596,16 +450,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
   }, []);
 
   if (!isOpen) return null;
-
-  // Colour the sweep width guide: green while advancing, neutral while aligning,
-  // amber when moving too fast / too far. Sweep mode only - single capture has no
-  // guide overlay.
-  const guideStatus: FramingStatus =
-    sweepAction === 'advance' || sweepAction === 'snap'
-      ? 'good'
-      : sweepAction === 'align'
-        ? 'unknown'
-        : 'closer';
 
   return (
     <div className="receipt-camera" data-testid="receipt-camera">
@@ -713,13 +557,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
               <IonSpinner />
             </div>
           )}
-          {mode === 'sweep' && phase === 'preview' && (
-            <div
-              className={`receipt-camera__guide receipt-camera__guide--${guideStatus}`}
-              data-testid="camera-guide"
-              aria-hidden="true"
-            />
-          )}
           {reticle && (
             <div
               className="receipt-camera__reticle"
@@ -747,33 +584,6 @@ const ReceiptCameraModal: React.FC<ReceiptCameraModalProps> = ({
                 onDone={finishScan}
               />
             )
-          ) : mode === 'sweep' ? (
-            <>
-              <div
-                className="receipt-camera__sweep-count"
-                data-testid="camera-sweep-count"
-              >
-                {sweepCount === 0
-                  ? `Long receipt sweep (up to ${MAX_LONG_RECEIPT_PARTS} parts)`
-                  : `Captured ${sweepCount} of ${MAX_LONG_RECEIPT_PARTS}`}
-              </div>
-              <div className="receipt-camera__hint" data-testid="camera-hint">
-                {phase !== 'preview'
-                  ? SWEEP_HINT.align
-                  : sweepCount >= MAX_LONG_RECEIPT_PARTS
-                    ? 'Got all parts. Tap Done.'
-                    : SWEEP_HINT[sweepAction]}
-              </div>
-              <button
-                className="receipt-camera__sweep-done"
-                disabled={phase !== 'preview'}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={finishSweep}
-                data-testid="camera-sweep-done"
-              >
-                {sweepCount > 0 ? 'Done' : 'Cancel'}
-              </button>
-            </>
           ) : (
             <>
               <div className="receipt-camera__hint" data-testid="camera-hint">
