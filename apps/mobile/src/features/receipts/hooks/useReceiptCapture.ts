@@ -417,26 +417,6 @@ export function useReceiptCapture() {
   );
 
   /**
-   * Long receipt via a continuous top-to-bottom sweep (web-camera prototype):
-   * the camera auto-captures gated overlapping segments in one session. Fed to
-   * the same overlap-merge as the manual flow and downscaled to fit the upload
-   * caps. Returns [] with no web camera (native falls back to manual) or when
-   * the sweep is cancelled.
-   *
-   * Unlike the manual several-photos flow, sweep never enters the review/crop
-   * phase (it auto-captures straight to onSweepResult), so sweep segments are
-   * uploaded uncropped. Adding crop here would fight the automatic capture cadence.
-   */
-  const captureLongReceiptSweep = useCallback(async (): Promise<
-    CapturedReceiptImage[]
-  > => {
-    if (!(useWebCamera && camera)) return [];
-    const stills = await camera.openSweep();
-    if (!stills || stills.length === 0) return [];
-    return fitLongReceiptSegments(stills);
-  }, [useWebCamera, camera]);
-
-  /**
    * The photo-first scan session (barcode identity B.3, R9; photo-first
    * capture C.2, P8/P11): ONE camera, held open while the user captures as
    * many packages as they have, resolving every package captured in it.
@@ -465,10 +445,7 @@ export function useReceiptCapture() {
     pickFromLibrary,
     pickFiles,
     captureLongReceipt,
-    captureLongReceiptSweep,
     scanBarcodes,
-    /** Whether the sweep flow is available (custom web camera present). */
-    canSweep: useWebCamera && camera !== null,
     /** Whether a barcode scan session can run. `useWebCamera` IS that
      * predicate (not native, and a provider is mounted), so it is read rather
      * than spelled out a second time. */

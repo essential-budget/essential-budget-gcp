@@ -44,7 +44,7 @@
  * accepts is still accepted; only false "blurry" rejections are lifted. All
  * thresholds are options for the tests.
  *
- * Pure and DOM-free (same contract as receiptFraming/sweepScan): the frame
+ * Pure and DOM-free (same contract as receiptFraming): the frame
  * comes from utils/analysisFrame.ts, so every verdict is unit-testable with
  * synthetic frames.
  */

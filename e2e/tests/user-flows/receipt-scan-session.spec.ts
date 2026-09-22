@@ -32,7 +32,7 @@
  * row shows the typed name marked as scanned (P5) over a thumbnail of the
  * photograph (P4/P13), and the item details dialog reports the name as
  * typed, the barcode as scanned, and shows the photo (P14). Product B is
- * skipped. Then Scan again on that row opens a session for THAT product
+ * skipped. Then Scan Package on that row opens a session for THAT product
  * (P14 as amended 2026-08-17): no Barcode only, no count, and after the front
  * is photographed and confirmed the button is Save, which writes against the
  * row's own barcode with no barcode step; the capture REPLACES the photograph
@@ -40,7 +40,7 @@
  * its thumbnail is fetched afresh.
  *
  * HOW A WRITE IS PROVEN, both times. The row's name, its Scanned mark and its
- * thumbnail are all already on screen BEFORE the Scan again session, so
+ * thumbnail are all already on screen BEFORE the Scan Package session, so
  * asserting them again after Done would pass with the write never run,
  * failed, or (a regression) wiping the name: the assertion has to be on
  * something only the write and the refresh can change. So each write is
@@ -425,13 +425,15 @@ test.describe('Receipt scan session', () => {
     await expect(details.getByRole('textbox')).toHaveCount(0);
     await captureIfEnabled(authedPage, testInfo, 'details');
 
-    // --- Scan again, for THIS product (P14 as amended): photograph, confirm,
+    // --- Scan Package, for THIS product (P14 as amended): photograph, confirm,
     // Save; no barcode step, and the capture REPLACES the photo and facts ---
     // The thumbnail's object URL as it stands BEFORE the session: the refresh
     // after the write must replace it (see the header comment).
     const thumbSrcBefore = await thumb.getAttribute('src');
     expect(thumbSrcBefore).toMatch(/^blob:/);
-    await authedPage.locator('[data-testid="item-details-scan-again"]').click();
+    await authedPage
+      .locator('[data-testid="item-details-scan-package"]')
+      .click();
     await expect(details).toHaveCount(0);
     await expect(
       authedPage.locator('[data-testid="receipt-camera"]'),

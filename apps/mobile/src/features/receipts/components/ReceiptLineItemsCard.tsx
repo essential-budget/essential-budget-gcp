@@ -36,28 +36,29 @@
  * The header carries the counts that replaced the left card's "Total Items"
  * field (old plan D4); the footer carries the deductible summary (old plan D5).
  *
- * SCANNING (barcode identity B.4; photo-first capture P12) rides read mode,
- * where every row is already one tap: a "Scan an item" action ARMS the scan,
- * the next row tap indicates the line, and what the session reads is attached
- * to the lines that row stands for. The rule for which lines those are lives
- * in `collapseReceiptLines` (`resolveScan`), because it is the collapse itself
+ * SCANNING (barcode identity B.4; photo-first capture P12) rides the item
+ * details dialog. Tapping a read-mode row opens that dialog; Scan Package
+ * there opens the session for the line, and what it reads is attached to the
+ * lines that row stands for. The rule for which lines those are lives in
+ * `collapseReceiptLines` (`resolveScan`), because it is the collapse itself
  * that decides what one row means; the camera and the write are the caller's,
  * handed in as `scan`. The session is opened FOR the row: where the row
  * already resolves to a product record, the record's barcode is the one the
  * session expects (P14), so a scan on a known product can only replace that
- * product.
+ * product. There is no second control on the list: the row tap always opens
+ * the dialog.
  *
  * THE ITEM DETAILS DIALOG (photo-first capture P14, P15): tapping a read-mode
  * row, or its thumbnail, opens the read-only item details dialog, and the card
  * hands it the trade-item record and the photo for the ONE product row that
- * was tapped (`productByLineId`, `photoUrlByLineId`). Its Scan again is the
- * SAME scan the armed tap runs, for the line's own row (D11): one entry point,
- * one target rule, one hand-off. A canonical heading over member rows opens
- * its first member row's dialog and hands that row's record and photo, never
- * the first found under the whole heading (which could be another member's).
- * That record is where a scanned or a typed origin lives, so a card handed
- * none can only ever report a line as remembered or guessed - and still offers
- * Scan again, which is how the record gets made.
+ * was tapped (`productByLineId`, `photoUrlByLineId`). Scan Package runs
+ * `runScan` for the line's own row (D11): one entry point, one target rule,
+ * one hand-off. A canonical heading over member rows opens its first member
+ * row's dialog and hands that row's record and photo, never the first found
+ * under the whole heading (which could be another member's). That record is
+ * where a scanned or a typed origin lives, so a card handed none can only ever
+ * report a line as remembered or guessed - and still offers Scan Package,
+ * which is how the record gets made.
  *
  * WHERE TO START (barcode identity D.5): a read-mode row whose line the server
  * ranked as worth a scan, and whose identity nobody has confirmed, carries a
@@ -200,7 +201,7 @@ export interface ReceiptLineItemsEdit {
  * What a row's scan session is opened FOR (photo-first capture P12, P14, D11):
  * the barcode the row's product record holds, when it has one. The session
  * then decodes nothing and SAVES against that key after the confirm panel
- * (P14 as amended 2026-08-17), so a Scan again on a known product can only
+ * (P14 as amended 2026-08-17), so a Scan Package on a known product can only
  * ever replace THAT product's photo and facts. A row with no record expects
  * nothing, and the barcode read is checked against the line's printed code
  * alone, as every first scan is.
@@ -217,12 +218,11 @@ export interface ReceiptLineScanTarget {
  * arrive here as callbacks. Absent -> the card renders exactly as before, with
  * no scan affordance at all.
  *
- * ONE ENTRY POINT FOR EVERY ROW-SCOPED SCAN (D11, P12, P14). The arm-then-tap
- * **Scan an item** and the item details dialog's **Scan again** both run
- * `runScan` for the row's member entry: the same `onScan` (with the row's
- * expected barcode), the same `resolveScan` over the same entry, the same
- * `onResolved`. There is no second flow and no second callback for the dialog
- * to reach the camera through, so the two cannot drift.
+ * ONE ENTRY POINT FOR EVERY ROW-SCOPED SCAN (D11, P12, P14). The item details
+ * dialog's **Scan Package** runs `runScan` for the row's member entry: `onScan`
+ * (with the row's expected barcode), `resolveScan` over that entry, then
+ * `onResolved`. There is no list-level arm and no second callback for the
+ * dialog to reach the camera through.
  */
 export interface ReceiptLineItemsScan {
   /**
@@ -235,8 +235,8 @@ export interface ReceiptLineItemsScan {
   onResolved: (gtin: string, lineIds: readonly string[]) => void;
   /**
    * A scan session or the write that follows it is in flight: the card opens
-   * no session of its own (the arm button, an armed row's tap and the
-   * dialog's Scan again all wait), so a second session cannot read on top of
+   * no session of its own (Scan Package waits), so a second session cannot
+   * read on top of
    * captures the first one's write still owns.
    */
   busy?: boolean;
@@ -292,10 +292,9 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
     line: ReceiptLineItem;
     ids: readonly string[];
   } | null>(null);
-  // A scan is ARMED: the next read-mode row tap indicates the line it belongs
-  // to, instead of opening the item details dialog. Read mode only, and only
-  // while the card was handed the scan wiring.
-  const [armed, setArmed] = useState(false);
+  // A refusal or a partial attach from Scan Package, shown above the rows
+  // after the dialog has closed for the camera. Cleared by the next clean
+  // attach, and by entering edit mode, which takes the rows over.
   const [scanNote, setScanNote] = useState<string | null>(null);
   // One session at a time. A ref, not state: a second tap arriving while the
   // camera is opening must be dropped by the handler that reads it, and a
@@ -308,8 +307,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       return;
     }
     // An edit session takes the rows over (inputs, a checkbox, a Map picker),
-    // so an armed scan has nothing left to tap and is dropped with it.
-    setArmed(false);
+    // so a note about a scan that did not attach has nothing left to say.
     setScanNote(null);
   }, [editMode]);
 
@@ -425,7 +423,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
         icon={alertOutline}
         data-testid="scan-hint"
         aria-label="Name not confirmed"
-        title="We read this name off the receipt, so it is our best guess. Scan the package to confirm it."
+        title="We read this name off the receipt, so it is our best guess. Open the item and tap Scan Package to confirm it."
       />
     ) : null;
 
@@ -452,7 +450,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // for. ONE definition, read by the row's second line (the size), its
   // thumbnail, the item details dialog (the record is where "Scanned" and
   // "Typed" live) and the scan session's expected barcode (P14), so the
-  // record a row SHOWS and the record a Scan again on it EXPECTS can never be
+  // record a row SHOWS and the record Scan Package on it EXPECTS can never be
   // two different lookups. `ids` is always a product row's (a member entry's,
   // or the reduction's identical lines), never a heading's, whose first record
   // found could be another member's (B1).
@@ -463,7 +461,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
 
   // The collapsed member entry a LINE belongs to: the row a scan on that line
   // is taken from. Built from the same `collapseMembers` over the same groups
-  // that `resolveScan` walks, so the entry a dialog's Scan again names is the
+  // that `resolveScan` walks, so the entry a dialog's Scan Package names is the
   // entry `runScan` resolves. Null for a line no product row stands for (a
   // reduction), where there is no package to scan.
   const entryForLine = (line: ReceiptLineItem): GroupMemberEntry | null =>
@@ -481,18 +479,17 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   };
 
   // Tapping a line OUTSIDE edit mode opens the read-only item details dialog:
-  // the photo, the product's facts and where each came from, and Scan again.
+  // the photo, the product's facts and where each came from, and Scan Package.
   const detailsTap = (ids: readonly string[], label: string) =>
     tapProps(`Details for ${label}`, () => openDetails(ids));
 
-  // Open the scan session for the row the user just indicated (or asked to
-  // Scan again from its dialog), and attach what it read to the lines that row
-  // stands for (B15). The fan-out is `resolveScan`'s and reaches the ENTRY's
-  // lines only - never the canonical group's - which is what keeps one trade
-  // item off two different products. The session is opened FOR the row (P12,
-  // P14): where the row already resolves to a product record, the record's
-  // barcode is the one the session expects, so what comes back can only be
-  // that product's, and this same target is what a Scan again means.
+  // Open the scan session for the row Scan Package named, and attach what it
+  // read to the lines that row stands for (B15). The fan-out is `resolveScan`'s
+  // and reaches the ENTRY's lines only - never the canonical group's - which
+  // is what keeps one trade item off two different products. The session is
+  // opened FOR the row (P12, P14): where the row already resolves to a product
+  // record, the record's barcode is the one the session expects, so what comes
+  // back can only be that product's.
   const runScan = async (entry: GroupMemberEntry) => {
     // `scan.busy` covers a session or write the PAGE knows about (the
     // toolbar's, or a picker answer's write); `scanInFlight` covers this
@@ -520,26 +517,10 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
       // the toolbar session's shape, and silently dropping the rest would look
       // like they had been attached somewhere.
       setScanNote(gtins.length > 1 ? SCAN_EXTRA_NOTE : null);
-      setArmed(false);
       scan.onResolved(gtins[0], resolved.ids);
     } finally {
       scanInFlight.current = false;
     }
-  };
-
-  // What a read-mode row's tap does. While a scan is armed it INDICATES the
-  // line for that scan; otherwise it opens the item details dialog. `entry` is
-  // the collapsed member row the scan would resolve, and null where there is
-  // nothing to scan (a reduction, or a head whose members carry their own
-  // rows), which leaves that row inert for the length of the arming.
-  const rowTap = (
-    label: string,
-    ids: readonly string[],
-    entry: GroupMemberEntry | null,
-  ) => {
-    if (!(scan && armed)) return detailsTap(ids, label);
-    if (!entry) return {};
-    return tapProps(`Scan ${label}`, () => void runScan(entry));
   };
 
   const isGroupMapped = (g: CollapsedReceiptLine) =>
@@ -601,8 +582,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // room for it.
   //
   // `ids` is null where the row is NOT one product, and then there is no slot
-  // at all - not an empty one. It is the rule `rowTap` already applies to
-  // decide whether a scan may be taken from a row: a head showing member rows
+  // at all - not an empty one. A head showing member rows
   // spans every product the canonical collapsed, so any one photo on it would
   // be a guess about which, and a reduction is a coupon rather than a package.
   // Every row that IS one product carries the slot, photo or not, so their
@@ -611,8 +591,8 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
   // outline, so it reads as "no photo yet" rather than as a filled grey block.
   //
   // IT IS A BUTTON INSIDE THE ROW, and a pointer shortcut only: it opens the
-  // same dialog the row opens, whatever the row's tap currently does (an armed
-  // scan included), and stops the tap reaching the row so one tap is one act.
+  // same dialog the row opens, and stops the tap reaching the row so one tap
+  // is one act.
   // The ROW is the accessible control (its name, its keyboard handler), so the
   // button is hidden from assistive technology and out of the tab order rather
   // than a second stop per row that says the same thing.
@@ -718,11 +698,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           className={`receipt-line-items__viewhead${
             headIsProduct ? ' receipt-line-items__viewhead--product' : ''
           }`}
-          {...rowTap(
-            d.displayLabel,
-            headDetailIds,
-            headIsProduct ? headEntry : null,
-          )}
+          {...detailsTap(headDetailIds, d.displayLabel)}
         >
           {headIsProduct ? (
             // The two-line product row (P13, D9): the marks sit on the FIRST
@@ -771,7 +747,7 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
             <div
               key={e.key}
               className="receipt-line-items__viewline receipt-line-items__viewline--product"
-              {...rowTap(e.nm, e.ids, e)}
+              {...detailsTap(e.ids, e.nm)}
             >
               <span className="receipt-line-items__lead">
                 {thumbnail(`line-${e.key}`, e.ids)}
@@ -990,35 +966,15 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
           )}
         </div>
       </div>
-      {/* Scanning a package needs no edit session (B16): the toolbar sits in
-          READ mode, where the rows are still one tap each. Arming first is what
-          makes indicating a line one tap rather than a control per row. */}
-      {!editMode && scan && (
-        <div
-          className="receipt-line-items__toolbar"
-          data-testid="line-items-scan-toolbar"
+      {/* A Scan Package that attached nothing, or only the first of several
+          barcodes, says so here once the dialog has closed for the camera. */}
+      {!editMode && scanNote && (
+        <IonNote
+          className="receipt-line-items__scan-note"
+          data-testid="scan-note"
         >
-          <div className="receipt-line-items__toolbar-row">
-            <IonButton
-              fill="outline"
-              size="small"
-              data-testid="scan-item"
-              disabled={!!scan.busy}
-              onClick={() => {
-                setScanNote(null);
-                setArmed((on) => !on);
-              }}
-            >
-              {armed ? 'Cancel scan' : 'Scan an item'}
-            </IonButton>
-          </div>
-          {armed && (
-            <IonNote data-testid="scan-arm-note">
-              Tap the line you are holding the package for.
-            </IonNote>
-          )}
-          {scanNote && <IonNote data-testid="scan-note">{scanNote}</IonNote>}
-        </div>
+          {scanNote}
+        </IonNote>
       )}
       {editMode && mappableGroups.length > 0 && (
         <div
@@ -1085,20 +1041,19 @@ const ReceiptLineItemsCard: React.FC<ReceiptLineItemsCardProps> = ({
              "Scanned" and "Typed" - are unreachable however many barcodes have
              been scanned onto the receipt. Absent for a line nothing has
              scanned, which the dialog reports honestly and answers with Scan
-             again. */
+             Package. */
           product={recordFor(details.ids)}
           photoUrl={photoFor(details.ids)}
           cur={cur}
-          /* Scan again is the SAME scan the armed row tap runs (D11, P14):
-             the line's own member entry through `runScan`, with the row's
-             record naming the barcode the session expects. Offered exactly
-             when scanning is (no scan wiring, no camera, no Scan again), and
-             waiting while a scan is busy, as the arm button does. It closes
-             the dialog first: what follows is the camera, and the dialog has
-             nothing to say until the write behind it has happened and the
-             rows have been re-read. */
+          /* Scan Package is the row's scan (D11, P14): the line's own member
+             entry through `runScan`, with the row's record naming the barcode
+             the session expects. Offered exactly when scanning is (no scan
+             wiring, no camera, no Scan Package), and waiting while a scan is
+             busy. It closes the dialog first: what follows is the camera, and
+             the dialog has nothing to say until the write behind it has
+             happened and the rows have been re-read. */
           scanBusy={!!scan?.busy}
-          onScanAgain={
+          onScanPackage={
             scan
               ? (line) => {
                   setDetails(null);

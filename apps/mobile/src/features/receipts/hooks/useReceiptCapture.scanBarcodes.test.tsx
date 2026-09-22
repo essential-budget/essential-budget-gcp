@@ -80,7 +80,6 @@ beforeEach(() => {
   mockIsNativePlatform.mockReset().mockReturnValue(false);
   mockUseReceiptCamera.mockReset().mockReturnValue({
     openCamera: vi.fn(),
-    openSweep: vi.fn(),
     openScanSession: mockOpenScanSession,
   });
 });

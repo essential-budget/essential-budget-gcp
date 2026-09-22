@@ -27,8 +27,8 @@
  * print no product code at all. It was a read-only check that threw every
  * barcode away, which named an action with no per-line control to find and
  * asked the shopper to pick the line BEFORE scanning; a shopper is holding a
- * package, so the scan comes first. The card's arm-then-tap **Scan an item**
- * and the item details dialog's **Scan again** run the SAME session with the
+ * package, so the scan comes first. The item details dialog's **Scan Package**
+ * runs the SAME session with the
  * row pre-resolved (P12, P14, D11), and every write that follows goes through
  * ONE path (`handleScanResolved`): the Keep / Use package name prompt where a
  * typed name would otherwise be overwritten (P9, D8), the capture riding the
@@ -408,14 +408,14 @@ const ReceiptDetailPage: React.FC = () => {
 
   /**
    * The card's scan session (B.4's `onScan`; photo-first capture P12, P14):
-   * open ONE photo-first camera in this budget FOR the row that was indicated
-   * (or asked to Scan again), and hand back the verified GTINs. Which LINES
+   * open ONE photo-first camera in this budget FOR the row Scan Package named,
+   * and hand back the verified GTINs. Which LINES
    * those resolve to is the card's, through `resolveScan`.
    *
    * `target.expectedGtin` is the barcode the row's product record holds, when
    * it has one: the session then decodes nothing and SAVES after the confirm
    * panel, handing that key up with the capture (P14 as amended 2026-08-17),
-   * so a Scan again on a known product can only ever replace THAT product's
+   * so Scan Package on a known product can only ever replace THAT product's
    * photo and facts (D3), never re-pair the row. The filter here is the page's
    * own guarantee of that, not a repeat of the camera's: what reaches a write
    * is decided where the write is.
@@ -483,7 +483,7 @@ const ReceiptDetailPage: React.FC = () => {
    * Write what the scan resolved: one product record per line the collapsed
    * entry stands for (B15). THE ONE WRITE PATH for every way a barcode finds
    * its line: the toolbar's printed-code match, the picker's answer, the
-   * card's armed tap and the dialog's Scan again all end here.
+   * card's Scan Package all end here.
    *
    * SEQUENTIALLY, AND THE CAPTURE RIDES ONLY THE FIRST. The bytes are the
    * same picture of the same trade item for every line in the group, and the

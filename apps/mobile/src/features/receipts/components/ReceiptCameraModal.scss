@@ -105,35 +105,6 @@
   transition: color 0.2s ease;
 }
 
-// Framing guide (sweep mode only): a target frame to line the receipt up inside.
-// Its colour reflects the sweep gate - amber to nudge, green while the pan is
-// advancing. Advisory only; it never gates capture. Single-capture mode has no
-// guide overlay.
-.receipt-camera__guide {
-  position: absolute;
-  top: 12%;
-  bottom: 20%;
-  left: 8%;
-  right: 8%;
-  border: 2px solid rgba(255, 255, 255, 0.55);
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
-  pointer-events: none;
-  transition:
-    border-color 0.2s ease,
-    border-width 0.2s ease;
-}
-
-.receipt-camera__guide--good {
-  border-color: #2fd072;
-  border-width: 3px;
-}
-
-.receipt-camera__guide--closer,
-.receipt-camera__guide--back {
-  border-color: #ffd24d;
-}
-
 .receipt-camera__shutter {
   position: absolute;
   left: 50%;
@@ -156,8 +127,8 @@
   }
 }
 
-// Sweep mode: a segment counter chip up top and a Done pill where the shutter
-// would be (capture is automatic, so there is no shutter to press).
+// Package-count chip for the scan session (ReceiptPackageCapture). The class
+// name is historical; the long-receipt sweep that introduced it is gone.
 .receipt-camera__sweep-count {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0) + 16px);
@@ -170,26 +141,6 @@
   font-size: 0.85rem;
   white-space: nowrap;
   pointer-events: none;
-}
-
-.receipt-camera__sweep-done {
-  position: absolute;
-  left: 50%;
-  bottom: 28px;
-  transform: translateX(-50%);
-  min-width: 120px;
-  padding: 14px 28px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.95);
-  color: #000;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.5;
-  }
 }
 
 .receipt-camera__review {
