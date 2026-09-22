@@ -32,6 +32,10 @@ const TransactionSchema = z.object({
   date: z.date().or(z.string().transform((val) => new Date(val))),
   description: z.string().optional(),
   rcptId: z.string().optional(),
+  /** True when this receipt row is waiting on the bank or on Resolve Event. */
+  def: z.boolean().optional(),
+  /** True when Match Transactions posted this row from a bank charge. */
+  bnk: z.boolean().optional(),
 });
 
 // Base change schema (for backups - no ID, no budgetId)

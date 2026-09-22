@@ -372,15 +372,15 @@ export interface ConfirmDeps {
  * ON for the involved Flows in ONE transaction (a clean re-confirm baseline),
  * then post the allocated per-event transactions through the shared engine.
  *
- * Balance (D8): the engine applies the bank-balance impact unless the receipt is
- * bank-matched (`args.bankMatched` -> `skipBalanceImpact`), in which case the post
- * is balance-inert (the feed owns that balance) and each row is stamped
- * balance_applied=false. The reverse phase (`reverseReceiptPostings`) reads that
- * per-row flag, so a re-confirm reverses then reapplies with no double-count. The two phases run in
- * separate transactions, but every intermediate is a consistent state: a first
- * confirm's reverse is a no-op (atomic apply in phase 2), and a re-confirm that
- * fails after phase 1 leaves the receipt fully UNPOSTED with its balance reversed
- * (equivalent to "never confirmed"), never a partial balance.
+ * Balance: a first cash confirm posts deferred (`balance_deferred`, balance
+ * unchanged). A txHash bank match stays inert (`skipBalanceImpact`). A
+ * re-confirm whose prior rows were still deferred reposts deferred. A
+ * re-confirm whose prior rows had already moved the balance (Don't add again
+ * or Resolve Event) reverses that amount and reposts applied, so the balance
+ * ends at the new split. The two phases run in separate transactions, but
+ * every intermediate is a consistent state: a first confirm's reverse is a
+ * no-op, and a re-confirm that fails after phase 1 leaves the receipt fully
+ * unposted.
  */
 async function defaultCommit(
   args: CommitArgs,
@@ -389,6 +389,7 @@ async function defaultCommit(
   const { pgUserId, budgetId, receiptId, matches } = args;
   const correlationId = repoOptions?.correlationId;
   const firebaseUid = repoOptions?.firebaseUid;
+  let priorApplied = false;
 
   // Phase 1: reverse prior postings (idempotent re-confirm). Re-targeting an
   // event changes (schedule, position) but not the deterministic
@@ -409,6 +410,7 @@ async function defaultCommit(
         correlationId: txOptions.correlationId,
         eventQueue: txOptions.eventQueue,
       });
+      priorApplied = reversal.applied;
 
       // VACATED events: tuples the reversal emptied that this commit does NOT
       // re-post (a product moved to a different Flow, or an event re-target).
@@ -463,12 +465,14 @@ async function defaultCommit(
     engineMatches,
     correlationId,
     firebaseUid,
-    // D8: move the bank balance like a manual transaction, unless the receipt is
-    // bank-matched (the feed already moved it -> balance-inert annotation).
-    // Slice 7b / D9: tag the balance-change signal as 'receipt' so the mobile
-    // balance toast can attribute it (only fires when balance actually moves, so
-    // a bank-matched confirm emits no balance change and shows no toast).
-    { skipBalanceImpact: args.bankMatched, balanceSource: 'receipt' },
+    // Cash confirm defers the balance. A txHash match stays inert. A
+    // re-confirm of rows that already moved the balance reposts applied.
+    {
+      skipBalanceImpact: args.bankMatched,
+      deferBalance: !args.bankMatched && !priorApplied,
+      skipResolve: true,
+      balanceSource: 'receipt',
+    },
   );
 
   // Phase 3 (slice 3d / Q-b'): snapshot the per-line composition for each posted

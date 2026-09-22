@@ -72,6 +72,7 @@ interface CalendarEvent {
     originalEvent: FlowEvent;
     originalIndex: number;
     amount: number;
+    strikeAmount?: boolean;
     isIncome: boolean;
     isPaid: boolean;
     categoryName?: string;
@@ -370,7 +371,10 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             cached.order !== originalIndex ||
             cached.start.getTime() !==
               new Date(flowEvent.payOn).setHours(12, 0, 0, 0) ||
-            cached.extendedProps.amount !== Math.abs(flowEvent.remAmt) ||
+            cached.extendedProps.amount !==
+              ((flowEvent.txTotal ?? 0) > 0 && flowEvent.remAmt === 0
+                ? Math.abs(flowEvent.amt)
+                : Math.abs(flowEvent.remAmt)) ||
             cached.extendedProps.isPaid !==
               (flowEvent.sts === FlowEventStatus.Paid) ||
             // Display properties
@@ -406,7 +410,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           // tracking events with transactions, this is `budget − Σ|tx|`
           // (zero if over-budget); for everything else it equals the
           // budgeted amount.
-          const amount = Math.abs(flowEvent.remAmt);
+          const covered =
+            (flowEvent.txTotal ?? 0) > 0 && flowEvent.remAmt === 0;
+          const amount = covered
+            ? Math.abs(flowEvent.amt)
+            : Math.abs(flowEvent.remAmt);
           const categoryId = flowEvent.item?.category?.id;
           const colorData = categoryId
             ? categoryColorMap.get(categoryId)
@@ -445,6 +453,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               originalEvent: flowEvent,
               originalIndex: originalIndex,
               amount: amount,
+              strikeAmount: covered,
               isIncome: isIncome,
               isPaid: flowEvent.sts === FlowEventStatus.Paid,
               categoryName: flowEvent.item?.category?.nm,
@@ -533,8 +542,14 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
     // Custom event rendering
     const renderEventContent = (eventInfo: EventContentArg) => {
-      const { isIncome, amount, originalEvent, isPaid, periodDays } =
-        eventInfo.event.extendedProps;
+      const {
+        isIncome,
+        amount,
+        strikeAmount,
+        originalEvent,
+        isPaid,
+        periodDays,
+      } = eventInfo.event.extendedProps;
       const formattedAmount = NumberUtils.formatCurrency(amount, currency);
       const { name, number } = parseItemName(originalEvent.displayName);
       const textColor = eventInfo.event.textColor || '#ffffff';
@@ -575,7 +590,13 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                     gap: '8px',
                   }}
                 >
-                  <span>
+                  <span
+                    style={
+                      strikeAmount
+                        ? { textDecoration: 'line-through' }
+                        : undefined
+                    }
+                  >
                     {isIncome ? '+' : ''}
                     {formattedAmount}
                   </span>

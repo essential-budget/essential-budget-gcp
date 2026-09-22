@@ -348,6 +348,7 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
   let lastBulkInsertRows: Array<{
     receiptId?: string | null;
     balanceApplied?: boolean | null;
+    balanceDeferred?: boolean;
   }> = [];
   const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -464,6 +465,21 @@ describe('AtomicOperations.bulkResolveTransactions balance_applied stamp', () =>
     },
     matchReason: 'receipt-itemized',
     confidence: 1,
+  });
+
+  test('a deferred cash receipt is stamped applied false and deferred true', async () => {
+    const result = await new AtomicOperations().bulkResolveTransactions(
+      PG_USER_ID,
+      BUDGET_ID,
+      [receiptMatch({ hash: 'recptbalflag0004' })],
+      CORRELATION_ID,
+      FIREBASE_UID,
+      { deferBalance: true, skipResolve: true },
+    );
+    expect(result.success).toBe(true);
+    expect(result.resolvedCount).toBe(0);
+    expect(lastBulkInsertRows[0].balanceApplied).toBe(false);
+    expect(lastBulkInsertRows[0].balanceDeferred).toBe(true);
   });
 
   test('a cash receipt posting is stamped balance_applied=true (skipBalanceImpact off)', async () => {

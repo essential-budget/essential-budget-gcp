@@ -105,6 +105,10 @@ export function useTransactionResolver() {
           transaction: resolution.transaction, // Full transaction object
           matchReason: resolution.matchReason,
           confidence: resolution.confidence,
+          ...(resolution.recorded ? { recorded: resolution.recorded } : {}),
+          ...(resolution.existingReceiptId
+            ? { existingReceiptId: resolution.existingReceiptId }
+            : {}),
         };
       }),
     };

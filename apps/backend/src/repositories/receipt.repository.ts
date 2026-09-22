@@ -3387,6 +3387,20 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         { flowId: posted.flow_id, hash: bank.hash, date: bank.date },
       ]);
 
+      const { applyDeferredBalance } = await import(
+        '../services/receipt/apply-deferred-balance'
+      );
+      await applyDeferredBalance(
+        this.sqlClient,
+        pgUserId,
+        budgetId,
+        { receiptId },
+        {
+          correlationId: this.correlationId,
+          firebaseUid: this.firebaseUid,
+        },
+      );
+
       // Record the pairing on the receipt (so detection never re-surfaces it),
       // idempotently. toctou-ignore: row locked above in this transaction.
       const [row] = await this.sqlClient<ReceiptRow[]>`

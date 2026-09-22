@@ -33,6 +33,10 @@ export const BulkResolutionMatchSchema = z.object({
     'exact_match',
   ]),
   confidence: z.number().min(0).max(100),
+  /** Review row. keep = the transaction already on the event stands.
+   * add = record the bank charge as its own transaction. Omitted = add. */
+  recorded: z.enum(['keep', 'add']).optional(),
+  existingReceiptId: z.uuid().optional(),
 });
 
 // Request body for bulk endpoint

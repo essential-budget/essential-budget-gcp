@@ -10,10 +10,10 @@
  *   - a receipt with an unmapped real product line is REJECTED (D4b: nothing posts);
  *   - re-confirming reverses then reposts (no duplicate);
  *   - a user without access cannot confirm (RLS);
- *   - (D8) a cash/unsynced receipt MOVES the bank balance like a manual
- *     transaction; re-confirm reverses then reapplies it with no double-count;
- *     and a bank-matched receipt posts the items but moves NO balance (the Plaid
- *     feed owns it);
+ *   - (D8 revised) a cash confirm posts transactions and leaves the account
+ *     balance unchanged (`balance_deferred`); a re-confirm of those rows stays
+ *     deferred. A bank-matched receipt posts inert rows and moves no balance;
+
  *   - (D8, slice 3c) the reversal decides balance from each transaction's OWN
  *     balance_applied flag, so a posting reverses (or stays inert) correctly even
  *     across a resolve -> attach/detach -> undo round trip, immune to any later
@@ -309,7 +309,7 @@ describe('confirmAssociation - posting', () => {
     expect(result.response.posted).toBe(1);
     // Tracking retired: a dated bill resolves on its first posting, the same
     // rule as a bank match on a dated bill. Its settings do not change.
-    expect(result.response.resolved).toBe(1);
+    expect(result.response.resolved).toBe(0);
     expect(await spansPeriodFor(flowC)).toBe(false);
   });
 
@@ -343,39 +343,31 @@ describe('confirmAssociation - posting', () => {
     expect(await spansPeriodFor(itemA)).toBe(true);
     expect(await spansPeriodFor(itemB)).toBe(true);
 
-    // D8: a cash/unsynced receipt moves the bank balance like a manual
-    // transaction. Both Items are expenses on Checking, so it drops by the total.
-    expect(await accountBalance()).toBe(-1900);
+    // A cash receipt posts transactions and leaves the balance waiting.
+    expect(await accountBalance()).toBe(0);
   });
 
   test('re-confirming reverses then reposts with no duplicate AND no balance double-count (D8)', async () => {
     await confirmAssociation(opts(), repo());
-    expect(await accountBalance()).toBe(-1900);
+    expect(await accountBalance()).toBe(0);
     const result = await confirmAssociation(opts(), repo());
     expect(result?.status).toBe('ok');
     const txns = await txnsForReceipt();
     expect(txns).toHaveLength(2); // not 4
     expect(txns.map((t) => t.amount)).toEqual([760, 1140]);
-    // The reverse phase reversed the first posting's balance, the repost reapplied
-    // it: the net is the single receipt total, never -3800.
-    expect(await accountBalance()).toBe(-1900);
+    expect(await accountBalance()).toBe(0);
   });
 
   test('the confirm composite SSE carries source="receipt" + per-account before/after (D9)', async () => {
     publishSpy.mockClear();
     const result = await confirmAssociation(opts(), repo());
     expect(result?.status).toBe('ok');
-    // Both Items post to Checking, so the balance moves 0 -> -1900 in one account.
-    expect(await accountBalance()).toBe(-1900);
+    expect(await accountBalance()).toBe(0);
 
-    // The composite balance-change signal carries the server-authoritative net for
-    // the balance toast: one account, before 0, after -1900, tagged 'receipt'.
     const composite = findCompositeBalanceEvent();
     expect(composite).toBeDefined();
     expect(composite!.data!.source).toBe('receipt');
-    expect(composite!.data!.balanceChanges).toEqual([
-      { accountId, before: 0, after: -1900 },
-    ]);
+    expect(composite!.data!.balanceChanges).toEqual([]);
   });
 });
 
@@ -406,7 +398,7 @@ describe('confirmAssociation - D8 bank-matched guard', () => {
   test('a cash-confirmed receipt cannot then be bank-matched, so reversal restores the balance (D8 exclusivity, no silent corruption)', async () => {
     // 1. Cash confirm: the balance moves -1900; the receipt stays not-bank-matched.
     expect((await confirmAssociation(opts(), repo()))?.status).toBe('ok');
-    expect(await accountBalance()).toBe(-1900);
+    expect(await accountBalance()).toBe(0);
 
     // 2. Attaching a bank match now is REFUSED: the receipt already itemized-posted
     // (its open transactions moved the balance), so it cannot also become
@@ -457,8 +449,8 @@ describe('confirmAssociation - resolve/undo excursion (per-transaction balance f
   test('strand variant: a cash posting still reverses its balance after a resolve -> (refused) bank-match -> undo round trip, even if matched_transaction_hash is later set', async () => {
     // 1. Cash confirm: balance moves -1900; every posting records balance_applied=true.
     expect((await confirmAssociation(opts(), repo()))?.status).toBe('ok');
-    expect(await accountBalance()).toBe(-1900);
-    expect(await balanceFlags()).toEqual([true, true]);
+    expect(await accountBalance()).toBe(0);
+    expect(await balanceFlags()).toEqual([false, false]);
 
     // 2. Resolve window: the postings archive to in_history=true.
     await sql`UPDATE transactions SET in_history = true WHERE receipt_id = ${receiptId}::uuid`;
@@ -482,7 +474,7 @@ describe('confirmAssociation - resolve/undo excursion (per-transaction balance f
 
     // 4. Undo: postings flip back to in_history=false; the flag is preserved.
     await sql`UPDATE transactions SET in_history = false WHERE receipt_id = ${receiptId}::uuid`;
-    expect(await balanceFlags()).toEqual([true, true]);
+    expect(await balanceFlags()).toEqual([false, false]);
 
     // 5. Reverse (delete/detach/re-confirm path): balance is RESTORED to 0 from
     //    each row's balance_applied=true, NOT stranded.
@@ -533,7 +525,7 @@ describe('reversal balance broadcast (D9 / slice 7b-3)', () => {
   // used here so the shared receipt fixture survives for the other suites.
   test('detaching a cash receipt broadcasts before/after + source="receipt" and restores the balance', async () => {
     expect((await confirmAssociation(opts(), repo()))?.status).toBe('ok');
-    expect(await accountBalance()).toBe(-1900);
+    expect(await accountBalance()).toBe(0);
     publishSpy.mockClear();
 
     const detached = await createReceiptRepository({
@@ -543,12 +535,7 @@ describe('reversal balance broadcast (D9 / slice 7b-3)', () => {
     expect(detached?.removedTransaction).toBe(true);
     // The money comes back: both items were on Checking, so it returns to 0.
     expect(await accountBalance()).toBe(0);
-
-    const acct = findAccountBalanceEvent();
-    expect(acct).toBeDefined();
-    expect(acct!.entityId).toBe(accountId);
-    expect(acct!.balanceChange).toEqual({ before: -1900, after: 0 });
-    expect(acct!.balanceSource).toBe('receipt');
+    expect(findAccountBalanceEvent()).toBeUndefined();
   });
 });
 

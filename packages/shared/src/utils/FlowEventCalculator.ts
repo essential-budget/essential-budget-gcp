@@ -255,6 +255,30 @@ export const calculateFlowEvents = ({
  * @param accounts - Account[] with starting balances
  * @returns The same events array with updated totals (mutates in place for performance)
  */
+/** Running balance for one event. Deferred receipt rows are not in the
+ * account balance yet, so remAmt (which treats every transaction as already
+ * applied) would drop them from the projection. */
+export function projectedRunningAmount(event: FlowEvent): number {
+  const txs = event.change?.txs ?? [];
+  const deferredRows = txs.filter(
+    (tx: { amount: number; def?: boolean }) => tx.def === true,
+  );
+  if (deferredRows.length === 0) return event.remAmt;
+  const planned = Math.abs(event.amt);
+  const deferred = deferredRows.reduce(
+    (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+    0,
+  );
+  const applied = txs
+    .filter((tx: { def?: boolean }) => tx.def !== true)
+    .reduce(
+      (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+      0,
+    );
+  const sign = Math.sign(event.amt) || 1;
+  return sign * (Math.max(planned, applied + deferred) - applied);
+}
+
 export const calculateFlowRunningTotals = (
   events: FlowEvent[],
   accounts: Account[],
@@ -280,7 +304,7 @@ export const calculateFlowRunningTotals = (
     // so projecting the full budgeted amount forward would double-count.
     // For events without transactions, remAmt equals the full budgeted
     // amount (`event.amt`).
-    const amount = event.remAmt;
+    const amount = projectedRunningAmount(event);
 
     // Update account balance(s) based on category type
     if (event.item.category.typ === 'T') {

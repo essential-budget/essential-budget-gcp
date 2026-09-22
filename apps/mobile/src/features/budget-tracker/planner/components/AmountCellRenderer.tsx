@@ -35,7 +35,7 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
           alignItems: 'flex-end',
           lineHeight: '1.2',
         }}
-        title="Top: the amount you planned. Bottom: what is still to come out of your running balance. The transactions you have recorded already moved it."
+        title="Top: the amount you planned. Bottom: what is left after the transactions recorded on this event. A receipt the bank has not posted is still in the running balance."
       >
         <IonText
           style={{

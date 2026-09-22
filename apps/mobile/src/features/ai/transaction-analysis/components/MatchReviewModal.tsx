@@ -27,8 +27,12 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import ProgressBar from '@/core/components/ProgressBar';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import ReceiptSettlementCards from '@/features/receipts/components/ReceiptSettlementCards';
 import { calculateTrackingGroupTotals } from '../utils/projectedBalance';
+import {
+  recordedMatchLine,
+  recordedSpend,
+  RecordedMatchEdge,
+} from './RecordedMatchEdge';
 import { logOrphanMatch } from '../utils/orphanMatchDiagnostic';
 import './MatchReviewModal.scss';
 import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
@@ -105,6 +109,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   const [selectedMatchIds, setSelectedMatchIds] = useState<Set<string>>(
     new Set(),
   );
+  const [edgeMode, setEdgeMode] = useState<Record<string, 'keep' | 'add'>>({});
   const [isResolving, setIsResolving] = useState(false);
   const [batchesResolved, setBatchesResolved] = useState(0);
   // Cumulative API-driven counts across all batches in this modal session.
@@ -120,32 +125,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     new Set(),
   );
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
-
-  // Settlement reconciliation input (receipt plan 1, 7.7). Memoized on a stable
-  // signature of the transactions so the array reference only changes when the
-  // underlying bank rows do. Without this, every render handed
-  // ReceiptSettlementCards a fresh array, re-POSTing reconcile-check on each
-  // render and discarding the user's optimistic card removals.
-  const settlementBudgetId = matches[0]?.flowEvent?.item?.bgt;
-  const settlementSignature = matches
-    .map(
-      (m) =>
-        `${m.transaction.hash ?? ''}|${m.transaction.date}|${m.transaction.description}|${Math.round(Math.abs(m.transaction.amount))}`,
-    )
-    .join(';');
-  // Keyed on the stable signature, not `matches`, on purpose: the reference
-  // only changes when the underlying bank rows do (exhaustive-deps is off for
-  // .tsx in this repo, so no suppression comment is needed).
-  const settlementTransactions = useMemo(
-    () =>
-      matches.map((m) => ({
-        hash: m.transaction.hash,
-        date: m.transaction.date,
-        description: m.transaction.description,
-        amount: Math.round(Math.abs(m.transaction.amount)),
-      })),
-    [settlementSignature],
-  );
 
   // Function to get the date range from a range-flow event
   const getPeriodForTrackingItem = (
@@ -183,6 +162,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       setTransactionsResolvedTotal(0);
       setEventsResolvedTotal(0);
       setSelectedMatchIds(new Set());
+      setEdgeMode({});
       processingRef.current = false;
       initialCountCaptured.current = false;
       awaitingSSERef.current = false;
@@ -301,6 +281,23 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   }, [remainingMatches, flowEvents, transactions]);
 
   const enhancedMatches = enhancedResult.enhanced;
+
+  // Rows that already have a matching transaction start checked on
+  // "Don't add again". Other rows stay unchecked.
+  const seededRef = useRef(false);
+  React.useEffect(() => {
+    if (!isOpen) {
+      seededRef.current = false;
+      return;
+    }
+    if (seededRef.current || enhancedMatches.length === 0) return;
+    const next = new Set<string>();
+    for (const match of enhancedMatches) {
+      if (recordedSpend(match)) next.add(match.id);
+    }
+    if (next.size > 0) setSelectedMatchIds(next);
+    seededRef.current = true;
+  }, [isOpen, enhancedMatches]);
   const droppedOrphans = enhancedResult.orphans;
 
   // Emit a diagnostic for each unique orphan we drop. Dedupe by
@@ -447,6 +444,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     });
   };
 
+  const toggleEdge = (matchId: string) => {
+    setEdgeMode((prev) => ({
+      ...prev,
+      [matchId]: (prev[matchId] ?? 'keep') === 'keep' ? 'add' : 'keep',
+    }));
+  };
+
   const toggleExpandAccount = (accountId: string) => {
     setExpandedAccounts((prev) => {
       const newSet = new Set(prev);
@@ -561,10 +565,23 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
 
       // Extract scheduleId from flowEvent and add to match before stripping flowEvent
       const selectedMatches = selectedWithEvents.map(
-        ({ id: _id, flowEvent, ...match }) => ({
-          ...match,
-          scheduleId: flowEvent?.schId, // Add scheduleId from flowEvent
-        }),
+        ({ id, flowEvent, ...match }) => {
+          const hit = recordedSpend({
+            transaction: match.transaction,
+            flowEvent,
+          });
+          const mode = edgeMode[id] ?? 'keep';
+          return {
+            ...match,
+            scheduleId: flowEvent?.schId,
+            ...(hit
+              ? {
+                  recorded: mode,
+                  ...(hit.rcptId ? { existingReceiptId: hit.rcptId } : {}),
+                }
+              : {}),
+          };
+        },
       );
 
       // Process the batch. Read the API-driven counts back so the summary
@@ -1033,8 +1050,37 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                               currency,
                                             )}
                                           </p>
+                                          {(() => {
+                                            const hit = recordedSpend(match);
+                                            if (!hit) return null;
+                                            return (
+                                              <p style={{ fontSize: '0.85em' }}>
+                                                {recordedMatchLine(
+                                                  hit,
+                                                  currency,
+                                                )}
+                                              </p>
+                                            );
+                                          })()}
                                         </div>
                                       </IonLabel>
+                                      {(() => {
+                                        const hit = recordedSpend(match);
+                                        if (!hit) return null;
+                                        return (
+                                          <RecordedMatchEdge
+                                            label={
+                                              (edgeMode[match.id] ?? 'keep') ===
+                                              'keep'
+                                                ? "Don't add again"
+                                                : 'Add this too'
+                                            }
+                                            onToggle={() =>
+                                              toggleEdge(match.id)
+                                            }
+                                          />
+                                        );
+                                      })()}
                                     </IonItem>
                                   ))}
                                 </div>
@@ -1108,7 +1154,30 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                   currency,
                                 )}
                               </p>
+                              {(() => {
+                                const hit = recordedSpend(match);
+                                if (!hit) return null;
+                                return (
+                                  <p style={{ fontSize: '0.85em' }}>
+                                    {recordedMatchLine(hit, currency)}
+                                  </p>
+                                );
+                              })()}
                             </IonLabel>
+                            {(() => {
+                              const hit = recordedSpend(match);
+                              if (!hit) return null;
+                              return (
+                                <RecordedMatchEdge
+                                  label={
+                                    (edgeMode[match.id] ?? 'keep') === 'keep'
+                                      ? "Don't add again"
+                                      : 'Add this too'
+                                  }
+                                  onToggle={() => toggleEdge(match.id)}
+                                />
+                              );
+                            })()}
                           </IonItem>
                         </div>
                       ))}
@@ -1180,13 +1249,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         {/* Settlement reconciliation (receipt plan 1, 7.7): incoming bank
             transactions that look like the twin of a receipt-recorded
             transaction surface here, before matches are applied */}
-        {matches.length > 0 && settlementBudgetId && (
-          <ReceiptSettlementCards
-            budgetId={settlementBudgetId}
-            transactions={settlementTransactions}
-          />
-        )}
-
         {/* Summary */}
         <IonCard>
           <IonCardContent>

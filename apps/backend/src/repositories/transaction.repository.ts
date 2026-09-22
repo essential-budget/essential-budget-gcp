@@ -132,6 +132,10 @@ export class TransactionRepository extends BaseRepository<unknown> {
        * exactly the rows that moved it, immune to any later receipt-column
        * mutation. */
       balanceApplied?: boolean | null;
+      /** True only for a live receipt confirm that is waiting on the bank
+       * or on Resolve Event. False for every other row, including sync and
+       * txHash matches (those stay inert via balance_applied false). */
+      balanceDeferred?: boolean;
     }>,
   ): Promise<Array<{ id: string; flowId: string; amount: number }>> {
     if (transactions.length === 0) return [];
@@ -151,6 +155,7 @@ export class TransactionRepository extends BaseRepository<unknown> {
     // boolean to boolean[]"), so wrap it with the driver's array helper, which
     // encodes a real boolean[] (nulls preserved). See `this.sqlClient.array` below.
     const balanceApplied = transactions.map((t) => t.balanceApplied ?? null);
+    const balanceDeferred = transactions.map((t) => t.balanceDeferred ?? false);
 
     // Defense-in-depth: RLS via WHERE EXISTS budget_access check.
     // Per-row NOT EXISTS skips matches whose archived twin already exists.
@@ -168,14 +173,15 @@ export class TransactionRepository extends BaseRepository<unknown> {
           unnest(${hashes}::text[])       AS hash,
           unnest(${sources}::text[])      AS source,
           unnest(${receiptIds}::uuid[])   AS receipt_id,
-          unnest(${this.sqlClient.array(balanceApplied)}::boolean[]) AS balance_applied
+          unnest(${this.sqlClient.array(balanceApplied)}::boolean[]) AS balance_applied,
+          unnest(${this.sqlClient.array(balanceDeferred)}::boolean[]) AS balance_deferred
       )
       INSERT INTO transactions (
-        budget_id, flow_id, schedule_id, position, amount, date, description, source, hash, receipt_id, balance_applied
+        budget_id, flow_id, schedule_id, position, amount, date, description, source, hash, receipt_id, balance_applied, balance_deferred
       )
       SELECT
         ${budgetId}, i.flow_id, i.schedule_id, i.position, i.amount,
-        i.date, i.description, i.source::transaction_source, i.hash, i.receipt_id, i.balance_applied
+        i.date, i.description, i.source::transaction_source, i.hash, i.receipt_id, i.balance_applied, i.balance_deferred
       FROM input i
       WHERE EXISTS (
         SELECT 1 FROM budget_access ba

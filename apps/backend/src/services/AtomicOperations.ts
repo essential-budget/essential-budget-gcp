@@ -141,6 +141,12 @@ export class AtomicOperations {
       };
       matchReason: string;
       confidence: number;
+      /** Review row: keep the transaction already on the event, or add the
+       * bank charge as its own transaction (omitted = add). */
+      recorded?: 'keep' | 'add';
+      /** Set when recorded is keep and the existing transaction is a receipt,
+       * so the deferred amount is applied. */
+      existingReceiptId?: string;
     }>,
     correlationId?: string,
     firebaseUid?: string, // Firebase UID for SSE routing (connections keyed by Firebase UID, not PostgreSQL user ID)
@@ -150,6 +156,15 @@ export class AtomicOperations {
       // avoiding a balance-side double-count). The Plaid path leaves this off and
       // keeps applying balance impact as before.
       skipBalanceImpact?: boolean;
+      // Live receipt confirm posts the rows and leaves the balance for the
+      // bank charge ("Don't add again") or for Resolve Event. Sync and a
+      // txHash match pass skipBalanceImpact instead and must NOT set this:
+      // those rows are inert forever.
+      deferBalance?: boolean;
+      // Receipt confirm and sync post transactions without the engine's
+      // dated-bill / over-plan resolve. Sync still resolves past periods
+      // itself after this call.
+      skipResolve?: boolean;
       // Slice 7b / D9: tags the composite event's balance-change signal so the
       // mobile balance-toast hook can attribute the change. Defaults to
       // 'transaction' (manual matching / Plaid-derived resolution); the receipt
@@ -171,6 +186,7 @@ export class AtomicOperations {
       async (tx, txOptions) => {
         let resolvedCount = 0;
         let transactionsAddedCount = 0;
+        let keptCount = 0;
         let failedCount = 0;
         const failures: Array<{
           itemId: string;
@@ -178,11 +194,21 @@ export class AtomicOperations {
           error: string;
         }> = [];
 
+        const keepMatches = matches.filter(
+          (match) => match.recorded === 'keep',
+        );
+        const liveMatches = matches.filter(
+          (match) => match.recorded !== 'keep',
+        );
+
         // Step 1: Group matches by itemId+eventPos
         // Multiple transactions for the same event should be processed together
         // Use '|' as separator since UUIDs contain dashes
-        const groupedMatches = new Map<string, Array<(typeof matches)[0]>>();
-        for (const match of matches) {
+        const groupedMatches = new Map<
+          string,
+          Array<(typeof liveMatches)[0]>
+        >();
+        for (const match of liveMatches) {
           const key = `${match.itemId}|${match.eventPos}`;
           if (!groupedMatches.has(key)) {
             groupedMatches.set(key, []);
@@ -191,7 +217,7 @@ export class AtomicOperations {
         }
 
         console.log(
-          `[Bulk Resolution] [${correlationId}] Grouped ${matches.length} matches into ${groupedMatches.size} events`,
+          `[Bulk Resolution] [${correlationId}] Grouped ${liveMatches.length} matches into ${groupedMatches.size} events`,
         );
 
         // Track account IDs whose balances were touched anywhere in this batch
@@ -211,7 +237,7 @@ export class AtomicOperations {
         // BATCH PHASE 1: Fetch all data upfront (1 query each vs N)
         // ============================================================
 
-        const allItemIds = [...new Set(matches.map((m) => m.itemId))];
+        const allItemIds = [...new Set(liveMatches.map((m) => m.itemId))];
         const allEventKeys = [...groupedMatches.keys()];
         const itemIdArray = allEventKeys.map((k) => k.split('|')[0]);
         const positionArray = allEventKeys.map((k) =>
@@ -258,8 +284,34 @@ export class AtomicOperations {
         // 1d. Batch check ALL transaction hashes (1 query instead of N) via repository
         const transactionRepository =
           atomicOperationsDeps.createTransactionRepository(txOptions);
-        const allHashes = matches.map((m) => m.transaction.hash);
-        const allHashItemIds = matches.map((m) => m.itemId);
+
+        if (keepMatches.length > 0) {
+          const { applyDeferredBalance } = await import(
+            './receipt/apply-deferred-balance'
+          );
+          for (const match of keepMatches) {
+            await transactionRepository.bulkInsertHashes(pgUserId, budgetId, [
+              {
+                flowId: match.itemId,
+                hash: match.transaction.hash,
+                date: match.transaction.date,
+              },
+            ]);
+            if (match.existingReceiptId) {
+              await applyDeferredBalance(
+                tx,
+                pgUserId,
+                budgetId,
+                { receiptId: match.existingReceiptId },
+                { correlationId, firebaseUid },
+              );
+            }
+            keptCount += 1;
+          }
+        }
+
+        const allHashes = liveMatches.map((m) => m.transaction.hash);
+        const allHashItemIds = liveMatches.map((m) => m.itemId);
 
         const existingHashSet = await transactionRepository.findExistingHashes(
           pgUserId,
@@ -283,7 +335,7 @@ export class AtomicOperations {
         const txSources: string[] = [];
         const txReceiptIds: (string | null)[] = [];
 
-        for (const match of matches) {
+        for (const match of liveMatches) {
           const hashKey = `${match.itemId}-${match.transaction.hash}`;
           if (existingHashSet.has(hashKey)) {
             console.log(
@@ -353,7 +405,15 @@ export class AtomicOperations {
             // null. The whole batch shares one skipBalanceImpact, so the apply
             // block below moves balance iff this is true.
             balanceApplied:
-              txReceiptIds[i] != null ? !options?.skipBalanceImpact : null,
+              txReceiptIds[i] != null
+                ? options?.deferBalance
+                  ? false
+                  : !options?.skipBalanceImpact
+                : null,
+            balanceDeferred:
+              txReceiptIds[i] != null &&
+              !!options?.deferBalance &&
+              !options?.skipBalanceImpact,
           }));
           // bulkInsert is idempotent and returns the actually-inserted rows
           // (skipped duplicates count as success — already on file). We use
@@ -372,7 +432,11 @@ export class AtomicOperations {
           // source -/dest +). createHistoryEntry no longer applies balance
           // changes when transactions exist on the event, so this is the
           // single source of balance updates for the bulk-resolve path.
-          if (insertedTxRows.length > 0 && !options?.skipBalanceImpact) {
+          if (
+            insertedTxRows.length > 0 &&
+            !options?.skipBalanceImpact &&
+            !options?.deferBalance
+          ) {
             const accountRepository =
               atomicOperationsDeps.createAccountRepository(txOptions);
             const impact =
@@ -420,7 +484,7 @@ export class AtomicOperations {
             scheduleId: string;
             pos: number;
           }> = [];
-          for (const match of matches) {
+          for (const match of liveMatches) {
             if (!match.scheduleId) continue; // scheduleId required for change records
             const eventKey = `${match.itemId}|${match.eventPos}`;
             // If no existing change record, we need to create one
@@ -528,6 +592,13 @@ export class AtomicOperations {
               if (change.amt != null) {
                 scheduledAmount = Math.abs(change.amt);
               }
+            }
+
+            // Receipt confirm and sync leave the event open. Sync resolves
+            // past periods in its own loop after this call.
+            if (options?.skipResolve) {
+              updatedTrackingEventKeys.push(eventKey);
+              continue;
             }
 
             // A flow due over a date range accumulates: it resolves only
@@ -809,7 +880,8 @@ export class AtomicOperations {
         }
 
         return {
-          success: resolvedCount > 0 || transactionsAddedCount > 0,
+          success:
+            resolvedCount > 0 || transactionsAddedCount > 0 || keptCount > 0,
           resolvedCount,
           transactionsAddedCount,
           failedCount,

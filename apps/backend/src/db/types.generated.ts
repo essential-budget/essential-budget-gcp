@@ -11516,6 +11516,7 @@ export interface Transactions {
   schedule_id: string | null;
   receipt_id: string | null;
   balance_applied: boolean | null;
+  balance_deferred: boolean;
 }
 export interface TransactionsInput {
   id?: string;
@@ -11533,10 +11534,11 @@ export interface TransactionsInput {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 const transactions = {
   tableName: 'transactions',
-  columns: ['id', 'budget_id', 'flow_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id', 'receipt_id', 'balance_applied'],
+  columns: ['id', 'budget_id', 'flow_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id', 'receipt_id', 'balance_applied', 'balance_deferred'],
   requiredForInsert: ['budget_id', 'flow_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -11562,6 +11564,7 @@ export interface TransactionsActive {
   schedule_id: string | null;
   receipt_id: string | null;
   balance_applied: boolean | null;
+  balance_deferred: boolean;
 }
 /** Active transactions (in_history = false). ~2% of data. No sub-partitioning for fast planner queries. */
 export interface TransactionsActiveInput {
@@ -11580,10 +11583,11 @@ export interface TransactionsActiveInput {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 const transactions_active = {
   tableName: 'transactions_active',
-  columns: ['id', 'budget_id', 'flow_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id', 'receipt_id', 'balance_applied'],
+  columns: ['id', 'budget_id', 'flow_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id', 'receipt_id', 'balance_applied', 'balance_deferred'],
   requiredForInsert: ['budget_id', 'flow_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: {
@@ -11611,6 +11615,7 @@ export interface TransactionsArchived {
   schedule_id: string | null;
   receipt_id: string | null;
   balance_applied: boolean | null;
+  balance_deferred: boolean;
 }
 export interface TransactionsArchivedInput {
   id?: string;
@@ -11628,10 +11633,11 @@ export interface TransactionsArchivedInput {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 const transactions_archived = {
   tableName: 'transactions_archived',
-  columns: ['id', 'budget_id', 'flow_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id', 'receipt_id', 'balance_applied'],
+  columns: ['id', 'budget_id', 'flow_id', 'position', 'amount', 'date', 'description', 'source', 'hash', 'in_history', 'history_id', 'created_at', 'schedule_id', 'receipt_id', 'balance_applied', 'balance_deferred'],
   requiredForInsert: ['budget_id', 'flow_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -11655,6 +11661,7 @@ export interface TransactionsArchivedP000Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP001Input {
@@ -11673,6 +11680,7 @@ export interface TransactionsArchivedP001Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP002Input {
@@ -11691,6 +11699,7 @@ export interface TransactionsArchivedP002Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP003Input {
@@ -11709,6 +11718,7 @@ export interface TransactionsArchivedP003Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP004Input {
@@ -11727,6 +11737,7 @@ export interface TransactionsArchivedP004Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP005Input {
@@ -11745,6 +11756,7 @@ export interface TransactionsArchivedP005Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP006Input {
@@ -11763,6 +11775,7 @@ export interface TransactionsArchivedP006Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP007Input {
@@ -11781,6 +11794,7 @@ export interface TransactionsArchivedP007Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP008Input {
@@ -11799,6 +11813,7 @@ export interface TransactionsArchivedP008Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP009Input {
@@ -11817,6 +11832,7 @@ export interface TransactionsArchivedP009Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP010Input {
@@ -11835,6 +11851,7 @@ export interface TransactionsArchivedP010Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP011Input {
@@ -11853,6 +11870,7 @@ export interface TransactionsArchivedP011Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP012Input {
@@ -11871,6 +11889,7 @@ export interface TransactionsArchivedP012Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP013Input {
@@ -11889,6 +11908,7 @@ export interface TransactionsArchivedP013Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP014Input {
@@ -11907,6 +11927,7 @@ export interface TransactionsArchivedP014Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP015Input {
@@ -11925,6 +11946,7 @@ export interface TransactionsArchivedP015Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP016Input {
@@ -11943,6 +11965,7 @@ export interface TransactionsArchivedP016Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP017Input {
@@ -11961,6 +11984,7 @@ export interface TransactionsArchivedP017Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP018Input {
@@ -11979,6 +12003,7 @@ export interface TransactionsArchivedP018Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP019Input {
@@ -11997,6 +12022,7 @@ export interface TransactionsArchivedP019Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP020Input {
@@ -12015,6 +12041,7 @@ export interface TransactionsArchivedP020Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP021Input {
@@ -12033,6 +12060,7 @@ export interface TransactionsArchivedP021Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP022Input {
@@ -12051,6 +12079,7 @@ export interface TransactionsArchivedP022Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP023Input {
@@ -12069,6 +12098,7 @@ export interface TransactionsArchivedP023Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP024Input {
@@ -12087,6 +12117,7 @@ export interface TransactionsArchivedP024Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP025Input {
@@ -12105,6 +12136,7 @@ export interface TransactionsArchivedP025Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP026Input {
@@ -12123,6 +12155,7 @@ export interface TransactionsArchivedP026Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP027Input {
@@ -12141,6 +12174,7 @@ export interface TransactionsArchivedP027Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP028Input {
@@ -12159,6 +12193,7 @@ export interface TransactionsArchivedP028Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP029Input {
@@ -12177,6 +12212,7 @@ export interface TransactionsArchivedP029Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP030Input {
@@ -12195,6 +12231,7 @@ export interface TransactionsArchivedP030Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP031Input {
@@ -12213,6 +12250,7 @@ export interface TransactionsArchivedP031Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP032Input {
@@ -12231,6 +12269,7 @@ export interface TransactionsArchivedP032Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP033Input {
@@ -12249,6 +12288,7 @@ export interface TransactionsArchivedP033Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP034Input {
@@ -12267,6 +12307,7 @@ export interface TransactionsArchivedP034Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP035Input {
@@ -12285,6 +12326,7 @@ export interface TransactionsArchivedP035Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP036Input {
@@ -12303,6 +12345,7 @@ export interface TransactionsArchivedP036Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP037Input {
@@ -12321,6 +12364,7 @@ export interface TransactionsArchivedP037Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP038Input {
@@ -12339,6 +12383,7 @@ export interface TransactionsArchivedP038Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP039Input {
@@ -12357,6 +12402,7 @@ export interface TransactionsArchivedP039Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP040Input {
@@ -12375,6 +12421,7 @@ export interface TransactionsArchivedP040Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP041Input {
@@ -12393,6 +12440,7 @@ export interface TransactionsArchivedP041Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP042Input {
@@ -12411,6 +12459,7 @@ export interface TransactionsArchivedP042Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP043Input {
@@ -12429,6 +12478,7 @@ export interface TransactionsArchivedP043Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP044Input {
@@ -12447,6 +12497,7 @@ export interface TransactionsArchivedP044Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP045Input {
@@ -12465,6 +12516,7 @@ export interface TransactionsArchivedP045Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP046Input {
@@ -12483,6 +12535,7 @@ export interface TransactionsArchivedP046Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP047Input {
@@ -12501,6 +12554,7 @@ export interface TransactionsArchivedP047Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP048Input {
@@ -12519,6 +12573,7 @@ export interface TransactionsArchivedP048Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP049Input {
@@ -12537,6 +12592,7 @@ export interface TransactionsArchivedP049Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP050Input {
@@ -12555,6 +12611,7 @@ export interface TransactionsArchivedP050Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP051Input {
@@ -12573,6 +12630,7 @@ export interface TransactionsArchivedP051Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP052Input {
@@ -12591,6 +12649,7 @@ export interface TransactionsArchivedP052Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP053Input {
@@ -12609,6 +12668,7 @@ export interface TransactionsArchivedP053Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP054Input {
@@ -12627,6 +12687,7 @@ export interface TransactionsArchivedP054Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP055Input {
@@ -12645,6 +12706,7 @@ export interface TransactionsArchivedP055Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP056Input {
@@ -12663,6 +12725,7 @@ export interface TransactionsArchivedP056Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP057Input {
@@ -12681,6 +12744,7 @@ export interface TransactionsArchivedP057Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP058Input {
@@ -12699,6 +12763,7 @@ export interface TransactionsArchivedP058Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP059Input {
@@ -12717,6 +12782,7 @@ export interface TransactionsArchivedP059Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP060Input {
@@ -12735,6 +12801,7 @@ export interface TransactionsArchivedP060Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP061Input {
@@ -12753,6 +12820,7 @@ export interface TransactionsArchivedP061Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP062Input {
@@ -12771,6 +12839,7 @@ export interface TransactionsArchivedP062Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP063Input {
@@ -12789,6 +12858,7 @@ export interface TransactionsArchivedP063Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP064Input {
@@ -12807,6 +12877,7 @@ export interface TransactionsArchivedP064Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP065Input {
@@ -12825,6 +12896,7 @@ export interface TransactionsArchivedP065Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP066Input {
@@ -12843,6 +12915,7 @@ export interface TransactionsArchivedP066Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP067Input {
@@ -12861,6 +12934,7 @@ export interface TransactionsArchivedP067Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP068Input {
@@ -12879,6 +12953,7 @@ export interface TransactionsArchivedP068Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP069Input {
@@ -12897,6 +12972,7 @@ export interface TransactionsArchivedP069Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP070Input {
@@ -12915,6 +12991,7 @@ export interface TransactionsArchivedP070Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP071Input {
@@ -12933,6 +13010,7 @@ export interface TransactionsArchivedP071Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP072Input {
@@ -12951,6 +13029,7 @@ export interface TransactionsArchivedP072Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP073Input {
@@ -12969,6 +13048,7 @@ export interface TransactionsArchivedP073Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP074Input {
@@ -12987,6 +13067,7 @@ export interface TransactionsArchivedP074Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP075Input {
@@ -13005,6 +13086,7 @@ export interface TransactionsArchivedP075Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP076Input {
@@ -13023,6 +13105,7 @@ export interface TransactionsArchivedP076Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP077Input {
@@ -13041,6 +13124,7 @@ export interface TransactionsArchivedP077Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP078Input {
@@ -13059,6 +13143,7 @@ export interface TransactionsArchivedP078Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP079Input {
@@ -13077,6 +13162,7 @@ export interface TransactionsArchivedP079Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP080Input {
@@ -13095,6 +13181,7 @@ export interface TransactionsArchivedP080Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP081Input {
@@ -13113,6 +13200,7 @@ export interface TransactionsArchivedP081Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP082Input {
@@ -13131,6 +13219,7 @@ export interface TransactionsArchivedP082Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP083Input {
@@ -13149,6 +13238,7 @@ export interface TransactionsArchivedP083Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP084Input {
@@ -13167,6 +13257,7 @@ export interface TransactionsArchivedP084Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP085Input {
@@ -13185,6 +13276,7 @@ export interface TransactionsArchivedP085Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP086Input {
@@ -13203,6 +13295,7 @@ export interface TransactionsArchivedP086Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP087Input {
@@ -13221,6 +13314,7 @@ export interface TransactionsArchivedP087Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP088Input {
@@ -13239,6 +13333,7 @@ export interface TransactionsArchivedP088Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP089Input {
@@ -13257,6 +13352,7 @@ export interface TransactionsArchivedP089Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP090Input {
@@ -13275,6 +13371,7 @@ export interface TransactionsArchivedP090Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP091Input {
@@ -13293,6 +13390,7 @@ export interface TransactionsArchivedP091Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP092Input {
@@ -13311,6 +13409,7 @@ export interface TransactionsArchivedP092Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP093Input {
@@ -13329,6 +13428,7 @@ export interface TransactionsArchivedP093Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP094Input {
@@ -13347,6 +13447,7 @@ export interface TransactionsArchivedP094Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP095Input {
@@ -13365,6 +13466,7 @@ export interface TransactionsArchivedP095Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP096Input {
@@ -13383,6 +13485,7 @@ export interface TransactionsArchivedP096Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP097Input {
@@ -13401,6 +13504,7 @@ export interface TransactionsArchivedP097Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP098Input {
@@ -13419,6 +13523,7 @@ export interface TransactionsArchivedP098Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP099Input {
@@ -13437,6 +13542,7 @@ export interface TransactionsArchivedP099Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP100Input {
@@ -13455,6 +13561,7 @@ export interface TransactionsArchivedP100Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP101Input {
@@ -13473,6 +13580,7 @@ export interface TransactionsArchivedP101Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP102Input {
@@ -13491,6 +13599,7 @@ export interface TransactionsArchivedP102Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP103Input {
@@ -13509,6 +13618,7 @@ export interface TransactionsArchivedP103Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP104Input {
@@ -13527,6 +13637,7 @@ export interface TransactionsArchivedP104Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP105Input {
@@ -13545,6 +13656,7 @@ export interface TransactionsArchivedP105Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP106Input {
@@ -13563,6 +13675,7 @@ export interface TransactionsArchivedP106Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP107Input {
@@ -13581,6 +13694,7 @@ export interface TransactionsArchivedP107Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP108Input {
@@ -13599,6 +13713,7 @@ export interface TransactionsArchivedP108Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP109Input {
@@ -13617,6 +13732,7 @@ export interface TransactionsArchivedP109Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP110Input {
@@ -13635,6 +13751,7 @@ export interface TransactionsArchivedP110Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP111Input {
@@ -13653,6 +13770,7 @@ export interface TransactionsArchivedP111Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP112Input {
@@ -13671,6 +13789,7 @@ export interface TransactionsArchivedP112Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP113Input {
@@ -13689,6 +13808,7 @@ export interface TransactionsArchivedP113Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP114Input {
@@ -13707,6 +13827,7 @@ export interface TransactionsArchivedP114Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP115Input {
@@ -13725,6 +13846,7 @@ export interface TransactionsArchivedP115Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP116Input {
@@ -13743,6 +13865,7 @@ export interface TransactionsArchivedP116Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP117Input {
@@ -13761,6 +13884,7 @@ export interface TransactionsArchivedP117Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP118Input {
@@ -13779,6 +13903,7 @@ export interface TransactionsArchivedP118Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP119Input {
@@ -13797,6 +13922,7 @@ export interface TransactionsArchivedP119Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP120Input {
@@ -13815,6 +13941,7 @@ export interface TransactionsArchivedP120Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP121Input {
@@ -13833,6 +13960,7 @@ export interface TransactionsArchivedP121Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP122Input {
@@ -13851,6 +13979,7 @@ export interface TransactionsArchivedP122Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP123Input {
@@ -13869,6 +13998,7 @@ export interface TransactionsArchivedP123Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP124Input {
@@ -13887,6 +14017,7 @@ export interface TransactionsArchivedP124Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP125Input {
@@ -13905,6 +14036,7 @@ export interface TransactionsArchivedP125Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP126Input {
@@ -13923,6 +14055,7 @@ export interface TransactionsArchivedP126Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 export interface TransactionsArchivedP127Input {
@@ -13941,6 +14074,7 @@ export interface TransactionsArchivedP127Input {
   schedule_id?: string | null;
   receipt_id?: string | null;
   balance_applied?: boolean | null;
+  balance_deferred?: boolean;
 }
 
 // Table ugc_consent_log

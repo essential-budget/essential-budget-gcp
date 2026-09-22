@@ -164,7 +164,12 @@ describe('reverseReceiptPostings - balance broadcast (D9 / slice 7b-3)', () => {
       firebaseUid: 'fb-uid',
       eventQueue: queue,
     });
-    expect(out).toEqual({ removed: 0, balanceChanges: [], reversedEvents: [] });
+    expect(out).toEqual({
+      removed: 0,
+      balanceChanges: [],
+      reversedEvents: [],
+      applied: false,
+    });
     expect(queue).toHaveLength(0);
   });
 });

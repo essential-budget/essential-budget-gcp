@@ -31,6 +31,7 @@ const {
   mockIsPremium,
   mockPresentInfo,
   mockPresentSuccess,
+  flowEventsHolder,
 } = vi.hoisted(() => ({
   mockUseAssoc: vi.fn(),
   mockSetAlways: vi.fn(),
@@ -41,10 +42,23 @@ const {
   mockIsPremium: vi.fn(),
   mockPresentInfo: vi.fn(),
   mockPresentSuccess: vi.fn(),
+  flowEventsHolder: { current: [] as Array<Record<string, unknown>> },
 }));
 
 vi.mock('../hooks/useReceiptAssociation', () => ({
   useReceiptAssociation: () => mockUseAssoc(),
+}));
+vi.mock('@/core/features/app/contexts/AppContext', () => ({
+  useApp: () => ({
+    budgetTrackerService: {
+      flowEvents$: {
+        subscribe: (fn: (events: unknown[]) => void) => {
+          fn(flowEventsHolder.current);
+          return { unsubscribe: () => {} };
+        },
+      },
+    },
+  }),
 }));
 vi.mock('@/features/shopping/hooks/useProductMappings', () => ({
   useProductMappings: () => ({
@@ -124,6 +138,7 @@ vi.mock('@ionic/react', () => ({
       {children}
     </span>
   ),
+  IonText: ({ children }: any) => <div>{children}</div>,
   IonList: ({ children }: any) => <div>{children}</div>,
   IonItem: ({ children, ...rest }: any) => (
     <div data-testid={rest['data-testid']}>{children}</div>
@@ -335,6 +350,7 @@ function expandAllBuckets() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  flowEventsHolder.current = [];
   // The mapping mutations resolve through the request seam's ApiResult shape
   // (never rejecting); the component gates dirty/reload on `ok`.
   mockSetAlways.mockResolvedValue({ ok: true, error: null, data: {} });
@@ -2231,4 +2247,75 @@ it("forwards the scan wiring to the card: the armed tap and the dialog's Scan ag
   expect(scan.onScan).toHaveBeenLastCalledWith({
     expectedGtin: SCANNED_RECORD.gtin,
   });
+});
+
+it('warns in place when the event already has a matching transaction, and Save still posts', async () => {
+  flowEventsHolder.current = [
+    {
+      schId: 's-1',
+      pos: 1,
+      change: {
+        txs: [{ amount: 8412, date: '2026-06-01' }],
+      },
+    },
+  ];
+  setProposal({
+    receiptId: 'r-1',
+    receiptDateIso: '2026-06-01',
+    buckets: [
+      {
+        flowId: 'i-9',
+        flowNm: 'Groceries',
+        event: juneEvent,
+        events: [juneEvent],
+        lines: [
+          { id: 'l-1', nm: 'MILK', prod: 'milk', taxonomyVer: 4, tot: 8412 },
+        ],
+        prodSub: 8412,
+        fee: { label: 'Receipt taxes/fees', amt: 0 },
+        amt: 8412,
+      },
+    ],
+    needsMapping: [],
+    totals: { attributed: 8412 },
+    canConfirm: true,
+    associated: false,
+  });
+  renderAssoc();
+  expect(screen.getByRole('status').textContent).toBe(
+    'You entered $84.12 on this event. Saving adds another transaction.',
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  flowEventsHolder.current = [
+    {
+      schId: 's-1',
+      pos: 1,
+      change: {
+        txs: [{ amount: 8412, date: '2026-06-01', bnk: true }],
+      },
+    },
+  ];
+  renderAssoc();
+  expect(screen.getAllByRole('status')[1].textContent).toContain(
+    'A bank charge for $84.12',
+  );
+
+  flowEventsHolder.current = [
+    {
+      schId: 's-1',
+      pos: 1,
+      change: {
+        txs: [{ amount: 8412, date: '2026-06-01', rcptId: 'other' }],
+      },
+    },
+  ];
+  renderAssoc();
+  expect(screen.getAllByRole('status').at(-1)?.textContent).toContain(
+    'A receipt for $84.12',
+  );
+
+  const { ref } = renderWithHandle();
+  await ref.current!.commit();
+  expect(mockConfirm).toHaveBeenCalled();
 });
