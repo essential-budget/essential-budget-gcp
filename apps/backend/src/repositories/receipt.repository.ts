@@ -3339,6 +3339,8 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       date: string; // ISO YYYY-MM-DD
       description: string;
       amount: number; // cents
+      /** Matched flow. Keys the processed hash on that flow. */
+      flowId?: string;
     },
   ): Promise<Receipt | null> {
     return this.executeInTransaction(async () => {
@@ -3361,9 +3363,11 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       // query filters t.budget_id = the authorized budgetId, and budgetId is already
       // gated above by the FOR UPDATE on receipts joined to budget_access (RLS); a
       // co-located budget_access JOIN is intentionally not repeated here.
+      const hashFlowId = bank.flowId ?? null;
       const [posted] = await this.sqlClient<Array<{ flow_id: string }>>`
         SELECT t.flow_id FROM transactions t
         WHERE t.budget_id = ${budgetId}::uuid AND t.receipt_id = ${receiptId}::uuid
+          AND (${hashFlowId}::uuid IS NULL OR t.flow_id = ${hashFlowId}::uuid)
         LIMIT 1
       `;
       if (!posted) {
@@ -3386,6 +3390,21 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
       await transactionRepo.bulkInsertHashes(pgUserId, budgetId, [
         { flowId: posted.flow_id, hash: bank.hash, date: bank.date },
       ]);
+
+      const { applyDeferredBalance } = await import(
+        '../services/receipt/apply-deferred-balance'
+      );
+      await applyDeferredBalance(
+        this.sqlClient,
+        pgUserId,
+        budgetId,
+        { receiptId },
+        {
+          correlationId: this.correlationId,
+          firebaseUid: this.firebaseUid,
+          eventQueue: this.eventQueue,
+        },
+      );
 
       // Record the pairing on the receipt (so detection never re-surfaces it),
       // idempotently. toctou-ignore: row locked above in this transaction.

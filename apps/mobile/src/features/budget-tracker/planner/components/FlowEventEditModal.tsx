@@ -17,6 +17,8 @@ import { lockClosedOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import EventReceiptsStrip from '@/features/receipts/components/EventReceiptsStrip';
 import { useOpenReceiptDetail } from '@/features/receipts/hooks/useOpenReceiptDetail';
+import { duplicateWarning } from '../utils/duplicateWarning';
+import { DuplicateWarningNote } from './DuplicateWarningNote';
 import { Pencil, Receipt, Trash } from 'lucide-react';
 import { IconButton } from '@/core/components/IconButton';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -1413,6 +1415,25 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
                           currency={currency}
                           onCancel={handleCancelTransaction}
                           onSave={handleSaveTransaction}
+                        />
+                        <DuplicateWarningNote
+                          text={
+                            NumberUtils.currencyToMinorUnits(
+                              transactionFormData.amount,
+                              currency,
+                            ) > 0
+                              ? duplicateWarning(
+                                  NumberUtils.currencyToMinorUnits(
+                                    transactionFormData.amount,
+                                    currency,
+                                  ),
+                                  transactionFormData.date,
+                                  transactions,
+                                  (cents) =>
+                                    NumberUtils.formatCurrency(cents, currency),
+                                )
+                              : null
+                          }
                         />
                       </div>
                     )}

@@ -1149,7 +1149,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Fetch active transactions with RLS check via schedule→item→budget_access
       const transactions = await this.sqlClient`
-        SELECT t.id, t.flow_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source, t.hash
+        SELECT t.id, t.flow_id, t.schedule_id, t.position, t.amount, t.date, t.description, t.source, t.hash, t.balance_deferred
         FROM transactions t
         INNER JOIN schedules s ON s.id = t.schedule_id
         INNER JOIN flows i ON i.id = s.flow_id
@@ -1160,6 +1160,26 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           AND ba.shared_with_user_id = ${pgUserId}::uuid
           AND ba.accepted_at IS NOT NULL
       `;
+
+      // Deferred receipt rows have not moved the balance yet. Applying them
+      // here is the Resolve Event path. Inert rows stay inert. The no-tx
+      // branch below still moves the planned amount when nothing was posted.
+      if (status === FlowEventStatus.Resolved) {
+        const { applyDeferredBalance } = await import(
+          '../services/receipt/apply-deferred-balance'
+        );
+        await applyDeferredBalance(
+          this.sqlClient,
+          pgUserId,
+          budgetId,
+          { scheduleId: schId, position: itemEvent.pos },
+          {
+            correlationId: this.correlationId,
+            firebaseUid: this.firebaseUid,
+            eventQueue: this.eventQueue,
+          },
+        );
+      }
 
       // If resolved, update account balance(s) — but ONLY for the no-tx
       // case (manual "mark paid" with no specific transactions). When

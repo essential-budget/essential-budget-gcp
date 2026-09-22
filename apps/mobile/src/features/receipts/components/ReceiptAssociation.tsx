@@ -81,6 +81,10 @@ import ReceiptLineItemsCard, {
 } from './ReceiptLineItemsCard';
 import '../receipts.scss';
 import { useDateFormatPreference } from '@/core/contexts/DateFormatContext';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
+import { duplicateWarning } from '@/features/budget-tracker/planner/utils/duplicateWarning';
+import { DuplicateWarningNote } from '@/features/budget-tracker/planner/components/DuplicateWarningNote';
 
 interface ReceiptAssociationProps {
   budgetId: string;
@@ -252,6 +256,14 @@ const ReceiptAssociation = forwardRef<
     // client check is a fast pre-check; the suggest route also enforces premium.
     const isPremium = subscriptionService.isPremium();
     const { presentInfo, presentSuccess } = useAppToast();
+    const { budgetTrackerService } = useApp();
+    const [flowEvents, setFlowEvents] = useState<FlowEvent[]>([]);
+    useEffect(() => {
+      const sub = budgetTrackerService.flowEvents$.subscribe((events) => {
+        setFlowEvents(events ?? []);
+      });
+      return () => sub.unsubscribe();
+    }, [budgetTrackerService]);
     // True once the user changes the split (maps a product, re-targets an event)
     // after this receipt was already posted (`proposal.associated`). It re-enables
     // the button as "Update budget" for a re-confirm, then clears on a successful
@@ -857,6 +869,23 @@ const ReceiptAssociation = forwardRef<
                   )}
                 </div>
               </div>
+              <DuplicateWarningNote
+                text={(() => {
+                  if (!ev || !proposal.receiptDateIso) return null;
+                  const live = flowEvents.find(
+                    (event) => event.schId === ev.schId && event.pos === ev.pos,
+                  );
+                  const existing = (live?.change?.txs ?? []).filter(
+                    (tx: { rcptId?: string }) => tx.rcptId !== receiptId,
+                  );
+                  return duplicateWarning(
+                    b.amt,
+                    proposal.receiptDateIso,
+                    existing,
+                    formatCents,
+                  );
+                })()}
+              />
               {isExpanded && (
                 <>
                   {collapseReceiptLines(

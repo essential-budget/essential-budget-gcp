@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
 // Mock Firebase (required for any module that triggers initialization).
@@ -874,5 +874,143 @@ describe('MatchReviewModal — counts use API result, not selection length', () 
     expect(screen.getAllByText(/1 event resolved/).length).toBeGreaterThan(0);
     // Singular "event", not "events", when count is 1.
     expect(screen.queryByText(/1 events resolved/)).toBeNull();
+  });
+});
+
+describe('MatchReviewModal — recorded match edge', () => {
+  const recordedEvent = (tx: Record<string, unknown>) =>
+    buildEvent({
+      change: { txs: [{ amount: -16572, date: '2026-04-20', ...tx }] },
+    } as any);
+
+  function openReview(event: FlowEvent) {
+    const onConfirm = vi.fn().mockResolvedValue({
+      transactionsAdded: 0,
+      eventsResolved: 0,
+      errorCount: 0,
+    });
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[buildMatch()]}
+        transactions={[]}
+        flowEvents={[event]}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByText('Wells Fargo …7056'));
+    return onConfirm;
+  }
+
+  it('names a receipt and toggles the edge without saving or clearing the box', () => {
+    const onConfirm = openReview(recordedEvent({ rcptId: 'receipt-1' }));
+    expect(
+      screen.getByText('Receipt for $165.72 already on this event'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Possible duplicate')).toBeNull();
+    expect(screen.queryByText("It's the Same Purchase")).toBeNull();
+    expect(screen.queryByText('Keep Both')).toBeNull();
+    const edge = screen.getByTestId('recorded-edge');
+    expect(edge.textContent).toBe("Don't add again");
+    expect(screen.getByText(/Resolve 1 Selected Match/)).toBeTruthy();
+    fireEvent.click(edge);
+    expect(screen.getByTestId('recorded-edge').textContent).toBe(
+      'Add this too',
+    );
+    expect(screen.getByText(/Resolve 1 Selected Match/)).toBeTruthy();
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('recorded-edge'));
+    expect(screen.getByTestId('recorded-edge').textContent).toBe(
+      "Don't add again",
+    );
+  });
+
+  it('names a typed transaction and sends keep on resolve', async () => {
+    const onConfirm = openReview(recordedEvent({}));
+    expect(screen.getByText('You entered $165.72 on this event')).toBeTruthy();
+    fireEvent.click(screen.getByText(/Resolve 1 Selected Match/));
+    await waitFor(() =>
+      expect(onConfirm).toHaveBeenCalledWith([
+        expect.objectContaining({ recorded: 'keep' }),
+      ]),
+    );
+    expect(onConfirm.mock.calls[0][0][0].existingReceiptId).toBeUndefined();
+  });
+
+  it('omits the edge on an ordinary match', () => {
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[buildMatch()]}
+        transactions={[]}
+        flowEvents={[buildEvent()]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByText('Wells Fargo …7056'));
+    expect(screen.queryByTestId('recorded-edge')).toBeNull();
+    expect(screen.getByText(/Resolve 0 Selected Matches/)).toBeTruthy();
+  });
+});
+
+describe('MatchReviewModal — recorded keep projection', () => {
+  const accountEvent = (tx: Record<string, unknown>) =>
+    buildEvent({
+      change: { txs: [{ amount: -10000, date: '2026-04-20', ...tx }] },
+    } as any);
+
+  function renderKeep(event: FlowEvent, bankAmount: number) {
+    render(
+      <MatchReviewModal
+        isOpen
+        matches={[
+          buildMatch({
+            transaction: {
+              date: '2026-04-20',
+              description: 'Walmart',
+              amount: bankAmount,
+              hash: 'h-keep',
+            },
+          }),
+        ]}
+        transactions={[]}
+        flowEvents={[event]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+  }
+
+  it("projects no movement for a typed row left on Don't add again", async () => {
+    renderKeep(
+      buildEvent({
+        change: { txs: [{ amount: -16572, date: '2026-04-20' }] },
+      } as any),
+      16572,
+    );
+    await screen.findByText(/Resolve 1 Selected Match/);
+    expect(screen.queryByText('Projected Balance:')).toBeNull();
+  });
+
+  it('projects the deferred receipt amount, then the bank amount after Add this too', async () => {
+    renderKeep(
+      accountEvent({ rcptId: 'receipt-1', def: true, amount: -10000 }),
+      10400,
+    );
+    await screen.findByText(/Resolve 1 Selected Match/);
+    expect(screen.getByText('$1800.00')).toBeTruthy();
+    expect(screen.queryByText('$1796.00')).toBeNull();
+
+    fireEvent.click(screen.getByText('Wells Fargo …7056'));
+    fireEvent.click(screen.getByTestId('recorded-edge'));
+    expect(screen.getByText('$1796.00')).toBeTruthy();
+  });
+
+  it('projects no movement when the receipt was already applied', async () => {
+    renderKeep(accountEvent({ rcptId: 'receipt-1', amount: -10000 }), 10400);
+    await screen.findByText(/Resolve 1 Selected Match/);
+    expect(screen.queryByText('Projected Balance:')).toBeNull();
   });
 });

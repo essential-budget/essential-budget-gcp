@@ -1007,7 +1007,7 @@ async function backfillHistory(
     engineMatches,
     options.correlationId,
     options.firebaseUid,
-    { skipBalanceImpact: true, balanceSource: 'receipt' },
+    { skipBalanceImpact: true, skipResolve: true, balanceSource: 'receipt' },
   );
   backfill.postedTransactions = posted.transactionsAddedCount;
 

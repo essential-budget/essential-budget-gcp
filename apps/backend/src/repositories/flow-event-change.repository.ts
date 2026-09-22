@@ -111,6 +111,8 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
       date: Date | string;
       description?: string | null;
       receipt_id?: string | null;
+      balance_deferred?: boolean | null;
+      source?: string | null;
     };
     return {
       id: tx.id,
@@ -120,6 +122,8 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         ? { description: tx.description }
         : {}),
       ...(tx.receipt_id ? { rcptId: tx.receipt_id } : {}),
+      ...(tx.balance_deferred ? { def: true } : {}),
+      ...(tx.source === 'bank-reconciled' ? { bnk: true } : {}),
     };
   }
 
@@ -201,7 +205,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         t.amount,
         t.date,
         t.description,
-        t.receipt_id
+        t.receipt_id, t.balance_deferred, t.source
       FROM transactions t
       INNER JOIN flow_event_changes c ON t.schedule_id = c.schedule_id AND t.position = c.position
       WHERE c.id = ANY(${changeIds})
@@ -292,7 +296,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         t.amount,
         t.date,
         t.description,
-        t.receipt_id
+        t.receipt_id, t.balance_deferred, t.source
       FROM transactions t
       INNER JOIN flow_event_changes c ON t.schedule_id = c.schedule_id AND t.position = c.position
       WHERE c.id = ANY(${changeIds})
@@ -422,7 +426,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         t.amount,
         t.date,
         t.description,
-        t.receipt_id
+        t.receipt_id, t.balance_deferred, t.source
       FROM transactions t
       WHERE t.schedule_id = ${change.schId}
         AND t.position = ${change.pos}
@@ -492,7 +496,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         t.amount,
         t.date,
         t.description,
-        t.receipt_id
+        t.receipt_id, t.balance_deferred, t.source
       FROM transactions t
       WHERE t.schedule_id = ${change.schId}
         AND t.position = ${change.pos}
@@ -575,7 +579,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         t.amount,
         t.date,
         t.description,
-        t.receipt_id
+        t.receipt_id, t.balance_deferred, t.source
       FROM transactions t
       WHERE t.in_history = false
         AND EXISTS (
@@ -676,7 +680,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         t.amount,
         t.date,
         t.description,
-        t.receipt_id
+        t.receipt_id, t.balance_deferred, t.source
       FROM transactions t
       WHERE t.in_history = false
         AND EXISTS (
@@ -886,7 +890,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
               receipt_id?: string | null;
             }>
           >`
-          SELECT t.id, t.amount, t.date, t.description, t.receipt_id
+          SELECT t.id, t.amount, t.date, t.description, t.receipt_id, t.balance_deferred, t.source
           FROM transactions t
           WHERE t.schedule_id = ${change.schId}
             AND t.position = ${change.pos}
@@ -1023,7 +1027,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
         t.amount,
         t.date,
         t.description,
-        t.receipt_id
+        t.receipt_id, t.balance_deferred, t.source
       FROM transactions t
       WHERE t.schedule_id = ${change.schedule_id}
         AND t.position = ${change.position}
@@ -1901,7 +1905,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
       // toctou-ignore: Read operation within authorized transaction
       // row-security-ignore: Called after route-level authorization verifies budget access
       const allTransactions = await this.sqlClient`
-        SELECT t.id, t.schedule_id, t.position, t.amount, t.date, t.description, t.receipt_id
+        SELECT t.id, t.schedule_id, t.position, t.amount, t.date, t.description, t.receipt_id, t.balance_deferred, t.source
         FROM transactions t
         WHERE t.schedule_id = ANY(${scheduleIds})
           AND t.position = ANY(${positions})

@@ -32,6 +32,7 @@ import {
   type CategoryForColor,
 } from '@my-eb-app/shared';
 import { useTheme } from '@/core/contexts/ThemeContext';
+import { calendarTileAmount } from '../utils/calendarTileDisplay';
 
 interface PlannerCalendarProps {
   events: GridFlowEvent[];
@@ -72,6 +73,7 @@ interface CalendarEvent {
     originalEvent: FlowEvent;
     originalIndex: number;
     amount: number;
+    strikeAmount?: boolean;
     isIncome: boolean;
     isPaid: boolean;
     categoryName?: string;
@@ -362,6 +364,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           const cached = cache.get(eventId);
           const isSelected = eventId === selectedFlowEvent?.id;
           const wasSelected = cached?.borderColor === '#fbbf24';
+          const tile = calendarTileAmount(flowEvent);
 
           const needsUpdate =
             !cached ||
@@ -370,7 +373,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             cached.order !== originalIndex ||
             cached.start.getTime() !==
               new Date(flowEvent.payOn).setHours(12, 0, 0, 0) ||
-            cached.extendedProps.amount !== Math.abs(flowEvent.remAmt) ||
+            cached.extendedProps.amount !== tile.amount ||
+            Boolean(cached.extendedProps.strikeAmount) !== tile.strikeAmount ||
             cached.extendedProps.isPaid !==
               (flowEvent.sts === FlowEventStatus.Paid) ||
             // Display properties
@@ -406,7 +410,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           // tracking events with transactions, this is `budget − Σ|tx|`
           // (zero if over-budget); for everything else it equals the
           // budgeted amount.
-          const amount = Math.abs(flowEvent.remAmt);
+          const amount = tile.amount;
+          const covered = tile.strikeAmount;
           const categoryId = flowEvent.item?.category?.id;
           const colorData = categoryId
             ? categoryColorMap.get(categoryId)
@@ -445,6 +450,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               originalEvent: flowEvent,
               originalIndex: originalIndex,
               amount: amount,
+              strikeAmount: covered,
               isIncome: isIncome,
               isPaid: flowEvent.sts === FlowEventStatus.Paid,
               categoryName: flowEvent.item?.category?.nm,
@@ -533,8 +539,14 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
     // Custom event rendering
     const renderEventContent = (eventInfo: EventContentArg) => {
-      const { isIncome, amount, originalEvent, isPaid, periodDays } =
-        eventInfo.event.extendedProps;
+      const {
+        isIncome,
+        amount,
+        strikeAmount,
+        originalEvent,
+        isPaid,
+        periodDays,
+      } = eventInfo.event.extendedProps;
       const formattedAmount = NumberUtils.formatCurrency(amount, currency);
       const { name, number } = parseItemName(originalEvent.displayName);
       const textColor = eventInfo.event.textColor || '#ffffff';
@@ -575,7 +587,13 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                     gap: '8px',
                   }}
                 >
-                  <span>
+                  <span
+                    style={
+                      strikeAmount
+                        ? { textDecoration: 'line-through' }
+                        : undefined
+                    }
+                  >
                     {isIncome ? '+' : ''}
                     {formattedAmount}
                   </span>

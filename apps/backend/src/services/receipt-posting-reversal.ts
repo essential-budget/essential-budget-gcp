@@ -80,6 +80,8 @@ export async function reverseReceiptPostings(opts: {
    * engine's composite only carries the events it posts to.
    */
   reversedEvents: Array<{ flowId: string; position: number }>;
+  /** True when any removed row had already moved the account balance. */
+  applied: boolean;
 }> {
   const sql = opts.sql ?? defaultSql;
   const { pgUserId, budgetId, receiptId } = opts;
@@ -107,7 +109,12 @@ export async function reverseReceiptPostings(opts: {
     RETURNING t.flow_id, t.position, t.hash, t.amount, t.balance_applied
   `;
   if (deleted.length === 0)
-    return { removed: 0, balanceChanges: [], reversedEvents: [] };
+    return {
+      removed: 0,
+      balanceChanges: [],
+      reversedEvents: [],
+      applied: false,
+    };
   const hashed = deleted.filter(
     (
       r,
@@ -195,6 +202,7 @@ export async function reverseReceiptPostings(opts: {
       flowId: r.flow_id,
       position: r.position,
     })),
+    applied: balanceMoved.length > 0,
   };
 }
 

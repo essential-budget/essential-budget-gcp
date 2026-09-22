@@ -273,6 +273,10 @@ export const ReconciliationDialog: React.FC<ReconciliationDialogProps> = ({
       confidence: m.confidence,
       matchReason: m.matchReason,
       transaction: m.transaction,
+      ...(m.recorded ? { recorded: m.recorded } : {}),
+      ...(m.existingReceiptId
+        ? { existingReceiptId: m.existingReceiptId }
+        : {}),
     }));
     try {
       const result = await onConfirm(resolutions, matching.transactions);
