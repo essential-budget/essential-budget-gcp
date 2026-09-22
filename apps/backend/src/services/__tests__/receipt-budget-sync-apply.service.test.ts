@@ -896,6 +896,7 @@ describe('history backfill', () => {
     expect(firebaseUid).toBe('fb-user');
     expect(options).toEqual({
       skipBalanceImpact: true,
+      skipResolve: true,
       balanceSource: 'receipt',
     });
     expect(matches).toHaveLength(4);
