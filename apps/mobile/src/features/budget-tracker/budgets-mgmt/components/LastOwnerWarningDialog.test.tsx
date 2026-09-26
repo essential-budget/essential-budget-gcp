@@ -27,26 +27,61 @@ vi.mock('@ionic/react', async () => {
   };
 });
 
+import {
+  BUDGET_DELETION_KEEPS,
+  BUDGET_DELETION_REMOVES,
+} from '@my-eb-app/shared';
 import LastOwnerWarningDialog from './LastOwnerWarningDialog';
 
 const budget = { id: 'b1', nm: 'Family Budget' } as Budget;
+const plaidBudget = { ...budget, plaid: true } as Budget;
+const bankLine = BUDGET_DELETION_KEEPS[0].label;
+
+function renderDialog(b: Budget) {
+  return render(
+    <LastOwnerWarningDialog
+      isOpen
+      onClose={vi.fn()}
+      onConfirm={vi.fn()}
+      budget={b}
+    />,
+  );
+}
 
 describe('LastOwnerWarningDialog', () => {
-  it('lists the data that a last-owner delete removes, in Flow vocabulary', () => {
-    render(
-      <LastOwnerWarningDialog
-        isOpen
-        onClose={vi.fn()}
-        onConfirm={vi.fn()}
-        budget={budget}
-      />,
-    );
+  it('lists exactly the groups the delete removes, notifications included', () => {
+    renderDialog(budget);
 
     expect(
       screen.getByText(/You are the last owner of "Family Budget"/i),
     ).toBeTruthy();
-    expect(screen.getByText('All budget flows and schedules')).toBeTruthy();
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(items).toEqual(BUDGET_DELETION_REMOVES.map((g) => g.label));
+    expect(items).toContain(
+      'Notifications about this budget, for everyone who received one',
+    );
     expect(screen.getByText('All transaction history')).toBeTruthy();
+    expect(screen.getByText('This action cannot be undone.')).toBeTruthy();
+    expect(screen.getByText(/create a backup before proceeding/i)).toBeTruthy();
+  });
+
+  it('never lists bank connections among what is removed', () => {
+    renderDialog(plaidBudget);
+
+    for (const li of screen.getAllByRole('listitem')) {
+      expect(li.textContent).not.toMatch(/bank/i);
+    }
+  });
+
+  it('says bank connections stay only for a budget with linked accounts', () => {
+    const { unmount } = renderDialog(budget);
+    expect(screen.queryByText(bankLine)).toBeNull();
+    unmount();
+
+    renderDialog(plaidBudget);
+    const line = screen.getByText(bankLine);
+    expect(line.tagName).toBe('P');
+    expect(line.closest('ul')).toBeNull();
   });
 
   it('confirms the delete via the danger button', () => {
