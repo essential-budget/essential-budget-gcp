@@ -9,7 +9,9 @@
  * the screenshot strip; a `409 TICKET_CLOSED` seen live switches to the same
  * closed notice a loaded `closed` ticket shows (closed-ness is never decided
  * client-side); a 404 offers the way back; and every other refusal keeps the
- * user's words and says why.
+ * user's words and says why. R016: the header carries the feature name only,
+ * the back control sits in the page toolbar, the subject is a heading in the
+ * content, the status is plain text and the reply is a labeled form field.
  */
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,22 +52,28 @@ vi.mock('../services/SupportApiService', () => ({
   supportApiService: { getTicket: mockGetTicket, addMessage: mockAddMessage },
 }));
 
+// Records exactly what the page hands the app header, so the test can say
+// which slot each piece landed in (R016: feature name only; the page's own
+// toolbar goes in `additionalToolbar`, never `extraButtons`).
 vi.mock('@/core/components/AppHeader/AppHeader', () => ({
   default: ({
     featureName,
     contextName,
     extraButtons,
+    additionalToolbar,
   }: {
     featureName?: string;
     contextName?: string;
     extraButtons?: React.ReactNode;
+    additionalToolbar?: React.ReactNode;
   }) => (
     <div
       data-testid="header"
       data-feature={featureName}
       data-context={contextName}
     >
-      {extraButtons}
+      <div data-testid="header-extra-buttons">{extraButtons}</div>
+      <div data-testid="header-additional-toolbar">{additionalToolbar}</div>
     </div>
   ),
 }));
@@ -273,16 +281,60 @@ describe('reading the thread (R10, S6)', () => {
     );
   });
 
-  it('names the ticket in the header and goes back the way the reader came', async () => {
+  it('puts only the feature name in the header, and the back control in the page toolbar (R016)', async () => {
     renderPage();
     await screen.findByTestId('support-message');
-    expect(screen.getByTestId('header')).toHaveAttribute(
-      'data-context',
-      'The chart is blank',
-    );
 
-    fireEvent.click(screen.getByTestId('support-thread-back'));
+    const header = screen.getByTestId('header');
+    expect(header).toHaveAttribute('data-feature', SUPPORT_STRINGS.featureName);
+    // No subtitle: the subject is not the header's context name.
+    expect(header).not.toHaveAttribute('data-context');
+    expect(screen.getByTestId('header-extra-buttons')).toBeEmptyDOMElement();
+
+    // The back control lives in the page's own toolbar, under the header.
+    const toolbar = screen.getByTestId('support-thread-toolbar');
+    expect(screen.getByTestId('header-additional-toolbar')).toContainElement(
+      toolbar,
+    );
+    const back = screen.getByTestId('support-thread-back');
+    expect(toolbar).toContainElement(back);
+    expect(back).toHaveAttribute('aria-label', SUPPORT_STRINGS.thread.back);
+
+    fireEvent.click(back);
     expect(mockGoBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the ticket in a wrapping heading in the content, with its status as text (R016)', async () => {
+    renderPage();
+    await screen.findByTestId('support-message');
+
+    const subject = screen.getByTestId('support-thread-subject');
+    expect(subject.tagName.toLowerCase()).toBe('h2');
+    expect(subject).toHaveTextContent('The chart is blank');
+    expect(screen.getByTestId('header')).not.toContainElement(subject);
+
+    const status = screen.getByTestId('ticket-status');
+    expect(status.tagName.toLowerCase()).toBe('ion-note');
+    expect(status.closest('button, [role="button"], a')).toBeNull();
+  });
+
+  it('labels the reply field "Your reply" in a form row (R016)', async () => {
+    renderPage();
+    await screen.findByTestId('support-message');
+
+    // Ionic moves the host's aria-label onto its native textarea, which is
+    // what assistive tech reads, so the field is found by its accessible name.
+    const field = screen.getByRole('textbox', {
+      name: SUPPORT_STRINGS.thread.replyLabel,
+    });
+    expect(composer()).toContainElement(field);
+    // The shared form pattern: an eb-form list, the label above the field.
+    const form = composer().closest('ion-list');
+    expect(form).toHaveClass('eb-form');
+    expect(form).toHaveTextContent(SUPPORT_STRINGS.thread.replyLabel);
+    expect(form).toContainElement(screen.getByTestId('picker'));
+    // The Send button stays outside the field list.
+    expect(form).not.toContainElement(sendButton());
   });
 });
 

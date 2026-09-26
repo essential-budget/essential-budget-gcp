@@ -1,14 +1,11 @@
-// The screenshot strip of a support message (support modal A2, R7).
+// The screenshot strip of a support message (support modal A2, R7; R016).
+// It fills its form row; the label is the shared FieldLabel.
 .support-attachment-picker {
   display: flex;
   flex-direction: column;
   gap: 8px;
-
-  &__label {
-    font-size: 0.85rem;
-    line-height: 1.4;
-    color: var(--ion-color-medium);
-  }
+  width: 100%;
+  padding-bottom: 8px;
 
   &__list {
     list-style: none;
@@ -54,8 +51,9 @@
     position: absolute;
   }
 
+  // At least 0.875rem in rem, like every support note (R016).
   &__error {
-    font-size: 0.75rem;
+    font-size: 0.875rem;
     line-height: 1.4;
     text-align: center;
   }

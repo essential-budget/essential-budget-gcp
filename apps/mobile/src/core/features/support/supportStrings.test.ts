@@ -66,8 +66,20 @@ describe('SUPPORT_STRINGS (R6)', () => {
     expect(SUPPORT_STRINGS.modal.replyExpectation).toBe(
       'We read every message and reply in the app and by email when we can.',
     );
-    expect(SUPPORT_STRINGS.modal.disclosureFacts('1.9.1188', 'ios')).toBe(
-      'App v1.9.1188, ios',
+  });
+
+  it('shows no version or platform line: the values are sent, not displayed (R016)', () => {
+    // Bug batch L12 removed the "App v{version}, {platform}" line; the
+    // disclosure sentence above still tells the user they are included.
+    expect('disclosureFacts' in SUPPORT_STRINGS.modal).toBe(false);
+    const versionLike = TABLE.filter(([, text]) => /\bApp v/.test(text));
+    expect(versionLike).toEqual([]);
+  });
+
+  it('names the reply field and the row chevron (R016)', () => {
+    expect(SUPPORT_STRINGS.thread.replyLabel).toBe('Your reply');
+    expect(SUPPORT_STRINGS.list.openTicket('The chart is blank')).toBe(
+      'Open The chart is blank',
     );
   });
 

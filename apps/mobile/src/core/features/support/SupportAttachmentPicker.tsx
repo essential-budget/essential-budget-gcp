@@ -1,6 +1,7 @@
 import React from 'react';
-import { IonButton, IonLabel, IonNote, IonSpinner } from '@ionic/react';
+import { IonButton, IonNote, IonSpinner } from '@ionic/react';
 import { closeOutline, imageOutline } from 'ionicons/icons';
+import FieldLabel from '@/core/components/FieldLabel';
 import { Icon } from '@/core/components/Icon';
 import type { UseSupportAttachmentsResult } from './hooks/useSupportAttachments';
 import { SUPPORT_STRINGS } from './supportStrings';
@@ -12,7 +13,9 @@ import './SupportAttachmentPicker.scss';
  * line with Retry when the body is still usable), a remove control on each,
  * and the Add button while a slot is free. The state and the uploads live in
  * `useSupportAttachments`; this renders them, so the modal and the thread
- * composer share one strip.
+ * composer share one strip. Both hosts place it in an `eb-form` row, so its
+ * label is the shared `FieldLabel` and its Add button is a full-size outline
+ * button like the rest of the form (R016).
  */
 interface SupportAttachmentPickerProps {
   attachments: UseSupportAttachmentsResult;
@@ -29,9 +32,7 @@ const SupportAttachmentPicker: React.FC<SupportAttachmentPickerProps> = ({
 
   return (
     <div className="support-attachment-picker">
-      <IonLabel className="support-attachment-picker__label">
-        {modal.screenshotsLabel}
-      </IonLabel>
+      <FieldLabel label={modal.screenshotsLabel} stacked />
       {drafts.length > 0 && (
         <ul className="support-attachment-picker__list">
           {drafts.map((draft) => (
@@ -89,7 +90,6 @@ const SupportAttachmentPicker: React.FC<SupportAttachmentPickerProps> = ({
       )}
       {canAddMore && (
         <IonButton
-          size="small"
           fill="outline"
           disabled={disabled}
           onClick={() => void pick()}

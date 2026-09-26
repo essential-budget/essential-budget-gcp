@@ -13,9 +13,13 @@
     background: var(--ion-color-light);
   }
 
+  // The failure line sits inside a bubble, on its text surface: the medium
+  // token IonNote uses is contrast-enforced there, and the size is the
+  // app's smallest secondary text in rem, so it scales (R016).
   &__failed {
     display: block;
-    font-size: 0.8rem;
+    font-size: 0.875rem;
     line-height: 1.4;
+    color: var(--ion-color-medium);
   }
 }

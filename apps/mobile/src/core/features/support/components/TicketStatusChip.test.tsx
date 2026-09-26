@@ -6,6 +6,8 @@
  * turn, so it may be shown only where the newest author is known (the thread
  * page); the list page, which loads no messages, must say "Open" instead of
  * guessing. Every other status is a straight word from the table.
+ *
+ * Since R016 the status is plain text (an IonNote), not a chip.
  */
 import React from 'react';
 import { describe, expect, it } from 'vitest';
@@ -54,13 +56,30 @@ describe('TicketStatusChip', () => {
     );
   });
 
-  it('gives each status its own colour, so four states are told apart', () => {
-    const colours = TICKET_STATUSES.map((status) => {
-      const { unmount } = render(<TicketStatusChip status={status} />);
-      const colour = screen.getByTestId('ticket-status').getAttribute('color');
+  it('is plain text, never a chip or a control (R016)', () => {
+    // The outlined chip read as a button that did nothing. Every status now
+    // renders as a note: no chip, nothing focusable, no per-status accent
+    // colour (amber and green text are not contrast-checked); the words
+    // alone tell the four states apart.
+    const words = TICKET_STATUSES.map((status) => {
+      const { container, unmount } = render(
+        <TicketStatusChip status={status} lastAuthorRole="staff" />,
+      );
+      const element = screen.getByTestId('ticket-status');
+      expect(element.tagName.toLowerCase()).toBe('ion-note');
+      expect(element).not.toHaveAttribute('color');
+      expect(container.querySelector('ion-chip')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(element.closest('button, [role="button"], a')).toBeNull();
+      const word = element.textContent;
       unmount();
-      return colour;
+      return word;
     });
-    expect(new Set(colours).size).toBe(TICKET_STATUSES.length);
+    expect(new Set(words).size).toBe(TICKET_STATUSES.length);
+  });
+
+  it('takes an item slot when it sits in a list row', () => {
+    render(<TicketStatusChip status="open" slot="end" />);
+    expect(screen.getByTestId('ticket-status')).toHaveAttribute('slot', 'end');
   });
 });

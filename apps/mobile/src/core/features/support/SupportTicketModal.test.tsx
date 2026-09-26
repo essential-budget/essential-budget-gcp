@@ -3,7 +3,8 @@
  *
  * What is pinned here: the exact body `POST /tickets` receives (it must
  * parse with the shared `CreateTicketSchema`, carrying the five facts the
- * client knows), R5's disclosure line byte for byte, the name prefill and
+ * client knows, none of them displayed since R016), R5's disclosure line
+ * byte for byte, the name prefill and
  * its race, every save-disabled rule, that uploads never happen inside
  * `onSave`, that a refusal leaves the modal open with the R13 text on the
  * thrown error, and (Amendment A1 #7) that with a sentinel string table no
@@ -137,14 +138,18 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
 
 vi.mock('@ionic/react', () => ({
   IonLabel: ({ children }: { children?: React.ReactNode }) => (
-    <span>{children}</span>
+    <span data-ion="label">{children}</span>
   ),
   IonNote: ({ children }: { children?: React.ReactNode }) => (
     <span>{children}</span>
   ),
-  IonList: ({ children }: { children?: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
+  IonList: ({
+    children,
+    className,
+  }: {
+    children?: React.ReactNode;
+    className?: string;
+  }) => <div className={className}>{children}</div>,
   IonItem: ({ children }: { children?: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -328,15 +333,45 @@ describe('the body it sends (R4)', () => {
 });
 
 describe('what it shows before sending (R5, R6)', () => {
-  it('shows the disclosure line verbatim with the values it will send', () => {
-    renderModal();
+  it('shows the disclosure line verbatim and no version or platform value (R016)', async () => {
+    const { container } = renderModal();
     expect(
       screen.getByText(SUPPORT_STRINGS.modal.disclosure),
     ).toBeInTheDocument();
-    expect(screen.getByText('App v9.9.9, ios')).toBeInTheDocument();
     expect(
       screen.getByText(SUPPORT_STRINGS.modal.replyExpectation),
     ).toBeInTheDocument();
+    // Bug batch L12: the "App v{version}, {platform}" line is gone. Neither
+    // value appears anywhere in the form...
+    expect(container).not.toHaveTextContent(/App v\d/);
+    expect(container).not.toHaveTextContent('9.9.9');
+    expect(screen.queryByText('ios')).toBeNull();
+
+    // ...and both still ride on the create, where support reads them.
+    fireEvent.click(screen.getByTestId('choose-bug'));
+    await fillMessage('the scan failed');
+    fireEvent.click(screen.getByTestId('save'));
+    await waitFor(() => expect(mockCreateTicket).toHaveBeenCalledTimes(1));
+    expect(mockCreateTicket.mock.calls[0][0]).toMatchObject({
+      appVersion: '9.9.9',
+      platform: 'ios',
+    });
+  });
+
+  it('labels each field with the shared FieldLabel in an eb-form list (R016)', () => {
+    const { container } = renderModal();
+    for (const label of [
+      SUPPORT_STRINGS.modal.categoryLabel,
+      SUPPORT_STRINGS.modal.messageLabel,
+      SUPPORT_STRINGS.modal.nameLabel,
+    ]) {
+      // FieldLabel renders the words itself, never through an IonLabel
+      // (the old free-floating 0.85rem IonLabel captions).
+      const text = screen.getByText(label);
+      expect(text.closest('[data-ion="label"]')).toBeNull();
+      expect(text.closest('.eb-form')).not.toBeNull();
+    }
+    expect(container.querySelector('.eb-form')).not.toBeNull();
   });
 
   it('lists every category with the shared label (S3)', () => {

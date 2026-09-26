@@ -2,12 +2,14 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   IonButton,
   IonContent,
+  IonItem,
+  IonList,
   IonNote,
   IonPage,
   IonTextarea,
 } from '@ionic/react';
 import { Redirect, useParams } from 'react-router-dom';
-import { arrowBackOutline } from 'ionicons/icons';
+import { chevronBackOutline } from 'ionicons/icons';
 import {
   SUPPORT_MESSAGE_MAX,
   type CreateMessage,
@@ -15,6 +17,8 @@ import {
 } from '@my-eb-app/shared/schemas/support';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import { EBToolbar } from '@/core/components/EBToolbar';
+import FieldLabel from '@/core/components/FieldLabel';
 import { IconButton } from '@/core/components/IconButton';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -47,6 +51,16 @@ import './SupportTicketPage.scss';
  * A 404 is a state, not a crash: the thread the notification pointed at may
  * belong to another account or be gone, and the page offers the way back to
  * the list.
+ *
+ * LAYOUT (R016, bug batch L12). The app header carries only the feature
+ * name: the ticket's subject is a wrapping heading in the content (as a
+ * header subtitle it was clipped to one line and styled as a budget chip),
+ * and the back control sits in the page's own toolbar under the header
+ * (`additionalToolbar`, the slot the setup pages use for their segment bar),
+ * because the header is not for navigation. The status is plain text, and
+ * the reply is an `eb-form` field with a `FieldLabel` in an inset list (the
+ * app's textarea pattern, as in the error log's note), with no separator
+ * rule above it.
  */
 const SupportTicketPage: React.FC = () => {
   const { ticketId } = useParams<{ ticketId: string }>();
@@ -129,12 +143,18 @@ const SupportTicketPage: React.FC = () => {
     });
   }, [support, navigate]);
 
-  const backButton = (
-    <IconButton
-      ionIcon={arrowBackOutline}
-      ariaLabel={SUPPORT_STRINGS.thread.back}
-      testId="support-thread-back"
-      onClick={goBack}
+  const pageToolbar = (
+    <EBToolbar
+      testId="support-thread-toolbar"
+      disableOverflow
+      leftContent={
+        <IconButton
+          ionIcon={chevronBackOutline}
+          ariaLabel={SUPPORT_STRINGS.thread.back}
+          testId="support-thread-back"
+          onClick={goBack}
+        />
+      }
     />
   );
 
@@ -144,8 +164,7 @@ const SupportTicketPage: React.FC = () => {
     <IonPage>
       <AppHeader
         featureName={SUPPORT_STRINGS.featureName}
-        contextName={thread?.ticket.subject}
-        extraButtons={backButton}
+        additionalToolbar={pageToolbar}
       />
       <IonContent className="support-thread">
         {status === 'loading' && <DelayedSpinner delay={0} inline />}
@@ -186,7 +205,13 @@ const SupportTicketPage: React.FC = () => {
 
         {status === 'ready' && thread && (
           <>
-            <div className="support-thread__status">
+            <div className="support-thread__heading">
+              <h2
+                className="support-thread__subject"
+                data-testid="support-thread-subject"
+              >
+                {thread.ticket.subject}
+              </h2>
               <TicketStatusChip
                 status={closedLive ? 'closed' : thread.ticket.status}
                 lastAuthorRole={lastAuthorRole}
@@ -223,26 +248,45 @@ const SupportTicketPage: React.FC = () => {
               </div>
             ) : (
               <div className="support-thread__composer">
-                <IonTextarea
-                  value={reply}
-                  onIonInput={(event) => setReply(event.detail.value ?? '')}
-                  placeholder={SUPPORT_STRINGS.thread.composerPlaceholder}
-                  maxlength={SUPPORT_MESSAGE_MAX}
-                  rows={3}
-                  counter
-                />
-                <SupportAttachmentPicker
-                  attachments={attachments}
-                  disabled={isSending}
-                />
-                <IonButton
-                  expand="block"
-                  disabled={!canSend}
-                  data-testid="support-thread-send"
-                  onClick={() => void handleSend()}
-                >
-                  {SUPPORT_STRINGS.thread.send}
-                </IonButton>
+                <IonList inset className="eb-form support-thread__reply">
+                  <IonItem lines="none">
+                    <div className="support-thread__field">
+                      <FieldLabel
+                        label={SUPPORT_STRINGS.thread.replyLabel}
+                        stacked
+                      />
+                      <IonTextarea
+                        className="no-underline"
+                        value={reply}
+                        onIonInput={(event) =>
+                          setReply(event.detail.value ?? '')
+                        }
+                        aria-label={SUPPORT_STRINGS.thread.replyLabel}
+                        placeholder={SUPPORT_STRINGS.thread.composerPlaceholder}
+                        maxlength={SUPPORT_MESSAGE_MAX}
+                        rows={3}
+                        autoGrow
+                        counter
+                      />
+                    </div>
+                  </IonItem>
+                  <IonItem lines="none">
+                    <SupportAttachmentPicker
+                      attachments={attachments}
+                      disabled={isSending}
+                    />
+                  </IonItem>
+                </IonList>
+                <div className="support-thread__actions">
+                  <IonButton
+                    expand="block"
+                    disabled={!canSend}
+                    data-testid="support-thread-send"
+                    onClick={() => void handleSend()}
+                  >
+                    {SUPPORT_STRINGS.thread.send}
+                  </IonButton>
+                </div>
               </div>
             )}
           </>

@@ -5,8 +5,9 @@
  * `useSupportTickets` -> `useSupportLoad` behaviour: exactly one `GET
  * /tickets` on mount (never one per render, never a bootstrap fetch) and
  * exactly one more after a create or a retry. The rest is the page's own
- * contract: the four list states, the row's words, the deep link into a
- * thread, and R8's `?compose=` arrival (preset carried, unknown category
+ * contract: the four list states, the row's words, the chevron that opens a
+ * thread (R016: the row itself and its plain-text status are not controls),
+ * and R8's `?compose=` arrival (preset carried, unknown category
  * ignored, query cleared so going back does not reopen the form).
  */
 import React from 'react';
@@ -112,7 +113,7 @@ describe('the list (R9, S6)', () => {
     expect(chip).not.toHaveTextContent(SUPPORT_STRINGS.status.pending);
   });
 
-  it('opens the thread for the row that was tapped', async () => {
+  it('opens a ticket through its chevron, and only through it (R016)', async () => {
     mockListTickets.mockResolvedValue({
       tickets: [
         buildTicket(),
@@ -122,8 +123,38 @@ describe('the list (R9, S6)', () => {
     renderPage();
 
     const rows = await screen.findAllByTestId('support-ticket-row');
+    // The row body is not a control: tapping it opens nothing.
     fireEvent.click(rows[1]);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(rows[1]).not.toHaveAttribute('button');
+
+    // The row's one control is the standard chevron, named for its ticket.
+    const chevrons = screen.getAllByTestId('support-ticket-open');
+    expect(chevrons).toHaveLength(2);
+    expect(chevrons[1].tagName.toLowerCase()).toBe('button');
+    expect(chevrons[1]).toHaveClass('eb-list-row-chevron');
+    expect(chevrons[1]).toHaveAttribute(
+      'aria-label',
+      SUPPORT_STRINGS.list.openTicket('Second'),
+    );
+    expect(rows[1]).toContainElement(chevrons[1]);
+
+    fireEvent.click(chevrons[1]);
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith(supportTicketPath(TICKET_B));
+  });
+
+  it('shows the status as plain text, neither a button nor inside one (R016)', async () => {
+    renderPage();
+
+    const status = await screen.findByTestId('ticket-status');
+    expect(status).toHaveTextContent(SUPPORT_STRINGS.status.open);
+    expect(status.tagName.toLowerCase()).toBe('ion-note');
+    expect(status.closest('button, [role="button"], a')).toBeNull();
+    expect(document.querySelector('ion-chip')).toBeNull();
+    // The only button in the row is the chevron.
+    const row = screen.getByTestId('support-ticket-row');
+    expect(row.querySelectorAll('button')).toHaveLength(1);
   });
 
   it('shows the empty state, with no rows, when nothing has been sent', async () => {

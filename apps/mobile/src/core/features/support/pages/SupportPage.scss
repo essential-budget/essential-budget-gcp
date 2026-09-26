@@ -1,4 +1,8 @@
-// The caller's own messages (support modal A2, R9).
+// The caller's own messages (support modal A2, R9; R016).
+//
+// Every size is in rem (the app's Font Size setting scales the root) and at
+// least 0.875rem, the smallest secondary text the app uses (IonNote's own
+// size), so no line on the page drops below it at any font scale.
 .support-page {
   &__actions {
     padding: 12px 16px 4px;
@@ -12,19 +16,19 @@
     padding: 12px 16px;
   }
 
+  // The subject wraps rather than truncating: the row's chevron names it in
+  // full for assistive tech, and a clipped subject hid which ticket it was.
   &__subject {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
-  &__meta {
-    font-size: 0.8rem;
+  &__meta,
+  &__updated {
+    font-size: 0.875rem;
     line-height: 1.4;
   }
 
   &__updated {
     display: block;
-    font-size: 0.75rem;
-    line-height: 1.4;
   }
 }

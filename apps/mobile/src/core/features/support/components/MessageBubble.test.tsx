@@ -105,4 +105,21 @@ describe('MessageBubble', () => {
     render(<MessageBubble message={buildMessage()} attachments={[]} />);
     expect(screen.queryByTestId('attachment')).toBeNull();
   });
+
+  it('marks the author on the bubble, the hook its alignment and accent key on (R016)', () => {
+    const { unmount } = render(
+      <MessageBubble message={buildMessage()} attachments={[]} />,
+    );
+    expect(screen.getByTestId('support-message')).toHaveClass('is-user');
+    unmount();
+    render(
+      <MessageBubble
+        message={buildMessage({ authorRole: 'staff' })}
+        attachments={[]}
+      />,
+    );
+    const staff = screen.getByTestId('support-message');
+    expect(staff).toHaveClass('is-staff');
+    expect(staff).not.toHaveClass('is-user');
+  });
 });
