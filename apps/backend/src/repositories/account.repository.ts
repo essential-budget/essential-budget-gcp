@@ -661,7 +661,9 @@ export class AccountRepository extends BaseRepository<Account> {
    *   caller cannot see is refused with one InvalidReplacementAccountError
    *   (400) and nothing changes.
    * - Without one, the account's flows are deleted with it, as the Delete
-   *   Account dialog warns.
+   *   Account dialog warns: both the flows on the account (`account_id`) and
+   *   the transfer flows into it from other accounts
+   *   (`transfer_to_account_id`).
    * - A bank-linked account is owner-only, checked before any flow changes.
    * - A target that does not exist, or that the caller cannot edit in this
    *   budget, is a no-op, so a repeated delete stays an idempotent success.
@@ -674,9 +676,17 @@ export class AccountRepository extends BaseRepository<Account> {
   async delete(
     pgUserId: string,
     budgetId: string,
-    accountId: string,
-    replacementAccountId?: string,
+    rawAccountId: string,
+    rawReplacementAccountId?: string,
   ): Promise<void> {
+    // Postgres returns uuids lower-case and the checks below compare strings,
+    // so an upper-case id from the URL would miss its own locked row: the
+    // target would read as missing (a 200 that deleted nothing) and a valid
+    // replacement as refused. Normalizing once here makes every comparison,
+    // the self-replacement check included, case-insensitive.
+    const accountId = rawAccountId.toLowerCase();
+    const replacementAccountId = rawReplacementAccountId?.toLowerCase();
+
     // Refused before any SQL: flows moved onto the account being deleted
     // would be deleted with it by the cascade.
     if (replacementAccountId === accountId) {

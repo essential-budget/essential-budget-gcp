@@ -16,8 +16,10 @@
  * - a valid replacement moves every flow and transfer target and keeps flow
  *   ids, schedules, transactions, event changes and history; no replacement
  *   keeps today's behavior (the flows are deleted); a missing target is 200;
- * - concurrency: two opposite deletes (A into B, B into A) leave exactly one
- *   success and every flow.
+ * - ids match case-insensitively: an upper-case target or replacement is the
+ *   same id, and an upper-case self-replacement is still refused;
+ * - concurrency: two opposite deletes (A into B, B into A) end with one 200,
+ *   one 400 and every flow (the outcome, not the lock order; see the test).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -114,6 +116,13 @@ describe('account delete validates its replacement (D-128)', () => {
       'DELETE',
       `/api/budgets/${inBudget}/accounts/${accountId}${query}`,
     );
+  }
+
+  /** Upper-case a uuid, failing loudly if that would not change it. */
+  function upper(id: string): string {
+    const shouted = id.toUpperCase();
+    expect(shouted).not.toBe(id);
+    return shouted;
   }
 
   async function accountExists(accountId: string): Promise<boolean> {
@@ -228,6 +237,13 @@ describe('account delete validates its replacement (D-128)', () => {
 
     it('the account as its own replacement: 400, the flows are not cascaded away', async () => {
       const res = await deleteAccount(owner, target, target);
+      expect(res.status).toBe(400);
+      expect(res.data.code).toBe('INVALID_REPLACEMENT_ACCOUNT');
+      await expectUntouched();
+    });
+
+    it('the account as its own replacement in a different letter case: still 400', async () => {
+      const res = await deleteAccount(owner, target, upper(target));
       expect(res.status).toBe(400);
       expect(res.data.code).toBe('INVALID_REPLACEMENT_ACCOUNT');
       await expectUntouched();
@@ -368,9 +384,40 @@ describe('account delete validates its replacement (D-128)', () => {
       const res = await deleteAccount(owner, randomUUID());
       expect(res.status).toBe(200);
     });
+
+    // Postgres returns uuids lower-case; an upper-case id in the URL is the
+    // same id and must not read as "missing" (a 200 that deleted nothing).
+    it('an upper-case target id deletes the account', async () => {
+      const shouted = await createAccount(owner, budgetId, 'Shouted');
+      const res = await deleteAccount(owner, upper(shouted));
+      expect(res.status).toBe(200);
+      expect(await accountExists(shouted)).toBe(false);
+    });
+
+    it('an upper-case valid replacement moves the flows', async () => {
+      const from = await createAccount(owner, budgetId, 'Case From');
+      const to = await createAccount(owner, budgetId, 'Case To');
+      const flow = await createFlow(from, 'Case flow');
+      const before = await flowCountInBudget();
+
+      const res = await deleteAccount(owner, upper(from), upper(to));
+      expect(res.status).toBe(200);
+      expect(await accountExists(from)).toBe(false);
+      expect(await flowCountInBudget()).toBe(before);
+      expect((await flowAccounts(flow.id))?.account).toBe(to);
+    });
   });
 
   describe('concurrency', () => {
+    /**
+     * Proves the outcome of two opposite deletes racing (A into B, B into A):
+     * one 200 and one 400, with every flow kept on the surviving account. The
+     * original D-128 code answered this race with a 500 and would fail here.
+     * It does NOT prove the lock ordering itself; a lucky interleaving could
+     * pass without it. The single id-ordered lock statement is pinned by the
+     * unit test "locks the target and the replacement in one id-ordered
+     * statement ..." in src/repositories/__tests__/account-delete-replacement.test.ts.
+     */
     it('two opposite deletes (A into B, B into A) leave exactly one success', async () => {
       const a = await createAccount(owner, budgetId, 'Race A');
       const b = await createAccount(owner, budgetId, 'Race B');

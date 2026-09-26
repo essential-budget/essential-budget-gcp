@@ -745,7 +745,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
       it.each(PERMISSION_MATRIX.writeDenied)(
-        '%s cannot update account references',
+        '%s cannot update account references, and cannot tell a real destination from a missing one',
         async (role: PermissionLevel) => {
           const user = getUser(role);
 
@@ -762,14 +762,20 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
             firebaseUid: user.firebaseUid,
           });
 
-          const updated = await repoWithUid.updateAccountReferences(
-            user.pgUserId,
-            fixture.budget.id,
-            fixture.accounts[0].id,
-            fixture.accounts[1].id,
-          );
-
-          expect(updated).toBe(0); // Should update 0 items
+          // The destination check carries the caller's edit access, so a
+          // real account and a random id are refused identically: the
+          // answer never says whether the id exists in a budget the caller
+          // cannot edit.
+          for (const destination of [fixture.accounts[1].id, randomUUID()]) {
+            await expect(
+              repoWithUid.updateAccountReferences(
+                user.pgUserId,
+                fixture.budget.id,
+                fixture.accounts[0].id,
+                destination,
+              ),
+            ).rejects.toBeInstanceOf(InvalidReplacementAccountError);
+          }
 
           // Verify unchanged
           const afterItem = await flowRepo.findById(
@@ -841,7 +847,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
   describe('ITM-W06: updateCategoryReferences', () => {
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
       it.each(PERMISSION_MATRIX.writeDenied)(
-        '%s cannot update category references',
+        '%s cannot update category references, and cannot tell a real destination from a missing one',
         async (role: PermissionLevel) => {
           const user = getUser(role);
 
@@ -858,14 +864,18 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
             firebaseUid: user.firebaseUid,
           });
 
-          const updated = await repoWithUid.updateCategoryReferences(
-            user.pgUserId,
-            fixture.budget.id,
-            fixture.categories[0].id,
-            fixture.categories[1].id,
-          );
-
-          expect(updated.count).toBe(0); // Should update 0 items
+          // The destination check carries the caller's edit access, so a
+          // real category and a random id are refused identically.
+          for (const destination of [fixture.categories[1].id, randomUUID()]) {
+            await expect(
+              repoWithUid.updateCategoryReferences(
+                user.pgUserId,
+                fixture.budget.id,
+                fixture.categories[0].id,
+                destination,
+              ),
+            ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
+          }
 
           // Verify unchanged
           const afterItem = await flowRepo.findById(

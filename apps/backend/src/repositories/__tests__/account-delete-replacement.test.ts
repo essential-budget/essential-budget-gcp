@@ -161,3 +161,52 @@ describe('AccountRepository.delete - the replacement is validated (D-128)', () =
     expect(captured.some((c) => /DELETE FROM flows/.test(c.query))).toBe(false);
   });
 });
+
+// D-128 review: Postgres returns uuids lower-case, and the repository compares
+// ids as strings, so ids arriving upper-case from the URL must be normalized
+// or the target reads as missing and a valid replacement as refused.
+describe('AccountRepository.delete - ids match case-insensitively', () => {
+  // Distinct hex letters so upper-casing actually changes the string.
+  const HEX_ACCOUNT = 'abcdef33-3333-4333-8333-333333333333';
+  const HEX_REPLACEMENT = 'fedcba44-4444-4444-8444-444444444444';
+
+  it('deletes the account when the target id arrives upper-case', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepo(captured, [row(HEX_ACCOUNT)]);
+
+    await repo.delete(PG_USER, BUDGET, HEX_ACCOUNT.toUpperCase());
+
+    const del = captured.find((c) => /DELETE FROM accounts a/.test(c.query));
+    expect(del).toBeDefined();
+    expect(del!.values).toContain(HEX_ACCOUNT);
+  });
+
+  it('moves the flows to a valid replacement that arrives upper-case', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepo(captured, [row(HEX_ACCOUNT), row(HEX_REPLACEMENT)]);
+
+    await repo.delete(
+      PG_USER,
+      BUDGET,
+      HEX_ACCOUNT,
+      HEX_REPLACEMENT.toUpperCase(),
+    );
+
+    const move = captured.find((c) => /WITH destination AS/.test(c.query));
+    expect(move).toBeDefined();
+    expect(move!.values).toContain(HEX_REPLACEMENT);
+    expect(captured.some((c) => /DELETE FROM accounts a/.test(c.query))).toBe(
+      true,
+    );
+  });
+
+  it('still refuses a mixed-case self-replacement before any SQL', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepo(captured, [row(HEX_ACCOUNT)]);
+
+    await expect(
+      repo.delete(PG_USER, BUDGET, HEX_ACCOUNT, HEX_ACCOUNT.toUpperCase()),
+    ).rejects.toBeInstanceOf(InvalidReplacementAccountError);
+    expect(captured).toHaveLength(0);
+  });
+});

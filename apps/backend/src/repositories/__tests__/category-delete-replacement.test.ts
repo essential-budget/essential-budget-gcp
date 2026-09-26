@@ -357,3 +357,78 @@ describe('category delete locking and guarded statements', () => {
     await expect(promise).rejects.toThrow('Missing firebaseUid');
   });
 });
+
+// D-128 review: Postgres returns uuids lower-case, and the repository compares
+// ids as strings, so ids arriving upper-case from the URL must be normalized
+// or the target reads as missing and a valid replacement as refused.
+describe('category delete matches ids case-insensitively', () => {
+  // TARGET and REPLACEMENT are all digits, so use ids with hex letters.
+  const HEX_TARGET = 'abcdef44-4444-4444-8444-444444444444';
+  const HEX_REPLACEMENT = 'fedcba55-5555-4555-8555-555555555555';
+
+  it('deletes the category when the target id arrives upper-case', async () => {
+    const { promise, captured } = run(
+      {
+        locked: [targetRow({ id: HEX_TARGET })],
+        deleted: [{ id: HEX_TARGET }],
+      },
+      undefined,
+      HEX_TARGET.toUpperCase(),
+    );
+    await promise;
+    const del = captured.find((c) => /DELETE FROM categories c/.test(c.query));
+    expect(del).toBeDefined();
+    expect(del!.values).toContain(HEX_TARGET);
+  });
+
+  it('moves the flows to a valid replacement that arrives upper-case', async () => {
+    const { promise, captured } = run(
+      {
+        locked: [
+          targetRow({ id: HEX_TARGET }),
+          replacementRow({ id: HEX_REPLACEMENT }),
+        ],
+        counts: [{ flows: 1, children: 0 }],
+        deleted: [{ id: HEX_TARGET }],
+      },
+      HEX_REPLACEMENT.toUpperCase(),
+      HEX_TARGET,
+    );
+    await promise;
+    const move = captured.find(
+      (c) => /UPDATE flows i/.test(c.query) && /SET category_id/.test(c.query),
+    );
+    expect(move).toBeDefined();
+    expect(move!.values).toContain(HEX_REPLACEMENT);
+  });
+
+  it('still refuses a child replacement when the target id arrives upper-case', async () => {
+    const { promise, captured } = run(
+      {
+        locked: [
+          targetRow({ id: HEX_TARGET }),
+          replacementRow({ id: HEX_REPLACEMENT, parent_id: HEX_TARGET }),
+        ],
+        counts: [{ flows: 1, children: 0 }],
+      },
+      HEX_REPLACEMENT,
+      HEX_TARGET.toUpperCase(),
+    );
+    await expect(promise).rejects.toBeInstanceOf(
+      InvalidReplacementCategoryError,
+    );
+    expect(writes(captured)).toHaveLength(0);
+  });
+
+  it('still refuses a mixed-case self-replacement before any SQL', async () => {
+    const { promise, captured } = run(
+      { locked: [] },
+      HEX_TARGET.toUpperCase(),
+      HEX_TARGET,
+    );
+    await expect(promise).rejects.toBeInstanceOf(
+      InvalidReplacementCategoryError,
+    );
+    expect(captured).toHaveLength(0);
+  });
+});

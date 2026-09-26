@@ -1282,6 +1282,12 @@ export class FlowRepository extends BaseRepository<Flow> {
    * used the old account" (a valid destination with nothing to move returns
    * 0).
    *
+   * The destination check also requires the caller's edit access to the
+   * budget. WHY: without it, a caller with no access got 400 for an id that
+   * does not exist and 0 for one that does (the UPDATEs' own access checks
+   * moved nothing), which told them whether the id exists. Now a caller
+   * without edit access always gets the same 400, whatever the id.
+   *
    * The verdict and both moves come from ONE statement (a CTE feeding the
    * UPDATEs), so they read the same snapshot: there is no check-then-act gap
    * in which the destination could change between the two. The two UPDATEs
@@ -1309,6 +1315,13 @@ export class FlowRepository extends BaseRepository<Flow> {
           WHERE na.id = ${newAccountId}::uuid
             AND na.budget_id = ${budgetId}::uuid
             AND na.id <> ${oldAccountId}::uuid
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = na.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
+            )
         ) AS valid
       ),
       moved_account AS (
@@ -1478,6 +1491,12 @@ export class FlowRepository extends BaseRepository<Flow> {
    * destination is refused" from "no flow used the old category" (a valid
    * destination with nothing to move returns count 0).
    *
+   * The destination check also requires the caller's edit access to the
+   * budget. WHY: without it, a caller with no access got 400 for an id that
+   * does not exist and count 0 for one that does (the UPDATE's own access
+   * check moved nothing), which told them whether the id exists. Now a caller
+   * without edit access always gets the same 400, whatever the id.
+   *
    * The verdict and the move come from ONE statement (a CTE feeding the
    * UPDATE), so they read the same snapshot: there is no check-then-act gap
    * in which the destination could change between the two. A missing old
@@ -1509,6 +1528,13 @@ export class FlowRepository extends BaseRepository<Flow> {
               (SELECT oc.type FROM categories oc
                WHERE oc.id = ${oldCategoryId}::uuid),
               nc.type
+            )
+            AND EXISTS (
+              SELECT 1 FROM budget_access ba
+              WHERE ba.budget_id = nc.budget_id
+                AND ba.shared_with_user_id = ${pgUserId}::uuid
+                AND ba.accepted_at IS NOT NULL
+                AND ba.permission IN ('edit', 'owner')
             )
         ) AS valid
       ),

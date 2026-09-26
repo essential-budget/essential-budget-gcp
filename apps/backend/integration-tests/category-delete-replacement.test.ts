@@ -12,6 +12,8 @@
  *   (even one the caller owns), in a budget the caller cannot see, or of a
  *   different type: the same 400, nothing changes;
  * - a category with subcategories: 409; viewers: 403; a missing target: 200;
+ * - ids match case-insensitively: an upper-case target or replacement is the
+ *   same id, and an upper-case self-replacement is still refused;
  * - a valid replacement moves the flows and keeps their ids, schedules,
  *   transactions, event changes and receipt rules;
  * - concurrency: a flow inserted into the category by an uncommitted
@@ -113,6 +115,13 @@ describe('category delete requires a valid replacement (R013)', () => {
       'DELETE',
       `/api/budgets/${inBudget}/categories/${categoryId}${query}`,
     );
+  }
+
+  /** Upper-case a uuid, failing loudly if that would not change it. */
+  function upper(id: string): string {
+    const shouted = id.toUpperCase();
+    expect(shouted).not.toBe(id);
+    return shouted;
   }
 
   async function categoryExists(categoryId: string): Promise<boolean> {
@@ -225,6 +234,13 @@ describe('category delete requires a valid replacement (R013)', () => {
       await expectUntouched();
     });
 
+    it('the category as its own replacement in a different letter case: still 400', async () => {
+      const res = await deleteCategory(owner, upper(target), target);
+      expect(res.status).toBe(400);
+      expect(res.data.code).toBe('INVALID_REPLACEMENT_CATEGORY');
+      await expectUntouched();
+    });
+
     it('a child of the category as the replacement: 400', async () => {
       const res = await deleteCategory(owner, childParent, child);
       expect(res.status).toBe(400);
@@ -300,6 +316,26 @@ describe('category delete requires a valid replacement (R013)', () => {
     it('a missing target stays an idempotent 200', async () => {
       const res = await deleteCategory(owner, randomUUID());
       expect(res.status).toBe(200);
+    });
+
+    // Postgres returns uuids lower-case; an upper-case id in the URL is the
+    // same id and must not read as "missing" (a 200 that deleted nothing).
+    it('an upper-case target id deletes the category', async () => {
+      const shouted = await createCategory(owner, budgetId, 'Shouted');
+      const res = await deleteCategory(owner, upper(shouted));
+      expect(res.status).toBe(200);
+      expect(await categoryExists(shouted)).toBe(false);
+    });
+
+    it('an upper-case valid replacement moves the flows', async () => {
+      const from = await createCategory(owner, budgetId, 'Case From');
+      const to = await createCategory(owner, budgetId, 'Case To');
+      const flow = await createFlow(from, 'Case flow');
+
+      const res = await deleteCategory(owner, upper(from), upper(to));
+      expect(res.status).toBe(200);
+      expect(await categoryExists(from)).toBe(false);
+      expect(await flowCategory(flow.id)).toBe(to);
     });
 
     it('a valid replacement moves the flows and keeps everything attached to them', async () => {

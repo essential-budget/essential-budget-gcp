@@ -266,6 +266,12 @@ describe('FlowRepository (renamed surface, legacy SQL + SSE strings intact)', ()
     expect(upd!.query).toContain('nc.budget_id =');
     expect(upd!.query).toContain('SELECT oc.type FROM categories oc');
     expect(upd!.query).toContain('AND (SELECT valid FROM destination)');
+    // D-128 review: the destination itself requires the caller's edit access,
+    // so a caller without it gets the same refusal for any id. One access
+    // check in the destination, one in the UPDATE.
+    expect(upd!.query.match(/budget_access ba/g)).toHaveLength(2);
+    expect(upd!.query).toContain('ba.budget_id = nc.budget_id');
+    expect(upd!.values).toContain(PG_USER);
     expect(upd!.values).toContain(CAT);
     expect(upd!.values).toContain(CAT_OLD);
     expect(upd!.values).toContain(BUDGET);
@@ -328,7 +334,12 @@ describe('FlowRepository (renamed surface, legacy SQL + SSE strings intact)', ()
     expect(
       upd.query.match(/AND \(SELECT valid FROM destination\)/g),
     ).toHaveLength(2);
-    expect(upd.query.match(/budget_access ba/g)).toHaveLength(2);
+    // One access check per UPDATE, plus one in the destination itself (D-128
+    // review), so a caller without edit access gets the same refusal for any
+    // id instead of 400-for-missing and 0-for-existing.
+    expect(upd.query.match(/budget_access ba/g)).toHaveLength(3);
+    expect(upd.query).toContain('ba.budget_id = na.budget_id');
+    expect(upd.values).toContain(PG_USER);
     expect(upd.values).toContain(ACC);
     expect(upd.values).toContain(ACC_OLD);
     expect(upd.values).toContain(BUDGET);
