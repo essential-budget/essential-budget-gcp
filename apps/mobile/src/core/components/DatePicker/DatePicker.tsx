@@ -42,6 +42,30 @@ const getDefaultMinMax = () => {
   };
 };
 
+/**
+ * Host class `ion-datetime` carries while its month/year wheels are open over
+ * a `date` / `date-time` calendar. Internal and undocumented: it is set in
+ * `render()` of `@ionic/core` `components/ion-datetime.js` (Ionic 8.7.5) as
+ * `'month-year-picker-open': showMonthAndYear && !isMonthAndYearPresentation`.
+ * `DatePicker.ionicPin.test.ts` fails in CI if an Ionic upgrade drops it.
+ */
+export const MONTH_YEAR_PICKER_OPEN_CLASS = 'month-year-picker-open';
+
+/**
+ * Whether an `ionChange` is the user browsing months and years rather than
+ * picking a date. Without default buttons, Ionic confirms on every wheel
+ * change (`setActiveParts` -> `confirm()` in the same file), so each scroll of
+ * the month or year wheel emits `ionChange` with a date the user never chose
+ * (ionic-framework #27223). Those arrive while the wheels are open.
+ */
+export function isMonthYearNavigation(event: Event): boolean {
+  const target = event.target;
+  return (
+    target instanceof Element &&
+    target.classList.contains(MONTH_YEAR_PICKER_OPEN_CLASS)
+  );
+}
+
 const DatePicker: React.FC<DatePickerProps> = ({
   value,
   onChange,
@@ -60,7 +84,11 @@ const DatePicker: React.FC<DatePickerProps> = ({
 }) => {
   const id = useId();
   const datetimeId = `datepicker-${id}`;
-  const modalRef = useRef<any>(null);
+  const modalRef = useRef<HTMLIonModalElement>(null);
+  const datetimeRef = useRef<HTMLIonDatetimeElement>(null);
+  // Set when a day tap commits, so the dismiss that follows keeps the new
+  // value instead of restoring the old one.
+  const committedRef = useRef(false);
 
   // Use provided min/max or defaults
   const { defaultMin, defaultMax } = getDefaultMinMax();
@@ -71,13 +99,32 @@ const DatePicker: React.FC<DatePickerProps> = ({
     onChange(undefined);
   };
 
+  // One tap on a day commits and closes, as it always has (R008, L8). Browsing
+  // with the month/year wheels never commits or closes. Accepted edge: closing
+  // the wheels before a scroll settles lets Ionic's late `ionChange` arrive
+  // without the class, which commits the value the wheel landed on.
   const handleDateChange = (e: CustomEvent) => {
-    const newValue = e.detail.value?.toString();
-    onChange(newValue);
+    if (isMonthYearNavigation(e)) {
+      return;
+    }
+    committedRef.current = true;
+    onChange(e.detail.value?.toString());
+    void modalRef.current?.dismiss();
+  };
 
-    // Close the modal after date selection
-    if (modalRef.current) {
-      modalRef.current.dismiss();
+  // Closed without a day tap (backdrop, Escape, back gesture): the wheels
+  // already moved the element's own value, and the field button reads it, so
+  // put back the value the form holds. `reset` also returns the calendar's
+  // highlighted day and visible month to it; setting `value` alone does not.
+  const handleDidDismiss = async () => {
+    if (committedRef.current) {
+      committedRef.current = false;
+      return;
+    }
+    const datetime = datetimeRef.current;
+    if (datetime) {
+      datetime.value = value;
+      await datetime.reset(value);
     }
   };
 
@@ -102,8 +149,13 @@ const DatePicker: React.FC<DatePickerProps> = ({
         </span>
       )}
 
-      <IonModal ref={modalRef} keepContentsMounted={true}>
+      <IonModal
+        ref={modalRef}
+        keepContentsMounted={true}
+        onDidDismiss={handleDidDismiss}
+      >
         <IonDatetime
+          ref={datetimeRef}
           id={datetimeId}
           presentation={presentation}
           value={value}

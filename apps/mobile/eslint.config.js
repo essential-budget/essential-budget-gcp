@@ -37,6 +37,8 @@ export default [
         HTMLIonContentElement: 'readonly',
         HTMLIonAccordionGroupElement: 'readonly',
         HTMLIonInputElement: 'readonly',
+        HTMLIonModalElement: 'readonly',
+        HTMLIonDatetimeElement: 'readonly',
       },
       parser: parser,
       parserOptions: {
