@@ -12,6 +12,7 @@ import {
   versionConflictMessage,
 } from '../errors/version-conflict.error';
 import { InvalidReplacementCategoryError } from '../errors/category.errors';
+import { InvalidReplacementAccountError } from '../errors/account.errors';
 import {
   createFlowEvent,
   createBulkEvent,
@@ -1269,57 +1270,98 @@ export class FlowRepository extends BaseRepository<Flow> {
   }
 
   /**
-   * Bulk update account references
-   * Uses a single SQL UPDATE for all flows (fast!)
+   * Bulk update account references (both `account_id` and
+   * `transfer_to_account_id`) and send one bulk SSE event.
+   *
+   * The destination is checked inside the same statement: it must be another
+   * account in the flows' own budget, so no caller can point this budget's
+   * flows at another budget's account, or "move" them onto the account they
+   * are leaving (which an account delete would then cascade away). An invalid
+   * destination moves nothing and throws InvalidReplacementAccountError
+   * (400), so a caller can tell "that destination is refused" from "no flow
+   * used the old account" (a valid destination with nothing to move returns
+   * 0).
+   *
+   * The verdict and both moves come from ONE statement (a CTE feeding the
+   * UPDATEs), so they read the same snapshot: there is no check-then-act gap
+   * in which the destination could change between the two. The two UPDATEs
+   * never touch the same row, because a flow's transfer target always differs
+   * from its account (the flows_transfer_different_accounts check).
+   * @returns The number of flow references moved
+   * @throws InvalidReplacementAccountError when the destination is refused
    */
   async updateAccountReferences(
     pgUserId: string,
     budgetId: string,
     oldAccountId: string,
-    newAccountId?: string,
-  ) {
-    // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
-    // toctou-ignore: UPDATE with atomic EXISTS check embedded
-    const accountUpdated = await this.sqlClient<Array<{ id: string }>>`
-      UPDATE flows i
-      SET account_id = ${newAccountId || null}, updated_at = NOW()
-      WHERE i.budget_id = ${budgetId} AND i.account_id = ${oldAccountId}
-        AND EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = i.budget_id
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-      RETURNING id
+    newAccountId: string,
+  ): Promise<number> {
+    // Defense-in-depth: Atomic UPDATEs with RLS and destination checks in WHERE
+    // One row always comes back: `destination_valid` plus a moved flow id,
+    // or a single row with a NULL id when nothing moved.
+    // toctou-ignore: UPDATE with atomic EXISTS checks embedded
+    const rows = await this.sqlClient<
+      Array<{ destination_valid: boolean; id: string | null }>
+    >`
+      WITH destination AS (
+        SELECT EXISTS (
+          SELECT 1 FROM accounts na
+          WHERE na.id = ${newAccountId}::uuid
+            AND na.budget_id = ${budgetId}::uuid
+            AND na.id <> ${oldAccountId}::uuid
+        ) AS valid
+      ),
+      moved_account AS (
+        UPDATE flows i
+        SET account_id = ${newAccountId}::uuid, updated_at = NOW()
+        WHERE i.budget_id = ${budgetId}::uuid
+          AND i.account_id = ${oldAccountId}::uuid
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = i.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          AND (SELECT valid FROM destination)
+        RETURNING i.id
+      ),
+      moved_transfer AS (
+        UPDATE flows i
+        SET transfer_to_account_id = ${newAccountId}::uuid, updated_at = NOW()
+        WHERE i.budget_id = ${budgetId}::uuid
+          AND i.transfer_to_account_id = ${oldAccountId}::uuid
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = i.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          AND (SELECT valid FROM destination)
+        RETURNING i.id
+      ),
+      moved AS (
+        SELECT id FROM moved_account
+        UNION ALL
+        SELECT id FROM moved_transfer
+      )
+      SELECT d.valid AS destination_valid, m.id
+      FROM destination d
+      LEFT JOIN moved m ON true
     `;
 
-    // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
-    // toctou-ignore: UPDATE with atomic EXISTS check embedded
-    const transferUpdated = await this.sqlClient<Array<{ id: string }>>`
-      UPDATE flows i
-      SET transfer_to_account_id = ${newAccountId || null}, updated_at = NOW()
-      WHERE i.budget_id = ${budgetId} AND i.transfer_to_account_id = ${oldAccountId}
-        AND EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = i.budget_id
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-      RETURNING id
-    `;
-
-    const totalUpdatedCount = accountUpdated.length + transferUpdated.length;
+    if (!rows[0]?.destination_valid) {
+      throw new InvalidReplacementAccountError();
+    }
+    const allFlowIds = rows
+      .map((row) => row.id)
+      .filter((id): id is string => id !== null);
+    const totalUpdatedCount = allFlowIds.length;
 
     // Fetch updated flows with full relations using batched queries and send bulk event
-    // toctou-ignore: UPDATEs above are atomic with RETURNING; subsequent SELECT is for SSE event data where slightly newer data is acceptable
+    // toctou-ignore: the UPDATEs above are atomic with RETURNING; subsequent SELECT is for SSE event data where slightly newer data is acceptable
     if (totalUpdatedCount > 0 && this.firebaseUid) {
-      const allFlowIds = [
-        ...accountUpdated.map((i) => i.id),
-        ...transferUpdated.map((i) => i.id),
-      ];
-
       // Fetch raw flows that were updated (with RLS)
       const rawFlows = await this.sqlClient<DbFlow[]>`
         SELECT i.* FROM flows i

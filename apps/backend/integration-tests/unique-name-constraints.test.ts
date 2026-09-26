@@ -147,7 +147,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           );
         } finally {
           // Cleanup
-          await accountRepo.delete(fixture.owner.pgUserId, newAccount.id);
+          await accountRepo.delete(
+            fixture.owner.pgUserId,
+            newAccount.bgt,
+            newAccount.id,
+          );
         }
       });
     });
@@ -169,7 +173,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         expect(newAccount.nm).toBe(existingAccount.nm);
 
         // Cleanup
-        await accountRepo.delete(fixture.owner.pgUserId, newAccount.id);
+        await accountRepo.delete(
+          fixture.owner.pgUserId,
+          newAccount.bgt,
+          newAccount.id,
+        );
       });
     });
 
@@ -188,7 +196,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         } as any);
 
         // Delete account
-        await accountRepo.delete(fixture.owner.pgUserId, account.id);
+        await accountRepo.delete(
+          fixture.owner.pgUserId,
+          account.bgt,
+          account.id,
+        );
 
         // Should be able to create with same name
         const newAccount = await accountRepo.create(fixture.owner.pgUserId, {
@@ -204,7 +216,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         expect(newAccount.nm).toBe(uniqueName);
 
         // Cleanup
-        await accountRepo.delete(fixture.owner.pgUserId, newAccount.id);
+        await accountRepo.delete(
+          fixture.owner.pgUserId,
+          newAccount.bgt,
+          newAccount.id,
+        );
       });
     });
 
@@ -225,7 +241,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         expect(account.nm).toBe(uniqueName);
 
         // Cleanup
-        await accountRepo.delete(fixture.owner.pgUserId, account.id);
+        await accountRepo.delete(
+          fixture.owner.pgUserId,
+          account.bgt,
+          account.id,
+        );
       });
     });
   });
@@ -526,7 +546,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
             secondBudgetId,
             secondCategory.id,
           );
-          await accountRepo.delete(fixture.owner.pgUserId, secondAccount.id);
+          await accountRepo.delete(
+            fixture.owner.pgUserId,
+            secondAccount.bgt,
+            secondAccount.id,
+          );
         }
       });
     });
@@ -643,7 +667,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         ).rejects.toThrow(/already exists/i);
 
         // Cleanup
-        await accountRepo.delete(fixture.owner.pgUserId, account.id);
+        await accountRepo.delete(
+          fixture.owner.pgUserId,
+          account.bgt,
+          account.id,
+        );
       });
     });
 
@@ -665,7 +693,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         // The exact behavior depends on the application's trimming logic.
 
         // Cleanup
-        await accountRepo.delete(fixture.owner.pgUserId, account.id);
+        await accountRepo.delete(
+          fixture.owner.pgUserId,
+          account.bgt,
+          account.id,
+        );
       });
     });
 
@@ -695,7 +727,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         ).rejects.toThrow(/already exists/i);
 
         // Cleanup
-        await accountRepo.delete(fixture.owner.pgUserId, account.id);
+        await accountRepo.delete(
+          fixture.owner.pgUserId,
+          account.bgt,
+          account.id,
+        );
       });
     });
 
@@ -742,6 +778,7 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           }>;
           await accountRepo.delete(
             fixture.owner.pgUserId,
+            fixture.budget.id,
             successResult.value.id,
           );
         }

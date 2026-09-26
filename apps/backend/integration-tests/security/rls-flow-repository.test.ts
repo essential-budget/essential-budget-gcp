@@ -27,6 +27,8 @@ import {
   CategoryReplacementRequiredError,
   InvalidReplacementCategoryError,
 } from '../../src/errors/category.errors';
+import { InvalidReplacementAccountError } from '../../src/errors/account.errors';
+import { randomUUID } from 'crypto';
 
 describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
   let fixture: RLSTestFixture;
@@ -778,6 +780,57 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
           expect(afterItem?.act).toBe(originalAccountId);
         },
       );
+    });
+  });
+
+  describe('ITM-W05: updateAccountReferences destination checks (D-128)', () => {
+    it("an owner cannot move flows onto the same account, another budget's account, or a missing one", async () => {
+      const repoWithUid = new FlowRepository({
+        firebaseUid: fixture.owner.firebaseUid,
+      });
+      const before = await flowRepo.findById(
+        fixture.owner.pgUserId,
+        fixture.items[0].id,
+        fixture.budget.id,
+      );
+      const from = before!.act;
+
+      // Refused, not silently empty: the caller can tell a bad destination
+      // from "no flow used the old account".
+      for (const destination of [
+        from,
+        fixture.publicAccounts[0].id,
+        randomUUID(),
+      ]) {
+        await expect(
+          repoWithUid.updateAccountReferences(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            from,
+            destination,
+          ),
+        ).rejects.toBeInstanceOf(InvalidReplacementAccountError);
+      }
+
+      const after = await flowRepo.findById(
+        fixture.owner.pgUserId,
+        fixture.items[0].id,
+        fixture.budget.id,
+      );
+      expect(after?.act).toBe(from);
+    });
+
+    it('a valid destination with nothing to move returns 0', async () => {
+      const repoWithUid = new FlowRepository({
+        firebaseUid: fixture.owner.firebaseUid,
+      });
+      const updated = await repoWithUid.updateAccountReferences(
+        fixture.owner.pgUserId,
+        fixture.budget.id,
+        randomUUID(),
+        fixture.accounts[1].id,
+      );
+      expect(updated).toBe(0);
     });
   });
 

@@ -9,12 +9,22 @@
  * Locks the handler -> repository wiring: pgUserId + budgetId threading,
  * public-path branching, validation 400s, 404s, and the resolve/delete-event
  * delegation to createHistoryEntry with the FlowEventStatus enum.
+ *
+ * The same harness covers the account delete route (D-128): its query
+ * validation, the route budget it passes down, and the mapping of the
+ * repository's typed refusals. It lives here because bun's module mock of the
+ * account repository is process-wide, so a second file mocking it would
+ * collide with this one.
  */
 
 import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
 import { InvalidReplacementCategoryError } from '../../errors/category.errors';
+import {
+  InvalidReplacementAccountError,
+  OwnerRequiredForLinkedAccountError,
+} from '../../errors/account.errors';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 process.env.FIREBASE_PROJECT_ID ||= 'test-project';
@@ -98,6 +108,7 @@ const accountRepo = {
     async (_pgUserId: string, id: string): Promise<unknown> =>
       storedAccounts[id] ?? null,
   ),
+  delete: mock(async (): Promise<void> => {}),
 };
 
 mock.module('../../middleware/auth', () => ({
@@ -168,9 +179,11 @@ mock.module('../../repositories', () => ({
 }));
 
 const { default: flowsApp } = await import('../flows');
+const { default: accountsApp } = await import('../accounts');
 
 const app = new Hono();
 app.route('/api', flowsApp);
+app.route('/api', accountsApp);
 
 const json = (method: string, body: unknown) => ({
   method,
@@ -194,6 +207,8 @@ beforeEach(() => {
   historyRepo.createHistoryEntry.mockClear();
   categoryRepo.findById.mockClear();
   accountRepo.findById.mockClear();
+  accountRepo.delete.mockReset();
+  accountRepo.delete.mockResolvedValue(undefined);
   accountRepo.findById.mockImplementation(
     async (_pgUserId: string, id: string) => storedAccounts[id] ?? null,
   );
@@ -359,6 +374,41 @@ describe('flow mutations (/flows paths, Flow-named repository)', () => {
       ACC,
       CAT,
     );
+  });
+
+  it('answers 400 INVALID_REPLACEMENT_ACCOUNT when the repository refuses the account destination', async () => {
+    flowRepo.updateAccountReferences.mockImplementationOnce(async () => {
+      throw new InvalidReplacementAccountError();
+    });
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-account-refs`,
+      json('PUT', { oldAccountId: ACC, newAccountId: XFR }),
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code: string; success?: boolean };
+    expect(body.code).toBe('INVALID_REPLACEMENT_ACCOUNT');
+    expect(body.success).toBeUndefined();
+  });
+
+  it('still succeeds with 0 when a valid account destination has nothing to move', async () => {
+    flowRepo.updateAccountReferences.mockImplementationOnce(async () => 0);
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-account-refs`,
+      json('PUT', { oldAccountId: ACC, newAccountId: XFR }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, updatedCount: 0 });
+  });
+
+  it('answers 500 for an unexpected account-refs failure', async () => {
+    flowRepo.updateAccountReferences.mockImplementationOnce(async () => {
+      throw new Error('boom');
+    });
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-account-refs`,
+      json('PUT', { oldAccountId: ACC, newAccountId: XFR }),
+    );
+    expect(res.status).toBe(500);
   });
 
   it('bulk-updates category references', async () => {
@@ -904,5 +954,75 @@ describe('flow route error and validation branches', () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.bnk).toBeUndefined();
     expect(body.nm).toBe('Groceries');
+  });
+});
+
+describe('DELETE /budgets/:budgetId/accounts/:id (D-128)', () => {
+  const del = (query = '') =>
+    app.request(`/api/budgets/${BUDGET}/accounts/${ACC}${query}`, {
+      method: 'DELETE',
+    });
+
+  it('passes the route budget and the replacement to the repository', async () => {
+    const res = await del(`?replacementAccountId=${XFR}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(accountRepo.delete).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      ACC,
+      XFR,
+    );
+  });
+
+  it('deletes with no replacement (the flows go with the account)', async () => {
+    const res = await del();
+    expect(res.status).toBe(200);
+    expect(accountRepo.delete).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      ACC,
+      undefined,
+    );
+  });
+
+  it('answers 400 for a replacement that is not a UUID, before the repository runs', async () => {
+    const res = await del('?replacementAccountId=nope');
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'Invalid input',
+    );
+    expect(accountRepo.delete).not.toHaveBeenCalled();
+  });
+
+  it('maps an invalid replacement to 400 INVALID_REPLACEMENT_ACCOUNT', async () => {
+    accountRepo.delete.mockImplementationOnce(async () => {
+      throw new InvalidReplacementAccountError();
+    });
+    const res = await del(`?replacementAccountId=${XFR}`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'The replacement must be another account in this budget.',
+      code: 'INVALID_REPLACEMENT_ACCOUNT',
+    });
+  });
+
+  it('still maps the bank-linked owner rule to 403', async () => {
+    accountRepo.delete.mockImplementationOnce(async () => {
+      throw new OwnerRequiredForLinkedAccountError();
+    });
+    const res = await del();
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe(
+      'OWNER_REQUIRED_FOR_LINKED_ACCOUNT',
+    );
+  });
+
+  it('answers 500 for an unexpected failure', async () => {
+    accountRepo.delete.mockImplementationOnce(async () => {
+      throw new Error('boom');
+    });
+    const res = await del();
+    expect(res.status).toBe(500);
   });
 });

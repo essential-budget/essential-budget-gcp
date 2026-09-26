@@ -5,12 +5,13 @@ import {
 } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
-import { jsonValidator } from '../utils/validation-helpers';
+import { jsonValidator, queryValidator } from '../utils/validation-helpers';
 import { maskAccountNames } from '../utils/data-transformers';
 import { isAccountError } from '../errors/account.errors';
 import {
   CreateAccountSchema,
   UpdateAccountSchema,
+  DeleteAccountQuerySchema,
   ACCESS_TYPE,
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -169,27 +170,39 @@ accountsApp.put(
   },
 );
 
-// DELETE /api/budgets/:budgetId/accounts/:id - Delete an account
+// DELETE /api/budgets/:budgetId/accounts/:id - Delete an account. With
+// ?replacementAccountId its flows (and transfers into it) move to that
+// account first; it must be another account in this budget, or the delete is
+// refused with 400 INVALID_REPLACEMENT_ACCOUNT and nothing changes. Without
+// one, the account's flows are deleted with it.
 accountsApp.delete(
   '/budgets/:budgetId/accounts/:id',
   requireBudgetAccess('edit'),
+  queryValidator(DeleteAccountQuerySchema),
   async (c) => {
     const accountId = c.req.param('id');
+    const budgetId = c.get('budgetId')!; // Set by middleware
     const pgUserId = c.get('pgUserId')!; // Set by middleware
-    const replacementAccountId = c.req.query('replacementAccountId'); // Optional replacement account
+    const { replacementAccountId } = c.req.valid('query');
     const options = getRepositoryOptions(c);
 
     try {
       const accountRepository = createAccountRepository(options);
-      await accountRepository.delete(pgUserId, accountId, replacementAccountId);
+      await accountRepository.delete(
+        pgUserId,
+        budgetId,
+        accountId,
+        replacementAccountId,
+      );
       return c.json({ success: true });
     } catch (error) {
-      // Deleting a bank-linked account is owner-only, because it detaches the
-      // bank link that only an owner may unlink.
+      // An invalid replacement (400), or a bank-linked account deleted by a
+      // non-owner (403): deleting it detaches the bank link that only an
+      // owner may unlink.
       if (isAccountError(error)) {
         return c.json(
           { error: error.message, code: error.code },
-          error.statusCode as 403,
+          error.statusCode,
         );
       }
       console.error('Error deleting account:', error);

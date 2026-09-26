@@ -11,7 +11,10 @@ import {
   versionConflictMessage,
 } from '../errors/version-conflict.error';
 import type { ConflictModifiedBy } from '@my-eb-app/shared/schemas';
-import { OwnerRequiredForLinkedAccountError } from '../errors/account.errors';
+import {
+  InvalidReplacementAccountError,
+  OwnerRequiredForLinkedAccountError,
+} from '../errors/account.errors';
 
 // Account type mapping: Database uses integers (1=checking, 2=savings)
 // Frontend uses strings ('checking', 'savings')
@@ -648,49 +651,66 @@ export class AccountRepository extends BaseRepository<Account> {
   }
 
   /**
-   * Delete an account
-   * If replacementAccountId is provided, all flows using this account will be updated in bulk
-   * If no replacementAccountId, all flows associated with this account will be deleted in bulk
+   * Delete an account.
+   *
+   * - With `replacementAccountId`, every flow on the account, and every
+   *   transfer into it, moves to the replacement first, so the delete removes
+   *   no flow (`flows.account_id` is ON DELETE CASCADE). The replacement must
+   *   be another account in the route's budget that the caller can edit; the
+   *   account itself, a missing id, another budget's account, or one the
+   *   caller cannot see is refused with one InvalidReplacementAccountError
+   *   (400) and nothing changes.
+   * - Without one, the account's flows are deleted with it, as the Delete
+   *   Account dialog warns.
+   * - A bank-linked account is owner-only, checked before any flow changes.
+   * - A target that does not exist, or that the caller cannot edit in this
+   *   budget, is a no-op, so a repeated delete stays an idempotent success.
+   *
+   * Everything runs in one transaction; any refusal rolls it back.
+   *
    * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
+   * @param budgetId - The route's budget; the target and replacement must both be in it
    */
   async delete(
     pgUserId: string,
+    budgetId: string,
     accountId: string,
     replacementAccountId?: string,
   ): Promise<void> {
+    // Refused before any SQL: flows moved onto the account being deleted
+    // would be deleted with it by the cascade.
+    if (replacementAccountId === accountId) {
+      throw new InvalidReplacementAccountError();
+    }
+
     await this.executeInTransaction(async () => {
-      // Defense-in-depth: Lock and fetch account with RLS check
-      const [accountRow] = await this.sqlClient<
-        Array<{
-          id: string;
-          budget_id: string;
-          name: string;
-          plaid_account_id: string | null;
-          permission: string;
-        }>
-      >`
-        SELECT a.id, a.budget_id, a.name, a.plaid_account_id, ba.permission
-        FROM accounts a
-        INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
-        WHERE a.id = ${accountId}
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-          AND ba.permission IN ('edit', 'owner')
-        FOR UPDATE OF a
-      `;
+      const locked = await this.lockForDelete(
+        pgUserId,
+        budgetId,
+        accountId,
+        replacementAccountId,
+      );
+      const accountRow = locked.find((row) => row.id === accountId);
       if (!accountRow) return;
 
       // Deleting a bank-linked account detaches its bank link as a side effect
       // (plaid_accounts.budget_account_id is ON DELETE SET NULL), and unlinking
       // is owner-only, so edit access here would route around that. The row is
       // locked above, so plaid_account_id cannot change under this check, and
-      // the check runs BEFORE the flow cascade below: refusing afterwards would
+      // the check runs BEFORE the flow changes below: refusing afterwards would
       // already have destroyed every flow on the account.
       if (accountRow.plaid_account_id && accountRow.permission !== 'owner') {
         throw new OwnerRequiredForLinkedAccountError();
       }
 
-      const budgetId = accountRow.budget_id;
+      // The lock returns only rows in this budget the caller can edit, so a
+      // missing, foreign or hidden replacement is simply absent here.
+      if (
+        replacementAccountId &&
+        !locked.some((row) => row.id === replacementAccountId)
+      ) {
+        throw new InvalidReplacementAccountError();
+      }
 
       const flowRepository = new FlowRepository({
         transactionClient: this.transactionClient,
@@ -701,7 +721,8 @@ export class AccountRepository extends BaseRepository<Account> {
       });
 
       if (replacementAccountId) {
-        // Replacement account provided - bulk update all flows to use the new account
+        // Move every flow and transfer target to the (locked, validated)
+        // replacement; the UPDATE re-checks the destination in SQL too.
         await flowRepository.updateAccountReferences(
           pgUserId,
           budgetId,
@@ -764,6 +785,45 @@ export class AccountRepository extends BaseRepository<Account> {
         ),
       );
     });
+  }
+
+  /**
+   * Lock the target and the replacement in ONE statement, in id order, so two
+   * opposite concurrent deletes (A into B, and B into A) queue behind each
+   * other instead of deadlocking, and the second then finds its replacement
+   * gone. Both rows must be in the route's budget and the caller must hold
+   * edit access there, so a replacement from another budget, or one the
+   * caller cannot see, is simply absent from the result.
+   *
+   * The lock also closes the insert race: a flow insert or move onto either
+   * account takes a KEY SHARE lock on it for its foreign key, so it either
+   * commits before this lock is granted or waits until this transaction ends.
+   */
+  private async lockForDelete(
+    pgUserId: string,
+    budgetId: string,
+    accountId: string,
+    replacementAccountId?: string,
+  ): Promise<
+    Array<{ id: string; plaid_account_id: string | null; permission: string }>
+  > {
+    const ids = replacementAccountId
+      ? [accountId, replacementAccountId]
+      : [accountId];
+    return this.sqlClient<
+      Array<{ id: string; plaid_account_id: string | null; permission: string }>
+    >`
+      SELECT a.id, a.plaid_account_id, ba.permission
+      FROM accounts a
+      INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
+      WHERE a.id = ANY(${ids}::uuid[])
+        AND a.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+        AND ba.permission IN ('edit', 'owner')
+      ORDER BY a.id
+      FOR UPDATE OF a
+    `;
   }
 
   /**
