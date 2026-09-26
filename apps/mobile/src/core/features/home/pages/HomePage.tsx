@@ -20,6 +20,7 @@ import { useOnlineStatus } from '@/core/hooks/useOnlineStatus';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useNotifications } from '@/core/features/notifications/contexts/NotificationContext';
 import { getNotificationTitle } from '@/core/features/notifications/components/NotificationItem';
+import { NOTIFICATION_LOAD_ERROR_TITLE } from '@/core/features/notifications/components/NotificationLoadState';
 import HomeCard, { HomeCardItem } from '../components/HomeCard';
 import RecentHomeCard from '../components/RecentHomeCard';
 import BudgetClickSettingsModal from '../components/BudgetClickSettingsModal';
@@ -32,8 +33,12 @@ const HomePage: React.FC = () => {
   const { budgets, budgetListState, retryBudgetList, isPostgresUserReady } =
     useApp();
   const isOnline = useOnlineStatus();
-  const { notifications, notificationError, refreshNotifications } =
-    useNotifications();
+  const {
+    notifications,
+    notificationError,
+    loadStatus: notificationLoadStatus,
+    refreshNotifications,
+  } = useNotifications();
   const [isBudgetSettingsOpen, setIsBudgetSettingsOpen] = useState(false);
   const [budgetClickDestination, setBudgetClickDestination] =
     useState('planner');
@@ -94,8 +99,11 @@ const HomePage: React.FC = () => {
     ? 'Your budgets could not load while offline.'
     : (budgetListState.error?.message ??
       'Your budgets could not load. Try again.');
-  const showNotificationLoadError =
-    notifications === null && Boolean(notificationError);
+  // The context's one load status decides; the card never re-derives it.
+  const notificationLoadErrorMessage =
+    notificationLoadStatus === 'error'
+      ? (notificationError ?? undefined)
+      : undefined;
 
   // Click handlers
   const handleBudgetClick = (item: HomeCardItem) => {
@@ -286,12 +294,10 @@ const HomePage: React.FC = () => {
               onItemClick={handleNotificationClick}
               onHeaderClick={handleNotificationsHeaderClick}
               ariaLabel="Go to Notifications"
-              errorTitle="Notifications unavailable"
-              errorMessage={
-                showNotificationLoadError ? notificationError! : undefined
-              }
+              errorTitle={NOTIFICATION_LOAD_ERROR_TITLE}
+              errorMessage={notificationLoadErrorMessage}
               onRetry={
-                showNotificationLoadError ? refreshNotifications : undefined
+                notificationLoadErrorMessage ? refreshNotifications : undefined
               }
             />
           </div>

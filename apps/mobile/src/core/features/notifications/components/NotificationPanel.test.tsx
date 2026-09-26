@@ -36,6 +36,7 @@ import {
 } from '@testing-library/react';
 import React from 'react';
 import type { Notification } from '@my-eb-app/shared/schemas';
+import type { NotificationLoadStatus } from '../contexts/NotificationContext';
 import {
   _resetErrorLogForTesting,
   ERROR_LOG_MAX,
@@ -156,10 +157,21 @@ function mockContext(
     notifications: Notification[] | null;
     unreadCount: number;
     isPanelOpen: boolean;
+    loadStatus: NotificationLoadStatus;
+    notificationError: string | null;
   }> = {},
 ) {
+  const notifications =
+    overrides.notifications === undefined
+      ? [UNREAD, READ]
+      : overrides.notifications;
   const value = {
-    notifications: [UNREAD, READ],
+    notifications,
+    // The real context derives this from the list and the error; tests that
+    // pin the error state pass it explicitly.
+    loadStatus: notifications === null ? 'loading' : 'ready',
+    notificationError: null,
+    refreshNotifications: vi.fn().mockResolvedValue(undefined),
     unreadCount: 1,
     isPanelOpen: true,
     shouldAnimateBadge: false,
@@ -397,5 +409,93 @@ describe('NotificationPanel error log section', () => {
     expect(getErrorLogSnapshot()).toHaveLength(0);
     expect(screen.getAllByTestId('modal')).toHaveLength(1);
     expect(screen.queryByTestId('error-log-detail-message')).toBeNull();
+  });
+});
+
+/**
+ * Bug batch R017 (D-148): before a list loads the panel shows the context's
+ * one load status. A failed load shows the error with a Retry ("Try again"),
+ * never the spinner and never "No notifications yet".
+ */
+describe('NotificationPanel load status (R017)', () => {
+  const LOAD_ERROR = 'Notifications could not load. Try again.';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetErrorLogForTesting();
+    mockUseBulkInviteActions.mockReturnValue({
+      pendingInvites: [],
+      isBulkLoading: false,
+      handleAcceptAll: vi.fn(),
+      handleDeclineAll: vi.fn(),
+    });
+  });
+
+  it('shows the spinner only while loading', () => {
+    mockContext({ notifications: null, unreadCount: 0 });
+    render(<NotificationPanel />);
+    expect(screen.getByText('Loading notifications...')).toBeInTheDocument();
+    expect(screen.queryByTestId('notification-load-error')).toBeNull();
+  });
+
+  it('on error shows the message and a Retry, with no spinner and no empty state', () => {
+    mockContext({
+      notifications: null,
+      unreadCount: 0,
+      loadStatus: 'error',
+      notificationError: LOAD_ERROR,
+    });
+    render(<NotificationPanel />);
+    const error = screen.getByTestId('notification-load-error');
+    expect(error).toHaveTextContent('Notifications unavailable');
+    expect(error).toHaveTextContent(LOAD_ERROR);
+    expect(screen.getByText('Try again')).toBeInTheDocument();
+    expect(screen.queryByText('Loading notifications...')).toBeNull();
+    expect(screen.queryByText('No notifications yet')).toBeNull();
+  });
+
+  it('Retry refetches through the context', () => {
+    const context = mockContext({
+      notifications: null,
+      unreadCount: 0,
+      loadStatus: 'error',
+      notificationError: LOAD_ERROR,
+    });
+    render(<NotificationPanel />);
+    fireEvent.click(screen.getByText('Try again'));
+    expect(context.refreshNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a successful retry shows the list, or the empty state for none', () => {
+    mockContext({
+      notifications: null,
+      unreadCount: 0,
+      loadStatus: 'error',
+      notificationError: LOAD_ERROR,
+    });
+    const { rerender, container } = render(<NotificationPanel />);
+
+    mockContext();
+    rerender(<NotificationPanel />);
+    expect(screen.queryByTestId('notification-load-error')).toBeNull();
+    expect(dividerLabels(container)).toEqual(['Unread (1)', 'Earlier']);
+
+    mockContext({ notifications: [], unreadCount: 0 });
+    rerender(<NotificationPanel />);
+    expect(screen.queryByTestId('notification-load-error')).toBeNull();
+    expect(screen.getByText('No notifications yet')).toBeInTheDocument();
+  });
+
+  it('keeps the error log section alongside a load error', () => {
+    mockContext({
+      notifications: null,
+      unreadCount: 0,
+      loadStatus: 'error',
+      notificationError: LOAD_ERROR,
+    });
+    recordErrors(1);
+    const { container } = render(<NotificationPanel />);
+    expect(screen.getByTestId('notification-load-error')).toBeInTheDocument();
+    expect(dividerLabels(container)).toEqual(['Errors (1)']);
   });
 });

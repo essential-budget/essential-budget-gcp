@@ -21,6 +21,7 @@ vi.mock('../ApiClient', () => ({
 }));
 
 import { PushApiService } from './PushApiService';
+import { NOTIFICATION_READ_REQUEST_OPTIONS } from './NotificationApiService';
 
 const DEVICE_ID = 'fcm-device-abc';
 
@@ -99,6 +100,19 @@ describe('PushApiService', () => {
         'PUT',
         '/api/push/tokens/enabled',
         { token: DEVICE_ID, enabled: true },
+      );
+    });
+  });
+
+  describe('getPrefs', () => {
+    it('reads the alert preferences with the short notification-read deadline (D-148)', async () => {
+      mockRequest.mockResolvedValue({ pushEnabled: false, types: {} });
+      await PushApiService.getInstance().getPrefs();
+      expect(mockRequest).toHaveBeenCalledWith(
+        'GET',
+        '/api/notifications/prefs',
+        undefined,
+        NOTIFICATION_READ_REQUEST_OPTIONS,
       );
     });
   });

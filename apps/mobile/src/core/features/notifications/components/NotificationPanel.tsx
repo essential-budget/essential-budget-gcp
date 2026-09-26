@@ -39,6 +39,7 @@ import type { ErrorLogEntry } from '@/core/features/error-logging/store/errorLog
 import ErrorLogItem from '@/core/features/error-logging/components/ErrorLogItem';
 import ErrorLogDetailModal from '@/core/features/error-logging/components/ErrorLogDetailModal';
 import NotificationItem from './NotificationItem';
+import NotificationLoadState from './NotificationLoadState';
 import './NotificationPanel.scss';
 
 const NotificationPanel: React.FC = () => {
@@ -119,13 +120,8 @@ const NotificationPanel: React.FC = () => {
         className="notification-panel-modal"
       >
         <div className="notification-panel-content">
-          {/* Loading state - shown only when notifications haven't loaded yet */}
-          {notifications === null && (
-            <div className="notification-loading">
-              <IonSpinner name="dots" />
-              <p>Loading notifications...</p>
-            </div>
-          )}
+          {/* Before a list loads: the spinner, or the failure with a Retry */}
+          <NotificationLoadState />
 
           {/* Empty state: only when there are no notifications AND no errors */}
           {notifications !== null &&

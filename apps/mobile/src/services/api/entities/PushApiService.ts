@@ -6,6 +6,7 @@
  */
 
 import { ApiClient } from '../ApiClient';
+import { NOTIFICATION_READ_REQUEST_OPTIONS } from './NotificationApiService';
 import type {
   NotificationPrefs,
   UpdateNotificationPrefs,
@@ -73,6 +74,8 @@ export class PushApiService {
     return this.client.request<NotificationPrefs>(
       'GET',
       '/api/notifications/prefs',
+      undefined,
+      NOTIFICATION_READ_REQUEST_OPTIONS,
     );
   }
 

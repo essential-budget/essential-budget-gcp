@@ -12,7 +12,10 @@ vi.mock('../ApiClient', () => ({
   },
 }));
 
-import { NotificationApiService } from './NotificationApiService';
+import {
+  NotificationApiService,
+  NOTIFICATION_READ_REQUEST_OPTIONS,
+} from './NotificationApiService';
 
 describe('NotificationApiService', () => {
   beforeEach(() => {
@@ -78,6 +81,26 @@ describe('NotificationApiService', () => {
       'PATCH',
       '/api/notifications/read',
       { notificationIds: [ids[100]] },
+    );
+  });
+
+  it('fetches the list with the short notification-read deadline (D-148)', async () => {
+    mockRequest.mockResolvedValue({ notifications: [], unreadCount: 0 });
+    const service = NotificationApiService.getInstance();
+
+    await service.getNotifications('1.9.1197');
+
+    // Two 10s attempts instead of the ApiClient default (three 30s attempts),
+    // so a failed load reaches the visible error with its Retry in ~21s.
+    expect(NOTIFICATION_READ_REQUEST_OPTIONS).toEqual({
+      timeoutMs: 10_000,
+      maxRetries: 2,
+    });
+    expect(mockRequest).toHaveBeenCalledWith(
+      'GET',
+      '/api/notifications?currentVersion=1.9.1197',
+      undefined,
+      NOTIFICATION_READ_REQUEST_OPTIONS,
     );
   });
 });

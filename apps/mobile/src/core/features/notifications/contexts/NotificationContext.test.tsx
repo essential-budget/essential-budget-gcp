@@ -39,7 +39,9 @@ const {
       };
     }),
     sseHandlers: handlers,
-    mockUseAuth: vi.fn(() => ({ user: { uid: 'test-user' } })),
+    mockUseAuth: vi.fn((): { user: { uid: string } | null } => ({
+      user: { uid: 'test-user' },
+    })),
     mockUseApp: vi.fn(() => ({
       isPostgresUserReady: true,
       isUserSynced: true,
@@ -116,7 +118,11 @@ vi.mock('@/core/utils/navigation-requests', () => ({
   requestNavigation: mockRequestNavigation,
 }));
 
-import { NotificationProvider, useNotifications } from './NotificationContext';
+import {
+  NotificationProvider,
+  useNotifications,
+  deriveNotificationLoadStatus,
+} from './NotificationContext';
 
 function fireSse(event: string) {
   const handlers = sseHandlers[event] || [];
@@ -719,5 +725,349 @@ describe('a budget deletion refreshes the notification list (R010)', () => {
     expect(mockGetNotifications).toHaveBeenCalledTimes(2);
     expect(getByTestId('ids').textContent).toBe('n-system');
     expect(getByTestId('unread').textContent).toBe('1');
+  });
+});
+
+/**
+ * Bug batch R017 (D-148): a failed load must never look like one still
+ * running. The context derives ONE load status (`loading | ready | error`)
+ * that the panel, the page and the home card all read; opening the panel
+ * after a failure retries; a retry reads as `loading` until it settles; and
+ * sign-out drops both the failure and any fetch still in flight for the
+ * previous user.
+ */
+describe('notification load status (R017)', () => {
+  const StatusProbe: React.FC = () => {
+    const {
+      loadStatus,
+      notificationError,
+      notifications,
+      openPanel,
+      refreshNotifications,
+    } = useNotifications();
+    return (
+      <div>
+        <div data-testid="status">{loadStatus}</div>
+        <div data-testid="error">{notificationError ?? 'none'}</div>
+        <div data-testid="ids">
+          {notifications === null
+            ? 'null'
+            : notifications.map((n) => n.id).join(',')}
+        </div>
+        <button type="button" onClick={openPanel}>
+          open
+        </button>
+        <button type="button" onClick={() => void refreshNotifications()}>
+          retry
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            openPanel();
+            openPanel();
+          }}
+        >
+          double open
+        </button>
+      </div>
+    );
+  };
+
+  const row = {
+    id: 'n-1',
+    type: 'system',
+    data: { title: 'Hi', message: 'There' },
+    readAt: null,
+    actionedAt: null,
+    responseAction: null,
+    createdAt: '2026-09-26T12:00:00.000Z',
+  };
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  async function renderFailedLoad() {
+    mockGetNotifications.mockRejectedValueOnce(new Error('preflight failed'));
+    const result = render(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    await act(async () => {
+      await flush();
+    });
+    return result;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearSseHandlers();
+    mockUseAuth.mockImplementation(() => ({ user: { uid: 'test-user' } }));
+    mockGetNotifications.mockResolvedValue({
+      notifications: [],
+      unreadCount: 0,
+    });
+    mockGetPrefs.mockResolvedValue({
+      pushEnabled: false,
+      types: {},
+      digestFrequency: 'daily',
+      digestWeekday: 1,
+      includePastDue: false,
+      deliveryHour: 9,
+    });
+  });
+
+  afterEach(() => {
+    mockUseAuth.mockImplementation(() => ({ user: { uid: 'test-user' } }));
+  });
+
+  it('is loading until the first fetch settles, then ready', async () => {
+    const pending = deferred<{
+      notifications: unknown[];
+      unreadCount: number;
+    }>();
+    mockGetNotifications.mockImplementationOnce(() => pending.promise);
+    const { getByTestId } = render(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    expect(getByTestId('status').textContent).toBe('loading');
+
+    await act(async () => {
+      pending.resolve({ notifications: [row], unreadCount: 1 });
+      await flush();
+    });
+    expect(getByTestId('status').textContent).toBe('ready');
+    expect(getByTestId('ids').textContent).toBe('n-1');
+  });
+
+  it('a rejected fetch reads as error with the message, not as loading or empty', async () => {
+    const { getByTestId } = await renderFailedLoad();
+    expect(getByTestId('status').textContent).toBe('error');
+    expect(getByTestId('error').textContent).toBe(
+      'Notifications could not load. Try again.',
+    );
+    expect(getByTestId('ids').textContent).toBe('null');
+  });
+
+  it('a retry reads as loading while in flight, then ready with the list', async () => {
+    const { getByTestId, getByRole } = await renderFailedLoad();
+    const pending = deferred<{
+      notifications: unknown[];
+      unreadCount: number;
+    }>();
+    mockGetNotifications.mockImplementationOnce(() => pending.promise);
+
+    await act(async () => {
+      getByRole('button', { name: 'retry' }).click();
+      await flush();
+    });
+    expect(getByTestId('status').textContent).toBe('loading');
+    expect(getByTestId('error').textContent).toBe('none');
+
+    await act(async () => {
+      pending.resolve({ notifications: [row], unreadCount: 1 });
+      await flush();
+    });
+    expect(getByTestId('status').textContent).toBe('ready');
+    expect(getByTestId('ids').textContent).toBe('n-1');
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('a retry that fails again returns to error, never to an empty list', async () => {
+    const { getByTestId, getByRole } = await renderFailedLoad();
+    mockGetNotifications.mockRejectedValueOnce(new Error('still down'));
+
+    await act(async () => {
+      getByRole('button', { name: 'retry' }).click();
+      await flush();
+    });
+    expect(getByTestId('status').textContent).toBe('error');
+    expect(getByTestId('ids').textContent).toBe('null');
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('opening the panel after a failure retries with exactly one fetch', async () => {
+    const { getByTestId, getByRole } = await renderFailedLoad();
+    expect(mockGetNotifications).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      getByRole('button', { name: 'open' }).click();
+      await flush();
+    });
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+    expect(getByTestId('status').textContent).toBe('ready');
+    expect(getByTestId('ids').textContent).toBe('');
+  });
+
+  it('two quick opens after a failure share one fetch', async () => {
+    const { getByRole } = await renderFailedLoad();
+    const pending = deferred<{
+      notifications: unknown[];
+      unreadCount: number;
+    }>();
+    mockGetNotifications.mockImplementationOnce(() => pending.promise);
+
+    await act(async () => {
+      getByRole('button', { name: 'double open' }).click();
+      await flush();
+    });
+    await act(async () => {
+      pending.resolve({ notifications: [], unreadCount: 0 });
+      await flush();
+    });
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('opening the panel once the list is ready does not refetch', async () => {
+    const { getByRole, getByTestId } = render(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    await act(async () => {
+      await flush();
+    });
+    expect(getByTestId('status').textContent).toBe('ready');
+
+    await act(async () => {
+      getByRole('button', { name: 'open' }).click();
+      await flush();
+    });
+    expect(mockGetNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('sign-out while in error resets to a clean state with no stale error', async () => {
+    const { getByTestId, rerender } = await renderFailedLoad();
+    expect(getByTestId('status').textContent).toBe('error');
+
+    mockUseAuth.mockImplementation(() => ({ user: null }));
+    rerender(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    expect(getByTestId('error').textContent).toBe('none');
+    expect(getByTestId('status').textContent).toBe('loading');
+
+    // The next user starts from a fresh first load, not the old failure.
+    mockUseAuth.mockImplementation(() => ({ user: { uid: 'other-user' } }));
+    mockGetNotifications.mockResolvedValueOnce({
+      notifications: [row],
+      unreadCount: 1,
+    });
+    rerender(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    await act(async () => {
+      await flush();
+    });
+    expect(getByTestId('status').textContent).toBe('ready');
+    expect(getByTestId('ids').textContent).toBe('n-1');
+  });
+
+  it('a retry while signed out fetches nothing and leaves no error', async () => {
+    mockUseAuth.mockImplementation(() => ({ user: null }));
+    const { getByTestId, getByRole } = render(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+
+    await act(async () => {
+      getByRole('button', { name: 'retry' }).click();
+      await flush();
+    });
+    expect(mockGetNotifications).not.toHaveBeenCalled();
+    expect(getByTestId('error').textContent).toBe('none');
+    expect(getByTestId('ids').textContent).toBe('null');
+  });
+
+  it('a failure that lands after sign-out publishes no error', async () => {
+    const pending = deferred<never>();
+    mockGetNotifications.mockImplementationOnce(() => pending.promise);
+    const { getByTestId, rerender } = render(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+
+    mockUseAuth.mockImplementation(() => ({ user: null }));
+    rerender(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    await act(async () => {
+      pending.reject(new Error('late failure'));
+      await flush();
+    });
+    expect(getByTestId('error').textContent).toBe('none');
+    expect(getByTestId('status').textContent).toBe('loading');
+  });
+
+  it('a list that lands after sign-out is not shown to the next user', async () => {
+    const stale = deferred<{ notifications: unknown[]; unreadCount: number }>();
+    mockGetNotifications.mockImplementationOnce(() => stale.promise);
+    const { getByTestId, rerender } = render(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+
+    mockUseAuth.mockImplementation(() => ({ user: null }));
+    rerender(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    const fresh = deferred<{ notifications: unknown[]; unreadCount: number }>();
+    mockGetNotifications.mockImplementationOnce(() => fresh.promise);
+    mockUseAuth.mockImplementation(() => ({ user: { uid: 'other-user' } }));
+    rerender(
+      <NotificationProvider>
+        <StatusProbe />
+      </NotificationProvider>,
+    );
+    // The second user's first load is its own request, not the stale one.
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      stale.resolve({ notifications: [row], unreadCount: 1 });
+      await flush();
+    });
+    expect(getByTestId('ids').textContent).toBe('null');
+    expect(getByTestId('status').textContent).toBe('loading');
+
+    await act(async () => {
+      fresh.resolve({ notifications: [], unreadCount: 0 });
+      await flush();
+    });
+    expect(getByTestId('status').textContent).toBe('ready');
+    expect(getByTestId('ids').textContent).toBe('');
+  });
+});
+
+describe('deriveNotificationLoadStatus', () => {
+  it('is ready whenever a list has loaded, even after a later failed refresh', () => {
+    expect(deriveNotificationLoadStatus([], null)).toBe('ready');
+    expect(
+      deriveNotificationLoadStatus([], 'Notifications could not load.'),
+    ).toBe('ready');
+  });
+
+  it('is error with no list and a failure, loading with neither', () => {
+    expect(deriveNotificationLoadStatus(null, 'failed')).toBe('error');
+    expect(deriveNotificationLoadStatus(null, null)).toBe('loading');
   });
 });
