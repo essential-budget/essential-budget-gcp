@@ -338,6 +338,7 @@ describe('syncPlaidDataForAnalysis wiring', () => {
   function wireAnalysisDeps(overrides: {
     syncTransactions?: () => Promise<never>;
     getRecurringTransactions?: () => Promise<never>;
+    storedRows?: unknown[];
   }) {
     plaidAnalysisDeps.createPlaidRepository = (() => ({
       getBudgetAccountLinks: async () => [LINK],
@@ -354,7 +355,8 @@ describe('syncPlaidDataForAnalysis wiring', () => {
     plaidAnalysisDeps.createPlaidSyncRepository = (() => ({
       upsertRecurringStreams: async () => undefined,
       deleteOrphanedStreams: async () => undefined,
-      getSyncedTransactionsByAccountIdsSince: async () => [],
+      getSyncedTransactionsByAccountIdsSince: async () =>
+        overrides.storedRows ?? [],
       getActiveStreamsByAccountIds: async () => [],
     })) as unknown as typeof plaidAnalysisDeps.createPlaidSyncRepository;
     plaidAnalysisDeps.createPlaidClient = async () => ({
@@ -426,6 +428,97 @@ describe('syncPlaidDataForAnalysis wiring', () => {
     ]);
     expect(result?.syncStatus.transactionSyncSucceededForAllItems).toBe(true);
     expect(result?.syncStatus.recurringSyncSucceededForAllItems).toBe(true);
+  });
+
+  it('passes each stored row through with its identity, Plaid id, stream and account name (R004)', async () => {
+    const storedRow = (overrides: Record<string, unknown>) => ({
+      id: 'row',
+      plaid_account_id: 'db-linked',
+      plaid_transaction_id: 'plaid-tx-9',
+      date: new Date('2026-09-01T00:00:00Z'),
+      description: 'Zelle payment to JOHN SMITH Conf# 1',
+      amount: -50000,
+      hash: 'h',
+      synced_at: new Date(),
+      stream_id: null,
+      merchant_name: null,
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      payment_payee: 'JOHN SMITH',
+      payment_payer: null,
+      category_primary: 'TRANSFER_OUT',
+      identity_captured: true,
+      ...overrides,
+    });
+    wireAnalysisDeps({
+      storedRows: [
+        storedRow({}),
+        // Pre-migration: identity unknown, counterparties NULL in storage.
+        storedRow({
+          plaid_transaction_id: 'plaid-tx-old',
+          stream_id: 'stream-7',
+          counterparties: null,
+          payment_payee: null,
+          category_primary: null,
+          identity_captured: false,
+        }),
+        // Malformed jsonb (a string scalar, a bad entry) narrows, not throws.
+        storedRow({
+          plaid_transaction_id: 'plaid-tx-bad-json',
+          counterparties: '[{"name":"Zelle"}]',
+        }),
+        storedRow({
+          plaid_transaction_id: 'plaid-tx-bad-entry',
+          counterparties: [
+            null,
+            { name: 'Zelle' },
+            { name: 'Zelle', type: 'payment_app' },
+          ],
+        }),
+        // An account this budget does not link is left out.
+        storedRow({
+          plaid_account_id: 'db-other-budget',
+          plaid_transaction_id: 'plaid-tx-foreign',
+        }),
+      ],
+    });
+
+    const result = await syncPlaidDataForAnalysis(
+      'user-1',
+      'budget-1',
+      'corr-1',
+    );
+
+    expect(result?.recentTransactions).toEqual([
+      {
+        budgetAccountId: 'budget-account-1',
+        accountName: 'Everyday Checking',
+        plaidTransactionId: 'plaid-tx-9',
+        streamId: null,
+        date: new Date('2026-09-01T00:00:00Z'),
+        description: 'Zelle payment to JOHN SMITH Conf# 1',
+        amount: -50000,
+        merchantName: null,
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+        paymentPayee: 'JOHN SMITH',
+        paymentPayer: null,
+        categoryPrimary: 'TRANSFER_OUT',
+        identityCaptured: true,
+      },
+      expect.objectContaining({
+        plaidTransactionId: 'plaid-tx-old',
+        streamId: 'stream-7',
+        counterparties: [],
+        identityCaptured: false,
+      }),
+      expect.objectContaining({
+        plaidTransactionId: 'plaid-tx-bad-json',
+        counterparties: [],
+      }),
+      expect.objectContaining({
+        plaidTransactionId: 'plaid-tx-bad-entry',
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      }),
+    ]);
   });
 
   it('reports a failed transaction sync in syncStatus and still runs the streams leg', async () => {

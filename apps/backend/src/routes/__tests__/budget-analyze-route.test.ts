@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
+import type { PlaidAnalysisTransaction } from '../../services/plaid-budget.helpers';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 process.env.FIREBASE_PROJECT_ID ||= 'test-project';
@@ -64,6 +65,32 @@ const categoryRepo = {
 let activeLinkedAccountCount = 0;
 // When true, the Plaid sync yields nothing (no linked data to analyze).
 let plaidDataNull = false;
+// The stored transactions the stubbed Plaid sync returns (R004 pass-through).
+let plaidRecentTransactions: PlaidAnalysisTransaction[] = [];
+/** Every telemetry payload the (mocked) recorder received, in call order. */
+const telemetryCalls: unknown[] = [];
+
+/** A once-seen Google purchase, stored with its identity (migration 156). */
+function storedTransaction(
+  overrides: Partial<PlaidAnalysisTransaction> = {},
+): PlaidAnalysisTransaction {
+  return {
+    budgetAccountId: ACC,
+    accountName: 'Checking',
+    plaidTransactionId: 'tx-google',
+    streamId: null,
+    date: new Date('2026-06-20T00:00:00.000Z'),
+    description: 'Google',
+    amount: -1999,
+    merchantName: 'Google',
+    counterparties: [{ name: 'Google', type: 'merchant' }],
+    paymentPayee: null,
+    paymentPayer: null,
+    categoryPrimary: 'GENERAL_SERVICES',
+    identityCaptured: true,
+    ...overrides,
+  };
+}
 
 // Capture-then-spread the REAL module so this process-global mock does not
 // starve later test files (budgets-ai imports more of this module's surface).
@@ -99,7 +126,7 @@ mock.module('../../services/plaid-budget.helpers', () => ({
         ? null
         : {
             analysisStreams: [],
-            recentTransactions: [],
+            recentTransactions: plaidRecentTransactions,
             accountSections: [],
             promptStreams: [],
             accountIdToName: new Map([[ACC, 'Checking']]),
@@ -124,7 +151,7 @@ mock.module('../../services/compare-budget.telemetry', () => ({
   ...realTelemetry,
   recordCompareBudgetInvocation: ((...args: never[]) =>
     routeMockActive
-      ? undefined
+      ? void telemetryCalls.push(args[0])
       : (
           realTelemetry.recordCompareBudgetInvocation as (
             ...a: never[]
@@ -284,6 +311,8 @@ app.route('/api/budgets', budgetAnalyzeRoutes);
 beforeEach(() => {
   activeLinkedAccountCount = 0;
   plaidDataNull = false;
+  plaidRecentTransactions = [];
+  telemetryCalls.length = 0;
   subscriptionIsPremium = true;
   capturedMessages.length = 0;
   flowRepo.findByBudgetId.mockClear();
@@ -595,5 +624,137 @@ describe('analyze early-return branches (empty newFlows envelopes)', () => {
     expect(body.newFlows).toEqual([]);
     expect(body.dataHash).toMatch(/^[0-9a-f]{16}$/);
     expect(body.analysisPath).toBe('file-hybrid');
+  });
+});
+
+describe('first occurrences (R004)', () => {
+  type AnalyzeBody = {
+    firstOccurrences?: Array<{ txId: string; nm: string; act: string }>;
+    firstOccurrencesTruncated?: boolean;
+    summary: string;
+    dataHash?: string;
+    analysisPath: string;
+  };
+  const analyze = async (query = '', init: RequestInit = {}) => {
+    const res = await app.request(`/api/budgets/${BUDGET}/analyze${query}`, {
+      method: 'POST',
+      ...init,
+    });
+    expect(res.status).toBe(200);
+    return (await res.json()) as AnalyzeBody;
+  };
+
+  it('the deterministic path passes stored transactions through and returns the once-seen list', async () => {
+    activeLinkedAccountCount = 1;
+    plaidRecentTransactions = [storedTransaction()];
+    const body = await analyze();
+    expect(body.analysisPath).toBe('plaid-deterministic');
+    // Identity and the Plaid id reached the compute unmapped: the row is
+    // keyed by merchant_name and carries the Plaid transaction id.
+    expect(body.firstOccurrences).toEqual([
+      expect.objectContaining({
+        txId: 'tx-google',
+        nm: 'Google',
+        act: 'Checking',
+      }),
+    ]);
+    expect(body).not.toHaveProperty('firstOccurrencesTruncated');
+    expect(body.summary).toContain('1 payment seen once');
+    expect(telemetryCalls).toEqual([
+      expect.objectContaining({
+        path: 'plaid-deterministic',
+        hasResults: true,
+        // The stored Groceries flow has no matching payment: one removal.
+        findingCounts: {
+          new: 0,
+          update: 0,
+          removal: 1,
+          firstOccurrence: 1,
+        },
+      }),
+    ]);
+  });
+
+  it('a transaction added inside the window changes the dataHash', async () => {
+    activeLinkedAccountCount = 1;
+    plaidRecentTransactions = [storedTransaction()];
+    const before = await analyze('?hashOnly=true');
+    plaidRecentTransactions = [
+      storedTransaction(),
+      storedTransaction({ plaidTransactionId: 'tx-new' }),
+    ];
+    const after = await analyze('?hashOnly=true');
+    expect(after.dataHash).not.toBe(before.dataHash);
+    // Stamping an existing transaction with a stream changes it too.
+    plaidRecentTransactions = [storedTransaction({ streamId: 'stream-1' })];
+    const streamed = await analyze('?hashOnly=true');
+    expect(streamed.dataHash).not.toBe(before.dataHash);
+  });
+
+  it('hashOnly and the no-data envelope carry no first occurrences', async () => {
+    activeLinkedAccountCount = 1;
+    plaidRecentTransactions = [storedTransaction()];
+    expect(await analyze('?hashOnly=true')).not.toHaveProperty(
+      'firstOccurrences',
+    );
+    plaidDataNull = true;
+    expect(await analyze()).not.toHaveProperty('firstOccurrences');
+  });
+
+  it('the AI path strips first occurrences a model injects, and reports none', async () => {
+    plaidRecentTransactions = [storedTransaction()];
+    aiResponseContent = JSON.stringify({
+      newFlows: [],
+      updates: [],
+      removals: [],
+      summary: 'ok',
+      firstOccurrences: [
+        {
+          txId: 'injected',
+          nm: 'Injected',
+          act: 'Checking',
+          amt: 100,
+          typ: 'E',
+          date: '2026-06-01',
+          reason: 'x',
+        },
+      ],
+      firstOccurrencesTruncated: true,
+    });
+    const body = await analyze();
+    expect(body.analysisPath).toBe('ai');
+    expect(body).not.toHaveProperty('firstOccurrences');
+    expect(body).not.toHaveProperty('firstOccurrencesTruncated');
+    expect(telemetryCalls).toEqual([
+      expect.objectContaining({
+        path: 'ai',
+        findingCounts: expect.objectContaining({ firstOccurrence: 0 }),
+      }),
+    ]);
+  });
+
+  it('the file path never returns first occurrences', async () => {
+    aiResponseContent = JSON.stringify({
+      newFlows: [],
+      updates: [],
+      removals: [],
+      summary: 'ok',
+      firstOccurrences: [],
+    });
+    const body = await analyze('', {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transactions: [
+          {
+            accountName: 'Checking',
+            date: '2026-06-30',
+            description: 'ONE OFF PURCHASE',
+            amount: -9999,
+          },
+        ],
+      }),
+    });
+    expect(body.analysisPath).toBe('file-hybrid');
+    expect(body).not.toHaveProperty('firstOccurrences');
   });
 });

@@ -18,7 +18,14 @@ export function recordCompareBudgetInvocation(payload: {
   source: CompareBudgetSource;
   path: CompareBudgetPath;
   hasResults: boolean;
-  findingCounts: { new: number; update: number; removal: number };
+  // firstOccurrence: charges seen only once (R004); 0 on the file and AI
+  // paths, which never produce them.
+  findingCounts: {
+    new: number;
+    update: number;
+    removal: number;
+    firstOccurrence: number;
+  };
   correlationId: string;
 }): void {
   console.log(PREFIX, 'invocation', JSON.stringify(payload));

@@ -224,6 +224,11 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         streams: plaidData.analysisStreams
           .map((s) => `${s.streamId}:${s.lastAmount}:${s.status}`)
           .sort(),
+        // Every transaction and its stream: first occurrences change when a
+        // payment lands INSIDE the window, which moves neither coverage end.
+        transactions: plaidData.recentTransactions
+          .map((t) => `${t.plaidTransactionId}:${t.streamId ?? ''}`)
+          .sort(),
         coverage: `${plaidData.syncStatus.oldestTransactionDate?.toISOString() ?? 'none'}:${plaidData.syncStatus.newestTransactionDate?.toISOString() ?? 'none'}`,
         syncOk: `${plaidData.syncStatus.recurringSyncSucceededForAllItems}:${plaidData.syncStatus.transactionSyncSucceededForAllItems}`,
       });
@@ -250,12 +255,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       const result = computeCompareBudgetForPlaid({
         budgetFlows: flows,
         streams: plaidData.analysisStreams,
-        recentTransactions: plaidData.recentTransactions.map((t) => ({
-          date: t.date,
-          description: t.description,
-          amount: t.amount,
-          budgetAccountId: t.budgetAccountId,
-        })),
+        recentTransactions: plaidData.recentTransactions,
         accountMap: new Map(),
         syncStatus: plaidData.syncStatus,
       });
@@ -264,24 +264,27 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       // newFlows back into the account-name string the frontend expects —
       // already correct from computeNewFlows, no remapping needed.
 
+      const firstOccurrenceCount = result.firstOccurrences?.length ?? 0;
       recordCompareBudgetInvocation({
         source: 'plaid',
         path: 'plaid-deterministic',
         hasResults:
           result.newFlows.length +
             result.updates.length +
-            result.removals.length >
+            result.removals.length +
+            firstOccurrenceCount >
           0,
         findingCounts: {
           new: result.newFlows.length,
           update: result.updates.length,
           removal: result.removals.length,
+          firstOccurrence: firstOccurrenceCount,
         },
         correlationId,
       });
 
       console.log(
-        `[Budget Analyze] [${correlationId}] Deterministic Plaid: ${result.newFlows.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
+        `[Budget Analyze] [${correlationId}] Deterministic Plaid: ${result.newFlows.length} new, ${result.updates.length} updates, ${result.removals.length} removals, ${firstOccurrenceCount} seen once`,
       );
 
       return c.json({
@@ -605,6 +608,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         new: result.newFlows.length,
         update: result.updates.length,
         removal: result.removals.length,
+        firstOccurrence: 0,
       },
       correlationId,
     });

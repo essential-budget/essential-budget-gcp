@@ -23,6 +23,7 @@ import {
   type PlaidSyncResultInput,
 } from './plaid-sync-persistence';
 import type { PlaidRecurringStreamInfo } from './PlaidService';
+import type { PlaidCounterparty } from './TransactionNormalizer';
 import { getPlaidCategoryMapping } from '../utils/plaid-category-map';
 import { mapFrequencyToSchedule } from '../utils/stream-matching';
 import type { FileSection } from '@my-eb-app/shared';
@@ -396,12 +397,29 @@ export interface PlaidAnalysisStream {
   lastFetchedAt: Date;
 }
 
-/** Transaction row passed through to the deterministic layer. */
+/**
+ * Transaction row passed through to the deterministic layer. The identity
+ * fields (migration 156) are what first occurrences (R004) key on; they are
+ * passed through as stored, never re-derived from `description`.
+ */
 export interface PlaidAnalysisTransaction {
   budgetAccountId: string;
+  /** Budget account name, for the first-occurrence row's `act`. */
+  accountName: string;
+  /** Plaid's transaction id: the dedupe key (never `hash`). */
+  plaidTransactionId: string;
+  /** Plaid recurring stream the transaction belongs to, if any. */
+  streamId: string | null;
   date: Date;
   description: string;
   amount: number; // cents — sign preserved as stored
+  merchantName: string | null;
+  counterparties: PlaidCounterparty[];
+  paymentPayee: string | null;
+  paymentPayer: string | null;
+  categoryPrimary: string | null;
+  /** FALSE on rows stored before migration 156: identity unknown. */
+  identityCaptured: boolean;
 }
 
 /** Result of syncing and loading Plaid data for budget analysis */
@@ -427,6 +445,24 @@ export interface PlaidAnalysisData {
  * answer. See plan §3c, mirrored in compare-budget.deterministic.ts.
  */
 const ANALYSIS_LOOKBACK_DAYS = 90;
+
+/**
+ * Narrow the stored `counterparties` jsonb to the `{name, type}` array the
+ * identity rules read. The column is typed by the sync that writes it, but a
+ * jsonb value is unchecked at the database boundary, and one malformed row
+ * must cost that row its counterparties, not the whole analysis a 500.
+ * NULL (a row stored before migration 156) is an empty list.
+ */
+function toCounterparties(value: unknown): PlaidCounterparty[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (c): c is PlaidCounterparty =>
+      typeof c === 'object' &&
+      c !== null &&
+      typeof (c as Record<string, unknown>).name === 'string' &&
+      typeof (c as Record<string, unknown>).type === 'string',
+  );
+}
 
 /**
  * Pull ONE Plaid Item's transaction window for the analysis refresh and make
@@ -735,9 +771,18 @@ export async function syncPlaidDataForAnalysis(
     txByAccount.set(accountName, lines);
     recentTransactions.push({
       budgetAccountId,
+      accountName,
+      plaidTransactionId: tx.plaid_transaction_id,
+      streamId: tx.stream_id,
       date,
       description: tx.description,
       amount: tx.amount,
+      merchantName: tx.merchant_name,
+      counterparties: toCounterparties(tx.counterparties),
+      paymentPayee: tx.payment_payee,
+      paymentPayer: tx.payment_payer,
+      categoryPrimary: tx.category_primary,
+      identityCaptured: tx.identity_captured,
     });
   }
 
