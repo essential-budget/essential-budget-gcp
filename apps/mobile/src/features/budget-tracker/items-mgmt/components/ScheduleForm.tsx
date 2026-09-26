@@ -310,15 +310,14 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     if (state.periodType === 'month') {
       const dayOfMonth = startDate.getDate();
 
-      // Check if the date matches any selected date
-      // Special case: 32 means "last day of month"
+      // A selected date matches when it lands on the start date in the start
+      // month, using the same clamp the occurrence engine uses: 32 is the
+      // last day, and the 31st falls on the 30th in a 30-day month.
       return (
-        state.selectedDates?.some((date) => {
-          if (DateUtils.isLastDayIndicator(date)) {
-            return DateUtils.isLastDayOfMonth(startDate);
-          }
-          return date === dayOfMonth;
-        }) || false
+        state.selectedDates?.some(
+          (date) =>
+            DateUtils.setDayOfMonth(startDate, date).getDate() === dayOfMonth,
+        ) || false
       );
     } else if (state.periodType === 'week') {
       // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)

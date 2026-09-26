@@ -19,6 +19,7 @@
 
 import {
   MAX_FIRST_OCCURRENCES,
+  FIRST_OCCURRENCE_WINDOW_DAYS,
   type AnalysisFirstOccurrence,
 } from '@my-eb-app/shared';
 // Function-level import cycle with compare-budget.deterministic (it calls
@@ -44,9 +45,6 @@ import type { PlaidAnalysisTransaction } from './plaid-budget.helpers';
  * across every linked account, covered or not (F2).
  */
 export const FIRST_OCCURRENCE_COUNT = 1;
-
-/** The window the list describes; the loader applies it (90 days). */
-export const FIRST_OCCURRENCE_WINDOW_DAYS = 90;
 
 /**
  * Counterparty types, as Plaid's CounterpartyType names them, grouped by the

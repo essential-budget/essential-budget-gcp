@@ -84,6 +84,7 @@ export {
   BudgetAnalysisAIResponseSchema,
   AnalysisFirstOccurrenceSchema,
   MAX_FIRST_OCCURRENCES,
+  FIRST_OCCURRENCE_WINDOW_DAYS,
   type BudgetAnalysisResponse,
   type AnalysisNewFlow,
   type AnalysisUpdate,

@@ -64,7 +64,12 @@ import {
   CompareBudgetResults,
   buildCompareBudgetSummary,
 } from './CompareBudgetResults';
-import type { BudgetAnalysisResponse } from '@my-eb-app/shared';
+import {
+  BudgetAnalysisResponseSchema,
+  type BudgetAnalysisResponse,
+} from '@my-eb-app/shared';
+// The backend compute function's response for the R004.2 main fixture.
+import firstOccurrenceFixtureJson from '../../../../../../../packages/shared/src/__fixtures__/compare-budget-first-occurrences.response.json';
 import type {
   Flow,
   Account,
@@ -887,5 +892,118 @@ describe('CompareBudgetResults', () => {
         'No adjustments needed. Your budget aligns with your recent transaction activity.',
       ),
     ).toBeTruthy();
+  });
+
+  describe('stream suggestion prefill schedules (shared prefill builder)', () => {
+    const renderStream = (freq: 'monthly' | 'biweekly') => {
+      const analysis: BudgetAnalysisResponse = {
+        newFlows: [
+          {
+            nm: 'Payroll',
+            amt: 300000,
+            freq,
+            act: 'Checking',
+            typ: 'I',
+            reason: 'Regular income',
+          },
+        ],
+        updates: [],
+        removals: [],
+        summary: '',
+      };
+      render(
+        <CompareBudgetResults
+          analysis={analysis}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          flows={mockFlows}
+          budgetId="budget-1"
+          currency="USD"
+        />,
+      );
+      fireEvent.click(screen.getByText('Add'));
+      const calls = mockFlowEditModalProps.mock.calls;
+      return calls[calls.length - 1][0].flow as Flow;
+    };
+
+    it('monthly keeps the 1st-of-month default', () => {
+      const flow = renderStream('monthly');
+      expect(flow.sch[0]).toMatchObject({ weekly: false, evy: 1, dts: [1] });
+      expect(flow.act).toBe('acc-1');
+    });
+
+    it('biweekly is a weekly schedule every 2 weeks with a weekday', () => {
+      const flow = renderStream('biweekly');
+      expect(flow.sch[0]).toMatchObject({ weekly: true, evy: 2, dys: [2] });
+      expect(flow.sch[0]).not.toHaveProperty('dts');
+    });
+  });
+
+  describe('Seen Once group (payments seen once, R004)', () => {
+    const fixture = BudgetAnalysisResponseSchema.parse(
+      firstOccurrenceFixtureJson,
+    );
+    const renderAnalysis = (analysis: BudgetAnalysisResponse) =>
+      render(
+        <CompareBudgetResults
+          analysis={analysis}
+          accounts={mockAccounts}
+          categories={mockCategories}
+          flows={mockFlows}
+          budgetId="budget-1"
+          currency="USD"
+        />,
+      );
+
+    it('renders the shared backend response and rebuilds its summary live', () => {
+      renderAnalysis(fixture);
+
+      expect(screen.getByText('Seen Once')).toBeTruthy();
+      for (const c of fixture.firstOccurrences ?? []) {
+        expect(screen.getByText(c.nm)).toBeTruthy();
+      }
+      // The live header counts the candidates the same way the backend did.
+      expect(screen.getByText(fixture.summary)).toBeTruthy();
+
+      fireEvent.click(screen.getAllByText('Not recurring')[0]);
+      expect(
+        screen.getByText(
+          'Found 1 new charge, 1 inactive flow, and 3 payments seen once.',
+        ),
+      ).toBeTruthy();
+      expect(mockBudgetTrackerService.saveFlow).not.toHaveBeenCalled();
+    });
+
+    it('is not empty while a candidate remains, and empties once all are dismissed', () => {
+      const [first, second] = fixture.firstOccurrences ?? [];
+      renderAnalysis({
+        newFlows: [],
+        updates: [],
+        removals: [],
+        summary: '',
+        firstOccurrences: [first, second],
+      });
+
+      expect(screen.queryByText('Budget Up to Date')).toBeNull();
+      expect(screen.getByText('Found 2 payments seen once.')).toBeTruthy();
+
+      fireEvent.click(screen.getAllByText('Not recurring')[0]);
+      expect(screen.getByText('Found 1 payment seen once.')).toBeTruthy();
+      fireEvent.click(screen.getByText('Not recurring'));
+
+      expect(screen.getByText('Budget Up to Date')).toBeTruthy();
+      expect(screen.queryByText('Seen Once')).toBeNull();
+    });
+
+    it('passes the truncation flag through to the group', () => {
+      renderAnalysis({ ...fixture, firstOccurrencesTruncated: true });
+      expect(screen.getByText('Showing the 100 most recent.')).toBeTruthy();
+    });
+
+    it('shows no group when the analysis carries no candidates', () => {
+      renderAnalysis({ ...fixture, firstOccurrences: undefined });
+      expect(screen.queryByText('Seen Once')).toBeNull();
+      expect(screen.queryByText('Not recurring')).toBeNull();
+    });
   });
 });

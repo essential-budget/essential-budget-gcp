@@ -66,6 +66,13 @@ export const AnalysisRemovalSchema = z.object({
 export const MAX_FIRST_OCCURRENCES = 100;
 
 /**
+ * The window the first-occurrence list describes, in days. The backend states
+ * it in each candidate's `reason` and the mobile section states it in its
+ * note, so both read this one value.
+ */
+export const FIRST_OCCURRENCE_WINDOW_DAYS = 90;
+
+/**
  * A bank transaction seen exactly once in the analysis window (R004): a
  * one-off, or the first charge of something that will recur. The analysis
  * cannot tell which, so there is deliberately NO `freq` field: absent means
