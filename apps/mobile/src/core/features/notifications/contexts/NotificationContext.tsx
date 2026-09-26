@@ -54,6 +54,16 @@ import type {
   UpdateNotificationPrefs,
 } from '@my-eb-app/shared/schemas';
 
+/**
+ * What the backend sends on the 'notification' SSE channel
+ * (NotificationChangeEvent in apps/backend/src/types/events.ts): one new
+ * notification, or a bulk removal the client must refetch. `reason` stays a
+ * string so a reason this build does not know is ignored, not misread.
+ */
+type NotificationSseEvent =
+  | { operation?: 'created'; data: { notification: Notification } }
+  | { operation: 'deleted'; data: { reason: string; budgetId: string } };
+
 interface NotificationContextType {
   /**
    * All notifications for the current user (null = not yet loaded)
@@ -303,11 +313,30 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   /**
-   * Handle new notification from SSE
-   * The SSE service passes the entire event object, not just data
+   * Handle a notification SSE event. The SSE service passes the entire event
+   * object, not just data.
+   *
+   * `deleted` with reason `budget-deleted`: a budget was deleted, and the
+   * server removed every notification about it (and pruned it from bill
+   * digests). No row is delivered, so the list is refetched: no toast, no
+   * badge change beyond what the refetched unread count says. Budget SSE
+   * events are deliberately NOT listened to here: revoking access also sends
+   * one, and revocation must leave the list alone.
    */
-  const handleNewNotification = useCallback(
-    async (event: { data: { notification: Notification } }) => {
+  const handleNotificationEvent = useCallback(
+    async (event: NotificationSseEvent) => {
+      if (event.operation === 'deleted') {
+        if (event.data?.reason !== 'budget-deleted') return;
+        // A fetch already in flight may have read the list before the server
+        // removed the rows, and refreshNotifications would coalesce onto it.
+        // Wait for it, then fetch again. Its own `finally` clears the ref
+        // before this continuation runs (it awaited the promise first).
+        const inFlight = inFlightRefresh.current;
+        if (inFlight) await inFlight;
+        await refreshNotifications();
+        return;
+      }
+
       const notification = event.data?.notification;
 
       if (!notification) {
@@ -375,7 +404,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         });
       }
     },
-    [presentToast],
+    [presentToast, refreshNotifications],
   );
 
   /**
@@ -421,11 +450,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         });
     }
 
-    // Subscribe to notification events from SSE
-    // The backend will emit 'notification' event type with the new notification
+    // Subscribe to notification events from SSE: a new notification
+    // ('created') or a bulk removal to refetch ('deleted')
     const unsubscribeNotification = dataSyncSSE.subscribe(
       'notification',
-      handleNewNotification,
+      handleNotificationEvent,
     );
 
     // Subscribe to app-update events from SSE
@@ -478,7 +507,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       unsubscribeAppUpdate();
       unsubscribeConnected();
     };
-  }, [user, isPostgresUserReady, refreshNotifications, handleNewNotification]);
+  }, [
+    user,
+    isPostgresUserReady,
+    refreshNotifications,
+    handleNotificationEvent,
+  ]);
 
   /**
    * Service Worker update detection (backup mechanism)

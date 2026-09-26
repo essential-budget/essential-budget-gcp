@@ -74,6 +74,10 @@ class CapturingUserRepository extends UserRepository {
       ) => {
         calls.push({ operation, pgUserId, budgetId });
       },
+      // Notification invalidation on budget deletion (R010) is covered by
+      // budget-delete-notification-sse.test.ts; nobody holds one here.
+      findNotificationRecipientsForBudgetDeletion: async () => [],
+      publishNotificationInvalidations: async () => {},
     } as unknown as BudgetRepository;
   }
 }

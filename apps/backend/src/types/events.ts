@@ -329,17 +329,40 @@ export interface IconGenerationProgressEvent extends BaseChangeEvent {
 }
 
 /**
- * Notification change event
- * Sent when a notification is created for a user
- * Used for real-time notification delivery (budget invites, updates, etc.)
+ * Notification created: real-time delivery of one new notification (budget
+ * invites, access changes, bank alerts, ...) to its recipient.
  */
-export interface NotificationChangeEvent extends BaseChangeEvent {
+export interface NotificationCreatedEvent extends BaseChangeEvent {
   eventType: 'notification';
   operation: 'created';
   data: {
     notification: Notification;
   };
 }
+
+/**
+ * Notifications removed in bulk: the recipient's stored notifications changed
+ * without a row to deliver, so the client refetches its list. Today the only
+ * reason is a budget deletion (migration 155 deletes every notification about
+ * the budget and prunes bill digests). The budget id travels only inside
+ * `data`, never as a top-level `budgetId`: the budget is gone, and the event is
+ * routed to the one recipient in `userId`, not to the budget's members.
+ */
+export interface NotificationsInvalidatedEvent extends BaseChangeEvent {
+  eventType: 'notification';
+  operation: 'deleted';
+  data: {
+    reason: 'budget-deleted';
+    budgetId: string;
+  };
+}
+
+/**
+ * Notification change event (discriminated by `operation`).
+ */
+export type NotificationChangeEvent =
+  | NotificationCreatedEvent
+  | NotificationsInvalidatedEvent;
 
 /**
  * Receipt change event (receipt plan 1 section 7.5, single tier).
@@ -1262,7 +1285,7 @@ export function createNotificationChangeEvent(
   targetUserId: string,
   notification: Notification,
   correlationId?: string,
-): NotificationChangeEvent {
+): NotificationCreatedEvent {
   return {
     ...createBaseEvent(
       'notification',
@@ -1276,6 +1299,29 @@ export function createNotificationChangeEvent(
     data: {
       notification,
     },
+  };
+}
+
+/**
+ * Tell one user their notification list changed because a budget was deleted,
+ * so the client refetches it. Routed by Firebase UID (`targetUserId`) only.
+ */
+export function createNotificationsInvalidatedEvent(
+  targetUserId: string,
+  budgetId: string,
+  correlationId?: string,
+): NotificationsInvalidatedEvent {
+  return {
+    ...createBaseEvent(
+      'notification',
+      'deleted',
+      targetUserId,
+      undefined,
+      correlationId,
+    ),
+    eventType: 'notification',
+    operation: 'deleted',
+    data: { reason: 'budget-deleted', budgetId },
   };
 }
 

@@ -370,6 +370,17 @@ export class UserRepository extends BaseRepository<User> {
     await this.purgeStagedContributionFacts(userId);
 
     await this.executeInTransaction(async () => {
+      // Budgets that die with the user take their notifications with them
+      // (migration 155's trigger, reached through the last-owner cascade), so
+      // who held one is read first, inside the same transaction. Built here
+      // so it shares this transaction's client and event queue.
+      const budgetRepo = this.createBudgetRepositoryForEvents();
+      const notificationRecipients =
+        await budgetRepo.findNotificationRecipientsForBudgetDeletion(
+          userId,
+          affectedBudgets.filter((b) => b.willBeDeleted).map((b) => b.budgetId),
+        );
+
       // row-security-ignore: Called after route-level authorization validates user owns account
       await this.sqlClient`
         SELECT fn_delete_user(
@@ -384,6 +395,9 @@ export class UserRepository extends BaseRepository<User> {
       // an aborted delete never loses them and a committed one always has a
       // durable to-delete record the drain cron retries until Storage confirms.
       await enqueueStorageDeletions(this.sqlClient, receiptImagePaths);
+
+      // Last, so a failed deletion queues nothing (flushed after commit).
+      await budgetRepo.publishNotificationInvalidations(notificationRecipients);
     });
 
     // Post-commit best-effort immediate attempt (the drain cron is the

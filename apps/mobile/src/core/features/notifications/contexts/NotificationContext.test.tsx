@@ -543,3 +543,181 @@ describe('markAllAsRead keeps the app-update row unread (D-008)', () => {
     expect(notificationApi.markAsRead).toHaveBeenCalledWith(['n-left']);
   });
 });
+
+/**
+ * Bug batch R010: deleting a budget deletes every notification about it on the
+ * server and sends each affected user a `notification` event with operation
+ * `deleted` (reason `budget-deleted`). The client has no row to apply, so it
+ * refetches: the removed rows disappear without a reload, no toast fires, and
+ * the badge follows the refetched unread count. Budget events never touch the
+ * list (revoking access also sends one).
+ */
+describe('a budget deletion refreshes the notification list (R010)', () => {
+  const BUDGET_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  const ListProbe: React.FC = () => {
+    const { notifications, unreadCount } = useNotifications();
+    return (
+      <div>
+        <div data-testid="ids">
+          {(notifications ?? []).map((n) => n.id).join(',')}
+        </div>
+        <div data-testid="unread">{unreadCount}</div>
+      </div>
+    );
+  };
+
+  const row = (id: string, type: string, data: Record<string, unknown>) => ({
+    id,
+    type,
+    data,
+    readAt: null,
+    actionedAt: null,
+    responseAction: null,
+    createdAt: '2026-09-25T12:00:00.000Z',
+  });
+
+  const inviteForA = row('n-invite-a', 'budget_invite', {
+    budgetId: BUDGET_A,
+    budgetName: 'Road Trip',
+  });
+  const system = row('n-system', 'system', { title: 'Hi', message: 'There' });
+
+  function fireNotificationEvent(event: unknown) {
+    const handlers = sseHandlers['notification'] || [];
+    return Promise.all(handlers.map((h) => h(event)));
+  }
+
+  const budgetDeleted = {
+    eventType: 'notification',
+    operation: 'deleted',
+    data: { reason: 'budget-deleted', budgetId: BUDGET_A },
+  };
+
+  async function renderAndSettle() {
+    const result = render(
+      <NotificationProvider>
+        <ListProbe />
+      </NotificationProvider>,
+    );
+    await act(async () => {
+      await flush();
+    });
+    return result;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearSseHandlers();
+    mockGetNotifications.mockResolvedValue({
+      notifications: [inviteForA, system],
+      unreadCount: 2,
+    });
+    mockGetPrefs.mockResolvedValue({
+      pushEnabled: false,
+      types: {},
+      digestFrequency: 'daily',
+      digestWeekday: 1,
+      includePastDue: false,
+      deliveryHour: 9,
+    });
+  });
+
+  it('refetches exactly once and shows the server list: no local row, no toast', async () => {
+    const { getByTestId } = await renderAndSettle();
+    expect(getByTestId('ids').textContent).toBe('n-invite-a,n-system');
+    expect(mockGetNotifications).toHaveBeenCalledTimes(1);
+
+    mockGetNotifications.mockResolvedValue({
+      notifications: [system],
+      unreadCount: 1,
+    });
+    await act(async () => {
+      await fireNotificationEvent(budgetDeleted);
+      await flush();
+    });
+
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+    expect(getByTestId('ids').textContent).toBe('n-system');
+    expect(getByTestId('unread').textContent).toBe('1');
+    expect(mockPresent).not.toHaveBeenCalled();
+  });
+
+  it('ignores a deleted event with a reason this build does not know', async () => {
+    const { getByTestId } = await renderAndSettle();
+
+    await act(async () => {
+      await fireNotificationEvent({
+        ...budgetDeleted,
+        data: { reason: 'something-new', budgetId: BUDGET_A },
+      });
+      await flush();
+    });
+
+    expect(mockGetNotifications).toHaveBeenCalledTimes(1);
+    expect(getByTestId('ids').textContent).toBe('n-invite-a,n-system');
+    expect(getByTestId('unread').textContent).toBe('2');
+    expect(mockPresent).not.toHaveBeenCalled();
+  });
+
+  it('never listens to budget events, so a budget deleted or revoked event leaves the list alone', async () => {
+    const { getByTestId } = await renderAndSettle();
+
+    const channels = mockSseSubscribe.mock.calls.map((call) => call[0]);
+    expect(channels).not.toContain('budget');
+    expect(channels).not.toContain('budget.deleted');
+    expect(channels).not.toContain('composite');
+
+    await act(async () => {
+      await Promise.all(
+        ['budget', 'budget.deleted', 'composite'].flatMap((channel) =>
+          (sseHandlers[channel] || []).map((h) =>
+            h({
+              eventType: 'budget',
+              operation: 'deleted',
+              entityId: BUDGET_A,
+            }),
+          ),
+        ),
+      );
+      await flush();
+    });
+
+    expect(mockGetNotifications).toHaveBeenCalledTimes(1);
+    expect(getByTestId('ids').textContent).toBe('n-invite-a,n-system');
+  });
+
+  it('does not settle for a fetch that was already in flight when the budget was deleted', async () => {
+    // The mount fetch is still running when the event arrives, so it may have
+    // read the list before the server removed the rows.
+    let resolveStale: (value: unknown) => void = () => {};
+    mockGetNotifications.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveStale = resolve)),
+    );
+    const { getByTestId } = render(
+      <NotificationProvider>
+        <ListProbe />
+      </NotificationProvider>,
+    );
+    expect(mockGetNotifications).toHaveBeenCalledTimes(1);
+
+    mockGetNotifications.mockResolvedValue({
+      notifications: [system],
+      unreadCount: 1,
+    });
+    let handled: Promise<unknown> = Promise.resolve();
+    act(() => {
+      handled = fireNotificationEvent(budgetDeleted);
+    });
+
+    await act(async () => {
+      resolveStale({ notifications: [inviteForA, system], unreadCount: 2 });
+      await handled;
+      await flush();
+    });
+
+    expect(mockGetNotifications).toHaveBeenCalledTimes(2);
+    expect(getByTestId('ids').textContent).toBe('n-system');
+    expect(getByTestId('unread').textContent).toBe('1');
+  });
+});
