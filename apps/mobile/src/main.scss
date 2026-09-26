@@ -217,12 +217,17 @@ ion-header {
     -webkit-box-shadow: none !important;
   }
 
-  // Safe area handling for PWA standalone mode (notch/status bar)
-  // Apply to the first toolbar/eb-toolbar inside ion-header to push content below the notch.
-  // We target the child elements because ion-header is a shadow DOM component
-  // and direct padding may not work as expected.
-  > .eb-toolbar:first-child,
-  > ion-toolbar:first-child {
+  // Safe area handling for PWA standalone mode (notch/status bar).
+  // The inset belongs to exactly ONE element: the app header's own toolbar
+  // (AppHeader), which is always the topmost header on screen. Receipts,
+  // Shopping Lists, Recipes and their detail pages render a second,
+  // page-level ion-header BELOW the app header; an unscoped
+  // "first toolbar of every ion-header" rule padded those too, leaving an
+  // empty band the height of the status bar between the two headers on an
+  // installed iPhone app (R011). The padding goes on the child toolbar
+  // because ion-header itself is a shadow DOM host. Guarded by
+  // main.safe-area.test.ts and e2e header-safe-area.spec.ts.
+  &.app-header > .eb-toolbar:first-child {
     padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
   }
 }

@@ -18,7 +18,7 @@
 
 import { describe, it, expect } from 'bun:test';
 // @ts-expect-error - plain .mjs so the Vitest worker imports it untransformed
-import { applyStartOffsetRepair } from './v8-coverage-startoffset-fix.mjs';
+import { applyStartOffsetRepair } from './v8-coverage-startoffset-repair.mjs';
 
 const MODULE = 'file:///repo/src/Page.tsx';
 const WRAPPER = 209; // Vitest's module prologue, the truthful offset
