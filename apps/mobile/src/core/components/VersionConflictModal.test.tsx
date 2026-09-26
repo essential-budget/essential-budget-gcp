@@ -68,17 +68,17 @@ describe('VersionConflictModal', () => {
     expect(screen.queryByTestId('modal')).toBeNull();
   });
 
-  it('shows default entity type "record"', () => {
+  it('shows default entity type "record" in a neutral heading', () => {
     render(<VersionConflictModal {...defaultProps} />);
-    expect(screen.getByText(/Someone else edited this record/)).toBeTruthy();
+    expect(screen.getByText('This record has changed')).toBeTruthy();
   });
 
   it('shows custom entity type', () => {
     render(<VersionConflictModal {...defaultProps} entityType="item" />);
-    expect(screen.getByText(/Someone else edited this item/)).toBeTruthy();
+    expect(screen.getByText('This item has changed')).toBeTruthy();
   });
 
-  it('shows entity name when provided', () => {
+  it('names the entity in the heading when provided', () => {
     render(
       <VersionConflictModal
         {...defaultProps}
@@ -86,7 +86,64 @@ describe('VersionConflictModal', () => {
         entityName="Coffee"
       />,
     );
-    expect(screen.getByText(/The item "Coffee" was modified/)).toBeTruthy();
+    expect(screen.getByText('"Coffee" has changed')).toBeTruthy();
+  });
+
+  describe('who changed it (R005c)', () => {
+    const attribution = () =>
+      screen.getByTestId('version-conflict-attribution').textContent;
+
+    it('self: the user changed it in another tab or device', () => {
+      render(
+        <VersionConflictModal
+          {...defaultProps}
+          entityType="account"
+          modifiedBy={{ kind: 'self' }}
+        />,
+      );
+      expect(attribution()).toBe(
+        'You changed this account in another tab or device since you opened it.',
+      );
+    });
+
+    it('member: names the member by the label the server sent', () => {
+      render(
+        <VersionConflictModal
+          {...defaultProps}
+          entityType="account"
+          modifiedBy={{ kind: 'member', label: 'sam' }}
+        />,
+      );
+      expect(attribution()).toBe(
+        'sam changed this account since you opened it.',
+      );
+    });
+
+    it('unknown: neutral copy', () => {
+      render(
+        <VersionConflictModal
+          {...defaultProps}
+          entityType="account"
+          modifiedBy={{ kind: 'unknown' }}
+        />,
+      );
+      expect(attribution()).toBe('This account changed since you opened it.');
+    });
+
+    it('absent: neutral copy that never guesses "another user"', () => {
+      const { container } = render(
+        <VersionConflictModal
+          {...defaultProps}
+          entityType="item"
+          entityName="Coffee"
+        />,
+      );
+      expect(attribution()).toBe('This item changed since you opened it.');
+      const text = container.textContent ?? '';
+      expect(text).not.toMatch(/another user/i);
+      expect(text).not.toMatch(/someone else/i);
+      expect(text).not.toMatch(/other user/i);
+    });
   });
 
   describe('"Use Server Version" button', () => {

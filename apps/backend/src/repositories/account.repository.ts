@@ -7,6 +7,7 @@ import type { BalanceChangeSource } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 import { FlowRepository } from './flow.repository';
 import { VersionConflictError } from '../errors/version-conflict.error';
+import type { ConflictModifiedBy } from '@my-eb-app/shared/schemas';
 import { OwnerRequiredForLinkedAccountError } from '../errors/account.errors';
 
 // Account type mapping: Database uses integers (1=checking, 2=savings)
@@ -225,6 +226,27 @@ export class AccountRepository extends BaseRepository<Account> {
       }
     }
 
+    // One transaction for the actor setting and every balance UPDATE: the
+    // setting is transaction-local, and the accounts move together. Callers
+    // already pass their transaction, in which case this runs inside it.
+    return this.executeInTransaction(async () => {
+      await this.setTransactionActor(pgUserId);
+      return this.applyAccountDeltas(pgUserId, budgetId, accountDeltas);
+    });
+  }
+
+  /**
+   * The balance UPDATEs for `applyTransactionBalanceImpact`, one per account
+   * with a non-zero delta. Runs inside that method's transaction.
+   */
+  private async applyAccountDeltas(
+    pgUserId: string,
+    budgetId: string,
+    accountDeltas: Map<string, number>,
+  ): Promise<{
+    affectedAccountIds: string[];
+    balanceChanges: AccountBalanceChange[];
+  }> {
     const affectedAccountIds: string[] = [];
     const balanceChanges: AccountBalanceChange[] = [];
     for (const [accountId, delta] of accountDeltas) {
@@ -471,8 +493,14 @@ export class AccountRepository extends BaseRepository<Account> {
       return await this.executeInTransaction(async () => {
         // First, check current version if optimistic locking is requested
         if (expectedVersion !== undefined) {
-          const [current] = await this.sqlClient<Array<{ version: number }>>`
-            SELECT a.version FROM accounts a
+          const [current] = await this.sqlClient<
+            Array<{
+              version: number;
+              budget_id: string;
+              last_modified_by: string | null;
+            }>
+          >`
+            SELECT a.version, a.budget_id, a.last_modified_by FROM accounts a
             INNER JOIN budget_access ba ON ba.budget_id = a.budget_id
             WHERE a.id = ${accountId}
               AND ba.shared_with_user_id = ${pgUserId}::uuid
@@ -485,13 +513,25 @@ export class AccountRepository extends BaseRepository<Account> {
           }
           if (current.version !== expectedVersion) {
             const currentAccount = await this.findById(pgUserId, accountId);
+            // Read while the row is still locked, so the name matches the
+            // version reported alongside it.
+            const modifiedBy = await this.describeLastModifier(
+              pgUserId,
+              current.budget_id,
+              current.last_modified_by,
+            );
             throw new VersionConflictError(
-              'Account was modified by another user. Please refresh and try again.',
+              'This account changed since you opened it. Please refresh and try again.',
               current.version,
               currentAccount,
+              modifiedBy,
             );
           }
         }
+
+        // Record this user as the account's last writer (migration 154's
+        // trigger reads it; transaction-local, see setTransactionActor).
+        await this.setTransactionActor(pgUserId);
 
         // Defense-in-depth: Atomic update with RLS check embedded in WHERE clause
         // Verifies user has edit/owner permission before updating
@@ -567,6 +607,41 @@ export class AccountRepository extends BaseRepository<Account> {
         `An account named "${updates.nm}" already exists in this budget`,
       );
     }
+  }
+
+  /**
+   * Who made an account's newer change, for the 409 a stale save gets
+   * (bug batch R005c, locked decision L1):
+   *
+   * - no recorded writer (a system or bank write, or a row unchanged since
+   *   migration 154) is `unknown`;
+   * - the caller is `self` (another tab or device);
+   * - a current accepted member is `member` with the same label the budget's
+   *   assignable-member roster already shows editors and owners (username,
+   *   else email). The roster query IS the visibility rule, so it is reused,
+   *   not restated: its caller-edit gate is embedded in the same SQL, and it
+   *   runs on this transaction's connection;
+   * - anyone else (they left the budget, or the user was deleted) is `unknown`.
+   *
+   * Never returns an id.
+   */
+  private async describeLastModifier(
+    pgUserId: string,
+    budgetId: string,
+    lastModifiedBy: string | null,
+  ): Promise<ConflictModifiedBy> {
+    if (!lastModifiedBy) return { kind: 'unknown' };
+    if (lastModifiedBy === pgUserId) return { kind: 'self' };
+    // Loaded lazily: budget.repository imports (via receipt.repository) this
+    // file, so a static import is a module cycle. Only a conflict gets here.
+    const { createBudgetRepository } = await import('./budget.repository');
+    const roster = await createBudgetRepository({
+      transactionClient: this.transactionClient,
+    }).getAssignableMembers(budgetId, pgUserId);
+    const member = roster.find((m) => m.pgUserId === lastModifiedBy);
+    return member?.label
+      ? { kind: 'member', label: member.label }
+      : { kind: 'unknown' };
   }
 
   /**

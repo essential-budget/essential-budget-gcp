@@ -101,6 +101,46 @@ describe('createErrorHandler', () => {
     });
   });
 
+  it('adds modifiedBy to the 409 body only when the error carries one', async () => {
+    const app = buildApp(() => {
+      throw new VersionConflictError(
+        'Stale write',
+        4,
+        { nm: 'current' },
+        {
+          kind: 'member',
+          label: 'sam',
+        },
+      );
+    });
+
+    const res = await app.request('/boom');
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'Stale write',
+      code: 'VERSION_CONFLICT',
+      currentVersion: 4,
+      currentData: { nm: 'current' },
+      modifiedBy: { kind: 'member', label: 'sam' },
+    });
+  });
+
+  // toEqual treats an undefined property as absent, so the key itself is
+  // checked: every other entity's 409 body must stay exactly as it was.
+  it('omits the modifiedBy key when the error has none', async () => {
+    const app = buildApp(() => {
+      throw new VersionConflictError('Stale write', 7, { nm: 'current' });
+    });
+
+    const body = (await (await app.request('/boom')).json()) as Record<
+      string,
+      unknown
+    >;
+
+    expect('modifiedBy' in body).toBe(false);
+  });
+
   it('is the logged catch-all 500 for anything else, hiding the message outside development', async () => {
     process.env.NODE_ENV = 'production';
     const logged: unknown[] = [];

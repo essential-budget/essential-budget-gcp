@@ -153,9 +153,71 @@ describe('ApiClient', () => {
       } catch (error) {
         expect(error).toBeInstanceOf(VersionConflictError);
         expect((error as VersionConflictError).message).toBe(
-          'This record was modified by another user',
+          'This record changed since you opened it',
         );
       }
+    });
+
+    /** A 409 VERSION_CONFLICT body with `extra` merged in. */
+    function mockConflict(extra: Record<string, unknown>) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 409,
+        text: async () =>
+          JSON.stringify({
+            code: 'VERSION_CONFLICT',
+            error: 'This account changed since you opened it.',
+            currentVersion: 6,
+            currentData: { id: 'a1', ver: 6 },
+            ...extra,
+          }),
+      } as Response);
+    }
+
+    async function conflictFrom(): Promise<VersionConflictError> {
+      const error = await client
+        .request('PUT', '/api/accounts/a1', { bal: 100 })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(VersionConflictError);
+      return error as VersionConflictError;
+    }
+
+    it('carries a valid modifiedBy from the 409 body (R005c)', async () => {
+      mockConflict({ modifiedBy: { kind: 'member', label: 'sam' } });
+
+      expect((await conflictFrom()).modifiedBy).toEqual({
+        kind: 'member',
+        label: 'sam',
+      });
+    });
+
+    it('strips anything but the shared shape, so no user id reaches the UI', async () => {
+      mockConflict({
+        modifiedBy: {
+          kind: 'member',
+          label: 'sam',
+          pgUserId: '11111111-1111-4111-8111-111111111111',
+        },
+      });
+
+      expect((await conflictFrom()).modifiedBy).toEqual({
+        kind: 'member',
+        label: 'sam',
+      });
+    });
+
+    it('drops a malformed modifiedBy but still reports the conflict', async () => {
+      mockConflict({ modifiedBy: { kind: 'admin' } });
+
+      const error = await conflictFrom();
+      expect(error.modifiedBy).toBeUndefined();
+      expect(error.currentVersion).toBe(6);
+    });
+
+    it('has no modifiedBy when the body has none (every non-account 409)', async () => {
+      mockConflict({});
+
+      expect((await conflictFrom()).modifiedBy).toBeUndefined();
     });
   });
 

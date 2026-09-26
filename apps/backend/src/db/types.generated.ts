@@ -30,6 +30,8 @@ export interface Accounts {
   type: number;
   version: number;
   plaid_account_id: string | null;
+  /** pgUserId of the user whose transaction last changed this row (from app.actor_user_id); NULL for system/bank writes or rows unchanged since migration 154. No FK: resolved by join, never exposed as an id. */
+  last_modified_by: string | null;
 }
 export interface AccountsInput {
   id?: string;
@@ -45,10 +47,12 @@ export interface AccountsInput {
   type?: number;
   version?: number;
   plaid_account_id?: string | null;
+  /** pgUserId of the user whose transaction last changed this row (from app.actor_user_id); NULL for system/bank writes or rows unchanged since migration 154. No FK: resolved by join, never exposed as an id. */
+  last_modified_by?: string | null;
 }
 const accounts = {
   tableName: 'accounts',
-  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type', 'version', 'plaid_account_id'],
+  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type', 'version', 'plaid_account_id', 'last_modified_by'],
   requiredForInsert: ['budget_id', 'name'],
   primaryKey: 'id',
   foreignKeys: {

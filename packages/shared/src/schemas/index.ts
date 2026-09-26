@@ -18,6 +18,9 @@ export * from './frontend-error.schema';
 // Support tickets, the user side (staff shapes: @my-eb-app/admin-shared)
 export * from './support';
 
+// Who last changed an entity, as a version-conflict (409) response names them
+export * from './version-conflict.schema';
+
 // Database user schema (normalized database version - different from frontend User type)
 export const dbUserSchema = z.object({
   id: z.uuid(),

@@ -108,11 +108,15 @@ vi.mock('@/core/components/VersionConflictModal', () => ({
     serverVersion,
     entityType,
     entityName,
+    modifiedBy,
   }: any) =>
     isOpen ? (
       <div data-testid="version-conflict">
         <span data-testid="vc-entity">{entityType}</span>
         <span data-testid="vc-name">{entityName}</span>
+        <span data-testid="vc-modified-by">
+          {modifiedBy === undefined ? 'none' : JSON.stringify(modifiedBy)}
+        </span>
         <span data-testid="vc-version">{serverVersion}</span>
         <button data-testid="vc-retry" onClick={() => onRetry(serverVersion)}>
           retry
@@ -274,7 +278,7 @@ describe('AccountEditModal - concurrent edits', () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async (_account: Account) => {
       throw new VersionConflictError(
-        'Account was modified by another user. Please refresh and try again.',
+        'This account changed since you opened it. Please refresh and try again.',
         9,
         makeAccount({ nm: 'Everyday Checking', ver: 9 } as Partial<Account>),
       );
@@ -290,12 +294,48 @@ describe('AccountEditModal - concurrent edits', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('hands the server-named modifier to the conflict dialog (R005c)', async () => {
+    const onSave = vi.fn(async (_account: Account) => {
+      throw new VersionConflictError(
+        'This account changed since you opened it. Please refresh and try again.',
+        9,
+        makeAccount({ ver: 9 } as Partial<Account>),
+        { kind: 'member', label: 'sam' },
+      );
+    });
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+
+    expect(await screen.findByTestId('vc-modified-by')).toHaveTextContent(
+      JSON.stringify({ kind: 'member', label: 'sam' }),
+    );
+  });
+
+  it('passes no modifier when the error carries none or a malformed one', async () => {
+    const onSave = vi.fn(async (_account: Account) => {
+      throw new VersionConflictError(
+        'This account changed since you opened it. Please refresh and try again.',
+        9,
+        makeAccount({ ver: 9 } as Partial<Account>),
+        { kind: 'admin', pgUserId: 'u-1' },
+      );
+    });
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+
+    expect(await screen.findByTestId('vc-modified-by')).toHaveTextContent(
+      'none',
+    );
+  });
+
   it('retries against the server version and closes on success', async () => {
     const onSave = vi
       .fn()
       .mockRejectedValueOnce(
         new VersionConflictError(
-          'Account was modified by another user. Please refresh and try again.',
+          'This account changed since you opened it. Please refresh and try again.',
           9,
           makeAccount({ ver: 9 } as Partial<Account>),
         ),
@@ -321,7 +361,7 @@ describe('AccountEditModal - concurrent edits', () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async (_account: Account) => {
       throw new VersionConflictError(
-        'Account was modified by another user. Please refresh and try again.',
+        'This account changed since you opened it. Please refresh and try again.',
         9,
         makeAccount({ ver: 9 } as Partial<Account>),
       );
@@ -352,7 +392,7 @@ describe('AccountEditModal - concurrent edits', () => {
       .fn()
       .mockRejectedValueOnce(
         new VersionConflictError(
-          'Account was modified by another user. Please refresh and try again.',
+          'This account changed since you opened it. Please refresh and try again.',
           9,
           makeAccount({ ver: 9 } as Partial<Account>),
         ),

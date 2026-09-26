@@ -5,6 +5,7 @@ import {
   refreshOutline,
   checkmarkOutline,
 } from 'ionicons/icons';
+import type { ConflictModifiedBy } from '@my-eb-app/shared/schemas';
 import StandardModalLayout from './StandardModalLayout';
 import './VersionConflictModal.scss';
 
@@ -36,6 +37,11 @@ export interface VersionConflictModalProps<T = unknown> {
   entityType?: string;
   /** Entity name for display (optional) */
   entityName?: string;
+  /**
+   * Who made the newer change, when the server said (account conflicts, read
+   * from the error with `parseConflictModifiedBy`). Absent reads as neutral.
+   */
+  modifiedBy?: ConflictModifiedBy;
   /** Whether a retry is in progress */
   isRetrying?: boolean;
   /**
@@ -48,8 +54,10 @@ export interface VersionConflictModalProps<T = unknown> {
 /**
  * Modal displayed when a version conflict occurs during an update.
  *
- * This happens when another user (or browser tab) modified the same record
- * between when the current user loaded it and when they tried to save.
+ * This happens when the record changed between when the current user loaded it
+ * and when they tried to save: in another tab or device, by another member, or
+ * by a system write. The copy is neutral unless `modifiedBy` says who; it never
+ * guesses "another user" (bug batch R005c).
  *
  * The user can choose to:
  * 1. "Use Server Version" - Accept the server's current state and discard their changes
@@ -78,6 +86,7 @@ export function VersionConflictModal<T = unknown>({
   onUseServerVersion,
   entityType = 'record',
   entityName,
+  modifiedBy,
   isRetrying = false,
   renderServerDataPreview,
 }: VersionConflictModalProps<T>) {
@@ -110,24 +119,19 @@ export function VersionConflictModal<T = unknown>({
             />
             <IonText>
               <h2 className="version-conflict-modal__title">
-                Someone else edited this {entityType}
+                {entityName
+                  ? `"${entityName}" has changed`
+                  : `This ${entityType} has changed`}
               </h2>
             </IonText>
           </div>
 
           <IonText color="medium">
-            <p className="version-conflict-modal__description">
-              {entityName ? (
-                <>
-                  The {entityType} "{entityName}" was modified by another user
-                  (or in another tab) since you opened it.
-                </>
-              ) : (
-                <>
-                  This {entityType} was modified by another user (or in another
-                  tab) since you opened it.
-                </>
-              )}
+            <p
+              className="version-conflict-modal__description"
+              data-testid="version-conflict-attribution"
+            >
+              {describeChange(entityType, modifiedBy)}
             </p>
             <p className="version-conflict-modal__description">
               Your changes could not be saved because they would overwrite the
@@ -178,13 +182,31 @@ export function VersionConflictModal<T = unknown>({
               keep the current server state.
               <br />
               <strong>Retry My Changes</strong> will attempt to save your
-              changes again, which may overwrite the other user's changes.
+              changes again, which may overwrite the newer changes.
             </p>
           </IonText>
         </div>
       </IonContent>
     </StandardModalLayout>
   );
+}
+
+/**
+ * The sentence saying who changed the record. Only `modifiedBy` may name
+ * anyone; without it the copy stays neutral.
+ */
+function describeChange(
+  entityType: string,
+  modifiedBy: ConflictModifiedBy | undefined,
+): string {
+  switch (modifiedBy?.kind) {
+    case 'self':
+      return `You changed this ${entityType} in another tab or device since you opened it.`;
+    case 'member':
+      return `${modifiedBy.label} changed this ${entityType} since you opened it.`;
+    default:
+      return `This ${entityType} changed since you opened it.`;
+  }
 }
 
 export default VersionConflictModal;

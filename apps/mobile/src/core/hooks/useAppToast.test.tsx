@@ -348,3 +348,23 @@ describe('error log capture in present()', () => {
     expect(mockPresentIonToast).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('presentVersionConflict copy (R005c)', () => {
+  it('is neutral: it says the record changed and never guesses who', () => {
+    const { result } = renderHook(() => useAppToast());
+
+    result.current.presentVersionConflict('account');
+    expect(lastIonicOptions().message).toBe(
+      'This account changed since you opened it. Your changes were not saved.',
+    );
+    expect(lastIonicOptions().color).toBe('warning');
+
+    result.current.presentVersionConflict();
+    expect(lastIonicOptions().message).toBe(
+      'This record changed since you opened it. Your changes were not saved.',
+    );
+    for (const [options] of mockPresentIonToast.mock.calls) {
+      expect(String(options.message)).not.toMatch(/someone else|another user/i);
+    }
+  });
+});

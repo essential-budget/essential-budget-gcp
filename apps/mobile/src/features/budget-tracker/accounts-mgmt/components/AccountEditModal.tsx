@@ -14,6 +14,10 @@ import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { isVersionConflictError } from '@eb-app/sse-client';
 import { VersionConflictModal } from '@/core/components/VersionConflictModal';
 import { conflictVersion } from '@/features/budget-tracker/utils/conflictVersion';
+import {
+  parseConflictModifiedBy,
+  type ConflictModifiedBy,
+} from '@my-eb-app/shared/schemas';
 import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconPicker from '@/core/components/IconPicker';
@@ -141,6 +145,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const [versionConflict, setVersionConflict] = useState<{
     version: number;
     data: Account;
+    modifiedBy?: ConflictModifiedBy;
   } | null>(null);
 
   // Refs
@@ -216,6 +221,8 @@ const AccountForm: React.FC<AccountFormProps> = ({
     setVersionConflict({
       version: error.currentVersion,
       data: error.currentData as Account,
+      // Who made the newer change, so the dialog can say (R005c).
+      modifiedBy: parseConflictModifiedBy(error.modifiedBy),
     });
     return true;
   };
@@ -488,6 +495,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
           serverVersion={versionConflict.version}
           entityType="account"
           entityName={formData.nm}
+          modifiedBy={versionConflict.modifiedBy}
           isRetrying={isSaving}
           onRetry={(serverVersion) => void handleConflictRetry(serverVersion)}
           onUseServerVersion={handleConflictUseServer}

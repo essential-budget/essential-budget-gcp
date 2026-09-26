@@ -408,7 +408,8 @@ export function useAppToast() {
 
   /**
    * Present a version conflict warning toast.
-   * Used when another user modified a record between load and save.
+   * Used when a record changed between load and save (another tab or device,
+   * another member, or a system write). Neutral: it never guesses who.
    *
    * @param entityType - Optional entity type for context (e.g., "item", "budget")
    *
@@ -423,8 +424,8 @@ export function useAppToast() {
   const presentVersionConflict = useCallback(
     (entityType?: string) => {
       const message = entityType
-        ? `Someone else edited this ${entityType}. Your changes were not saved.`
-        : 'Someone else edited this record. Your changes were not saved.';
+        ? `This ${entityType} changed since you opened it. Your changes were not saved.`
+        : 'This record changed since you opened it. Your changes were not saved.';
 
       return present({
         message,

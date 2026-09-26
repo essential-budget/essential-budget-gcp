@@ -549,6 +549,31 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
+   * Name the user this transaction writes for, so row triggers can record who
+   * made a change (today: `accounts.last_modified_by`, migration 154, read back
+   * when an account save hits a version conflict).
+   *
+   * The setting is TRANSACTION-local (`set_config(..., true)`): it ends with the
+   * transaction, so a pooled connection can never carry one user's id into a
+   * later system write. That is also why this refuses to run outside a
+   * transaction: on the shared pool the setting would land on whichever
+   * connection ran it and be gone before the UPDATE, silently attributing
+   * nothing. Call it inside `executeInTransaction` before the UPDATE.
+   *
+   * @param pgUserId - PostgreSQL user ID of the acting user (never a Firebase UID)
+   */
+  protected async setTransactionActor(pgUserId: string): Promise<void> {
+    if (!this.transactionClient) {
+      throw new Error(
+        'setTransactionActor must run inside a transaction: the actor setting is transaction-local.',
+      );
+    }
+    await this.transactionClient`
+      SELECT set_config('app.actor_user_id', ${pgUserId}, true)
+    `;
+  }
+
+  /**
    * Create a new instance of this repository with a transaction client
    * This allows all repository methods to use the same transaction
    */
