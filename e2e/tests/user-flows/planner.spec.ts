@@ -148,11 +148,18 @@ test.describe('Planner - Flow Events', () => {
 
     // Look for the planner toolbar which contains the date-range control.
     // The toolbar is an EBToolbar (no ion-toolbar); the forecast-period
-    // button (e.g. "1Y") is its date-range affordance.
+    // button (it shows "1 Y" and is named "Select forecast period,
+    // currently 1 Year") is its date-range affordance.
     const forecastButton = authedPage.getByRole('button', {
       name: 'Select forecast period',
     });
     await expect(forecastButton).toBeVisible({ timeout: 10000 });
+    // R006: the button shows the compact "1 Y" (a fresh browser has the
+    // default period) and names the full period for assistive technology.
+    await expect(forecastButton).toHaveText('1 Y');
+    await expect(forecastButton).toHaveAccessibleName(
+      'Select forecast period, currently 1 Year',
+    );
   });
 });
 
