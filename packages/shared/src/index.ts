@@ -82,11 +82,14 @@ export {
 export {
   BudgetAnalysisResponseSchema,
   BudgetAnalysisAIResponseSchema,
+  AnalysisFirstOccurrenceSchema,
+  MAX_FIRST_OCCURRENCES,
   type BudgetAnalysisResponse,
   type AnalysisNewFlow,
   type AnalysisUpdate,
   type AnalysisRemoval,
   type AnalysisFrequency,
+  type AnalysisFirstOccurrence,
 } from './schemas/budget-analysis.schema';
 
 export {

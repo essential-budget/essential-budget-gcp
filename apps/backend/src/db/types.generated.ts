@@ -9309,6 +9309,12 @@ export interface PlaidSyncedTransactions {
   hash: string;
   synced_at: Date;
   stream_id: string | null;
+  merchant_name: string | null;
+  counterparties: Json | null;
+  payment_payee: string | null;
+  payment_payer: string | null;
+  category_primary: string | null;
+  identity_captured: boolean;
 }
 export interface PlaidSyncedTransactionsInput {
   id?: string;
@@ -9320,10 +9326,16 @@ export interface PlaidSyncedTransactionsInput {
   hash: string;
   synced_at?: Date;
   stream_id?: string | null;
+  merchant_name?: string | null;
+  counterparties?: Json | null;
+  payment_payee?: string | null;
+  payment_payer?: string | null;
+  category_primary?: string | null;
+  identity_captured?: boolean;
 }
 const plaid_synced_transactions = {
   tableName: 'plaid_synced_transactions',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
+  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id', 'merchant_name', 'counterparties', 'payment_payee', 'payment_payer', 'category_primary', 'identity_captured'],
   requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
   primaryKey: 'id',
   foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },

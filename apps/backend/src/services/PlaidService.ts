@@ -20,8 +20,10 @@ import {
   CountryCode,
   DepositoryAccountSubtype,
   type PlaidError,
+  type Transaction,
 } from 'plaid';
 import type { PlaidRateLimiter } from './PlaidRateLimiter';
+import type { PlaidCounterparty } from './TransactionNormalizer';
 
 // ============================================
 // Error Classes
@@ -98,6 +100,46 @@ export interface PlaidTransactionInfo {
   personalFinanceCategory?: {
     primary: string;
     detailed: string;
+  };
+  /** Plaid counterparties, reduced to {name, type} (migration 156). */
+  counterparties: PlaidCounterparty[];
+  /** payment_meta.payee: who an outgoing payment went to. */
+  paymentPayee: string | null;
+  /** payment_meta.payer: who an incoming payment came from. */
+  paymentPayer: string | null;
+}
+
+/**
+ * Map one Plaid SDK transaction to our shape. ONE mapper for both `added` and
+ * `modified`, so an identity field cannot be captured on one and dropped on
+ * the other. Counterparties keep only `name` and `type`: logos, websites and
+ * entity ids are not needed to tell who a payment was with, so they are not
+ * stored.
+ */
+export function mapPlaidTransaction(tx: Transaction): PlaidTransactionInfo {
+  return {
+    transactionId: tx.transaction_id,
+    accountId: tx.account_id,
+    date: tx.date,
+    name: tx.name,
+    merchantName: tx.merchant_name || null,
+    amount: tx.amount, // Plaid uses positive = expense
+    isoCurrencyCode: tx.iso_currency_code || null,
+    pending: tx.pending,
+    personalFinanceCategory: tx.personal_finance_category
+      ? {
+          primary: tx.personal_finance_category.primary,
+          detailed: tx.personal_finance_category.detailed,
+        }
+      : undefined,
+    counterparties: (tx.counterparties ?? []).map((c) => ({
+      name: c.name,
+      type: c.type,
+    })),
+    // payment_meta is required in the SDK type but has been observed absent
+    // on sandbox rows, so it is read defensively.
+    paymentPayee: tx.payment_meta?.payee || null,
+    paymentPayer: tx.payment_meta?.payer || null,
   };
 }
 
@@ -515,45 +557,8 @@ export class PlaidService {
             cursor: nextCursor || undefined,
           });
 
-          // Map added transactions
-          for (const tx of response.data.added) {
-            allAdded.push({
-              transactionId: tx.transaction_id,
-              accountId: tx.account_id,
-              date: tx.date,
-              name: tx.name,
-              merchantName: tx.merchant_name || null,
-              amount: tx.amount, // Plaid uses positive = expense
-              isoCurrencyCode: tx.iso_currency_code || null,
-              pending: tx.pending,
-              personalFinanceCategory: tx.personal_finance_category
-                ? {
-                    primary: tx.personal_finance_category.primary,
-                    detailed: tx.personal_finance_category.detailed,
-                  }
-                : undefined,
-            });
-          }
-
-          // Map modified transactions
-          for (const tx of response.data.modified) {
-            allModified.push({
-              transactionId: tx.transaction_id,
-              accountId: tx.account_id,
-              date: tx.date,
-              name: tx.name,
-              merchantName: tx.merchant_name || null,
-              amount: tx.amount,
-              isoCurrencyCode: tx.iso_currency_code || null,
-              pending: tx.pending,
-              personalFinanceCategory: tx.personal_finance_category
-                ? {
-                    primary: tx.personal_finance_category.primary,
-                    detailed: tx.personal_finance_category.detailed,
-                  }
-                : undefined,
-            });
-          }
+          allAdded.push(...response.data.added.map(mapPlaidTransaction));
+          allModified.push(...response.data.modified.map(mapPlaidTransaction));
 
           // Map removed transactions
           for (const tx of response.data.removed) {

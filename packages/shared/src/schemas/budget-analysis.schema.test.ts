@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   BudgetAnalysisResponseSchema,
   BudgetAnalysisAIResponseSchema,
+  AnalysisFirstOccurrenceSchema,
+  MAX_FIRST_OCCURRENCES,
 } from './budget-analysis.schema';
 
 describe('BudgetAnalysisResponseSchema', () => {
@@ -396,6 +398,113 @@ describe('BudgetAnalysisAIResponseSchema', () => {
       expect(result.data.newFlows[0].bnk).toBe('PLANET FITNESS');
       expect(result.data.newFlows[0].pld).toBe('stream-123');
       expect(result.data.newFlows[0].rng).toBe(false);
+    }
+  });
+});
+
+describe('first occurrences (R004)', () => {
+  const candidate = {
+    txId: 'plaid-tx-abc123',
+    nm: 'John Smith',
+    bnk: 'JOHN SMITH',
+    act: 'Checking',
+    amt: 25000,
+    typ: 'E',
+    date: '2026-08-14',
+    reason: 'Seen once in the last 90 days',
+  };
+  const core = { newFlows: [], updates: [], removals: [], summary: '' };
+
+  it('parses a candidate that has no freq', () => {
+    const result = AnalysisFirstOccurrenceSchema.safeParse(candidate);
+    expect(result.success).toBe(true);
+  });
+
+  it('strips a supplied freq: frequency is unknown by design', () => {
+    const result = AnalysisFirstOccurrenceSchema.safeParse({
+      ...candidate,
+      freq: 'monthly',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect('freq' in result.data).toBe(false);
+      expect(result.data).toEqual(candidate);
+    }
+  });
+
+  it('rejects a zero, negative or fractional amount (absolute cents)', () => {
+    for (const amt of [0, -25000, 12.5]) {
+      expect(
+        AnalysisFirstOccurrenceSchema.safeParse({ ...candidate, amt }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('requires a YYYY-MM-DD date and an I/E type', () => {
+    for (const date of ['2026-8-14', '2026-08-14T12:00:00Z', '08/14/2026']) {
+      expect(
+        AnalysisFirstOccurrenceSchema.safeParse({ ...candidate, date }).success,
+      ).toBe(false);
+    }
+    expect(
+      AnalysisFirstOccurrenceSchema.safeParse({ ...candidate, typ: 'X' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('carries candidates and the truncation flag on the full response', () => {
+    const result = BudgetAnalysisResponseSchema.safeParse({
+      ...core,
+      firstOccurrences: [candidate],
+      firstOccurrencesTruncated: true,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.firstOccurrences).toEqual([candidate]);
+      expect(result.data.firstOccurrencesTruncated).toBe(true);
+    }
+  });
+
+  it('leaves both fields optional, so existing responses still parse', () => {
+    const result = BudgetAnalysisResponseSchema.safeParse(core);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.firstOccurrences).toBeUndefined();
+      expect(result.data.firstOccurrencesTruncated).toBeUndefined();
+    }
+  });
+
+  it(`caps the list at ${MAX_FIRST_OCCURRENCES}`, () => {
+    const many = Array.from({ length: MAX_FIRST_OCCURRENCES + 1 }, (_, i) => ({
+      ...candidate,
+      txId: `tx-${i}`,
+    }));
+    expect(
+      BudgetAnalysisResponseSchema.safeParse({
+        ...core,
+        firstOccurrences: many.slice(0, MAX_FIRST_OCCURRENCES),
+      }).success,
+    ).toBe(true);
+    expect(
+      BudgetAnalysisResponseSchema.safeParse({
+        ...core,
+        firstOccurrences: many,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('the AI schema strips an injected firstOccurrences and truncation flag', () => {
+    // A model's output is parsed with the AI schema, which is built on the
+    // core fields only: candidates can come from bank data, never a model.
+    const result = BudgetAnalysisAIResponseSchema.safeParse({
+      ...core,
+      firstOccurrences: [candidate],
+      firstOccurrencesTruncated: true,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect('firstOccurrences' in result.data).toBe(false);
+      expect('firstOccurrencesTruncated' in result.data).toBe(false);
     }
   });
 });

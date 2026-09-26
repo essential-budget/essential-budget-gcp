@@ -6,6 +6,8 @@
  * - New recurring charges to add
  * - Amount changes on existing flows
  * - Flows that may no longer be active
+ * - Charges seen only once, for the user to classify (deterministic Plaid
+ *   path only; see AnalysisFirstOccurrenceSchema)
  */
 
 import { z } from 'zod';
@@ -57,11 +59,55 @@ export const AnalysisRemovalSchema = z.object({
   reason: z.string().max(200),
 });
 
-export const BudgetAnalysisResponseSchema = z.object({
+/**
+ * The most first occurrences one response carries. Above it the list keeps
+ * the newest and sets `firstOccurrencesTruncated`.
+ */
+export const MAX_FIRST_OCCURRENCES = 100;
+
+/**
+ * A bank transaction seen exactly once in the analysis window (R004): a
+ * one-off, or the first charge of something that will recur. The analysis
+ * cannot tell which, so there is deliberately NO `freq` field: absent means
+ * unknown, and the user picks how often (if at all) before it becomes a flow.
+ * A `freq` sent anyway is stripped by the parse, never passed through.
+ */
+export const AnalysisFirstOccurrenceSchema = z.object({
+  txId: z.string().min(1).max(100), // Plaid transaction id (dedupe key)
+  nm: z.string().min(1).max(50), // Suggested flow name
+  // Match text: appears inside the stored bank description, so a flow saved
+  // with it as `bnk` is matched to this payment on the next analysis.
+  bnk: z.string().max(100).optional(),
+  act: z.string().min(1).max(50), // Account name
+  cat: z.string().min(1).max(50).optional(), // Category name
+  amt: z.number().int().positive(), // Cents, absolute; direction is `typ`
+  typ: z.enum(['I', 'E']),
+  date: z.iso.date(), // YYYY-MM-DD, the transaction date
+  reason: z.string().max(200),
+});
+
+/**
+ * The fields every analysis path can produce, the AI path included. The AI
+ * schema is built on this, NOT on the full response, so a model can never
+ * inject first occurrences: unknown keys are stripped by the parse.
+ */
+export const BudgetAnalysisCoreSchema = z.object({
   newFlows: z.array(AnalysisNewFlowSchema),
   updates: z.array(AnalysisUpdateSchema),
   removals: z.array(AnalysisRemovalSchema),
   summary: z.string().max(300),
+});
+
+export const BudgetAnalysisResponseSchema = BudgetAnalysisCoreSchema.extend({
+  // Deterministic Plaid path only; omitted by the file and AI paths and by
+  // hash-only and no-data envelopes.
+  firstOccurrences: z
+    .array(AnalysisFirstOccurrenceSchema)
+    .max(MAX_FIRST_OCCURRENCES)
+    .optional(),
+  // True when more than MAX_FIRST_OCCURRENCES qualified and the oldest were
+  // left out.
+  firstOccurrencesTruncated: z.boolean().optional(),
 });
 
 // Recursively strip `null` values from objects/arrays. LLMs (notably Gemini) often emit
@@ -83,7 +129,7 @@ function stripNulls(value: unknown): unknown {
 
 export const BudgetAnalysisAIResponseSchema = z.preprocess(
   stripNulls,
-  BudgetAnalysisResponseSchema,
+  BudgetAnalysisCoreSchema,
 );
 
 export type AnalysisFrequency = z.infer<typeof AnalysisFrequencySchema>;
@@ -93,6 +139,9 @@ export type AnalysisMergeCandidate = z.infer<
 export type AnalysisNewFlow = z.infer<typeof AnalysisNewFlowSchema>;
 export type AnalysisUpdate = z.infer<typeof AnalysisUpdateSchema>;
 export type AnalysisRemoval = z.infer<typeof AnalysisRemovalSchema>;
+export type AnalysisFirstOccurrence = z.infer<
+  typeof AnalysisFirstOccurrenceSchema
+>;
 export type BudgetAnalysisResponse = z.infer<
   typeof BudgetAnalysisResponseSchema
 >;

@@ -219,6 +219,121 @@ describe('PlaidService.syncTransactions — pagination-mutation retry', () => {
   });
 });
 
+describe('PlaidService.syncTransactions: identity mapping (migration 156)', () => {
+  beforeEach(() => {
+    transactionsSync.mockReset();
+  });
+
+  const zelleTx = {
+    transaction_id: 'tx-zelle',
+    account_id: 'acct-1',
+    date: '2026-08-14',
+    name: 'Zelle payment to JOHN SMITH Conf# 88213',
+    merchant_name: null,
+    amount: 250,
+    iso_currency_code: 'USD',
+    pending: false,
+    personal_finance_category: {
+      primary: 'TRANSFER_OUT',
+      detailed: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
+    },
+    counterparties: [
+      {
+        name: 'Zelle',
+        type: 'payment_app',
+        website: 'zellepay.com',
+        logo_url: 'https://plaid-counterparty-logos.plaid.com/zelle.png',
+        entity_id: 'ent-123',
+        confidence_level: 'VERY_HIGH',
+      },
+    ],
+    payment_meta: {
+      payee: 'JOHN SMITH',
+      payer: null,
+      reference_number: '88213',
+      ppd_id: null,
+      by_order_of: null,
+      payment_method: null,
+      payment_processor: null,
+      reason: null,
+    },
+  };
+
+  it('maps counterparties ({name, type} only), payee and payer on added AND modified', async () => {
+    transactionsSync.mockImplementation(() =>
+      Promise.resolve({
+        data: {
+          added: [zelleTx],
+          modified: [
+            {
+              ...zelleTx,
+              transaction_id: 'tx-income',
+              amount: -40,
+              counterparties: [],
+              payment_meta: {
+                ...zelleTx.payment_meta,
+                payee: null,
+                payer: 'JANE DOE',
+              },
+            },
+          ],
+          removed: [],
+          next_cursor: 'c',
+          has_more: false,
+        },
+      }),
+    );
+
+    const result = await new PlaidService().syncTransactions('token', null);
+
+    // Logos, websites and entity ids are dropped on purpose.
+    expect(result.added[0].counterparties).toEqual([
+      { name: 'Zelle', type: 'payment_app' },
+    ]);
+    expect(result.added[0].paymentPayee).toBe('JOHN SMITH');
+    expect(result.added[0].paymentPayer).toBeNull();
+    expect(result.added[0].personalFinanceCategory?.primary).toBe(
+      'TRANSFER_OUT',
+    );
+    expect(result.modified[0].counterparties).toEqual([]);
+    expect(result.modified[0].paymentPayee).toBeNull();
+    expect(result.modified[0].paymentPayer).toBe('JANE DOE');
+  });
+
+  it('defaults absent counterparties and payment_meta to the empty identity', async () => {
+    transactionsSync.mockImplementation(() =>
+      Promise.resolve({
+        data: {
+          added: [
+            {
+              transaction_id: 'tx-1',
+              account_id: 'acct-1',
+              date: '2026-05-01',
+              name: 'Coffee',
+              merchant_name: 'Blue Bottle',
+              amount: 5,
+              iso_currency_code: 'USD',
+              pending: false,
+            },
+          ],
+          modified: [],
+          removed: [],
+          next_cursor: 'c',
+          has_more: false,
+        },
+      }),
+    );
+
+    const [tx] = (await new PlaidService().syncTransactions('token', null))
+      .added;
+
+    expect(tx.merchantName).toBe('Blue Bottle');
+    expect(tx.counterparties).toEqual([]);
+    expect(tx.paymentPayee).toBeNull();
+    expect(tx.paymentPayer).toBeNull();
+  });
+});
+
 describe('PlaidService.createUpdateLinkToken', () => {
   beforeEach(() => {
     linkTokenCreate.mockReset();

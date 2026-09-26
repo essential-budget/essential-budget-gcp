@@ -97,6 +97,9 @@ function plaidTx(
     amount: 25,
     isoCurrencyCode: 'USD',
     pending: false,
+    counterparties: [],
+    paymentPayee: null,
+    paymentPayer: null,
     ...overrides,
   };
 }
@@ -167,6 +170,37 @@ describe('syncItemTransactionsForAnalysis (D-065)', () => {
     expect(modified[0].amount).toBe(-3100);
 
     expect(argsOf('removeSyncedTransactions')[1]).toEqual(['plaid-tx-3']);
+  });
+
+  it('carries identity (payee, counterparties, category) into both writes', async () => {
+    // Migration 156: the analysis sync path is the second writer of
+    // plaid_synced_transactions, so it must store identity exactly as the
+    // sync route does, on added AND modified rows.
+    const zelle = {
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      paymentPayee: 'JOHN SMITH',
+      personalFinanceCategory: { primary: 'TRANSFER_OUT' },
+    };
+    await syncItemTransactionsForAnalysis(
+      PG_USER,
+      ITEM,
+      'access-token',
+      deps({
+        added: [plaidTx({ ...zelle, name: 'Zelle payment to JOHN SMITH' })],
+        modified: [plaidTx({ ...zelle, transactionId: 'plaid-tx-2' })],
+      }),
+    );
+
+    for (const op of ['storeSyncedTransactions', 'updateSyncedTransactions']) {
+      const [row] = argsOf(op)[1] as Array<Record<string, unknown>>;
+      expect(row).toMatchObject({
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+        paymentPayee: 'JOHN SMITH',
+        paymentPayer: null,
+        merchantName: null,
+        categoryPrimary: 'TRANSFER_OUT',
+      });
+    }
   });
 
   it('persists every account of the Item, not only the ones this budget links', async () => {

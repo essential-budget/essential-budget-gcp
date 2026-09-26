@@ -10,12 +10,45 @@
  * Deduplication strategy:
  * - Plaid source: Deduplicate via plaid_transaction_id (NOT content hash)
  * - Content hash is generated for potential cross-source matching only
+ *
+ * Identity pass-through (migration 156, R004): the counterparty, payee/payer,
+ * merchant and category fields ride along untouched so Compare Budget can
+ * tell who a transaction was with. They never feed `description` or `hash`:
+ * the hash drives recorded-transaction dedup, so both must stay exactly what
+ * they were before the identity fields existed.
  */
 import { TransactionHasher } from '@my-eb-app/shared';
 
 // ============================================
 // Types
 // ============================================
+
+/**
+ * One Plaid counterparty, reduced to what identity needs. `type` is Plaid's
+ * CounterpartyType (merchant, marketplace, payment_app, financial_institution,
+ * payment_terminal, income_source); it is kept as a string so a type Plaid
+ * adds later is stored rather than rejected.
+ */
+export interface PlaidCounterparty {
+  name: string;
+  type: string;
+}
+
+/**
+ * Who a transaction was with, as Plaid reported it. Stored on
+ * `plaid_synced_transactions` (migration 156) alongside, never instead of,
+ * `description`.
+ */
+export interface PlaidTransactionIdentity {
+  merchantName: string | null;
+  counterparties: PlaidCounterparty[];
+  /** payment_meta.payee: who an outgoing payment went to. */
+  paymentPayee: string | null;
+  /** payment_meta.payer: who an incoming payment came from. */
+  paymentPayer: string | null;
+  /** personal_finance_category.primary, e.g. TRANSFER_OUT, LOAN_PAYMENTS. */
+  categoryPrimary: string | null;
+}
 
 export interface PlaidRawTransaction {
   transaction_id: string;
@@ -28,11 +61,16 @@ export interface PlaidRawTransaction {
   pending: boolean;
   personal_finance_category?: {
     primary: string;
-    detailed: string;
+    detailed?: string;
   };
+  counterparties?: PlaidCounterparty[];
+  payment_meta?: {
+    payee: string | null;
+    payer: string | null;
+  } | null;
 }
 
-export interface NormalizedTransaction {
+export interface NormalizedTransaction extends PlaidTransactionIdentity {
   plaidTransactionId: string;
   date: string;
   description: string;
@@ -48,6 +86,10 @@ export interface NormalizedTransactionWithAccount
 // ============================================
 // TransactionNormalizer Class
 // ============================================
+
+function nonBlank(value: string | null | undefined): string | null {
+  return value && value.trim().length > 0 ? value : null;
+}
 
 export class TransactionNormalizer {
   /**
@@ -82,6 +124,25 @@ export class TransactionNormalizer {
       description,
       amount: normalizedAmount,
       hash,
+      ...this.extractIdentity(tx),
+    };
+  }
+
+  /**
+   * The identity fields, passed through as Plaid sent them. Blank strings
+   * become null so "no payee" has one representation in storage.
+   */
+  private static extractIdentity(
+    tx: PlaidRawTransaction,
+  ): PlaidTransactionIdentity {
+    return {
+      merchantName: nonBlank(tx.merchant_name),
+      counterparties: (tx.counterparties ?? []).filter(
+        (c) => nonBlank(c.name) !== null,
+      ),
+      paymentPayee: nonBlank(tx.payment_meta?.payee),
+      paymentPayer: nonBlank(tx.payment_meta?.payer),
+      categoryPrimary: nonBlank(tx.personal_finance_category?.primary),
     };
   }
 
