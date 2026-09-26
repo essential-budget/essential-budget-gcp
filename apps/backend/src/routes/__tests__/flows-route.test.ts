@@ -31,6 +31,7 @@ const realBarrel = { ...realRepos };
 const realCreateFlowRepository = realRepos.createFlowRepository;
 const realCreateHistoryRepository = realRepos.createHistoryRepository;
 const realCreateCategoryRepository = realRepos.createCategoryRepository;
+const realCreateAccountRepository = realRepos.createAccountRepository;
 let routeMockActive = true;
 
 afterAll(() => {
@@ -85,6 +86,19 @@ const categoryRepo = {
   findById: mock(async (): Promise<unknown> => null),
 };
 
+const XFR = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const OTHER_BUDGET = '66666666-6666-4666-8666-666666666666';
+const storedAccounts: Record<string, unknown> = {
+  [ACC]: { id: ACC, bgt: BUDGET, nm: 'Checking', bal: 7500, ver: 5 },
+  [XFR]: { id: XFR, bgt: BUDGET, nm: 'Savings', bal: 12500, ver: 3 },
+};
+const accountRepo = {
+  findById: mock(
+    async (_pgUserId: string, id: string): Promise<unknown> =>
+      storedAccounts[id] ?? null,
+  ),
+};
+
 mock.module('../../middleware/auth', () => ({
   authMiddleware: async (c: Context, next: Next) => {
     c.set('user', { uid: 'fb-uid' });
@@ -137,11 +151,19 @@ const delegatingCategoryFactory = (
       >)
     : realCreateCategoryRepository(...args);
 
+const delegatingAccountFactory = (
+  ...args: Parameters<typeof realCreateAccountRepository>
+) =>
+  routeMockActive
+    ? (accountRepo as unknown as ReturnType<typeof realCreateAccountRepository>)
+    : realCreateAccountRepository(...args);
+
 mock.module('../../repositories', () => ({
   ...realBarrel,
   createFlowRepository: delegatingFlowFactory,
   createHistoryRepository: delegatingHistoryFactory,
   createCategoryRepository: delegatingCategoryFactory,
+  createAccountRepository: delegatingAccountFactory,
 }));
 
 const { default: flowsApp } = await import('../flows');
@@ -170,6 +192,10 @@ beforeEach(() => {
   for (const m of Object.values(flowRepo)) m.mockClear();
   historyRepo.createHistoryEntry.mockClear();
   categoryRepo.findById.mockClear();
+  accountRepo.findById.mockClear();
+  accountRepo.findById.mockImplementation(
+    async (_pgUserId: string, id: string) => storedAccounts[id] ?? null,
+  );
   flowRepo.findById.mockResolvedValue(storedFlow);
   flowRepo.update.mockResolvedValue(storedFlow);
   categoryRepo.findById.mockResolvedValue(null);
@@ -385,11 +411,114 @@ describe('flow event position + history endpoints', () => {
       json('POST', resolveEventPayload()),
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, historyId: 'hist-1' });
+    // No account on the event: nothing to re-read.
+    expect(await res.json()).toEqual({
+      success: true,
+      historyId: 'hist-1',
+      accounts: [],
+    });
     const call = historyRepo.createHistoryEntry.mock.calls[0] as unknown[];
     expect(call[0]).toBe(PG_USER_ID);
     expect(call[1]).toBe(BUDGET);
     expect(call[3]).toBe('R');
+    expect(accountRepo.findById).not.toHaveBeenCalled();
+  });
+
+  it('resolve-event returns the event and transfer accounts re-read AFTER the resolve (R005)', async () => {
+    let resolved = false;
+    historyRepo.createHistoryEntry.mockImplementationOnce(async () => {
+      resolved = true;
+      return 'hist-1';
+    });
+    accountRepo.findById.mockImplementation(
+      async (_pgUserId: string, id: string) => {
+        // Read-after-commit: a re-read before the resolve would return the
+        // pre-resolve version and defeat the point.
+        expect(resolved).toBe(true);
+        return storedAccounts[id] ?? null;
+      },
+    );
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: {
+          ...payload.flowEvent,
+          item: { id: FLOW, act: ACC, xfr: XFR },
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { accounts: unknown[] };
+    expect(body.accounts).toEqual([storedAccounts[ACC], storedAccounts[XFR]]);
+    // Every read is the RLS-checked findById for THIS user.
+    for (const call of accountRepo.findById.mock.calls) {
+      expect(call[0]).toBe(PG_USER_ID);
+    }
+  });
+
+  it("resolve-event prefers the change's accounts and reads each id once", async () => {
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: {
+          ...payload.flowEvent,
+          item: { id: FLOW, act: XFR, xfr: ACC },
+          change: { act: ACC, xfr: ACC },
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { accounts: unknown[] };
+    expect(body.accounts).toEqual([storedAccounts[ACC]]);
+    expect(accountRepo.findById).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolve-event drops accounts it cannot read or that belong to another budget', async () => {
+    accountRepo.findById.mockImplementation(
+      async (_pgUserId: string, id: string) =>
+        id === ACC
+          ? { ...(storedAccounts[ACC] as object), bgt: OTHER_BUDGET }
+          : null,
+    );
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: {
+          ...payload.flowEvent,
+          item: { id: FLOW, act: ACC, xfr: XFR },
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { accounts: unknown[] }).accounts).toEqual(
+      [],
+    );
+  });
+
+  it('resolve-event still succeeds when the account re-read fails (the resolve committed)', async () => {
+    accountRepo.findById.mockImplementation(async () => {
+      throw new Error('db blip');
+    });
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: { ...payload.flowEvent, item: { id: FLOW, act: ACC } },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      historyId: 'hist-1',
+      accounts: [],
+    });
   });
 
   it('delete-event delegates to createHistoryEntry with status D (FlowEventStatus enum)', async () => {

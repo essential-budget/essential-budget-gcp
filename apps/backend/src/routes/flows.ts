@@ -7,8 +7,10 @@ import {
   createFlowRepository,
   createHistoryRepository,
   createCategoryRepository,
+  createAccountRepository,
 } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 import {
   CreateFlowSchema,
   UpdateFlowSchema,
@@ -110,6 +112,46 @@ const ResolveEventSchema = z.object({
 const DeleteEventSchema = z.object({
   flowEvent: ResolveEventSchema.shape.flowEvent,
 });
+
+/**
+ * Re-read the accounts a resolve can move (the event's account and a
+ * transfer's destination) AFTER the resolve committed, so the response carries
+ * the version the resolve produced. Without it the client keeps the
+ * pre-resolve version until the SSE event lands, and an account edit made in
+ * that window is rejected as stale (R005).
+ *
+ * Each read goes through the RLS-checked accountRepository.findById (accepted
+ * budget_access for this pgUserId), and anything outside this budget is
+ * dropped, so the ids in the client's payload can never widen what is read.
+ */
+async function readResolvedEventAccounts(
+  pgUserId: string,
+  budgetId: string,
+  flowEvent: z.infer<typeof ResolveEventSchema>['flowEvent'],
+  options: ReturnType<typeof getRepositoryOptions>,
+): Promise<Account[]> {
+  const ids = [
+    flowEvent.change?.act || flowEvent.item.act,
+    flowEvent.change?.xfr || flowEvent.item.xfr,
+  ].filter((id, i, all): id is string => !!id && all.indexOf(id) === i);
+  if (ids.length === 0) return [];
+
+  // The resolve has already committed: a failed re-read must not turn it into
+  // a 500 (the client would roll back a resolve that happened). Fall back to
+  // no accounts; the SSE event still delivers them.
+  try {
+    const accountRepository = createAccountRepository(options);
+    const accounts = await Promise.all(
+      ids.map((id) => accountRepository.findById(pgUserId, id)),
+    );
+    return accounts.filter(
+      (account): account is Account => !!account && account.bgt === budgetId,
+    );
+  } catch (error) {
+    console.error('[RESOLVE-EVENT] Account re-read failed:', error);
+    return [];
+  }
+}
 
 const flowsApp = new Hono<{
   Variables: {
@@ -728,7 +770,13 @@ flowsApp.post(
         '[RESOLVE-EVENT] Resolve operation completed successfully, historyId:',
         historyId,
       );
-      return c.json({ success: true, historyId });
+      const accounts = await readResolvedEventAccounts(
+        pgUserId,
+        budgetId,
+        flowEvent,
+        options,
+      );
+      return c.json({ success: true, historyId, accounts });
     } catch (error) {
       console.error('Error resolving flow event:', error);
       return c.json({ error: 'Failed to resolve flow event' }, 500);

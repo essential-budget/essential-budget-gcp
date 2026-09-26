@@ -120,7 +120,7 @@ const PlannerPage: React.FC = () => {
         : StorageUtils.getPlannerViewModeSync() || DEFAULT_VIEW_MODE;
 
   const { budgetTrackerService } = useApp();
-  const { request } = useApiRequest();
+  const { request, requestOrThrow } = useApiRequest();
   const toolbarRef = useRef<PlannerToolbarRef>(null);
   const calendarRef = useRef<PlannerCalendarRef>(null);
   const [selectedFlowEvent, setSelectedFlowEvent] = useState<FlowEvent | null>(
@@ -276,35 +276,45 @@ const PlannerPage: React.FC = () => {
     [accounts],
   );
 
-  // Handle double-click on account balance header to open edit modal
-  const handleAccountDoubleClick = useCallback(
-    (accountId: string) => {
-      if (!canEditContent) return;
-      const account = accounts.find((a) => a.id === accountId);
-      if (account) {
-        setSelectedAccountForEdit(account);
-        setIsAccountEditModalOpen(true);
-      }
-    },
-    [accounts, canEditContent],
-  );
+  // Read at click time, not captured: DataGrid keeps the FIRST
+  // headerComponentParams until the column structure changes, and a new
+  // account version with the same balance does not change it. A handler that
+  // closed over `accounts` therefore opened the editor with a stale version
+  // and the save was rejected as a conflict (R005).
+  const accountsRef = useRef(accounts);
+  accountsRef.current = accounts;
+  const canEditContentRef = useRef(canEditContent);
+  canEditContentRef.current = canEditContent;
 
-  // Handle saving account from the edit modal
+  // Handle double-click on account balance header to open edit modal.
+  // Stable identity: it reads everything it needs from the refs above.
+  const handleAccountDoubleClick = useCallback((accountId: string) => {
+    if (!canEditContentRef.current) return;
+    const account = accountsRef.current.find((a) => a.id === accountId);
+    if (account) {
+      setSelectedAccountForEdit(account);
+      setIsAccountEditModalOpen(true);
+    }
+  }, []);
+
+  // Handle saving account from the edit modal. Throws so the modal stays open
+  // on failure: a version conflict reaches the modal's conflict dialog with
+  // the user's edits kept, and other errors reach StandardModalLayout's toast.
   const handleAccountSave = useCallback(
     async (account: Account) => {
       setIsAccountSaving(true);
-      setIsAccountEditModalOpen(false);
-
-      await request(
+      await requestOrThrow(
         (opts) => budgetTrackerService.saveAccount(account, true, opts),
         {
           context: 'save account',
+          showErrorToast: false,
           awaitSSEConfirmation: true,
           onSettled: () => setIsAccountSaving(false),
         },
       );
+      setIsAccountEditModalOpen(false);
     },
-    [budgetTrackerService, request],
+    [budgetTrackerService, requestOrThrow],
   );
 
   const allColumns: DataGridColumn[] = useMemo(

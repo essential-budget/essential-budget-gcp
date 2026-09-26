@@ -669,6 +669,173 @@ describe('Version Conflict Integration Tests', () => {
     });
   });
 
+  describe('Account edits after a resolve and between two editors (R005)', () => {
+    /** Share `budgetId` with user 2 as an editor and accept the invite. */
+    async function shareWithEditor(budgetId: string) {
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/share`,
+        body: { email: testUser2.email, permission: 'edit' },
+        token: testUser1.token,
+        expectedStatus: 201,
+      });
+      const invitesRes = await apiCall({
+        method: 'GET',
+        path: '/api/invites',
+        token: testUser2.token,
+        expectedStatus: 200,
+      });
+      const invite = invitesRes.data.invites.find(
+        (inv: { budgetId: string }) => inv.budgetId === budgetId,
+      );
+      expect(invite).toBeDefined();
+      await apiCall({
+        method: 'POST',
+        path: `/api/invites/${invite.inviteId}/respond`,
+        body: { action: 'accept' },
+        token: testUser2.token,
+        expectedStatus: 200,
+      });
+    }
+
+    async function readAccount(budgetId: string, accountId: string) {
+      const res = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/accounts`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+      return res.data.accounts.find(
+        (a: { id: string }) => a.id === accountId,
+      ) as { id: string; bal: number; ver: number };
+    }
+
+    it('resolve returns the account with its new version, and a save with that version succeeds', async () => {
+      const { budgetId, accountId, categoryId } =
+        await createBudgetWithDependencies(testUser1.token, 'Resolve Version');
+      const before = await readAccount(budgetId, accountId);
+
+      const on = new Date().toISOString().slice(0, 10);
+      const flowRes = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/flows`,
+        body: {
+          nm: 'Phone',
+          act: accountId,
+          cat: categoryId,
+          sch: [{ amt: 250, rep: false, on }],
+        },
+        token: testUser1.token,
+        expectedStatus: 201,
+      });
+      const flow = flowRes.data;
+
+      const resolveRes = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/flows/${flow.id}/resolve-event`,
+        body: {
+          flowEvent: {
+            schId: flow.sch[0].id,
+            pos: 1,
+            dueOn: flow.sch[0].on,
+            amt: 250,
+            item: { id: flow.id, act: accountId, cat: categoryId },
+          },
+          status: 'R',
+        },
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      // The re-read account: balance moved, version bumped past `before`.
+      expect(resolveRes.data.accounts).toHaveLength(1);
+      const reread = resolveRes.data.accounts[0];
+      expect(reread.id).toBe(accountId);
+      expect(reread.bal).toBe(before.bal - 250);
+      expect(reread.ver).toBeGreaterThan(before.ver);
+      expect(reread).toEqual(
+        expect.objectContaining(await readAccount(budgetId, accountId)),
+      );
+
+      // The planner's balance edit sends the version it now holds: accepted.
+      const save = await apiCall({
+        method: 'PUT',
+        path: `/api/budgets/${budgetId}/accounts/${accountId}`,
+        body: { bal: 5000, ver: reread.ver },
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+      expect(save.data.bal).toBe(5000);
+      expect(save.data.ver).toBe(reread.ver + 1);
+
+      // The pre-resolve version is stale, and is rejected without a write.
+      const stale = await apiCall({
+        method: 'PUT',
+        path: `/api/budgets/${budgetId}/accounts/${accountId}`,
+        body: { bal: 7000, ver: before.ver },
+        token: testUser1.token,
+      });
+      expect(stale.status).toBe(409);
+      expect((await readAccount(budgetId, accountId)).bal).toBe(5000);
+
+      await apiCall({
+        method: 'DELETE',
+        path: `/api/budgets/${budgetId}`,
+        token: testUser1.token,
+      });
+    });
+
+    it('two editors read version N; the first save wins and the second gets 409 with the balance unchanged', async () => {
+      const { budgetId, accountId } = await createBudgetWithDependencies(
+        testUser1.token,
+        'Two Editors Balance',
+      );
+      await shareWithEditor(budgetId);
+
+      // Both clients open the editor on the same version.
+      const opened = await readAccount(budgetId, accountId);
+      const openedByUser2 = (
+        await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${budgetId}/accounts`,
+          token: testUser2.token,
+          expectedStatus: 200,
+        })
+      ).data.accounts.find((a: { id: string }) => a.id === accountId);
+      expect(openedByUser2.ver).toBe(opened.ver);
+
+      const first = await apiCall({
+        method: 'PUT',
+        path: `/api/budgets/${budgetId}/accounts/${accountId}`,
+        body: { bal: 2000, ver: opened.ver },
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+      expect(first.data.ver).toBe(opened.ver + 1);
+
+      const second = await apiCall({
+        method: 'PUT',
+        path: `/api/budgets/${budgetId}/accounts/${accountId}`,
+        body: { bal: 3000, ver: opened.ver },
+        token: testUser2.token,
+      });
+      expect(second.status).toBe(409);
+      expect(second.data.code).toBe('VERSION_CONFLICT');
+      expect(second.data.currentVersion).toBe(opened.ver + 1);
+      expect(second.data.currentData.bal).toBe(2000);
+
+      const after = await readAccount(budgetId, accountId);
+      expect(after.bal).toBe(2000);
+      expect(after.ver).toBe(opened.ver + 1);
+
+      await apiCall({
+        method: 'DELETE',
+        path: `/api/budgets/${budgetId}`,
+        token: testUser1.token,
+      });
+    });
+  });
+
   describe('Delete Operations', () => {
     it('should succeed when deleting item regardless of version', async () => {
       const { budgetId, accountId, categoryId } =

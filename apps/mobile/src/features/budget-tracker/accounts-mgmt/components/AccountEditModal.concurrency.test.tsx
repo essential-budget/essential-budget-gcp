@@ -11,22 +11,36 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { VersionConflictError } from '@eb-app/sse-client';
 
-const { mockData, mockService } = vi.hoisted(() => {
+const { mockData, mockService, emitAccounts } = vi.hoisted(() => {
   const mockData = { accounts: [] as unknown[] };
-  const emitting = (get: () => unknown) => ({
-    subscribe: (cb: (v: unknown) => void) => {
-      cb(get());
-      return { unsubscribe() {} };
-    },
-  });
+  // Behaves like the store's BehaviorSubject: the current list on subscribe,
+  // then every later emission.
+  const listeners = new Set<(v: unknown) => void>();
+  const emitAccounts = (accounts: unknown[]) => {
+    mockData.accounts = accounts;
+    listeners.forEach((cb) => cb(accounts));
+  };
   return {
     mockData,
+    emitAccounts,
     mockService: {
-      accounts$: emitting(() => mockData.accounts),
+      accounts$: {
+        subscribe: (cb: (v: unknown) => void) => {
+          listeners.add(cb);
+          cb(mockData.accounts);
+          return { unsubscribe: () => listeners.delete(cb) };
+        },
+      },
       deleteAccount: vi.fn(async (..._args: unknown[]) => undefined),
     },
   };
@@ -357,6 +371,108 @@ describe('AccountEditModal - concurrent edits', () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
     expect(onSave.mock.calls[1][0]).toMatchObject({ bal: 123456, ver: 9 });
+  });
+});
+
+describe('AccountEditModal - edit baseline pinned at open (R005)', () => {
+  function modal(account: Account, isOpen: boolean, onSave: any) {
+    return (
+      <AccountEditModal
+        isOpen={isOpen}
+        onClose={vi.fn()}
+        onSave={onSave}
+        isEditing
+        account={account}
+        isSaving={false}
+      />
+    );
+  }
+
+  it('sends the live store version when the caller handed over a stale copy', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    // The caller captured ver 5 before an SSE update the store already holds.
+    mockData.accounts = [makeAccount({ ver: 8 } as Partial<Account>)];
+    const stale = makeAccount({ ver: 5 } as Partial<Account>);
+    const { rerender } = render(modal(stale, false, onSave));
+    rerender(modal(stale, true, onSave));
+
+    await rename('Chase Checking');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ ver: 8 });
+  });
+
+  it('keeps the caller copy when it is newer than the store entry', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    mockData.accounts = [makeAccount({ ver: 3 } as Partial<Account>)];
+    const prop = makeAccount({ ver: 6 } as Partial<Account>);
+    const { rerender } = render(modal(prop, false, onSave));
+    rerender(modal(prop, true, onSave));
+
+    await rename('Chase Checking');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ ver: 6 });
+  });
+
+  it('pins from the store even when mounted already open', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    mockData.accounts = [makeAccount({ ver: 8 } as Partial<Account>)];
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ ver: 8 });
+  });
+
+  it('a newer version arriving while open neither moves the precondition nor resets the edit', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    mockData.accounts = [makeAccount({ ver: 5 } as Partial<Account>)];
+    const opened = makeAccount({ ver: 5 } as Partial<Account>);
+    const { rerender } = render(modal(opened, false, onSave));
+    rerender(modal(opened, true, onSave));
+
+    fireEvent.change(screen.getByLabelText('Current Balance'), {
+      target: { value: '1234.56' },
+    });
+
+    // A collaborator saves: the store AND the caller's prop move to ver 9.
+    const moved = makeAccount({
+      nm: 'Everyday Checking',
+      bal: 999,
+      ver: 9,
+    } as Partial<Account>);
+    act(() => emitAccounts([moved]));
+    rerender(modal(moved, true, onSave));
+
+    expect(screen.getByLabelText('Current Balance')).toHaveValue('1234.56');
+    expect(screen.getByPlaceholderText('Enter account name')).toHaveValue(
+      'Checking',
+    );
+    const save = screen.getByTestId('save');
+    await waitFor(() => expect(save.dataset.disabled).toBe('false'));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    // The open-time version, so the server reports the real conflict.
+    expect(onSave.mock.calls[0][0]).toMatchObject({ bal: 123456, ver: 5 });
+  });
+
+  it('re-pins from the latest version on the next open', async () => {
+    const onSave = vi.fn(async (_account: Account) => undefined);
+    mockData.accounts = [makeAccount({ ver: 5 } as Partial<Account>)];
+    const first = makeAccount({ ver: 5 } as Partial<Account>);
+    const { rerender } = render(modal(first, true, onSave));
+    rerender(modal(first, false, onSave));
+
+    act(() => emitAccounts([makeAccount({ ver: 9 } as Partial<Account>)]));
+    rerender(modal(first, true, onSave));
+
+    await rename('Chase Checking');
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ ver: 9 });
   });
 });
 

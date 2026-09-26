@@ -17,6 +17,7 @@ import {
   afterEach,
   afterAll,
   mock,
+  spyOn,
 } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
@@ -470,7 +471,9 @@ describe('suggestProductMappings loads candidates through the Flow repository', 
     const { FlowRepository } = await import(
       '../../repositories/flow.repository'
     );
-    const { spyOn } = await import('bun:test');
+    // spyOn comes from the static bun:test import above: under
+    // `bun test --coverage` a dynamic `await import('bun:test')` resolves
+    // without spyOn, which failed this test only in the gate's coverage run.
 
     const flowCalls: unknown[][] = [];
     const flowSpy = spyOn(

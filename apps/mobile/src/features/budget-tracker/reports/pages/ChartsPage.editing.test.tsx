@@ -67,12 +67,27 @@ vi.mock('react-router-dom', () => ({
 vi.mock('@/core/hooks/useNavigation', () => ({
   useNavigation: () => ({ navigate: vi.fn(), replace: vi.fn() }),
 }));
+const { mockRequestOrThrow } = vi.hoisted(() => ({
+  // Mirrors throw mode: runs the mutation, rethrows, always settles.
+  mockRequestOrThrow: vi.fn(
+    async (
+      fn: (o?: unknown) => unknown,
+      options?: { onSettled?: () => void },
+    ) => {
+      try {
+        return await fn({});
+      } finally {
+        options?.onSettled?.();
+      }
+    },
+  ),
+}));
 vi.mock('@/core/hooks/useApiRequest', () => ({
   // Executes the passed mutation so the (opts) => service.xyz(opts) arrows
   // genuinely run (the toolbar action tests depend on it).
   useApiRequest: () => ({
     request: vi.fn(async (fn: (o?: unknown) => unknown) => fn({})),
-    requestOrThrow: vi.fn(async (fn: (o?: unknown) => unknown) => fn({})),
+    requestOrThrow: mockRequestOrThrow,
   }),
 }));
 vi.mock('@/core/hooks/useVisibilityGate', () => ({
@@ -164,7 +179,29 @@ vi.mock(
 );
 vi.mock(
   '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal',
-  () => ({ default: () => null }),
+  () => ({
+    // Surfaces what the modal needs from the page: open state, the account,
+    // and whether onSave rejected (the modal keeps itself open on a throw).
+    default: function MockAccountEditModal({ isOpen, account, onSave }: any) {
+      const [failed, setFailed] = React.useState(false);
+      return isOpen ? (
+        <div data-testid="account-modal">
+          {account?.id}
+          <button
+            data-testid="account-save"
+            onClick={() =>
+              Promise.resolve(onSave({ ...account, bal: 1234 })).catch(() =>
+                setFailed(true),
+              )
+            }
+          >
+            save
+          </button>
+          {failed && <span data-testid="account-save-failed" />}
+        </div>
+      ) : null;
+    },
+  }),
 );
 vi.mock(
   '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal',
@@ -297,7 +334,10 @@ vi.mock('../components/charts/CategoryBreakdown3LevelChart', () => ({
 vi.mock('../components/charts/D3UpcomingBillsChart', () => ({
   default: React.forwardRef(
     (
-      p: { onEventDoubleClick?: (e: FlowEvent) => void },
+      p: {
+        onEventDoubleClick?: (e: FlowEvent) => void;
+        onAccountDoubleClick?: (a: unknown) => void;
+      },
       _ref: React.Ref<unknown>,
     ) => (
       <div data-testid="unresolved">
@@ -306,6 +346,14 @@ vi.mock('../components/charts/D3UpcomingBillsChart', () => ({
           onClick={() => p.onEventDoubleClick?.(TEST_EVENT)}
         >
           dbl
+        </button>
+        <button
+          data-testid="ub-account-dblclick"
+          onClick={() =>
+            p.onAccountDoubleClick?.({ id: 'acc1', nm: 'Checking', ver: 3 })
+          }
+        >
+          account
         </button>
       </div>
     ),
@@ -352,6 +400,42 @@ describe('ChartsPage item-event edit wiring', () => {
     vi.clearAllMocks();
     needsBalanceConfirmation.mockReturnValue(true);
     mockService = makeService();
+  });
+
+  it('saves an account through requestOrThrow and closes only on success', async () => {
+    mockService.saveAccount.mockResolvedValue(undefined);
+    await renderPage('unresolved-expenses');
+
+    fireEvent.click(screen.getByTestId('ub-account-dblclick'));
+    expect(await screen.findByTestId('account-modal')).toHaveTextContent(
+      'acc1',
+    );
+    fireEvent.click(screen.getByTestId('account-save'));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('account-modal')).toBeNull(),
+    );
+    expect(mockService.saveAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'acc1', bal: 1234, ver: 3 }),
+      false,
+      {},
+    );
+    expect(mockRequestOrThrow.mock.calls[0][1]).toMatchObject({
+      context: 'save account',
+      showErrorToast: false,
+      awaitSSEConfirmation: true,
+    });
+  });
+
+  it('keeps the account modal open when the save throws (a conflict reaches the modal)', async () => {
+    mockService.saveAccount.mockRejectedValue(new Error('409'));
+    await renderPage('unresolved-expenses');
+
+    fireEvent.click(screen.getByTestId('ub-account-dblclick'));
+    fireEvent.click(await screen.findByTestId('account-save'));
+
+    await screen.findByTestId('account-save-failed');
+    expect(screen.getByTestId('account-modal')).toBeInTheDocument();
   });
 
   it('Unresolved-Transactions double-click opens the shared event modal', async () => {

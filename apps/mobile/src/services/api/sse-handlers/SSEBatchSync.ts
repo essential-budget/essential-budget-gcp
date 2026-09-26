@@ -400,7 +400,17 @@ export function handleCompositeUpdate(
           const incomingAccounts = event.data.accounts as Account[];
           const updated = accounts.map((a) => {
             const eventAccount = incomingAccounts.find((ea) => ea.id === a.id);
-            return eventAccount ? eventAccount : a;
+            if (!eventAccount) return a;
+            // Same version gate as the bulk path: a late composite event (a
+            // resolve's echo arriving after the response or a newer save)
+            // must not regress the account to an older version.
+            if (store.isStaleVersion(eventAccount.ver, a.ver)) {
+              console.debug(
+                `[SSE] Skipping stale account in composite update: event v${eventAccount.ver} <= local v${a.ver}`,
+              );
+              return a;
+            }
+            return eventAccount;
           });
           store.setAccounts(updated);
         }

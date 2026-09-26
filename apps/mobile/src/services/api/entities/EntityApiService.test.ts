@@ -38,6 +38,8 @@ const { mockApiClient, mockStateManager, mockEnhancedMutation, validation } =
       registerOptimisticPositionOp: vi.fn(),
       clearOptimisticPositionOp: vi.fn(),
       trackOptimistic: vi.fn(),
+      upsertAccountsIfNewer: vi.fn(),
+      rollbackOptimisticAccounts: vi.fn(),
       hasPendingOptimistic: vi.fn().mockReturnValue(false),
       confirmOptimistic: vi.fn(),
       rollbackOptimistic: vi.fn(),
@@ -669,9 +671,13 @@ describe('FlowApiService - Optimistic Updates', () => {
       expect(accounts[0].bal).toBe(11000);
     });
 
-    it('resolve rollback restores items, selection, and balances (470)', async () => {
+    it('resolve rollback restores items and hands ONLY the touched account to the version-gated rollback (470)', async () => {
       const originalItems = [...mockStateManager.currentFlows];
-      const originalAccounts = [...mockStateManager.currentAccounts];
+      mockStateManager.currentAccounts = [
+        { id: 'acc-1', bal: 10000, ver: 4 },
+        { id: 'acc-2', bal: 300, ver: 9 },
+      ];
+      const originalAccounts = mockStateManager.currentAccounts;
       mockEnhancedMutation.executeMutation.mockImplementation(
         async (_type: string, _key: string, options: any) => {
           options.optimisticUpdate();
@@ -688,9 +694,76 @@ describe('FlowApiService - Optimistic Updates', () => {
         3,
       );
       expect(mockStateManager.setFlows).toHaveBeenLastCalledWith(originalItems);
-      expect(mockStateManager.setAccounts).toHaveBeenLastCalledWith(
+      // No whole-array restore any more: the store decides, per account,
+      // whether the optimistic value is still there to undo.
+      expect(mockStateManager.setAccounts).toHaveBeenCalledTimes(1);
+      expect(mockStateManager.rollbackOptimisticAccounts).toHaveBeenCalledWith(
+        [{ id: 'acc-1', bal: 7500, ver: 4 }],
         originalAccounts,
       );
+    });
+
+    it('resolve rollback with no balance impact rolls back no account', async () => {
+      mockEnhancedMutation.executeMutation.mockImplementation(
+        async (_type: string, _key: string, options: any) => {
+          options.optimisticUpdate();
+          options.rollback();
+          return { success: true, historyId: 'h1' };
+        },
+      );
+
+      await flowService.resolveFlowEventAtomic(flowEvent(), 'D');
+
+      expect(mockStateManager.rollbackOptimisticAccounts).toHaveBeenCalledWith(
+        [],
+        mockStateManager.currentAccounts,
+      );
+    });
+
+    it('resolve applies the response accounts only when their version is newer', async () => {
+      // The store's real upsert, run against this file's state-manager double.
+      const { EntityStateStore: RealStore } = await vi.importActual<
+        typeof import('../EntityStateStore')
+      >('../EntityStateStore');
+      mockStateManager.upsertAccountsIfNewer.mockImplementationOnce(
+        (incoming: any) =>
+          RealStore.prototype.upsertAccountsIfNewer.call(
+            mockStateManager as any,
+            incoming,
+          ),
+      );
+      mockStateManager.currentAccounts = [
+        { id: 'acc-1', bal: 10000, ver: 4 },
+        { id: 'acc-2', bal: 300, ver: 9 },
+      ];
+      mockEnhancedMutation.executeMutation.mockResolvedValue({
+        success: true,
+        historyId: 'h1',
+        accounts: [
+          { id: 'acc-1', bal: 7500, ver: 5 }, // newer: applied
+          { id: 'acc-2', bal: 1, ver: 8 }, // older: ignored
+        ],
+      });
+
+      const result = await flowService.resolveFlowEventAtomic(flowEvent());
+
+      expect(result).toMatchObject({ success: true, historyId: 'h1' });
+      expect(mockStateManager.setAccounts).toHaveBeenLastCalledWith([
+        { id: 'acc-1', bal: 7500, ver: 5 },
+        { id: 'acc-2', bal: 300, ver: 9 },
+      ]);
+    });
+
+    it('resolve with no accounts in the response upserts nothing', async () => {
+      mockEnhancedMutation.executeMutation.mockResolvedValue({
+        success: true,
+        historyId: 'h1',
+        accounts: [],
+      });
+
+      await flowService.resolveFlowEventAtomic(flowEvent());
+
+      expect(mockStateManager.upsertAccountsIfNewer).not.toHaveBeenCalled();
     });
 
     it('delete re-selects the updated flow snapshot when it was selected (522)', async () => {

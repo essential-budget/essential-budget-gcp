@@ -7,7 +7,15 @@
  * shapes, idempotent delete, and the 409 version-conflict mapping.
  */
 
-import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterAll,
+  mock,
+  spyOn,
+} from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
 import type {
@@ -526,7 +534,9 @@ describe('computeListBudgetForecast loads budget parents through the Flow reposi
     const { ProductMappingRepository } = await import(
       '../../repositories/product-mapping.repository'
     );
-    const { spyOn } = await import('bun:test');
+    // spyOn comes from the static bun:test import above: under
+    // `bun test --coverage` a dynamic `await import('bun:test')` resolves
+    // without spyOn, which failed this test only in the gate's coverage run.
 
     const flowCalls: unknown[][] = [];
     const flowSpy = spyOn(
