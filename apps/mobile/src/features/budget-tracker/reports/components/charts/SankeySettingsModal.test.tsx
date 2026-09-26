@@ -85,6 +85,16 @@ function renderModal() {
 }
 
 describe('SankeySettingsModal', () => {
+  it('is titled "Chart Settings - Cash Flow Diagram" (R014)', () => {
+    renderModal();
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Chart Settings - Cash Flow Diagram',
+      }),
+    ).toBeInTheDocument();
+  });
+
   it('labels the deepest income and expense levels "Show flows"', () => {
     renderModal();
 

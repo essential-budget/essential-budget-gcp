@@ -100,7 +100,7 @@ interface SankeySettingsModalProps {
 }
 
 /**
- * Settings modal for the Sankey (Flow Diagram) chart.
+ * Settings modal for the Sankey (Cash Flow Diagram) chart.
  *
  * Extracted from D3CashFlowSankeyChart to reduce file size.
  */
@@ -197,7 +197,7 @@ export const SankeySettingsModal: React.FC<SankeySettingsModalProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      title="Chart Settings - Flow Diagram"
+      title="Chart Settings - Cash Flow Diagram"
       hideSave
       className="cash-flow-settings-modal"
     >

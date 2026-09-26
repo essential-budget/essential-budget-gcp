@@ -67,8 +67,8 @@ test.describe('Reports', () => {
     // Walk through each chart type; every one must render without dying
     for (const chart of [
       'All Expenses by Category',
-      'Bar Chart',
-      'Flow Diagram',
+      'Cash Flow Bar Chart',
+      'Cash Flow Diagram',
       'Account Balances',
       'Unresolved Expenses',
     ]) {

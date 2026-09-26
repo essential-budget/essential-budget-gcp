@@ -219,7 +219,7 @@ bar
 
 ## 🔍 Using useChartZoom (Sankey Chart)
 
-The `useChartZoom` hook provides zoom functionality for charts. Currently used by the Sankey (Flow Diagram) chart.
+The `useChartZoom` hook provides zoom functionality for charts. Currently used by the Sankey (Cash Flow Diagram) chart.
 
 ### Zoom Gestures
 
@@ -296,7 +296,7 @@ const MyChart = () => {
 
 3. **Mode-Specific**: In D3CashFlowChart, zoom only attaches in Sankey mode (not bar chart mode).
 
-4. **Settings Integration**: Zoom controls (+/−/Reset buttons) are in the Flow Diagram settings modal under "General".
+4. **Settings Integration**: Zoom controls (+/−/Reset buttons) are in the Cash Flow Diagram settings modal under "General".
 
 ### Reusability
 
@@ -615,18 +615,29 @@ await StorageUtils.saveCashFlowBarSettings({ normalizeBarHeights });
 
 ### Aggregated Period Display (Yearly/Quarterly)
 
-For yearly and quarterly periods, showing individual event segments is impractical—there are too many transactions. These periods show **solid bars representing totals**:
+For yearly and quarterly periods, showing individual event segments is impractical: there are too many transactions. These periods show **one solid block per bar**. A bar segment is a discriminated union (`StackSegment` in `cashFlowTypes.ts`, the one definition):
+
+- `kind: 'event'` (`EventStackSegment`): one event's slice, built by `buildEventStack` for both bars. Carries `eventId`, `event`, `fromHistory`, `isDeleted`.
+- `kind: 'aggregate'` (`AggregateStackSegment`): the whole period's block, built by `buildAggregateStack(barType, periodIndex, total, scaledTotal, eventCount)`. Carries the bar's `amount` (the unchanged period total), `barType` and `eventCount`, and **no event**.
 
 ```typescript
-const isAggregatedPeriod =
-  selectedPeriod === 'yearly' || selectedPeriod === 'quarterly';
-
 const displayIncomeStack: StackSegment[] = isAggregatedPeriod
-  ? [{ stableKey: `income-total-${periodIndex}`, ... }]  // Single segment
-  : dataPoint.incomeStack;  // Individual events
+  ? buildAggregateStack(
+      'income',
+      periodIndex,
+      dataPoint.income,
+      dataPoint.scaledIncomeTotal,
+      dataPoint.incomeEvents.length,
+    )
+  : dataPoint.incomeStack; // Individual events
 ```
 
-When users double-click bars in aggregated views, `AggregatedPeriodInfoModal` explains why individual events aren't shown and suggests switching to weekly, pay period, or monthly views.
+Every interaction branches on `kind`, never on the period (R014, D-125: an aggregate used to carry its first event, so hover named that one event as "100.0%" of the bar and a tap selected it):
+
+- **Hover / tap:** `CashFlowSegmentInfoBar` shows "{Income or Expenses}, {period label}", the total and "N events" for an aggregate; an event segment keeps its name, status, date, amount and share.
+- **Single click:** an aggregate clears the selection (`onSelectionChange(null)`); an event segment selects that event.
+- **Double click:** an aggregate opens `AggregatedPeriodInfoModal`, which explains why individual events aren't shown and suggests switching to weekly, pay period, or monthly views; an event segment opens its editor (or `HistoryViewModal` for a resolved one).
+- `segmentEventId(segment)` is `null` for an aggregate, so the block never gets a `data-event-id` and never drives the event highlight.
 
 See **[Chart Bar Height Normalization](/docs/core-platform/features/charts/chart-normalization.md)** for full documentation.
 
@@ -1177,7 +1188,7 @@ processedEvents = mergeResolvedItemsIntoEvents(
 
 **Study these examples:**
 
-- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders, aggregated period display (yearly/quarterly show totals)
+- **D3CashFlowChart.tsx** - Bars + line, dual Y-axes, Sankey mode, grouping duplicates, layout customization sliders, aggregated period display (yearly/quarterly show totals; segment union and helpers in `cashFlowTypes.ts` / `cashFlowSegments.ts`, hover strip in `CashFlowSegmentInfoBar.tsx`)
 - **D3AccountBalanceChart.tsx** - Multi-line chart, interpolation, transaction tooltips
 - **D3UpcomingBillsChart.tsx** - Horizontal scroll bars, urgency color coding, toolbar settings integration
 - **CategoryBreakdown3LevelChart.tsx** - Sunburst chart with selection, editing, history-derived events (striped pattern), toolbar integration

@@ -228,9 +228,14 @@ test.describe('Marketing screenshots', () => {
   const reports: readonly [MarketingFeatureName, string, string, string][] = [
     ['PieChart', 'category', 'All Expenses by Category', 'svg path'],
     ['BarChart', 'unresolved-expenses', 'Unresolved Expenses', 'svg'],
-    ['CashFlow', 'cashflow-bars', 'Bar Chart', 'svg.cash-flow-chart-svg'],
+    [
+      'CashFlow',
+      'cashflow-bars',
+      'Cash Flow Bar Chart',
+      'svg.cash-flow-chart-svg',
+    ],
     ['AccountBalances', 'account-balance', 'Account Balances', 'svg path'],
-    ['FlowDiagram', 'cashflow-sankey', 'Flow Diagram', 'svg path'],
+    ['FlowDiagram', 'cashflow-sankey', 'Cash Flow Diagram', 'svg path'],
   ];
 
   for (const [feature, chartId, title, chartSelector] of reports) {

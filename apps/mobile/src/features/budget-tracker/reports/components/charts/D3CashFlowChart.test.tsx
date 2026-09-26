@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
 import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import type {
@@ -44,6 +50,9 @@ const presentInfo = vi.fn();
 const chartFeed = vi.hoisted(() => ({
   extraEvents: [] as unknown[],
   historyItems: [] as unknown[],
+  // When set, replace the default one-event June period (R014 cases).
+  events: null as unknown[] | null,
+  periods: null as unknown[] | null,
 }));
 
 // One scheduled (non-history) income event. Its thin `item` (no schedule) must
@@ -80,23 +89,24 @@ vi.mock('../../utils/periodUtils', () => ({
         'd1',
         {
           date: new Date('2026-06-15T12:00:00'),
-          events: [INCOME_EVENT, ...chartFeed.extraEvents],
+          events: chartFeed.events ?? [INCOME_EVENT, ...chartFeed.extraEvents],
         },
       ],
     ]),
     periodStart: PERIOD_START,
     periodEnd: PERIOD_END,
   }),
-  aggregatePeriodData: () => [
-    {
-      label: 'Jun',
-      startDate: PERIOD_START,
-      endDate: PERIOD_END,
-      income: 1000,
-      expense: 0,
-      net: 1000,
-    },
-  ],
+  aggregatePeriodData: () =>
+    chartFeed.periods ?? [
+      {
+        label: 'Jun',
+        startDate: PERIOD_START,
+        endDate: PERIOD_END,
+        income: 1000,
+        expense: 0,
+        net: 1000,
+      },
+    ],
   getPeriodDisplayName: () => 'Jun 2026',
 }));
 
@@ -159,8 +169,22 @@ vi.mock('./ChartLayout', () => ({
 
 // TreeLegend stub exposing double-click buttons for the event row and the item row.
 vi.mock('./d3/TreeLegend', () => ({
-  default: (p: { onItemDoubleClick?: (item: unknown) => void }) => (
+  default: (p: {
+    onItemClick?: (item: unknown) => void;
+    onItemDoubleClick?: (item: unknown) => void;
+  }) => (
     <div data-testid="legend">
+      <button
+        data-testid="legend-select-a1"
+        onClick={() =>
+          p.onItemClick?.({
+            id: 'acct1__cat1__item__a1__event__a1',
+            metadata: { isEvent: true },
+          })
+        }
+      >
+        legend-select
+      </button>
       <button
         data-testid="dbl-legend-event"
         onClick={() =>
@@ -227,8 +251,17 @@ vi.mock('@/core/utils/StorageUtils', () => ({
   },
 }));
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: (p: { isOpen: boolean; children?: React.ReactNode }) =>
-    p.isOpen ? <div>{p.children}</div> : null,
+  default: (p: {
+    isOpen: boolean;
+    title?: string;
+    children?: React.ReactNode;
+  }) =>
+    p.isOpen ? (
+      <div>
+        <h1>{p.title}</h1>
+        {p.children}
+      </div>
+    ) : null,
 }));
 
 // Stub the side modals + the two LEAF edit modals; FlowEventEditModals + the
@@ -256,7 +289,10 @@ vi.mock(
       ) : null,
   }),
 );
-vi.mock('./AggregatedPeriodInfoModal', () => ({ default: () => null }));
+vi.mock('./AggregatedPeriodInfoModal', () => ({
+  default: (p: { isOpen: boolean }) =>
+    p.isOpen ? <div data-testid="aggregated-info" /> : null,
+}));
 
 vi.mock(
   '@/features/budget-tracker/items-mgmt/components/FlowEditModal',
@@ -306,18 +342,24 @@ function makeService() {
 
 let service = makeService();
 
-function renderChart() {
+function renderChart(
+  props: Partial<React.ComponentProps<typeof D3CashFlowChart>> = {},
+) {
   return render(
     <D3CashFlowChart
       itemEvents={[] as unknown as GridFlowEvent[]}
       categories={
-        [{ id: 'cat1', nm: 'Salary', typ: 'I' }] as unknown as Category[]
+        [
+          { id: 'cat1', nm: 'Salary', typ: 'I' },
+          { id: 'cat2', nm: 'Housing', typ: 'E' },
+        ] as unknown as Category[]
       }
       accounts={[{ id: 'acct1', nm: 'Checking' }] as unknown as Account[]}
       currency="USD"
       budgetTrackerService={service as unknown as IBudgetTrackerService}
       selectedPeriod="monthly"
       periodOffset={0}
+      {...props}
     />,
   );
 }
@@ -327,6 +369,8 @@ describe('D3CashFlowChart edit wiring', () => {
     vi.clearAllMocks();
     chartFeed.extraEvents = [];
     chartFeed.historyItems = [];
+    chartFeed.events = null;
+    chartFeed.periods = null;
     service = makeService();
   });
 
@@ -427,5 +471,254 @@ describe('D3CashFlowChart edit wiring', () => {
     expect(selectFlowEvent).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'e9' }),
     );
+  });
+});
+
+// ---- R014 (D-125): aggregate bars describe the period, never one event ----
+
+const R014_DAY = new Date('2026-06-15T12:00:00');
+
+function r014Event(
+  id: string,
+  name: string,
+  cents: number,
+  typ: 'I' | 'E',
+): unknown {
+  const category =
+    typ === 'I'
+      ? { id: 'cat1', nm: 'Salary', typ: 'I' }
+      : { id: 'cat2', nm: 'Housing', typ: 'E' };
+  return {
+    id,
+    header: false,
+    schId: `sch-${id}`,
+    pos: 0,
+    amt: cents,
+    effAmt: cents,
+    sts: FlowEventStatus.Scheduled,
+    fromHistory: false,
+    payOn: R014_DAY,
+    dueOn: R014_DAY,
+    item: {
+      id: `item-${id}`,
+      nm: name,
+      cat: category.id,
+      act: 'acct1',
+      category,
+      account: { id: 'acct1', nm: 'Checking' },
+    },
+  };
+}
+
+// Two events on each side, so an aggregate stands for more than one event
+// (a one-event aggregate would pass even if it described that event).
+const R014_EVENTS = [
+  r014Event('a1', 'Paycheck A', 120000, 'I'),
+  r014Event('a2', 'Bonus B', 30000, 'I'),
+  r014Event('x1', 'Rent C', 90000, 'E'),
+  r014Event('x2', 'Power D', 10000, 'E'),
+];
+const CONSTITUENT_NAMES = ['Paycheck A', 'Bonus B', 'Rent C', 'Power D'];
+
+function feedR014Period(label: string) {
+  chartFeed.events = R014_EVENTS;
+  chartFeed.periods = [
+    {
+      label,
+      startDate: PERIOD_START,
+      endDate: PERIOD_END,
+      income: 1500,
+      expense: 1000,
+      net: 500,
+    },
+  ];
+}
+
+async function findSegments(
+  container: HTMLElement,
+  bar: 'income' | 'expense',
+): Promise<Element[]> {
+  return waitFor(() => {
+    const nodes = Array.from(container.querySelectorAll(`rect.segment-${bar}`));
+    if (nodes.length === 0) throw new Error(`${bar} bar not rendered yet`);
+    return nodes;
+  });
+}
+
+describe('D3CashFlowChart aggregate and detail segments (R014)', () => {
+  const onSelectionChange = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    chartFeed.extraEvents = [];
+    chartFeed.historyItems = [];
+    service = makeService();
+  });
+
+  describe.each([
+    ['yearly', 'Jan'],
+    ['quarterly', 'Jun 1'],
+  ] as const)('%s aggregate bars', (period, label) => {
+    describe.each([
+      ['income', 'Income', '$1,500.00'],
+      ['expense', 'Expenses', '$1,000.00'],
+    ] as const)('the %s bar', (bar, heading, total) => {
+      it('draws one aggregate block that carries no event id', async () => {
+        feedR014Period(label);
+        const { container } = renderChart({ selectedPeriod: period });
+
+        const segments = await findSegments(container, bar);
+        expect(segments).toHaveLength(1);
+        expect(segments[0].getAttribute('data-segment-kind')).toBe('aggregate');
+        expect(segments[0].hasAttribute('data-event-id')).toBe(false);
+      });
+
+      it('hover shows the period, the total and the event count, never an event', async () => {
+        feedR014Period(label);
+        const { container } = renderChart({ selectedPeriod: period });
+        const [block] = await findSegments(container, bar);
+
+        fireEvent.mouseEnter(block);
+
+        const info = await screen.findByTestId('cash-flow-segment-info');
+        expect(info).toHaveAttribute('data-segment-kind', 'aggregate');
+        expect(info).toHaveTextContent(`${heading}, ${label}`);
+        expect(info).toHaveTextContent(total);
+        expect(info).toHaveTextContent('2 events');
+        for (const name of CONSTITUENT_NAMES) {
+          expect(info).not.toHaveTextContent(name);
+        }
+        expect(info.textContent).not.toMatch(/%/);
+        expect(info.querySelector('img, ion-icon')).toBeNull();
+
+        fireEvent.mouseLeave(block);
+        expect(
+          screen.queryByTestId('cash-flow-segment-info'),
+        ).not.toBeInTheDocument();
+      });
+
+      it('a single click clears the selection and never selects an entity', async () => {
+        feedR014Period(label);
+        const { container } = renderChart({
+          selectedPeriod: period,
+          onSelectionChange,
+        });
+        const [block] = await findSegments(container, bar);
+
+        // Select an event first (through the legend), so the click has
+        // something to clear.
+        fireEvent.click(screen.getByTestId('legend-select-a1'));
+        expect(onSelectionChange).toHaveBeenLastCalledWith(
+          expect.objectContaining({ type: 'itemEvent', id: 'a1' }),
+        );
+        const callsBefore = onSelectionChange.mock.calls.length;
+
+        fireEvent.click(block);
+
+        const callsAfter = onSelectionChange.mock.calls.slice(callsBefore);
+        expect(callsAfter).toEqual([[null]]);
+      });
+
+      it('a double click opens the Aggregated View dialog and never an event', async () => {
+        feedR014Period(label);
+        const { container } = renderChart({
+          selectedPeriod: period,
+          onSelectionChange,
+        });
+        const [block] = await findSegments(container, bar);
+
+        fireEvent.dblClick(block);
+
+        await waitFor(() =>
+          expect(screen.getByTestId('aggregated-info')).toBeInTheDocument(),
+        );
+        expect(selectFlowEvent).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('event-modal')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('history-view')).not.toBeInTheDocument();
+        for (const [selection] of onSelectionChange.mock.calls) {
+          expect(selection).toBeNull();
+        }
+      });
+    });
+  });
+
+  describe('monthly detail segments', () => {
+    it.each([
+      ['income', 'a1', 'Paycheck A', '$1,200.00', '80.0%'],
+      ['income', 'a2', 'Bonus B', '$300.00', '20.0%'],
+      ['expense', 'x1', 'Rent C', '$900.00', '90.0%'],
+      ['expense', 'x2', 'Power D', '$100.00', '10.0%'],
+    ] as const)(
+      'hovering the %s segment %s shows that event: its name, amount and share',
+      async (bar, id, name, amount, share) => {
+        feedR014Period('Jun');
+        const { container } = renderChart({ selectedPeriod: 'monthly' });
+        const segments = await findSegments(container, bar);
+        expect(segments).toHaveLength(2);
+        const segment = container.querySelector(
+          `rect.segment-${bar}[data-event-id="${id}"]`,
+        )!;
+        expect(segment.getAttribute('data-segment-kind')).toBe('event');
+
+        fireEvent.mouseEnter(segment);
+
+        const info = await screen.findByTestId('cash-flow-segment-info');
+        expect(info).toHaveAttribute('data-segment-kind', 'event');
+        expect(info).toHaveTextContent(name);
+        expect(info).toHaveTextContent(amount);
+        expect(info).toHaveTextContent(share);
+        expect(info).not.toHaveTextContent('events');
+      },
+    );
+
+    it('a single click selects that event', async () => {
+      feedR014Period('Jun');
+      const { container } = renderChart({
+        selectedPeriod: 'monthly',
+        onSelectionChange,
+      });
+      await findSegments(container, 'income');
+
+      fireEvent.click(container.querySelector('rect[data-event-id="a2"]')!);
+
+      expect(onSelectionChange).toHaveBeenLastCalledWith({
+        type: 'itemEvent',
+        id: 'a2',
+        nodeId: 'a2',
+        entity: expect.objectContaining({ id: 'a2' }),
+      });
+    });
+
+    it('a double click opens that event in the event editor', async () => {
+      feedR014Period('Jun');
+      const { container } = renderChart({ selectedPeriod: 'monthly' });
+      await findSegments(container, 'expense');
+
+      fireEvent.dblClick(container.querySelector('rect[data-event-id="x1"]')!);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('event-id')).toHaveTextContent('x1'),
+      );
+      expect(selectFlowEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'x1' }),
+      );
+      expect(screen.queryByTestId('aggregated-info')).not.toBeInTheDocument();
+    });
+  });
+
+  it('titles its settings dialog "Chart Settings - Cash Flow Bar Chart"', async () => {
+    const onToolbarSettingsClick = vi.fn();
+    renderChart({ onToolbarSettingsClick });
+    await waitFor(() => expect(onToolbarSettingsClick).toHaveBeenCalled());
+
+    // The chart registers a factory that returns its opener.
+    const factory = onToolbarSettingsClick.mock.calls[0][0] as () => () => void;
+    act(() => factory()());
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Chart Settings - Cash Flow Bar Chart',
+      }),
+    ).toBeInTheDocument();
   });
 });
