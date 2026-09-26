@@ -109,6 +109,7 @@ vi.mock('@/core/components/VersionConflictModal', () => ({
     entityType,
     entityName,
     modifiedBy,
+    serverData,
   }: any) =>
     isOpen ? (
       <div data-testid="version-conflict">
@@ -118,6 +119,9 @@ vi.mock('@/core/components/VersionConflictModal', () => ({
           {modifiedBy === undefined ? 'none' : JSON.stringify(modifiedBy)}
         </span>
         <span data-testid="vc-version">{serverVersion}</span>
+        <span data-testid="vc-server-name">
+          {serverData === undefined ? 'none' : serverData.nm}
+        </span>
         <button data-testid="vc-retry" onClick={() => onRetry(serverVersion)}>
           retry
         </button>
@@ -291,7 +295,27 @@ describe('AccountEditModal - concurrent edits', () => {
     expect(screen.getByTestId('vc-entity')).toHaveTextContent('account');
     expect(screen.getByTestId('vc-name')).toHaveTextContent('Chase Checking');
     expect(screen.getByTestId('vc-version')).toHaveTextContent('9');
+    expect(screen.getByTestId('vc-server-name')).toHaveTextContent(
+      'Everyday Checking',
+    );
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('drops a malformed server account but still offers the conflict choices', async () => {
+    const onSave = vi.fn(async (_account: Account) => {
+      throw new VersionConflictError(
+        'This account changed since you opened it. Please refresh and try again.',
+        9,
+        { id: 'acct-1', bal: 'not a number', nm: 42 },
+      );
+    });
+    renderEdit(makeAccount({ ver: 5 } as Partial<Account>), onSave);
+
+    await rename('Chase Checking');
+
+    await screen.findByTestId('version-conflict');
+    expect(screen.getByTestId('vc-server-name')).toHaveTextContent('none');
+    expect(screen.getByTestId('vc-version')).toHaveTextContent('9');
   });
 
   it('hands the server-named modifier to the conflict dialog (R005c)', async () => {

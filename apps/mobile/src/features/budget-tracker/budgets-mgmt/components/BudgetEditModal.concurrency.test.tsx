@@ -257,7 +257,7 @@ describe('BudgetEditModal - concurrent edits', () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async (_budget: Budget) => {
       throw new VersionConflictError(
-        'Budget was modified by another user. Please refresh and try again.',
+        'This budget changed since you opened it. Please refresh and try again.',
         7,
         makeBudget({ nm: 'Shared Household', ver: 7 } as Partial<Budget>),
       );
@@ -278,7 +278,7 @@ describe('BudgetEditModal - concurrent edits', () => {
       .fn()
       .mockRejectedValueOnce(
         new VersionConflictError(
-          'Budget was modified by another user. Please refresh and try again.',
+          'This budget changed since you opened it. Please refresh and try again.',
           7,
           makeBudget({ ver: 7 } as Partial<Budget>),
         ),
@@ -304,7 +304,7 @@ describe('BudgetEditModal - concurrent edits', () => {
     const onClose = vi.fn();
     const onSave = vi.fn(async (_budget: Budget) => {
       throw new VersionConflictError(
-        'Budget was modified by another user. Please refresh and try again.',
+        'This budget changed since you opened it. Please refresh and try again.',
         7,
         makeBudget({ ver: 7 } as Partial<Budget>),
       );

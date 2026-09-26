@@ -91,7 +91,7 @@ function stubSql(captured: Captured[], scenario: Scenario) {
     if (/DELETE FROM categories c/.test(q))
       return Promise.resolve(scenario.deleted ?? [{ id: TARGET }]);
     if (/UPDATE flows i/.test(q) && /SET category_id/.test(q))
-      return Promise.resolve([{ id: FLOW }]);
+      return Promise.resolve([{ destination_valid: true, id: FLOW }]);
     if (/SELECT i\.\* FROM flows i/.test(q))
       return Promise.resolve([flowRow()]);
     if (/FROM categories/.test(q))

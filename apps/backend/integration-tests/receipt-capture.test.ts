@@ -709,7 +709,7 @@ describe('user edits', () => {
         { mer: 'X' },
         99,
       ),
-    ).rejects.toThrow(/modified by another user/);
+    ).rejects.toThrow(/This receipt changed since you opened it/);
   });
 
   // A money-field edit re-runs the reconciliation guard against the receipt's

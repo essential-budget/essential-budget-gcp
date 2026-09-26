@@ -186,6 +186,23 @@ describe('AccountApiService.updateAccount - conflicts and rollback', () => {
     expect(byId('acc-1')).toMatchObject({ bal: 100000, ver: 4 });
   });
 
+  it('on a 409 whose currentData is malformed, upserts nothing and still rejects with the conflict', async () => {
+    failWith(
+      new VersionConflictError('conflict', 9, {
+        id: 'acc-1',
+        bal: 'not a number',
+        ver: 9,
+      }),
+    );
+
+    await expect(
+      service.updateAccount('acc-1', { bal: 120000, ver: 4 }),
+    ).rejects.toBeInstanceOf(VersionConflictError);
+
+    // The edit rolled back and nothing from the bad body reached the store.
+    expect(byId('acc-1')).toMatchObject({ bal: 100000, ver: 4 });
+  });
+
   it('on a 409 carrying another account, upserts nothing', async () => {
     failWith(
       new VersionConflictError(

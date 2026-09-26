@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useEffect,
   useCallback,
+  useLayoutEffect,
   useRef,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -281,10 +282,16 @@ const PlannerPage: React.FC = () => {
   // account version with the same balance does not change it. A handler that
   // closed over `accounts` therefore opened the editor with a stale version
   // and the save was rejected as a conflict (R005).
+  // Synced in a layout effect, not during render: a render React discards
+  // (concurrent rendering, StrictMode) must not leave its values in the refs.
+  // Layout effects run before the browser paints, so no click can land
+  // between a commit and the sync.
   const accountsRef = useRef(accounts);
-  accountsRef.current = accounts;
   const canEditContentRef = useRef(canEditContent);
-  canEditContentRef.current = canEditContent;
+  useLayoutEffect(() => {
+    accountsRef.current = accounts;
+    canEditContentRef.current = canEditContent;
+  }, [accounts, canEditContent]);
 
   // Handle double-click on account balance header to open edit modal.
   // Stable identity: it reads everything it needs from the refs above.

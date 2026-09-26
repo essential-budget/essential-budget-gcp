@@ -19,6 +19,7 @@ import { describe, it, expect } from 'bun:test';
 import type postgres from 'postgres';
 import { FlowRepository, createFlowRepository } from '../flow.repository';
 import type { DataChangeEvent } from '../../types/events';
+import { InvalidReplacementCategoryError } from '../../errors/category.errors';
 
 const PG_USER = '11111111-1111-4111-8111-111111111111';
 const BUDGET = '22222222-2222-4222-8222-222222222222';
@@ -89,7 +90,7 @@ function stubSql(captured: Captured[]) {
     if (/SELECT i\.budget_id FROM flows i/.test(q))
       return Promise.resolve([{ budget_id: BUDGET }]);
     if (/UPDATE flows i/.test(q) && /SET category_id =/.test(q))
-      return Promise.resolve([{ id: FLOW }]);
+      return Promise.resolve([{ destination_valid: true, id: FLOW }]);
     if (/UPDATE flows i/.test(q))
       return Promise.resolve([{ ...dbFlowRow(), name: 'Rent' }]);
     if (/DELETE FROM flows i/.test(q)) return Promise.resolve([]);
@@ -255,11 +256,46 @@ describe('FlowRepository (renamed surface, legacy SQL + SSE strings intact)', ()
     expect(upd!.query).toContain('budget_access ba');
     // R013: the destination is checked in the same statement, same budget and
     // same type as the old category, so no caller can move flows across
-    // budgets or flip their money direction.
-    expect(upd!.query).toContain('nc.budget_id = i.budget_id');
-    expect(upd!.query).toContain('nc.type = oc.type');
+    // budgets or flip their money direction. The verdict feeds the UPDATE
+    // (one statement, one snapshot), never a separate check first.
+    expect(upd!.query).toContain('WITH destination AS');
+    expect(upd!.query).toContain('nc.budget_id =');
+    expect(upd!.query).toContain('SELECT oc.type FROM categories oc');
+    expect(upd!.query).toContain('AND (SELECT valid FROM destination)');
     expect(upd!.values).toContain(CAT);
     expect(upd!.values).toContain(CAT_OLD);
+    expect(upd!.values).toContain(BUDGET);
+  });
+
+  it('updateCategoryReferences throws InvalidReplacementCategoryError for a refused destination', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepoWith(captured, [], (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: false, id: null }]
+        : undefined,
+    );
+
+    await expect(
+      repo.updateCategoryReferences(PG_USER, BUDGET, CAT_OLD, CAT),
+    ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
+  });
+
+  it('updateCategoryReferences returns 0 for a valid destination with nothing to move', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepoWith(captured, [], (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: true, id: null }]
+        : undefined,
+    );
+
+    const result = await repo.updateCategoryReferences(
+      PG_USER,
+      BUDGET,
+      CAT_OLD,
+      CAT,
+    );
+
+    expect(result).toEqual({ count: 0, flows: [] });
   });
 
   it('findScheduleAmountsByFlowIds returns a map keyed by flow id (RLS join intact)', async () => {
@@ -909,7 +945,7 @@ describe('FlowRepository read/guard paths (renamed flows schema)', () => {
       repo.update(PG_USER, FLOW, { nm: 'Rent', ver: 3 } as never),
     ).rejects.toMatchObject({
       message:
-        'Flow was modified by another user. Please refresh and try again.',
+        'This flow changed since you opened it. Please refresh and try again.',
       currentVersion: 7,
     });
   });

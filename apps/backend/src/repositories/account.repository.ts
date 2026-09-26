@@ -6,7 +6,10 @@ import { createAccountEvent } from '../types/events';
 import type { BalanceChangeSource } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 import { FlowRepository } from './flow.repository';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import type { ConflictModifiedBy } from '@my-eb-app/shared/schemas';
 import { OwnerRequiredForLinkedAccountError } from '../errors/account.errors';
 
@@ -521,7 +524,7 @@ export class AccountRepository extends BaseRepository<Account> {
               current.last_modified_by,
             );
             throw new VersionConflictError(
-              'This account changed since you opened it. Please refresh and try again.',
+              versionConflictMessage('account'),
               current.version,
               currentAccount,
               modifiedBy,

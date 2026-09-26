@@ -67,6 +67,10 @@ function stubSql(captured: Captured[]) {
     if (/DELETE FROM accounts a/.test(q)) return Promise.resolve(rows([], 1));
     if (/DELETE FROM categories c/.test(q))
       return Promise.resolve(rows([{ id: CAT }]));
+    // The category move reports a valid destination with nothing moved (the
+    // statement always returns its verdict row).
+    if (/WITH destination AS/.test(q))
+      return Promise.resolve(rows([{ destination_valid: true, id: null }]));
     // Flow cascade statements: nothing matched -> empty result, early return.
     return Promise.resolve(rows([]));
   };
@@ -158,7 +162,7 @@ describe('category delete composite carries the re-pointed flows under the flows
       if (/AS children/.test(q))
         return Promise.resolve(rows([{ flows: 1, children: 0 }]));
       if (/UPDATE flows i/.test(q) && /SET category_id/.test(q))
-        return Promise.resolve(rows([{ id: FLOW }]));
+        return Promise.resolve(rows([{ destination_valid: true, id: FLOW }]));
       if (/SELECT i\.\* FROM flows i/.test(q))
         return Promise.resolve(
           rows([

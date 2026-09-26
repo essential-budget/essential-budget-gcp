@@ -4,7 +4,10 @@ import type { Category, Flow } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createCategoryEvent, createCompositeEvent } from '../types/events';
 import type { CategoryRow } from '../db/types.generated';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import {
   CategoryHasSubcategoriesError,
   CategoryReplacementRequiredError,
@@ -330,7 +333,7 @@ export class CategoryRepository extends BaseRepository<Category> {
           if (current.version !== expectedVersion) {
             const currentCategory = await this.findById(pgUserId, categoryId);
             throw new VersionConflictError(
-              'Category was modified by another user. Please refresh and try again.',
+              versionConflictMessage('category'),
               current.version,
               currentCategory,
             );

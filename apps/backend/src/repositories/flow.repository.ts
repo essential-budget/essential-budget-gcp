@@ -7,7 +7,11 @@ import {
 } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createReceiptRepository } from './receipt.repository';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
+import { InvalidReplacementCategoryError } from '../errors/category.errors';
 import {
   createFlowEvent,
   createBulkEvent,
@@ -525,7 +529,7 @@ export class FlowRepository extends BaseRepository<Flow> {
           // Fetch current flow data for conflict response
           const currentFlow = await this.findById(pgUserId, flowId);
           throw new VersionConflictError(
-            'Flow was modified by another user. Please refresh and try again.',
+            versionConflictMessage('flow'),
             existingFlow.version,
             currentFlow,
           );
@@ -1427,8 +1431,19 @@ export class FlowRepository extends BaseRepository<Flow> {
    * category in the flow's own budget with the same type as the old one, so
    * no caller can file flows under another budget's category or flip their
    * money direction (a type is what decides whether a flow adds or
-   * subtracts). An invalid destination moves nothing (count 0).
+   * subtracts). An invalid destination moves nothing and throws
+   * InvalidReplacementCategoryError (400), so a caller can tell "that
+   * destination is refused" from "no flow used the old category" (a valid
+   * destination with nothing to move returns count 0).
+   *
+   * The verdict and the move come from ONE statement (a CTE feeding the
+   * UPDATE), so they read the same snapshot: there is no check-then-act gap
+   * in which the destination could change between the two. A missing old
+   * category (already gone, so no flow can reference it) does not make the
+   * destination invalid; the COALESCE falls back to the destination's own
+   * type and the move is simply empty.
    * @returns Object with count and the updated flows data for SSE events
+   * @throws InvalidReplacementCategoryError when the destination is refused
    */
   async updateCategoryReferences(
     pgUserId: string,
@@ -1437,28 +1452,50 @@ export class FlowRepository extends BaseRepository<Flow> {
     newCategoryId: string,
   ): Promise<{ count: number; flows: Flow[] }> {
     // Defense-in-depth: Atomic UPDATE with RLS and destination checks in WHERE
+    // One row always comes back: `destination_valid` plus a moved flow id,
+    // or a single row with a NULL id when nothing moved.
     // toctou-ignore: UPDATE with atomic EXISTS checks embedded
-    const updated = await this.sqlClient<Array<{ id: string }>>`
-      UPDATE flows i
-      SET category_id = ${newCategoryId}::uuid, updated_at = NOW()
-      WHERE i.budget_id = ${budgetId} AND i.category_id = ${oldCategoryId}
-        AND EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = i.budget_id
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-        AND EXISTS (
+    const rows = await this.sqlClient<
+      Array<{ destination_valid: boolean; id: string | null }>
+    >`
+      WITH destination AS (
+        SELECT EXISTS (
           SELECT 1 FROM categories nc
-          INNER JOIN categories oc ON oc.id = ${oldCategoryId}::uuid
           WHERE nc.id = ${newCategoryId}::uuid
-            AND nc.budget_id = i.budget_id
-            AND nc.type = oc.type
-        )
-      RETURNING id
+            AND nc.budget_id = ${budgetId}::uuid
+            AND nc.type = COALESCE(
+              (SELECT oc.type FROM categories oc
+               WHERE oc.id = ${oldCategoryId}::uuid),
+              nc.type
+            )
+        ) AS valid
+      ),
+      moved AS (
+        UPDATE flows i
+        SET category_id = ${newCategoryId}::uuid, updated_at = NOW()
+        WHERE i.budget_id = ${budgetId} AND i.category_id = ${oldCategoryId}
+          AND EXISTS (
+            SELECT 1 FROM budget_access ba
+            WHERE ba.budget_id = i.budget_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+          AND (SELECT valid FROM destination)
+        RETURNING i.id
+      )
+      SELECT d.valid AS destination_valid, m.id
+      FROM destination d
+      LEFT JOIN moved m ON true
     `;
 
+    if (!rows[0]?.destination_valid) {
+      throw new InvalidReplacementCategoryError();
+    }
+    const updated = rows.filter(
+      (row): row is { destination_valid: boolean; id: string } =>
+        row.id !== null,
+    );
     const updatedCount = updated.length;
 
     if (updatedCount === 0) {

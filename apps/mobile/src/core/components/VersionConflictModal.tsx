@@ -55,8 +55,9 @@ export interface VersionConflictModalProps<T = unknown> {
  * Modal displayed when a version conflict occurs during an update.
  *
  * This happens when the record changed between when the current user loaded it
- * and when they tried to save: in another tab or device, by another member, or
- * by a system write. The copy is neutral unless `modifiedBy` says who; it never
+ * and when they tried to save: by the user themselves (this tab's own
+ * balance-moving actions, another tab, or another device), by another member,
+ * or by a system write. The copy is neutral unless `modifiedBy` says who; it never
  * guesses "another user" (bug batch R005c).
  *
  * The user can choose to:
@@ -201,7 +202,10 @@ function describeChange(
 ): string {
   switch (modifiedBy?.kind) {
     case 'self':
-      return `You changed this ${entityType} in another tab or device since you opened it.`;
+      // Not "in another tab or device": this same tab's own balance-moving
+      // actions (a transaction save, resolving an event, reversing one) also record the user as
+      // the last writer, so the newer change may have come from right here.
+      return `You changed this ${entityType} since you opened it.`;
     case 'member':
       return `${modifiedBy.label} changed this ${entityType} since you opened it.`;
     default:

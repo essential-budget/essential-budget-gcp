@@ -93,7 +93,7 @@ describe('VersionConflictModal', () => {
     const attribution = () =>
       screen.getByTestId('version-conflict-attribution').textContent;
 
-    it('self: the user changed it in another tab or device', () => {
+    it('self: the user changed it (this tab, another tab, or another device)', () => {
       render(
         <VersionConflictModal
           {...defaultProps}
@@ -102,7 +102,7 @@ describe('VersionConflictModal', () => {
         />,
       );
       expect(attribution()).toBe(
-        'You changed this account in another tab or device since you opened it.',
+        'You changed this account since you opened it.',
       );
     });
 

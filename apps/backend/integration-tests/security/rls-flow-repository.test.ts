@@ -23,7 +23,10 @@ import {
 import { closeTestDatabaseConnection } from '../utils/rls-test-helpers';
 import { FlowRepository } from '../../src/repositories/flow.repository';
 import { CategoryRepository } from '../../src/repositories/category.repository';
-import { CategoryReplacementRequiredError } from '../../src/errors/category.errors';
+import {
+  CategoryReplacementRequiredError,
+  InvalidReplacementCategoryError,
+} from '../../src/errors/category.errors';
 
 describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
   let fixture: RLSTestFixture;
@@ -838,21 +841,25 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
         firebaseUid: fixture.owner.firebaseUid,
       });
       try {
-        const toOtherType = await repoWithUid.updateCategoryReferences(
-          fixture.owner.pgUserId,
-          fixture.budget.id,
-          fixture.categories[0].id,
-          income.id,
-        );
-        expect(toOtherType.count).toBe(0);
+        // Refused, not silently empty: the caller can tell a bad destination
+        // from "no flow used the old category".
+        await expect(
+          repoWithUid.updateCategoryReferences(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            fixture.categories[0].id,
+            income.id,
+          ),
+        ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
 
-        const toOtherBudget = await repoWithUid.updateCategoryReferences(
-          fixture.owner.pgUserId,
-          fixture.budget.id,
-          fixture.categories[0].id,
-          fixture.publicCategories[0].id,
-        );
-        expect(toOtherBudget.count).toBe(0);
+        await expect(
+          repoWithUid.updateCategoryReferences(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            fixture.categories[0].id,
+            fixture.publicCategories[0].id,
+          ),
+        ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
 
         const afterItem = await flowRepo.findById(
           fixture.owner.pgUserId,

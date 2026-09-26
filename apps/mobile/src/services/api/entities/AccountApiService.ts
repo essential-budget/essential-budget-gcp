@@ -214,11 +214,14 @@ export class AccountApiService {
       );
     } catch (error) {
       // The 409 carries the server's current account: adopt it (when newer)
-      // so the next edit starts from the version that actually won.
+      // so the next edit starts from the version that actually won. The body
+      // is untrusted network data: a malformed one is skipped (the SSE event
+      // or the next load still brings the account) rather than written into
+      // the store.
       if (isVersionConflictError(error)) {
-        const current = error.currentData as Account | undefined;
-        if (current?.id === id) {
-          this.stateManager.upsertAccountsIfNewer([current]);
+        const parsed = AccountSchema.safeParse(error.currentData);
+        if (parsed.success && parsed.data.id === id) {
+          this.stateManager.upsertAccountsIfNewer([parsed.data]);
         }
       }
       throw error;

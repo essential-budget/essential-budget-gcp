@@ -13,7 +13,10 @@ import {
   createNotificationsInvalidatedEvent,
 } from '../types/events';
 import type { BudgetRow } from '../db/types.generated';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import { createReceiptRepository } from './receipt.repository';
 import { scheduleReceiptImageCleanup } from '../services/receipt-storage.service';
 import { enqueueStorageDeletions } from './storage-deletion.repository';
@@ -629,7 +632,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         if (current.version !== expectedVersion) {
           const currentBudget = await this.findById(budgetId, userId);
           throw new VersionConflictError(
-            'Budget was modified by another user. Please refresh and try again.',
+            versionConflictMessage('budget'),
             current.version,
             currentBudget,
           );

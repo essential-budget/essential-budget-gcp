@@ -13,7 +13,10 @@
 
 import { sql } from '../db/config';
 import { BaseRepository, type RepositoryOptions } from './base.repository';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import { createRecipeEvent } from '../types/events';
 import { resolveEntryCanonical } from '../services/shopping/item-set.service';
 import { PRODUCT_TAXONOMY_VERSION } from '@my-eb-app/shared';
@@ -326,7 +329,7 @@ export class RecipeRepository extends BaseRepository<Recipe> {
       if (!cur) return null;
       if (patch.ver !== undefined && cur.version !== patch.ver) {
         throw new VersionConflictError(
-          'This recipe was changed by someone else. Refresh and try again.',
+          versionConflictMessage('recipe'),
           cur.version,
           rowToRecipe(cur),
         );

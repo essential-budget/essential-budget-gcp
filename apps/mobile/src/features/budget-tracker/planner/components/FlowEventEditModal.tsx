@@ -320,7 +320,11 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
   // date, and no description. Read-only viewers and transfer events have no
   // transaction form, so the intent is ignored for them. This runs only on
   // the closed -> open transition (wasOpenRef), never on a flowEvent
-  // re-emit, so the user's draft edits survive an SSE update.
+  // re-emit, so the inline transaction form's draft fields and its expanded
+  // state survive an SSE update. Nothing else does: the hydration effect
+  // above keys on `flowEvent`, so a re-emit while open resets the event
+  // fields (formData, touched) and the transactions list to the server's
+  // copy, dropping unsaved list edits.
   //
   // The open -> closed transition collapses the form. Both hosts keep this
   // component mounted after close, and an expanded form is what arms the

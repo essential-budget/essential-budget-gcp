@@ -26,6 +26,16 @@ export type ScheduleTiming = Pick<
  * A repeating schedule runs from `beg` (today when unset) through its own end
  * date, inclusive, or through `until` when it has none. A one-time schedule
  * yields its `on` date when that falls on or before `until`.
+ *
+ * Timezone: dates are normalized to noon in the running process's zone and
+ * then walked with LOCAL getters/setters (`getDay`, `getDate`, `setMonth`),
+ * behavior inherited unchanged from `FlowEventCalculator`. The server also
+ * runs this (via `ScheduleChangeAnalyzer`) to compute `lastKeptPosition`,
+ * the cut point for which events an end date clears. Client and server
+ * therefore agree only when both place each noon-normalized date on the same
+ * calendar day. That holds for US zones against the UTC Cloud Run backend
+ * (noon local stays the same UTC date); a zone at UTC+12 or beyond, or
+ * UTC-12, can land on a different day and so a different position.
  */
 export function generateScheduleDueDates(
   schedule: ScheduleTiming,

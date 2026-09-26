@@ -14,7 +14,10 @@
 
 import { sql } from '../db/config';
 import { BaseRepository, type RepositoryOptions } from './base.repository';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import { AssigneeNotMemberError } from '../errors/shopping-list.errors';
 import {
   createShoppingListEvent,
@@ -361,7 +364,7 @@ export class ShoppingListRepository extends BaseRepository<ShoppingList> {
       if (!cur) return null;
       if (patch.ver !== undefined && cur.version !== patch.ver) {
         throw new VersionConflictError(
-          'This list was changed by someone else. Refresh and try again.',
+          versionConflictMessage('list'),
           cur.version,
           rowToList(cur),
         );
@@ -552,7 +555,7 @@ export class ShoppingListRepository extends BaseRepository<ShoppingList> {
       if (!cur) return null;
       if (patch.ver !== undefined && cur.version !== patch.ver) {
         throw new VersionConflictError(
-          'This item was changed by someone else. Refresh and try again.',
+          versionConflictMessage('item'),
           cur.version,
           rowToItem(cur),
         );

@@ -15,6 +15,7 @@ import { isVersionConflictError } from '@eb-app/sse-client';
 import { VersionConflictModal } from '@/core/components/VersionConflictModal';
 import { conflictVersion } from '@/features/budget-tracker/utils/conflictVersion';
 import {
+  AccountSchema,
   parseConflictModifiedBy,
   type ConflictModifiedBy,
 } from '@my-eb-app/shared/schemas';
@@ -144,7 +145,8 @@ const AccountForm: React.FC<AccountFormProps> = ({
   // Set when a save loses a race with a collaborator's save.
   const [versionConflict, setVersionConflict] = useState<{
     version: number;
-    data: Account;
+    // Undefined when the 409 body's account failed validation.
+    data: Account | undefined;
     modifiedBy?: ConflictModifiedBy;
   } | null>(null);
 
@@ -218,9 +220,12 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const handleConflict = (error: unknown): boolean => {
     if (!isVersionConflictError(error)) return false;
     isClosingRef.current = false;
+    // Untrusted network data: validate, and drop a malformed account rather
+    // than hand it on. The version and the user's choice still stand.
+    const serverAccount = AccountSchema.safeParse(error.currentData);
     setVersionConflict({
       version: error.currentVersion,
-      data: error.currentData as Account,
+      data: serverAccount.success ? serverAccount.data : undefined,
       // Who made the newer change, so the dialog can say (R005c).
       modifiedBy: parseConflictModifiedBy(error.modifiedBy),
     });

@@ -8,7 +8,10 @@ import {
   createReceiptSyncEvent,
   type ReceiptSyncEventData,
 } from '../types/events';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import { ReceiptAdjustLinkError } from '../errors/receipt.errors';
 import type {
   Receipt,
@@ -1879,7 +1882,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -2008,7 +2011,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -2783,7 +2786,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -3035,7 +3038,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -3236,7 +3239,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -3786,7 +3789,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         receipt.version !== expectedVersion
       ) {
         throw new Error(
-          `Receipt was modified by another user (version ${receipt.version}, expected ${expectedVersion})`,
+          `${versionConflictMessage('receipt')} (version ${receipt.version}, expected ${expectedVersion})`,
         );
       }
 

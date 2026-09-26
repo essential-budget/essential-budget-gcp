@@ -14,6 +14,7 @@
 import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
+import { InvalidReplacementCategoryError } from '../../errors/category.errors';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 process.env.FIREBASE_PROJECT_ID ||= 'test-project';
@@ -373,6 +374,34 @@ describe('flow mutations (/flows paths, Flow-named repository)', () => {
       CAT,
       ACC,
     );
+  });
+
+  it('answers 400 INVALID_REPLACEMENT_CATEGORY when the repository refuses the destination', async () => {
+    flowRepo.updateCategoryReferencesWithEvent.mockImplementationOnce(
+      async () => {
+        throw new InvalidReplacementCategoryError();
+      },
+    );
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-category-refs`,
+      json('PUT', { oldCategoryId: CAT, newCategoryId: ACC }),
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code: string; success?: boolean };
+    expect(body.code).toBe('INVALID_REPLACEMENT_CATEGORY');
+    expect(body.success).toBeUndefined();
+  });
+
+  it('still succeeds with 0 when a valid destination has nothing to move', async () => {
+    flowRepo.updateCategoryReferencesWithEvent.mockImplementationOnce(
+      async () => ({ count: 0 }),
+    );
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-category-refs`,
+      json('PUT', { oldCategoryId: CAT, newCategoryId: ACC }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, updatedCount: 0 });
   });
 
   it('refuses a category-refs update with no destination (R013: never a blank category)', async () => {

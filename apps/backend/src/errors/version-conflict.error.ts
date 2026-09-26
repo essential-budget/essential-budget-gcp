@@ -35,6 +35,21 @@ export class VersionConflictError<T = unknown> extends Error {
   }
 }
 
+/**
+ * The one conflict sentence every entity uses, e.g. "This receipt changed
+ * since you opened it. Please refresh and try again."
+ *
+ * Deliberately neutral (bug batch plan L1): the newer change may have been
+ * the same user in this or another tab, a budget member, or a system write,
+ * so the message never guesses "another user". Attribution, where it exists
+ * (accounts), travels separately in `modifiedBy`.
+ *
+ * @param noun - lowercase entity noun as a user would say it ("receipt", "list")
+ */
+export function versionConflictMessage(noun: string): string {
+  return `This ${noun} changed since you opened it. Please refresh and try again.`;
+}
+
 /** Check if an error is a version conflict error */
 export function isVersionConflictError(
   error: unknown,

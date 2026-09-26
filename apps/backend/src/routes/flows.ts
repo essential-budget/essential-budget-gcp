@@ -21,6 +21,7 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
+import { isCategoryError } from '../errors/category.errors';
 import { stripBankFields } from '../utils/data-transformers';
 
 // Inline schemas for bulk operations
@@ -345,6 +346,11 @@ flowsApp.put(
 
       return c.json({ success: true, updatedCount });
     } catch (error) {
+      // A refused destination (another budget, a different type) is the
+      // caller's error, not a silent success with nothing moved.
+      if (isCategoryError(error)) {
+        return c.json(error.toResponseBody(), error.statusCode);
+      }
       console.error('Error updating category references:', error);
       return c.json({ error: 'Failed to update category references' }, 500);
     }
