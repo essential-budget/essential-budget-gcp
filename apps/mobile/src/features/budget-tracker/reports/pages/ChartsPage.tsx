@@ -1557,10 +1557,12 @@ const ChartsPage: React.FC = () => {
         onAddTransaction={() => {
           const event = resolveConfirmEvent;
           // Close the resolve-confirm modal first, then open the event in
-          // the shared edit modal via the controller.
+          // the shared edit modal via the controller, with the transaction
+          // form expanded and prefilled. Nothing is saved or resolved until
+          // the user saves.
           setResolveConfirmEvent(null);
           if (event) {
-            editFlowEvent(event);
+            editFlowEvent(event, { intent: 'addTransaction' });
           }
         }}
         onResolveAnyway={async () => {

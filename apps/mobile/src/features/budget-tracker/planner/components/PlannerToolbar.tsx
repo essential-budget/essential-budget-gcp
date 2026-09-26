@@ -32,7 +32,10 @@ import {
   Flow,
   FlowEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import FlowEventEditModal from './FlowEventEditModal';
+import FlowEventEditModal, {
+  type FlowEventEditIntent,
+  type FlowEventEditOptions,
+} from './FlowEventEditModal';
 import FlowEditModal from '@/features/budget-tracker/items-mgmt/components/FlowEditModal';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { columnStateService } from '@/core/services/ColumnStateService';
@@ -61,7 +64,7 @@ interface PlannerToolbarProps {
 }
 
 export interface PlannerToolbarRef {
-  handleEdit: (flowEvent?: FlowEvent) => void;
+  handleEdit: (flowEvent?: FlowEvent, opts?: FlowEventEditOptions) => void;
 }
 
 const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
@@ -95,6 +98,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [actionFlowEvent, setActionFlowEvent] = useState<
       FlowEvent | undefined
     >(undefined);
+    // Why the edit modal was opened (see handleEdit); set on every open.
+    const [actionIntent, setActionIntent] = useState<
+      FlowEventEditIntent | undefined
+    >(undefined);
     const [isAddFlowModalOpen, setIsAddFlowModalOpen] = useState(false);
     const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
     const [accounts, setAccounts] = useState<Account[]>([]);
@@ -102,7 +109,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [budget, setBudget] = useState<any>(null);
     const { present, presentApiError } = useAppToast();
     const { request } = useApiRequest();
-    const [isResolveConfirmOpen, setIsResolveConfirmOpen] = useState(false);
+    // The event the "No Transactions Recorded" prompt is about. Snapshotted
+    // when the prompt opens (like ChartsPage's resolveConfirmEvent), because
+    // the grid can drop selectedFlowEvent while the prompt is showing.
+    const [resolveConfirmEvent, setResolveConfirmEvent] =
+      useState<FlowEvent | null>(null);
 
     // Set up toast handler
     useEffect(() => {
@@ -212,7 +223,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       }
     };
 
-    const handleEdit = (flowEvent?: FlowEvent) => {
+    const handleEdit = (flowEvent?: FlowEvent, opts?: FlowEventEditOptions) => {
       // Use passed flowEvent (from iOS double-tap) or fall back to selectedFlowEvent
       const eventToEdit = flowEvent || selectedFlowEvent;
       if (eventToEdit) {
@@ -225,6 +236,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         // selection when row data re-emits, e.g. on an SSE update), which
         // made the modal's save silently no-op.
         setActionFlowEvent(eventToEdit);
+        // Reset on every call, so a plain Edit after an Add Transaction
+        // opens the editor without the transaction form.
+        setActionIntent(opts?.intent);
         setIsModalOpen(true);
       }
     };
@@ -358,7 +372,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             if (
               budgetTrackerService.needsBalanceConfirmation(selectedFlowEvent)
             ) {
-              setIsResolveConfirmOpen(true);
+              setResolveConfirmEvent(selectedFlowEvent);
             } else {
               budgetTrackerService.selectFlowEvent(selectedFlowEvent);
               await new Promise((resolve) => setTimeout(resolve, 50));
@@ -478,6 +492,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           accounts={accounts}
           categories={categories}
           onEditFlow={onEditFlow}
+          initialAction={actionIntent}
         />
 
         <FlowEditModal
@@ -489,18 +504,22 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         />
 
         <ResolveConfirmDialog
-          isOpen={isResolveConfirmOpen}
-          onClose={() => setIsResolveConfirmOpen(false)}
+          isOpen={!!resolveConfirmEvent}
+          onClose={() => setResolveConfirmEvent(null)}
           onAddTransaction={() => {
-            setIsResolveConfirmOpen(false);
-            if (selectedFlowEvent) {
-              handleEdit(selectedFlowEvent);
+            const event = resolveConfirmEvent;
+            setResolveConfirmEvent(null);
+            if (event) {
+              // Opens the editor with the transaction form expanded and
+              // prefilled. Nothing is saved or resolved until the user saves.
+              handleEdit(event, { intent: 'addTransaction' });
             }
           }}
           onResolveAnyway={async () => {
-            setIsResolveConfirmOpen(false);
-            if (selectedFlowEvent) {
-              budgetTrackerService.selectFlowEvent(selectedFlowEvent);
+            const event = resolveConfirmEvent;
+            setResolveConfirmEvent(null);
+            if (event) {
+              budgetTrackerService.selectFlowEvent(event);
               await new Promise((resolve) => setTimeout(resolve, 50));
               await request(
                 (opts) => budgetTrackerService.resolveFlowEvent(opts),

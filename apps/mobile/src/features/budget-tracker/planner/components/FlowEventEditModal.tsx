@@ -85,6 +85,19 @@ interface TouchedFields {
   xfr: boolean;
 }
 
+/**
+ * Why the editor is being opened. `addTransaction` (the resolve prompt's
+ * "Add Transaction" button) opens it with the transaction form already
+ * expanded and prefilled from the event. It only prepares a draft: nothing is
+ * created until the user saves.
+ */
+export type FlowEventEditIntent = 'addTransaction';
+
+/** Options every opener of the editor accepts (planner and charts alike). */
+export interface FlowEventEditOptions {
+  intent?: FlowEventEditIntent;
+}
+
 interface FlowEventEditModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -94,7 +107,18 @@ interface FlowEventEditModalProps {
   onEditFlow?: (flow: Flow) => void;
   /** Called after changes are successfully saved */
   onSaved?: () => void;
+  /** Applied once, when the modal opens (see FlowEventEditIntent). */
+  initialAction?: FlowEventEditIntent;
 }
+
+const emptyTransactionDraft = (): TransactionFormData => ({
+  amount: '',
+  date: DateUtils.toDateAtNoon(new Date()).toISOString(),
+  description: '',
+});
+
+const newTransactionId = (): string =>
+  `tx_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
 
 /**
  * Handles saving or deleting flow event changes based on what overrides remain
@@ -143,6 +167,7 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
   categories,
   onEditFlow,
   onSaved,
+  initialAction,
 }) => {
   const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
@@ -184,11 +209,22 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
     string | null
   >(null);
   const [transactionFormData, setTransactionFormData] =
-    useState<TransactionFormData>({
-      amount: '',
-      date: DateUtils.toDateAtNoon(new Date()).toISOString(),
-      description: '',
-    });
+    useState<TransactionFormData>(emptyTransactionDraft);
+  // The open inline form's starting values, so an untouched draft (including
+  // a prefilled one) never counts as unsaved work.
+  const [transactionDraftBaseline, setTransactionDraftBaseline] =
+    useState<TransactionFormData>(emptyTransactionDraft);
+  // A new-transaction draft gets its id once, when it opens, so every path
+  // that commits it (inline Save, header Save, a retried header Save) adds
+  // the same transaction instead of a second one.
+  const draftIdRef = useRef<string | null>(null);
+  // Guards the header Save against a second activation before React has
+  // re-rendered with isSaving (a fast double tap would send two requests).
+  const saveInFlightRef = useRef(false);
+  // Tracks the closed -> open transition so per-open setup (collapsing the
+  // form, applying initialAction) runs once per open and never again when a
+  // re-emitted flowEvent re-runs the effects while the modal stays open.
+  const wasOpenRef = useRef(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [originalTransactions, setOriginalTransactions] = useState<
     Transaction[]
@@ -276,6 +312,54 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
     }
   }, [flowEvent, isOpen, currency]);
 
+  // Per-open setup for the inline transaction form. Every open starts
+  // collapsed with an empty draft, so a draft left open at the last close
+  // never leaks into the next event. An `addTransaction` open instead starts
+  // with the form expanded and prefilled from this event: the event's amount
+  // as a positive value (transaction amounts are always positive), its pay
+  // date, and no description. Read-only viewers and transfer events have no
+  // transaction form, so the intent is ignored for them. This runs only on
+  // the closed -> open transition (wasOpenRef), never on a flowEvent
+  // re-emit, so the user's draft edits survive an SSE update.
+  //
+  // The open -> closed transition collapses the form. Both hosts keep this
+  // component mounted after close, and an expanded form is what arms the
+  // document-level Enter/Escape handler below, so a form left open on a
+  // hidden dialog would otherwise keep swallowing those keys app-wide.
+  useEffect(() => {
+    const opening = isOpen && !wasOpenRef.current;
+    const closing = !isOpen && wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (closing) {
+      draftIdRef.current = null;
+      setIsAddingTransaction(false);
+      setEditingTransactionId(null);
+      return;
+    }
+    if (!opening) return;
+
+    saveInFlightRef.current = false;
+    setEditingTransactionId(null);
+    setTransactionTouched({ amount: false, date: false });
+
+    const prefill =
+      initialAction === 'addTransaction' &&
+      !!flowEvent &&
+      !isReadOnly &&
+      flowEvent.item.category?.typ !== 'T';
+    const draft: TransactionFormData = prefill
+      ? {
+          amount: NumberUtils.formatCurrency(Math.abs(flowEvent.amt), currency),
+          date: DateUtils.toDateAtNoon(flowEvent.payOn).toISOString(),
+          description: '',
+        }
+      : emptyTransactionDraft();
+    draftIdRef.current = prefill ? newTransactionId() : null;
+    setIsAddingTransaction(prefill);
+    setTransactionFormData(draft);
+    setTransactionDraftBaseline(draft);
+  }, [isOpen, flowEvent, initialAction, isReadOnly, currency]);
+
   const validateForm = (): boolean => {
     setTouched({
       nm: true,
@@ -317,16 +401,28 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
   };
 
   const handleSave = async () => {
-    if (!flowEvent) {
+    if (!flowEvent || saveInFlightRef.current) {
       return;
     }
 
     const isValid = validateForm();
-    if (!isValid) {
+    // A transaction form still open when the dialog is saved is part of the
+    // save (L5): a valid one is committed exactly once, an invalid one blocks
+    // the save and shows its errors, a blank one is ignored.
+    const draft = pendingTransactionDraft();
+    const isDraftValid = draft === 'invalid' ? validateTransactionForm() : true;
+    if (!isValid || !isDraftValid) {
       return;
+    }
+    let transactionsToSave = transactions;
+    if (draft === 'valid') {
+      transactionsToSave = captureTransactionDraft()(transactions);
+      setTransactions(transactionsToSave);
+      handleCancelTransaction();
     }
 
     try {
+      saveInFlightRef.current = true;
       setIsSaving(true);
 
       const account = accounts.find((a) => a.id === formData.act);
@@ -524,12 +620,10 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
       //
       // Account balance impact for the changed txs is applied server-side
       // in updateTransactions via accountRepository.applyTransactionBalanceImpact.
-      if (hasTransactionChanges()) {
-        change.txs = transactions;
+      if (hasTransactionChanges(transactionsToSave)) {
+        change.txs = transactionsToSave;
       }
 
-      // Update originalTransactions to match saved state so canDismiss doesn't warn
-      setOriginalTransactions([...transactions]);
       isClosingRef.current = true;
 
       if (isResolving) {
@@ -586,11 +680,16 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
         );
       }
 
+      // Only now are these transactions saved. Marking them before the
+      // request meant a failed save left them looking saved, so a retry
+      // sent no transactions at all and silently dropped them.
+      setOriginalTransactions([...transactionsToSave]);
       onSaved?.();
       onClose();
     } catch (error) {
       console.error('Error saving flow event:', error);
       isClosingRef.current = false;
+      saveInFlightRef.current = false;
       setIsSaving(false);
       presentApiError(error, 'save flow event');
     }
@@ -662,14 +761,16 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
   };
 
   // Check if transactions have changed
-  const hasTransactionChanges = (): boolean => {
+  const hasTransactionChanges = (
+    list: Transaction[] = transactions,
+  ): boolean => {
     // Check if transaction arrays are different
-    if (transactions.length !== originalTransactions.length) {
+    if (list.length !== originalTransactions.length) {
       return true;
     }
 
     // Check if any transactions have been modified
-    return !transactions.every((tx, index) => {
+    return !list.every((tx, index) => {
       const originalTx = originalTransactions[index];
       return (
         originalTx &&
@@ -688,11 +789,20 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
       return true;
     }
 
-    // Check if there are unsaved form or transaction changes
+    // Check if there are unsaved form or transaction changes. An open
+    // transaction form counts once the user has changed it: the header Save
+    // would commit it, so closing would lose it. An untouched form (even a
+    // prefilled one) is not unsaved work.
     const formChanged = hasFormChanges();
     const transactionsChanged = hasTransactionChanges();
+    const draftChanged =
+      (isAddingTransaction || editingTransactionId !== null) &&
+      (transactionFormData.amount !== transactionDraftBaseline.amount ||
+        transactionFormData.date !== transactionDraftBaseline.date ||
+        transactionFormData.description !==
+          transactionDraftBaseline.description);
 
-    if (formChanged || transactionsChanged) {
+    if (formChanged || transactionsChanged || draftChanged) {
       // The shared discard dialog; a "discard" answer latches the close so
       // IonModal's own canDismiss cannot ask a second time.
       const discard = await askDiscard();
@@ -727,37 +837,44 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
   };
 
   // Transaction management functions
-  const handleAddTransaction = () => {
-    setIsAddingTransaction(true);
-    setEditingTransactionId(null);
-    setTransactionFormData({
-      amount: '',
-      date: DateUtils.toDateAtNoon(new Date()).toISOString(),
-      description: '',
-    });
+  // Opens the inline form with `draft` as both its values and its baseline.
+  const openTransactionForm = (
+    draft: TransactionFormData,
+    editingId: string | null,
+  ) => {
+    setIsAddingTransaction(editingId === null);
+    setEditingTransactionId(editingId);
+    draftIdRef.current = editingId === null ? newTransactionId() : null;
+    setTransactionFormData(draft);
+    setTransactionDraftBaseline(draft);
     setTransactionTouched({ amount: false, date: false });
+  };
+
+  const handleAddTransaction = () => {
+    openTransactionForm(emptyTransactionDraft(), null);
   };
 
   const handleEditTransaction = (transaction: Transaction) => {
     if (transaction.rcptId) return; // Receipt-linked: edits belong on the receipt
-    setEditingTransactionId(transaction.id);
-    setIsAddingTransaction(false);
-    setTransactionFormData({
-      amount: NumberUtils.formatCurrency(transaction.amount, currency),
-      date: DateUtils.toDateAtNoon(transaction.date).toISOString(),
-      description: transaction.description || '',
-    });
-    setTransactionTouched({ amount: false, date: false });
+    openTransactionForm(
+      {
+        amount: NumberUtils.formatCurrency(transaction.amount, currency),
+        date: DateUtils.toDateAtNoon(transaction.date).toISOString(),
+        description: transaction.description || '',
+      },
+      transaction.id,
+    );
   };
 
+  // Closes the form. The draft id is kept until the next draft opens, so a
+  // second commit of the same draft in the same tick (a double Enter, before
+  // React re-renders) replaces the row instead of adding another.
   const handleCancelTransaction = () => {
     setIsAddingTransaction(false);
     setEditingTransactionId(null);
-    setTransactionFormData({
-      amount: '',
-      date: DateUtils.toDateAtNoon(new Date()).toISOString(),
-      description: '',
-    });
+    const empty = emptyTransactionDraft();
+    setTransactionFormData(empty);
+    setTransactionDraftBaseline(empty);
     setTransactionTouched({ amount: false, date: false });
   };
 
@@ -767,61 +884,82 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
     );
   };
 
+  const isTransactionDraftValid = (): boolean =>
+    NumberUtils.validateCurrency(transactionFormData.amount, currency) === '' &&
+    NumberUtils.currencyToMinorUnits(transactionFormData.amount, currency) >
+      0 &&
+    !!transactionFormData.date;
+
   const validateTransactionForm = (): boolean => {
     setTransactionTouched({ amount: true, date: true });
+    return isTransactionDraftValid();
+  };
 
-    const isAmountValid =
-      NumberUtils.validateCurrency(transactionFormData.amount, currency) === '';
-    const amountValue = NumberUtils.currencyToMinorUnits(
+  /**
+   * What the header Save should do with the inline form (L5): nothing when no
+   * form is open; ignore a new-transaction form the user left blank (no
+   * amount and no description); block on an invalid one; otherwise commit it.
+   */
+  const pendingTransactionDraft = ():
+    | 'none'
+    | 'blank'
+    | 'invalid'
+    | 'valid' => {
+    if (!isAddingTransaction && !editingTransactionId) return 'none';
+    if (
+      isAddingTransaction &&
+      !transactionFormData.amount.trim() &&
+      !transactionFormData.description.trim()
+    ) {
+      return 'blank';
+    }
+    return isTransactionDraftValid() ? 'valid' : 'invalid';
+  };
+
+  /**
+   * Captures the open form now and returns a pure function that applies it
+   * to a list: it updates the row being edited, or adds the new draft at the
+   * top under its one draft id. Replacing any row that already carries that
+   * id keeps a second commit of the same draft from adding a duplicate.
+   */
+  const captureTransactionDraft = (): ((
+    list: Transaction[],
+  ) => Transaction[]) => {
+    const amount = NumberUtils.currencyToMinorUnits(
       transactionFormData.amount,
       currency,
     );
+    const date = DateUtils.toDateAtNoon(new Date(transactionFormData.date));
+    const description = transactionFormData.description.trim() || undefined;
 
-    return isAmountValid && amountValue > 0 && !!transactionFormData.date;
+    if (editingTransactionId) {
+      const editingId = editingTransactionId;
+      return (list) =>
+        list.map((t) => {
+          if (t.id !== editingId) return t;
+          const updated: Transaction = { ...t, amount, date, description };
+          removeUndefined(updated);
+          return updated;
+        });
+    }
+
+    draftIdRef.current ??= newTransactionId();
+    const added: Transaction = {
+      id: draftIdRef.current,
+      amount,
+      date,
+      description,
+    };
+    removeUndefined(added);
+    return (list) => [added, ...list.filter((t) => t.id !== added.id)];
   };
 
   const handleSaveTransaction = () => {
     if (!validateTransactionForm()) {
       return;
     }
-
-    const amount = NumberUtils.currencyToMinorUnits(
-      transactionFormData.amount,
-      currency,
-    );
-
-    if (editingTransactionId) {
-      // Update existing transaction
-      setTransactions((prev) =>
-        prev.map((t) => {
-          if (t.id === editingTransactionId) {
-            const updated: Transaction = {
-              ...t,
-              amount,
-              date: DateUtils.toDateAtNoon(new Date(transactionFormData.date)),
-              description: transactionFormData.description.trim() || undefined,
-            };
-            // Remove undefined fields before saving
-            removeUndefined(updated);
-            return updated;
-          }
-          return t;
-        }),
-      );
-    } else {
-      // Add new transaction at the beginning of the array
-      const newTransaction: Transaction = {
-        id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
-        amount,
-        date: DateUtils.toDateAtNoon(new Date(transactionFormData.date)),
-        description: transactionFormData.description.trim() || undefined,
-      };
-      // Remove undefined fields before saving
-      removeUndefined(newTransaction);
-      setTransactions((prev) => [newTransaction, ...prev]);
-    }
-
-    // Reset form state
+    const apply = captureTransactionDraft();
+    setTransactions((prev) => apply(prev));
     handleCancelTransaction();
   };
 
@@ -849,12 +987,12 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
     ? { success: 100, warning: 1 } // Income: green at 100%+, yellow below
     : { danger: 100.0001, warning: 100, success: 1 }; // Expense: red over 100%
 
-  // Handle keyboard events for transaction form
+  // Handle keyboard events for transaction form. The listener is armed only
+  // while this dialog is open with the form expanded: it captures Enter and
+  // Escape for the whole document, so it must never outlive the dialog.
   useEffect(() => {
+    if (!isOpen || (!isAddingTransaction && !editingTransactionId)) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Only handle if transaction form is active
-      if (!isAddingTransaction && !editingTransactionId) return;
-
       if (e.key === 'Enter') {
         e.preventDefault();
         e.stopPropagation();
@@ -869,7 +1007,7 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
     // Use capture phase to intercept before modal handles it
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [isAddingTransaction, editingTransactionId, transactionFormData]);
+  }, [isOpen, isAddingTransaction, editingTransactionId, transactionFormData]);
 
   if (!flowEvent) {
     return null;

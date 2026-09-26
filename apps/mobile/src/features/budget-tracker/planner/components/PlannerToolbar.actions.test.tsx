@@ -5,9 +5,15 @@
  * toolbar item as a clickable button, so each onClick handler genuinely runs.
  */
 
-import React from 'react';
+import React, { createRef } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 import { FlowEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import type { FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 
@@ -95,10 +101,11 @@ vi.mock('@/core/components/ForecastPeriodButton', () => ({
 vi.mock('@/core/components/Icon', () => ({ Icon: () => null }));
 vi.mock('@/core/components/IconButton', () => ({ IconButton: () => null }));
 vi.mock('@/core/components/StandardModalLayout', () => ({
-  default: ({ children, isOpen, title }: any) =>
+  default: ({ children, isOpen, title, onClose }: any) =>
     isOpen ? (
       <div data-testid="resolve-confirm">
         <h1>{title}</h1>
+        <button data-testid="close-resolve-confirm" onClick={onClose} />
         {children}
       </div>
     ) : null,
@@ -115,10 +122,15 @@ vi.mock(
       ) : null,
   }),
 );
+// The event editor stub surfaces which event it opened for and with which
+// intent, so the tests can assert what the resolve prompt hands it.
 vi.mock('./FlowEventEditModal', () => ({
-  default: ({ isOpen, flowEvent }: any) =>
+  default: ({ isOpen, flowEvent, initialAction, onClose }: any) =>
     isOpen ? (
-      <div data-testid="event-modal">{flowEvent?.id ?? 'none'}</div>
+      <div data-testid="event-modal" data-intent={initialAction ?? 'none'}>
+        {flowEvent?.id ?? 'none'}
+        <button data-testid="close-event-modal" onClick={onClose} />
+      </div>
     ) : null,
 }));
 
@@ -136,7 +148,7 @@ vi.mock('@ionic/react', () => {
   };
 });
 
-import PlannerToolbar from './PlannerToolbar';
+import PlannerToolbar, { type PlannerToolbarRef } from './PlannerToolbar';
 
 function makeEvent(id: string, sts = FlowEventStatus.Scheduled): FlowEvent {
   return {
@@ -215,7 +227,7 @@ describe('PlannerToolbar actions', () => {
     );
   });
 
-  it('"Add Transaction" in the confirmation opens the event editor instead of resolving', async () => {
+  it('"Add Transaction" in the confirmation opens the editor with the add-transaction intent, without resolving', async () => {
     mockService.needsBalanceConfirmation.mockReturnValue(true);
     const selected = makeEvent('e1');
     render(<PlannerToolbar selectedFlowEvent={selected} />);
@@ -225,8 +237,120 @@ describe('PlannerToolbar actions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Transaction' }));
 
-    expect(await screen.findByTestId('event-modal')).toBeTruthy();
+    const modal = await screen.findByTestId('event-modal');
+    expect(modal.textContent).toContain('e1');
+    expect(modal.getAttribute('data-intent')).toBe('addTransaction');
+    expect(screen.queryByTestId('resolve-confirm')).toBeNull();
+    // Opening the editor sends nothing: no resolve, no request at all.
     expect(mockService.resolveFlowEvent).not.toHaveBeenCalled();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('closing the prompt sends nothing and a later Resolve asks again', async () => {
+    mockService.needsBalanceConfirmation.mockReturnValue(true);
+    render(<PlannerToolbar selectedFlowEvent={makeEvent('e1')} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve Event' }));
+    fireEvent.click(await screen.findByTestId('close-resolve-confirm'));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('resolve-confirm')).toBeNull(),
+    );
+    expect(screen.queryByTestId('event-modal')).toBeNull();
+    expect(mockRequest).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve Event' }));
+    expect(await screen.findByTestId('resolve-confirm')).toBeTruthy();
+  });
+
+  it('the prompt keeps its own event when the grid drops the selection', async () => {
+    mockService.needsBalanceConfirmation.mockReturnValue(true);
+    const selected = makeEvent('e1');
+    const { rerender } = render(
+      <PlannerToolbar selectedFlowEvent={selected} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve Event' }));
+    await screen.findByTestId('resolve-confirm');
+    // Row data re-emitted and the grid cleared its selection.
+    rerender(<PlannerToolbar selectedFlowEvent={undefined} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Transaction' }));
+
+    const modal = await screen.findByTestId('event-modal');
+    expect(modal.textContent).toContain('e1');
+    expect(modal.getAttribute('data-intent')).toBe('addTransaction');
+  });
+
+  it('"Resolve Anyway" resolves the prompt\'s own event after the selection is dropped', async () => {
+    mockService.needsBalanceConfirmation.mockReturnValue(true);
+    const selected = makeEvent('e1');
+    const { rerender } = render(
+      <PlannerToolbar selectedFlowEvent={selected} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve Event' }));
+    await screen.findByTestId('resolve-confirm');
+    rerender(<PlannerToolbar selectedFlowEvent={undefined} />);
+    mockService.selectFlowEvent.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve Anyway' }));
+
+    await waitFor(() =>
+      expect(mockService.resolveFlowEvent).toHaveBeenCalledTimes(1),
+    );
+    expect(mockService.selectFlowEvent).toHaveBeenCalledWith(selected);
+  });
+
+  it('a double tap on "Add Transaction" opens one editor and sends nothing', async () => {
+    mockService.needsBalanceConfirmation.mockReturnValue(true);
+    render(<PlannerToolbar selectedFlowEvent={makeEvent('e1')} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve Event' }));
+    const addButton = await screen.findByRole('button', {
+      name: 'Add Transaction',
+    });
+    fireEvent.click(addButton);
+    fireEvent.click(addButton);
+
+    expect(await screen.findAllByTestId('event-modal')).toHaveLength(1);
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockService.resolveFlowEvent).not.toHaveBeenCalled();
+  });
+
+  it('a plain Edit after an Add Transaction opens the editor without the intent', async () => {
+    mockService.needsBalanceConfirmation.mockReturnValue(true);
+    render(<PlannerToolbar selectedFlowEvent={makeEvent('e1')} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve Event' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Add Transaction' }),
+    );
+    fireEvent.click(await screen.findByTestId('close-event-modal'));
+    await waitFor(() => expect(screen.queryByTestId('event-modal')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Event' }));
+
+    const modal = await screen.findByTestId('event-modal');
+    expect(modal.getAttribute('data-intent')).toBe('none');
+  });
+
+  it('ref.handleEdit keeps its one-argument form (a double-tapped row opens a plain editor)', async () => {
+    const ref = createRef<PlannerToolbarRef>();
+    render(<PlannerToolbar ref={ref} />);
+
+    await act(async () => ref.current?.handleEdit(makeEvent('e2')));
+
+    const modal = await screen.findByTestId('event-modal');
+    expect(modal.textContent).toContain('e2');
+    expect(modal.getAttribute('data-intent')).toBe('none');
+
+    await act(async () =>
+      ref.current?.handleEdit(makeEvent('e2'), { intent: 'addTransaction' }),
+    );
+    expect(screen.getByTestId('event-modal').getAttribute('data-intent')).toBe(
+      'addTransaction',
+    );
   });
 
   it('delete removes the selected event through the facade', async () => {

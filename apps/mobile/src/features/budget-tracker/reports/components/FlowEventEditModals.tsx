@@ -48,6 +48,7 @@ const FlowEventEditModals: React.FC<FlowEventEditModalsProps> = ({
         isOpen={controller.editingFlowEvent !== null}
         onClose={controller.closeFlowEvent}
         flowEvent={controller.editingFlowEvent || undefined}
+        initialAction={controller.editingFlowEventIntent}
         accounts={accounts}
         categories={categories}
         onEditFlow={(flow) => {

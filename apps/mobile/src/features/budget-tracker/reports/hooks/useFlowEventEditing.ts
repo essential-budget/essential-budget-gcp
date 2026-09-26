@@ -1,6 +1,10 @@
 import { useCallback, useState } from 'react';
 import type { Flow, FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
+import type {
+  FlowEventEditIntent,
+  FlowEventEditOptions,
+} from '@/features/budget-tracker/planner/components/FlowEventEditModal';
 
 /**
  * The single editing controller every chart (and ChartsPage) uses to open the
@@ -17,6 +21,12 @@ import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudge
 export interface FlowEventEditingController {
   /** The event currently open in FlowEventEditModal, or null. */
   editingFlowEvent: FlowEvent | null;
+  /**
+   * Why the open event editor was opened (`addTransaction` opens it with the
+   * transaction form expanded and prefilled), or undefined for a plain edit.
+   * Set by every editFlowEvent call and cleared by closeFlowEvent.
+   */
+  editingFlowEventIntent: FlowEventEditIntent | undefined;
   /** The flow currently open in FlowEditModal, or null. */
   editingFlow: Flow | null;
   /**
@@ -25,8 +35,10 @@ export interface FlowEventEditingController {
    * item hydration and no schId guard. The event modal treats `event.item` as
    * the pristine original when diffing save overrides, so it must not be swapped
    * for a fullFlows reference. This is byte-for-byte what every chart did before.
+   * `opts.intent` is optional, so every existing one-argument caller still
+   * opens a plain editor.
    */
-  editFlowEvent: (event: FlowEvent) => void;
+  editFlowEvent: (event: FlowEvent, opts?: FlowEventEditOptions) => void;
   /**
    * Open the parent flow in FlowEditModal. Hydrates from `fullFlows` by id
    * (falling back to the raw item) so the editor opens schedule-bearing - this is
@@ -51,12 +63,16 @@ export function useFlowEventEditing(opts: {
   const [editingFlowEvent, setEditingFlowEvent] = useState<FlowEvent | null>(
     null,
   );
+  const [editingFlowEventIntent, setEditingFlowEventIntent] = useState<
+    FlowEventEditIntent | undefined
+  >(undefined);
   const [editingFlow, setEditingFlow] = useState<Flow | null>(null);
 
   const editFlowEvent = useCallback(
-    (event: FlowEvent) => {
+    (event: FlowEvent, editOpts?: FlowEventEditOptions) => {
       // Select first: resolve/pay operate on the service's selected event.
       budgetTrackerService.selectFlowEvent(event);
+      setEditingFlowEventIntent(editOpts?.intent);
       setEditingFlowEvent(event);
     },
     [budgetTrackerService],
@@ -75,11 +91,15 @@ export function useFlowEventEditing(opts: {
     [fullFlows],
   );
 
-  const closeFlowEvent = useCallback(() => setEditingFlowEvent(null), []);
+  const closeFlowEvent = useCallback(() => {
+    setEditingFlowEvent(null);
+    setEditingFlowEventIntent(undefined);
+  }, []);
   const closeFlow = useCallback(() => setEditingFlow(null), []);
 
   return {
     editingFlowEvent,
+    editingFlowEventIntent,
     editingFlow,
     editFlowEvent,
     editFlow,

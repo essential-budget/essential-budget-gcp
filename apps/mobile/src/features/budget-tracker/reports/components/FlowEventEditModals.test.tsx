@@ -33,8 +33,13 @@ vi.mock(
       onClose: () => void;
       onEditFlow?: (flow: Flow) => void;
       onSaved?: () => void;
+      initialAction?: string;
     }) => (
-      <div data-testid="flow-event-edit-modal" data-open={String(props.isOpen)}>
+      <div
+        data-testid="flow-event-edit-modal"
+        data-open={String(props.isOpen)}
+        data-intent={props.initialAction ?? 'none'}
+      >
         <button
           onClick={() =>
             props.onEditFlow?.({ id: 'parent1', nm: 'Parent' } as Flow)
@@ -54,6 +59,7 @@ function makeController(
 ): FlowEventEditingController {
   return {
     editingFlowEvent: null,
+    editingFlowEventIntent: undefined,
     editingFlow: null,
     editFlowEvent: vi.fn(),
     editFlow: vi.fn(),
@@ -95,6 +101,37 @@ describe('FlowEventEditModals', () => {
     expect(screen.getByTestId('flow-edit-modal')).toHaveAttribute(
       'data-open',
       'false',
+    );
+  });
+
+  it('passes the controller intent to the event modal as its initialAction', () => {
+    const { rerender } = render(
+      <FlowEventEditModals
+        controller={makeController({
+          editingFlowEvent: { id: 'e1' } as FlowEvent,
+          editingFlowEventIntent: 'addTransaction',
+        })}
+        accounts={[]}
+        categories={[]}
+      />,
+    );
+    expect(screen.getByTestId('flow-event-edit-modal')).toHaveAttribute(
+      'data-intent',
+      'addTransaction',
+    );
+
+    rerender(
+      <FlowEventEditModals
+        controller={makeController({
+          editingFlowEvent: { id: 'e1' } as FlowEvent,
+        })}
+        accounts={[]}
+        categories={[]}
+      />,
+    );
+    expect(screen.getByTestId('flow-event-edit-modal')).toHaveAttribute(
+      'data-intent',
+      'none',
     );
   });
 

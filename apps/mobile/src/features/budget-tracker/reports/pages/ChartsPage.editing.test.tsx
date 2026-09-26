@@ -153,12 +153,16 @@ vi.mock('../components/FlowEventEditModals', () => ({
   default: (p: {
     controller: {
       editingFlowEvent: { id: string } | null;
+      editingFlowEventIntent?: string;
       editingFlow: { nm: string } | null;
     };
   }) => (
     <div data-testid="edit-modals">
       <span data-testid="open-event">
         {p.controller.editingFlowEvent?.id ?? 'none'}
+      </span>
+      <span data-testid="open-event-intent">
+        {p.controller.editingFlowEventIntent ?? 'none'}
       </span>
       <span data-testid="open-item">
         {p.controller.editingFlow?.nm ?? 'none'}
@@ -499,6 +503,37 @@ describe('ChartsPage item-event edit wiring', () => {
       expect(screen.getByTestId('open-event')).toHaveTextContent('e9'),
     );
     expect(selectFlowEvent).toHaveBeenCalledWith(TEST_EVENT);
+    // The editor opens with the transaction form (the intent), and nothing
+    // is resolved or sent on the way there.
+    expect(screen.getByTestId('open-event-intent')).toHaveTextContent(
+      'addTransaction',
+    );
+    expect(screen.queryByTestId('resolve-confirm')).toBeNull();
+    expect(mockService.resolveFlowEvent).not.toHaveBeenCalled();
+    expect(mockRequestOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('toolbar Edit after the Add Transaction path opens a plain editor', async () => {
+    await renderPage('category');
+
+    fireEvent.click(screen.getByTestId('sun-select-event'));
+    fireEvent.click(screen.getByTestId('tb-resolve'));
+    await waitFor(() =>
+      expect(screen.getByTestId('resolve-confirm')).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByText('Add Transaction'));
+    await waitFor(() =>
+      expect(screen.getByTestId('open-event-intent')).toHaveTextContent(
+        'addTransaction',
+      ),
+    );
+
+    fireEvent.click(screen.getByTestId('tb-edit'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('open-event-intent')).toHaveTextContent('none'),
+    );
+    expect(screen.getByTestId('open-event')).toHaveTextContent('e9');
   });
 });
 
