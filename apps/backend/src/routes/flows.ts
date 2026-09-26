@@ -40,7 +40,7 @@ const UpdateAccountRefsSchema = z.object({
 
 const UpdateCategoryRefsSchema = z.object({
   oldCategoryId: z.uuid(),
-  newCategoryId: z.uuid().optional(),
+  newCategoryId: z.uuid(),
 });
 
 // Helper to convert null to undefined (database returns null, but our types expect undefined)

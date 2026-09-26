@@ -293,7 +293,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           );
         } finally {
           // Cleanup
-          await categoryRepo.delete(fixture.owner.pgUserId, newCategory.id);
+          await categoryRepo.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            newCategory.id,
+          );
         }
       });
     });
@@ -313,7 +317,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         expect(newCategory.nm).toBe(existingCategory.nm);
 
         // Cleanup
-        await categoryRepo.delete(fixture.owner.pgUserId, newCategory.id);
+        await categoryRepo.delete(
+          fixture.owner.pgUserId,
+          secondBudgetId,
+          newCategory.id,
+        );
       });
     });
 
@@ -330,7 +338,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         });
 
         // Delete category
-        await categoryRepo.delete(fixture.owner.pgUserId, category.id);
+        await categoryRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          category.id,
+        );
 
         // Should be able to create with same name
         const newCategory = await categoryRepo.create(fixture.owner.pgUserId, {
@@ -344,7 +356,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         expect(newCategory.nm).toBe(uniqueName);
 
         // Cleanup
-        await categoryRepo.delete(fixture.owner.pgUserId, newCategory.id);
+        await categoryRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          newCategory.id,
+        );
       });
     });
 
@@ -363,7 +379,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
         expect(category.nm).toBe(uniqueName);
 
         // Cleanup
-        await categoryRepo.delete(fixture.owner.pgUserId, category.id);
+        await categoryRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          category.id,
+        );
       });
     });
   });
@@ -501,7 +521,11 @@ describe('Unique Name Constraints (UNQ-A01 to UNQ-I06)', () => {
           );
         } finally {
           // Cleanup category and account
-          await categoryRepo.delete(fixture.owner.pgUserId, secondCategory.id);
+          await categoryRepo.delete(
+            fixture.owner.pgUserId,
+            secondBudgetId,
+            secondCategory.id,
+          );
           await accountRepo.delete(fixture.owner.pgUserId, secondAccount.id);
         }
       });

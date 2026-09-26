@@ -4,13 +4,14 @@ import {
   IonSelect,
   IonSelectOption,
   IonItem,
-  IonLabel,
   IonButton,
 } from '@ionic/react';
 import { firstValueFrom, timeout } from 'rxjs';
 import ConfirmDeleteDialog from '@/core/components/ConfirmDeleteDialog';
+import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { Category } from '@my-eb-app/shared/types/budget-tracker';
+import { categoryTypeLabel } from './categoryTypeOptions';
 
 interface CategoryDeleteConfirmDialogProps {
   isOpen: boolean;
@@ -22,11 +23,10 @@ interface CategoryDeleteConfirmDialogProps {
 interface DeleteAnalysisResult {
   affectedFlowsCount: number;
   subcategoriesCount: number;
-  canDeleteWithoutReplacement: boolean;
   isAnalyzing: boolean;
   /** The flow or category list never arrived, so the impact is unknown.
-   * Falling back to zero did worse than under-report it: it also flipped
-   * canDeleteWithoutReplacement to true, dropping the subcategory guard. */
+   * Falling back to zero would report "nothing affected" and drop both the
+   * subcategory guard and the required replacement. */
   failed: boolean;
 }
 
@@ -37,7 +37,6 @@ const CategoryDeleteConfirmDialog: React.FC<
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult>({
     affectedFlowsCount: 0,
     subcategoriesCount: 0,
-    canDeleteWithoutReplacement: true,
     isAnalyzing: true,
     failed: false,
   });
@@ -76,7 +75,9 @@ const CategoryDeleteConfirmDialog: React.FC<
         );
         const subcategoriesCount = subcategories.length;
 
-        // Get replacement categories (same type, excluding the one being deleted and its children)
+        // Valid replacements, the same rule the server enforces: same type,
+        // not the category itself, not one of its children. (Categories come
+        // from the current budget only.)
         const replacementOptions = (categories || []).filter(
           (cat) =>
             cat.id !== category.id && // Not the category being deleted
@@ -85,17 +86,13 @@ const CategoryDeleteConfirmDialog: React.FC<
         );
         setAvailableCategories(replacementOptions);
 
-        // Don't auto-select - let user choose to delete flows or reassign them
+        // Never pre-select: where the flows go is the user's choice, and the
+        // confirm stays disabled until they make it.
         setSelectedReplacementId('');
-
-        // Can delete without replacement if no flows (subcategories still block)
-        const canDeleteWithoutReplacement =
-          affectedFlowsCount === 0 && subcategoriesCount === 0;
 
         setAnalysis({
           affectedFlowsCount,
           subcategoriesCount,
-          canDeleteWithoutReplacement,
           isAnalyzing: false,
           failed: false,
         });
@@ -106,7 +103,6 @@ const CategoryDeleteConfirmDialog: React.FC<
         setAnalysis({
           affectedFlowsCount: 0,
           subcategoriesCount: 0,
-          canDeleteWithoutReplacement: false,
           isAnalyzing: false,
           failed: true,
         });
@@ -115,10 +111,6 @@ const CategoryDeleteConfirmDialog: React.FC<
 
     analyzeImpact();
   }, [isOpen, category, budgetTrackerService, retryCount]);
-
-  // Always allow proceeding unless subcategories exist (they block deletion)
-  const canProceed = analysis.subcategoriesCount === 0;
-  const hasBlockingSubcategories = analysis.subcategoriesCount > 0;
 
   if (analysis.isAnalyzing) {
     return (
@@ -157,9 +149,9 @@ const CategoryDeleteConfirmDialog: React.FC<
             </strong>
           </p>
           <p style={{ marginBottom: '1rem' }}>
-            Deleting a category can remove the budget flows filed under it, so
-            it is not safe to continue without that list. Check your connection
-            and try again.
+            Deleting a category moves the budget flows filed under it to another
+            category, so it is not safe to continue without that list. Check
+            your connection and try again.
           </p>
         </IonText>
         <IonButton
@@ -172,6 +164,13 @@ const CategoryDeleteConfirmDialog: React.FC<
     );
   }
 
+  const hasBlockingSubcategories = analysis.subcategoriesCount > 0;
+  const hasFlows = analysis.affectedFlowsCount > 0;
+  // With flows, the delete is only possible by moving them: no candidate
+  // means no delete, and the confirm waits until one is chosen.
+  const needsReplacement = !hasBlockingSubcategories && hasFlows;
+  const noCandidates = needsReplacement && availableCategories.length === 0;
+
   return (
     <ConfirmDeleteDialog
       isOpen={isOpen}
@@ -179,12 +178,11 @@ const CategoryDeleteConfirmDialog: React.FC<
       onConfirm={() => onConfirm(selectedReplacementId || undefined)}
       title="Delete Category"
       confirmLabel="Delete Category"
-      confirmDisabled={!canProceed}
-      showConfirmButton={!hasBlockingSubcategories}
+      confirmDisabled={needsReplacement && !selectedReplacementId}
+      showConfirmButton={!hasBlockingSubcategories && !noCandidates}
       buttonFill="clear"
       showTrashIcon
     >
-      {/* Subcategories blocking message - different flow when deletion is blocked */}
       {hasBlockingSubcategories ? (
         <IonText>
           <p style={{ marginBottom: '1rem' }}>
@@ -195,8 +193,12 @@ const CategoryDeleteConfirmDialog: React.FC<
             {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
           </p>
         </IonText>
+      ) : noCandidates ? (
+        <NoReplacementCandidates
+          category={category}
+          flowCount={analysis.affectedFlowsCount}
+        />
       ) : (
-        /* Confirmation message - only shown when deletion is possible */
         <IonText>
           <p style={{ marginBottom: '1rem' }}>
             Are you sure you want to permanently delete "{category.nm}"?
@@ -204,75 +206,78 @@ const CategoryDeleteConfirmDialog: React.FC<
         </IonText>
       )}
 
-      {/* Replacement Selection - only show if there are flows AND other categories */}
-      {!hasBlockingSubcategories &&
-        !analysis.canDeleteWithoutReplacement &&
-        availableCategories.length > 0 && (
-          <>
-            <IonText>
-              <p>
-                {analysis.affectedFlowsCount} flow
-                {analysis.affectedFlowsCount !== 1 ? 's' : ''} currently{' '}
-                {analysis.affectedFlowsCount === 1 ? 'uses' : 'use'} this
-                category.
-              </p>
-            </IonText>
-
-            <IonItem>
-              <IonLabel>Replacement Category (Optional)</IonLabel>
-              <IonSelect
-                value={selectedReplacementId}
-                onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
-                placeholder="Select category"
-                interface="alert"
-                interfaceOptions={{ header: 'Replacement Category' }}
-              >
-                {availableCategories.map((cat) => (
-                  <IonSelectOption key={cat.id} value={cat.id}>
-                    {cat.nm}
-                  </IonSelectOption>
-                ))}
-              </IonSelect>
-            </IonItem>
-
-            <IonText color="medium">
-              <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                {selectedReplacementId
-                  ? 'Flows will be reassigned to the selected category.'
-                  : 'If no replacement is selected, all flows will be permanently deleted.'}
-              </p>
-            </IonText>
-          </>
-        )}
-
-      {/* Warning when flows will be deleted */}
-      {!hasBlockingSubcategories &&
-        !analysis.canDeleteWithoutReplacement &&
-        availableCategories.length === 0 && (
-          <IonText color="danger">
-            <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-              Warning: {analysis.affectedFlowsCount} flow
-              {analysis.affectedFlowsCount !== 1 ? 's' : ''} will be permanently
-              deleted with this category.
-            </p>
-          </IonText>
-        )}
-
-      {/* Warning when user chooses not to select a replacement */}
-      {!hasBlockingSubcategories &&
-        !analysis.canDeleteWithoutReplacement &&
-        availableCategories.length > 0 &&
-        !selectedReplacementId && (
-          <IonText color="warning">
-            <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
-              Warning: {analysis.affectedFlowsCount} flow
-              {analysis.affectedFlowsCount !== 1 ? 's' : ''} will be permanently
-              deleted if you proceed without selecting a replacement.
-            </p>
-          </IonText>
-        )}
+      {needsReplacement && !noCandidates && (
+        <ReplacementPicker
+          flowCount={analysis.affectedFlowsCount}
+          candidates={availableCategories}
+          selectedId={selectedReplacementId}
+          onSelect={setSelectedReplacementId}
+        />
+      )}
     </ConfirmDeleteDialog>
   );
 };
+
+const flowsLabel = (count: number) => `${count} flow${count !== 1 ? 's' : ''}`;
+
+/** Flows use the category and there is nowhere of the same type to move them. */
+const NoReplacementCandidates: React.FC<{
+  category: Category;
+  flowCount: number;
+}> = ({ category, flowCount }) => (
+  <IonText>
+    <p
+      style={{ marginBottom: '1rem' }}
+      data-testid="category-delete-no-candidates"
+    >
+      <strong>{category.nm}</strong> is used by {flowsLabel(flowCount)}. Create
+      another {categoryTypeLabel(category.typ)} category first, then delete this
+      one and move the {flowCount !== 1 ? 'flows' : 'flow'} to it.
+    </p>
+  </IonText>
+);
+
+/** The required choice of where the category's flows move. */
+const ReplacementPicker: React.FC<{
+  flowCount: number;
+  candidates: Category[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+}> = ({ flowCount, candidates, selectedId, onSelect }) => (
+  <>
+    <IonText>
+      <p>
+        {flowsLabel(flowCount)} currently {flowCount === 1 ? 'uses' : 'use'}{' '}
+        this category.
+      </p>
+    </IonText>
+
+    <IonItem lines="none">
+      <div style={{ width: '100%' }}>
+        <FieldLabel label="Replacement Category" required stacked />
+        <IonSelect
+          value={selectedId}
+          aria-label="Replacement Category"
+          onIonChange={(e) => onSelect(e.detail.value)}
+          placeholder="Select category"
+          interface="alert"
+          interfaceOptions={{ header: 'Replacement Category' }}
+        >
+          {candidates.map((cat) => (
+            <IonSelectOption key={cat.id} value={cat.id}>
+              {cat.nm}
+            </IonSelectOption>
+          ))}
+        </IonSelect>
+      </div>
+    </IonItem>
+
+    <IonText color="medium">
+      <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
+        Flows will be reassigned to the selected category.
+      </p>
+    </IonText>
+  </>
+);
 
 export default CategoryDeleteConfirmDialog;

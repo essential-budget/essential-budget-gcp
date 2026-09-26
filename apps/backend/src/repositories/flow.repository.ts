@@ -1420,83 +1420,27 @@ export class FlowRepository extends BaseRepository<Flow> {
   }
 
   /**
-   * Bulk delete all flows associated with a category
-   * Sends a composite delete SSE event
-   */
-  async bulkDeleteByCategoryId(
-    pgUserId: string,
-    budgetId: string,
-    categoryId: string,
-  ): Promise<number> {
-    // Defense-in-depth: Atomic DELETE with RLS check in WHERE clause
-    // Returns deleted IDs for SSE event
-    // toctou-ignore: DELETE with atomic EXISTS check embedded
-    const deletedFlows = await this.sqlClient<Array<{ id: string }>>`
-      DELETE FROM flows i
-      WHERE i.budget_id = ${budgetId} AND i.category_id = ${categoryId}
-        AND EXISTS (
-          SELECT 1 FROM budget_access ba
-          WHERE ba.budget_id = i.budget_id
-            AND ba.shared_with_user_id = ${pgUserId}::uuid
-            AND ba.accepted_at IS NOT NULL
-            AND ba.permission IN ('edit', 'owner')
-        )
-      RETURNING id
-    `;
-
-    if (deletedFlows.length === 0) {
-      return 0;
-    }
-
-    const flowIds = deletedFlows.map((flow) => flow.id);
-
-    // Send composite delete event if we have flows and firebaseUid
-    if (flowIds.length > 0 && this.firebaseUid) {
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
-
-      // Send composite event for bulk flow deletion
-      const event = createCompositeEvent(
-        'deleted',
-        flowIds.map((id) => ({ entityType: 'flow', entityId: id })),
-        budgetId,
-        this.firebaseUid,
-        this.correlationId,
-        undefined, // No entity data for deletes
-      );
-      event.context = {
-        action: 'batch-edit' as const,
-        primaryEntityId: categoryId,
-        description: `Bulk deleted ${flowIds.length} flows for category deletion`,
-      };
-
-      // Add shared users
-      if (sharedUsers.length > 0) {
-        event.sharedUserIds = sharedUsers;
-      }
-
-      await this.publishEvent(event);
-    }
-
-    return deletedFlows.length;
-  }
-
-  /**
    * Bulk update category references (DB work only - caller sends SSE event)
    * Uses a single SQL UPDATE for all flows (fast!)
+   *
+   * The destination is checked inside the same statement: it must be a
+   * category in the flow's own budget with the same type as the old one, so
+   * no caller can file flows under another budget's category or flip their
+   * money direction (a type is what decides whether a flow adds or
+   * subtracts). An invalid destination moves nothing (count 0).
    * @returns Object with count and the updated flows data for SSE events
    */
   async updateCategoryReferences(
     pgUserId: string,
     budgetId: string,
     oldCategoryId: string,
-    newCategoryId?: string,
+    newCategoryId: string,
   ): Promise<{ count: number; flows: Flow[] }> {
-    // Defense-in-depth: Atomic UPDATE with RLS check in WHERE clause
-    // toctou-ignore: UPDATE with atomic EXISTS check embedded
+    // Defense-in-depth: Atomic UPDATE with RLS and destination checks in WHERE
+    // toctou-ignore: UPDATE with atomic EXISTS checks embedded
     const updated = await this.sqlClient<Array<{ id: string }>>`
       UPDATE flows i
-      SET category_id = ${newCategoryId || ''}, updated_at = NOW()
+      SET category_id = ${newCategoryId}::uuid, updated_at = NOW()
       WHERE i.budget_id = ${budgetId} AND i.category_id = ${oldCategoryId}
         AND EXISTS (
           SELECT 1 FROM budget_access ba
@@ -1504,6 +1448,13 @@ export class FlowRepository extends BaseRepository<Flow> {
             AND ba.shared_with_user_id = ${pgUserId}::uuid
             AND ba.accepted_at IS NOT NULL
             AND ba.permission IN ('edit', 'owner')
+        )
+        AND EXISTS (
+          SELECT 1 FROM categories nc
+          INNER JOIN categories oc ON oc.id = ${oldCategoryId}::uuid
+          WHERE nc.id = ${newCategoryId}::uuid
+            AND nc.budget_id = i.budget_id
+            AND nc.type = oc.type
         )
       RETURNING id
     `;
@@ -1545,7 +1496,7 @@ export class FlowRepository extends BaseRepository<Flow> {
     pgUserId: string,
     budgetId: string,
     oldCategoryId: string,
-    newCategoryId?: string,
+    newCategoryId: string,
   ): Promise<{ count: number }> {
     const { count, flows } = await this.updateCategoryReferences(
       pgUserId,

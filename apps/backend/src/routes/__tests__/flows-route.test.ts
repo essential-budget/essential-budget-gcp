@@ -363,7 +363,7 @@ describe('flow mutations (/flows paths, Flow-named repository)', () => {
   it('bulk-updates category references', async () => {
     const res = await app.request(
       `/api/budgets/${BUDGET}/flows/update-category-refs`,
-      json('PUT', { oldCategoryId: CAT }),
+      json('PUT', { oldCategoryId: CAT, newCategoryId: ACC }),
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, updatedCount: 4 });
@@ -371,8 +371,18 @@ describe('flow mutations (/flows paths, Flow-named repository)', () => {
       PG_USER_ID,
       BUDGET,
       CAT,
-      undefined,
+      ACC,
     );
+  });
+
+  it('refuses a category-refs update with no destination (R013: never a blank category)', async () => {
+    flowRepo.updateCategoryReferencesWithEvent.mockClear();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-category-refs`,
+      json('PUT', { oldCategoryId: CAT }),
+    );
+    expect(res.status).toBe(400);
+    expect(flowRepo.updateCategoryReferencesWithEvent).not.toHaveBeenCalled();
   });
 });
 

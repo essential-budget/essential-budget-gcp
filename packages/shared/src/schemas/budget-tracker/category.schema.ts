@@ -99,5 +99,15 @@ export const UpdateCategorySchema = CategoryBaseSchema.partial().extend({
   ver: z.number().int().positive().optional(),
 });
 
+// Category delete query (DELETE /budgets/:budgetId/categories/:id).
+// A category that flows still use can only be deleted by moving those flows
+// to a replacement; the server checks that the replacement is another
+// category of the same type in the same budget (never the category itself or
+// one of its children).
+export const DeleteCategoryQuerySchema = z.object({
+  replacementCategoryId: z.uuid().optional(),
+});
+
 export type CreateCategory = z.infer<typeof CreateCategorySchema>;
 export type UpdateCategory = z.infer<typeof UpdateCategorySchema>;
+export type DeleteCategoryQuery = z.infer<typeof DeleteCategoryQuerySchema>;

@@ -35,7 +35,8 @@ vi.mock('@/core/components/StandardModalLayout', () => ({
 
 vi.mock('@/core/components/Icon', () => ({ Icon: () => <span /> }));
 
-// Render IonButton as a native <button> so getByRole('button') resolves it.
+// Render IonButton as a native <button> so getByRole('button') resolves it,
+// and IonSelect as a native <select> so a test can choose a replacement.
 vi.mock('@ionic/react', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('@ionic/react');
   return {
@@ -44,6 +45,19 @@ vi.mock('@ionic/react', async () => {
       <button onClick={onClick} disabled={disabled}>
         {children}
       </button>
+    ),
+    IonSelect: ({ children, value, onIonChange, ...rest }: any) => (
+      <select
+        aria-label={rest['aria-label']}
+        value={value}
+        onChange={(e) => onIonChange({ detail: { value: e.target.value } })}
+      >
+        <option value="">{rest.placeholder}</option>
+        {children}
+      </select>
+    ),
+    IonSelectOption: ({ children, value }: any) => (
+      <option value={value}>{children}</option>
     ),
   };
 });
@@ -175,20 +189,23 @@ describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () =>
     ).toBeNull();
   });
 
-  it('shows the replacement picker when flows use the category and another same-type category exists', async () => {
+  it('requires a replacement when flows use the category: labeled picker, confirm disabled until chosen', async () => {
     mockBudgetTrackerService.flows$ = of([
       { id: 'item-1', nm: 'Apples', cat: 'cat-1' } as Flow,
     ]);
     mockBudgetTrackerService.categories$ = of([
       sampleCategory,
       makeCategory({ id: 'cat-3', nm: 'Dining Out' }),
+      // Not offered: another type.
+      makeCategory({ id: 'cat-4', nm: 'Salary', typ: 'I' }),
     ]);
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
 
     render(
       <CategoryDeleteConfirmDialog
         isOpen
         onClose={vi.fn()}
-        onConfirm={vi.fn()}
+        onConfirm={onConfirm}
         category={sampleCategory}
       />,
     );
@@ -196,21 +213,40 @@ describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () =>
     expect(
       await screen.findByText(/1 flow currently uses this category/i),
     ).toBeTruthy();
-    expect(screen.getByText('Replacement Category (Optional)')).toBeTruthy();
+    expect(screen.getByText('Replacement Category')).toBeTruthy();
+    expect(screen.queryByText('Replacement Category (Optional)')).toBeNull();
     expect(
-      screen.getByText(/will be permanently deleted if you proceed/i),
+      screen.getByText('Flows will be reassigned to the selected category.'),
     ).toBeTruthy();
+    expect(screen.queryByText(/permanently deleted/i)).toBeNull();
+
+    const select = screen.getByRole('combobox', {
+      name: 'Replacement Category',
+    });
     expect(
-      screen.getByRole('button', { name: /Delete Category/i }),
-    ).toBeTruthy();
+      Array.from((select as HTMLSelectElement).options).map((o) => o.text),
+    ).toEqual(['Select category', 'Dining Out']);
+
+    const confirm = screen.getByRole('button', { name: /Delete Category/i });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.change(select, { target: { value: 'cat-3' } });
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('cat-3'));
   });
 
-  it('warns that flows will be deleted when no replacement candidates exist', async () => {
+  it('offers no delete when flows use the category and no same-type category exists', async () => {
     mockBudgetTrackerService.flows$ = of([
       { id: 'item-1', nm: 'Apples', cat: 'cat-1' } as Flow,
       { id: 'item-2', nm: 'Bread', cat: 'cat-1' } as Flow,
     ]);
-    mockBudgetTrackerService.categories$ = of([sampleCategory]);
+    mockBudgetTrackerService.categories$ = of([
+      sampleCategory,
+      makeCategory({ id: 'cat-4', nm: 'Salary', typ: 'I' }),
+    ]);
 
     render(
       <CategoryDeleteConfirmDialog
@@ -221,10 +257,61 @@ describe('CategoryDeleteConfirmDialog — blocking and replacement flows', () =>
       />,
     );
 
+    const message = await screen.findByTestId('category-delete-no-candidates');
+    expect(message.textContent).toBe(
+      'Groceries is used by 2 flows. Create another Expense category first, then delete this one and move the flows to it.',
+    );
     expect(
-      await screen.findByText(
-        /2 flows will be permanently deleted with this category/i,
-      ),
-    ).toBeTruthy();
+      screen.queryByRole('button', { name: /Delete Category/i }),
+    ).toBeNull();
+    expect(screen.queryByText(/permanently deleted/i)).toBeNull();
+  });
+
+  it('names the type and a single flow in the no-candidates message', async () => {
+    const transfer = makeCategory({ typ: 'T', nm: 'Savings Moves' });
+    mockBudgetTrackerService.flows$ = of([
+      { id: 'item-1', nm: 'To savings', cat: 'cat-1' } as Flow,
+    ]);
+    mockBudgetTrackerService.categories$ = of([transfer]);
+
+    render(
+      <CategoryDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        category={transfer}
+      />,
+    );
+
+    expect(
+      (await screen.findByTestId('category-delete-no-candidates')).textContent,
+    ).toBe(
+      'Savings Moves is used by 1 flow. Create another Transfer category first, then delete this one and move the flow to it.',
+    );
+  });
+
+  it('shows no picker when no flows use the category and confirms with no replacement', async () => {
+    mockBudgetTrackerService.categories$ = of([
+      sampleCategory,
+      makeCategory({ id: 'cat-3', nm: 'Dining Out' }),
+    ]);
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <CategoryDeleteConfirmDialog
+        isOpen
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+        category={sampleCategory}
+      />,
+    );
+
+    const confirm = await screen.findByRole('button', {
+      name: /Delete Category/i,
+    });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByText('Replacement Category')).toBeNull();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(undefined));
   });
 });

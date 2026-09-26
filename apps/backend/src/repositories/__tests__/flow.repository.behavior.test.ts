@@ -253,6 +253,13 @@ describe('FlowRepository (renamed surface, legacy SQL + SSE strings intact)', ()
     );
     expect(upd!.query).toContain('EXISTS');
     expect(upd!.query).toContain('budget_access ba');
+    // R013: the destination is checked in the same statement, same budget and
+    // same type as the old category, so no caller can move flows across
+    // budgets or flip their money direction.
+    expect(upd!.query).toContain('nc.budget_id = i.budget_id');
+    expect(upd!.query).toContain('nc.type = oc.type');
+    expect(upd!.values).toContain(CAT);
+    expect(upd!.values).toContain(CAT_OLD);
   });
 
   it('findScheduleAmountsByFlowIds returns a map keyed by flow id (RLS join intact)', async () => {
@@ -378,23 +385,6 @@ describe('FlowRepository bulk/composite SSE wire (slice 5.2)', () => {
     );
 
     const count = await repo.bulkDeleteByAccountId(PG_USER, BUDGET, ACC);
-
-    expect(count).toBe(1);
-    const composite = queue.find(
-      (e) => e.eventType === 'composite',
-    ) as CompositeEvt;
-    expect(composite).toBeDefined();
-    expect(composite.affectedEntities!.flows).toEqual([FLOW]);
-  });
-
-  it('bulkDeleteByCategoryId publishes a composite whose affectedEntities key is flows', async () => {
-    const captured: Captured[] = [];
-    const queue: DataChangeEvent[] = [];
-    const repo = makeRepoWith(captured, queue, (q) =>
-      /DELETE FROM flows i/.test(q) ? [{ id: FLOW }] : undefined,
-    );
-
-    const count = await repo.bulkDeleteByCategoryId(PG_USER, BUDGET, CAT);
 
     expect(count).toBe(1);
     const composite = queue.find(

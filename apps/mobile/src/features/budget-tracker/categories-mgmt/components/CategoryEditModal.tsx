@@ -39,6 +39,10 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 import { useCategoryForm } from '../hooks/useCategoryForm';
+import {
+  CATEGORY_TYPE_OPTIONS,
+  categoryTypeLabel,
+} from './categoryTypeOptions';
 
 interface CategoryEditModalProps {
   isOpen: boolean;
@@ -51,13 +55,6 @@ interface CategoryEditModalProps {
   /** Additional CSS class name for the modal */
   className?: string;
 }
-
-// Category type options
-const typeOptions: Array<{ label: string; value: 'E' | 'I' | 'T' }> = [
-  { label: 'Income', value: 'I' },
-  { label: 'Expense', value: 'E' },
-  { label: 'Transfer', value: 'T' },
-];
 
 const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   isOpen,
@@ -482,7 +479,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '1rem' }}>
-                  {typeOptions.find((t) => t.value === formData.typ)?.label}
+                  {categoryTypeLabel(formData.typ)}
                 </span>
                 <span
                   style={{
@@ -504,7 +501,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   disabled={isSaving || isReadOnly}
                   placeholder="Select type"
                 >
-                  {typeOptions.map((option) => (
+                  {CATEGORY_TYPE_OPTIONS.map((option) => (
                     <IonSelectOption key={option.value} value={option.value}>
                       {option.label}
                     </IonSelectOption>
