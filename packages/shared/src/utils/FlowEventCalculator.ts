@@ -73,6 +73,7 @@ import {
   TRANSFER_CATEGORY,
 } from '../types/budget-tracker';
 import { DateUtils, TimeUnit } from '../utils/DateUtils';
+import { generateScheduleDueDates } from './scheduleOccurrences';
 
 // Type Definitions
 type GridFlowEvent = FlowEvent | FlowEventHeader;
@@ -598,178 +599,20 @@ function createEvent(
 }
 
 /**
- * Generates event infos for a flow based on its schedules
+ * Generates event infos for a flow based on its schedules. The per-schedule
+ * dates come from the shared generator (scheduleOccurrences.ts), so the
+ * planner and the end-date analysis can never disagree about positions.
  */
 function generateEventInfos(item: Flow, endOfForecast: Date): FlowEventInfo[] {
   const flowEventInfos: FlowEventInfo[] = [];
 
   item.sch.forEach((schedule) => {
-    if (!schedule.rep) {
-      // Handle one-time occurrences
-      if (schedule.on) {
-        const dueOn = DateUtils.toDateAtNoon(schedule.on);
-        if (dueOn <= endOfForecast) {
-          flowEventInfos.push({
-            item,
-            schedule,
-            dueOn,
-          });
-        }
-      }
-      return;
-    }
-
-    // Handle repeating occurrences
-    const increment = schedule.evy || 1;
-    // Ensure dates are at noon UTC to avoid timezone issues
-    const begDate = schedule.beg
-      ? DateUtils.toDateAtNoon(schedule.beg)
-      : DateUtils.toDateAtNoon(new Date());
-    const endDate = schedule.end
-      ? DateUtils.toDateAtNoon(schedule.end)
-      : endOfForecast;
-
-    if (schedule.weekly && schedule.dys?.length) {
-      generateWeeklyEvents(
-        flowEventInfos,
-        item,
-        schedule,
-        begDate,
-        endDate,
-        increment,
-        endOfForecast,
-      );
-    } else if (!schedule.weekly && schedule.dts?.length) {
-      generateMonthlyEvents(
-        flowEventInfos,
-        item,
-        schedule,
-        begDate,
-        endDate,
-        increment,
-        endOfForecast,
-      );
+    for (const dueOn of generateScheduleDueDates(schedule, endOfForecast)) {
+      flowEventInfos.push({ item, schedule, dueOn });
     }
   });
 
   return flowEventInfos;
-}
-
-/**
- * Generates events for weekly schedules
- */
-function generateWeeklyEvents(
-  flowEventInfos: FlowEventInfo[],
-  item: Flow,
-  schedule: Schedule,
-  begDate: Date,
-  endDate: Date,
-  increment: number,
-  endOfForecast: Date,
-): void {
-  const currentDay = begDate.getDay();
-  const weekDays = [...schedule.dys!].sort((a, b) => a - b);
-
-  // Find first weekday that's >= current day (converted to 1-based)
-  let firstDay = weekDays.find((d) => d - 1 >= currentDay);
-  if (!firstDay) {
-    firstDay = weekDays[0];
-    begDate.setDate(
-      begDate.getDate() + (DAYS_IN_WEEK - currentDay) + (firstDay - 1),
-    );
-  } else {
-    begDate.setDate(begDate.getDate() + (firstDay - 1 - currentDay));
-  }
-
-  // Ensure we're working with noon UTC to avoid timezone issues
-  const currentDate = new Date(DateUtils.toDateAtNoon(begDate));
-  let isFirstWeek = true;
-
-  while (currentDate <= endDate) {
-    weekDays.forEach((day) => {
-      if (isFirstWeek && day - 1 < begDate.getDay()) {
-        return;
-      }
-
-      const dueOn = new Date(currentDate);
-      dueOn.setDate(dueOn.getDate() - dueOn.getDay() + (day - 1));
-      // Normalize to noon UTC
-      const normalizedDueOn = DateUtils.toDateAtNoon(dueOn);
-
-      if (normalizedDueOn <= endDate && normalizedDueOn >= begDate) {
-        flowEventInfos.push({
-          item,
-          schedule,
-          dueOn: normalizedDueOn,
-        });
-      }
-    });
-
-    isFirstWeek = false;
-    currentDate.setDate(currentDate.getDate() + DAYS_IN_WEEK * increment);
-  }
-}
-
-/**
- * Generates events for monthly schedules
- */
-function generateMonthlyEvents(
-  flowEventInfos: FlowEventInfo[],
-  item: Flow,
-  schedule: Schedule,
-  begDate: Date,
-  endDate: Date,
-  increment: number,
-  endOfForecast: Date,
-): void {
-  const currentDate = begDate.getDate();
-  const monthDates = [...schedule.dts!].sort((a, b) => a - b);
-
-  // Find first date that's >= current date
-  let firstDate = monthDates.find((d) => d >= currentDate);
-  if (!firstDate) {
-    firstDate = monthDates[0];
-    // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
-    // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
-    begDate.setDate(1);
-    begDate.setMonth(begDate.getMonth() + 1);
-  }
-
-  // Adjust for months with fewer days
-  const lastDayOfMonth = DateUtils.getLastDayOfMonthNumber(begDate);
-  begDate.setDate(Math.min(firstDate, lastDayOfMonth));
-  // Normalize to noon UTC
-  const iterDate = new Date(DateUtils.toDateAtNoon(begDate));
-  let isFirstMonth = true;
-
-  while (iterDate <= endDate) {
-    monthDates.forEach((day) => {
-      if (
-        isFirstMonth &&
-        day < begDate.getDate() &&
-        !DateUtils.isLastDayIndicator(day)
-      ) {
-        return;
-      }
-
-      // setDayOfMonth already returns noon UTC
-      const dueOn = DateUtils.setDayOfMonth(iterDate, day);
-
-      if (dueOn <= endDate && dueOn >= begDate) {
-        flowEventInfos.push({
-          item,
-          schedule,
-          dueOn: dueOn,
-        });
-      }
-    });
-
-    isFirstMonth = false;
-    // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
-    // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
-    iterDate.setDate(1);
-    iterDate.setMonth(iterDate.getMonth() + increment);
-  }
 }
 
 /**

@@ -1,6 +1,10 @@
 import { Flow } from '@my-eb-app/shared/types/budget-tracker';
 import type { UpdateFlow } from '@my-eb-app/shared';
-import { hasSignificantScheduleChange, ACCESS_TYPE } from '@my-eb-app/shared';
+import {
+  ACCESS_TYPE,
+  classifyScheduleTimingChange,
+  type ScheduleTiming,
+} from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createReceiptRepository } from './receipt.repository';
 import { VersionConflictError } from '../errors/version-conflict.error';
@@ -529,236 +533,19 @@ export class FlowRepository extends BaseRepository<Flow> {
 
         const budgetId = existingFlow.budget_id;
 
-        // SMART CASCADE: Only delete related data for schedules with TIMING changes
-        // Non-timing changes (like amount-only) preserve customizations
-        if (schedulesChanged && data.sch) {
-          // Fetch existing schedules to compare timing
-          // row-security-ignore: flow already verified with RLS at line 433-444; schedules inherit via flow_id
-          const existingSchedules = await this.sqlClient<
-            Array<{
-              id: string;
-              is_repeating: boolean;
-              is_weekly: boolean;
-              interval_every: number | null;
-              one_time_date: Date | null;
-              start_date: Date | null;
-              end_date: Date | null;
-            }>
-          >`
-          SELECT s.id, s.is_repeating, s.is_weekly, s.interval_every,
-                 s.one_time_date, s.start_date, s.end_date
-          FROM schedules s
-          WHERE s.flow_id = ${flowId}
-        `;
-
-          // Also get monthly_dates and week_days for existing schedules
-          // row-security-ignore: flow already verified with RLS at line 433-444; schedules inherit via flow_id
-          const existingMonthlyDates = await this.sqlClient<
-            Array<{ schedule_id: string; day_of_month: number }>
-          >`
-          SELECT smd.schedule_id, smd.day_of_month
-          FROM schedule_monthly_dates smd
-          INNER JOIN schedules s ON s.id = smd.schedule_id
-          WHERE s.flow_id = ${flowId}
-        `;
-          // row-security-ignore: flow already verified with RLS at line 433-444; schedules inherit via flow_id
-          const existingWeekDays = await this.sqlClient<
-            Array<{ schedule_id: string; day_of_week: number }>
-          >`
-          SELECT sw.schedule_id, sw.day_of_week
-          FROM schedule_weekdays sw
-          INNER JOIN schedules s ON s.id = sw.schedule_id
-          WHERE s.flow_id = ${flowId}
-        `;
-
-          // Build map of existing schedules with their timing data
-          const existingScheduleMap = new Map<
-            string,
-            {
-              amt: number;
-              rep: boolean;
-              weekly: boolean;
-              evy: number;
-              on?: Date;
-              beg?: Date;
-              end?: Date;
-              dts: number[];
-              dys: number[];
-            }
-          >();
-
-          for (const sch of existingSchedules) {
-            const dts = existingMonthlyDates
-              .filter((d) => d.schedule_id === sch.id)
-              .map((d) => d.day_of_month)
-              .sort((a, b) => a - b);
-            const dys = existingWeekDays
-              .filter((d) => d.schedule_id === sch.id)
-              .map((d) => d.day_of_week)
-              .sort((a, b) => a - b);
-
-            existingScheduleMap.set(sch.id, {
-              amt: 0, // Not used for timing comparison
-              rep: sch.is_repeating ?? false, // Coerce NULL to false for comparison
-              weekly: sch.is_weekly ?? false, // Coerce NULL to false for comparison
-              evy: sch.interval_every ?? 1,
-              on: sch.one_time_date ?? undefined,
-              beg: sch.start_date ?? undefined,
-              end: sch.end_date ?? undefined,
-              dts,
-              dys,
-            });
-          }
-
-          // Identify schedules with timing changes or being deleted
-          const scheduleIdsWithTimingChanges: string[] = [];
-          const incomingScheduleIds = new Set(
-            data.sch.filter((s) => s.id).map((s) => s.id as string),
-          );
-
-          // Check for deleted schedules (exist in DB but not in incoming)
-          for (const existingId of existingScheduleMap.keys()) {
-            if (!incomingScheduleIds.has(existingId)) {
-              scheduleIdsWithTimingChanges.push(existingId);
-            }
-          }
-
-          // Check for timing changes in updated schedules
-          for (const newSch of data.sch) {
-            if (!newSch.id) continue; // New schedules don't have existing data to clear
-            const existing = existingScheduleMap.get(newSch.id);
-            if (!existing) continue;
-
-            // Normalize incoming schedule for comparison
-            // Note: amt is required by the type but not used for timing comparison
-            const normalizedNew = {
-              amt: newSch.amt ?? 0,
-              rep: newSch.rep ?? false,
-              weekly: Boolean(
-                ('wkly' in newSch && newSch.wkly) || newSch.weekly,
-              ),
-              evy: newSch.evy ?? 1,
-              on: newSch.on,
-              beg: newSch.beg,
-              end: newSch.end,
-              dts: (newSch.dts ?? []).sort((a, b) => a - b),
-              dys: (newSch.dys ?? []).sort((a, b) => a - b),
-            };
-
-            if (hasSignificantScheduleChange(existing, normalizedNew)) {
-              scheduleIdsWithTimingChanges.push(newSch.id);
-            }
-          }
-
-          // Only cascade delete for schedules with timing changes
-          if (scheduleIdsWithTimingChanges.length > 0) {
-            console.log(
-              `[Flow Update] ${scheduleIdsWithTimingChanges.length} schedule(s) have timing changes for flow ${flowId}, cascading delete`,
-            );
-
-            // Get IDs of changes to be deleted for SSE notification
-            const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
-            SELECT iec.id FROM flow_event_changes iec
-            INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
-            WHERE iec.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
-              AND iec.budget_id = ${budgetId}
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-          `;
-
-            // Only delete active transactions for affected schedules
-            // toctou-ignore: DELETE with atomic EXISTS check embedded
-            await this.sqlClient`
-            DELETE FROM transactions t
-            WHERE t.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
-              AND t.in_history = false
-              AND EXISTS (
-                SELECT 1 FROM flows i
-                INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-                WHERE i.id = t.flow_id
-                  AND ba.shared_with_user_id = ${pgUserId}::uuid
-                  AND ba.accepted_at IS NOT NULL
-                  AND ba.permission IN ('edit', 'owner')
-              )
-          `;
-
-            // Clean up transaction hashes for affected schedules
-            // toctou-ignore: DELETE with atomic EXISTS check embedded
-            await this.sqlClient`
-            DELETE FROM transaction_hashes th
-            WHERE th.flow_id = ${flowId}
-              AND EXISTS (
-                SELECT 1 FROM flows i
-                INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
-                WHERE i.id = th.flow_id
-                  AND ba.shared_with_user_id = ${pgUserId}::uuid
-                  AND ba.accepted_at IS NOT NULL
-                  AND ba.permission IN ('edit', 'owner')
-              )
-          `;
-
-            // Delete flow_event_changes for affected schedules
-            // toctou-ignore: DELETE with atomic EXISTS check embedded
-            await this.sqlClient`
-            DELETE FROM flow_event_changes iec
-            WHERE iec.schedule_id = ANY(${scheduleIdsWithTimingChanges}::uuid[])
-              AND iec.budget_id = ${budgetId}
-              AND EXISTS (
-                SELECT 1 FROM budget_access ba
-                WHERE ba.budget_id = iec.budget_id
-                  AND ba.shared_with_user_id = ${pgUserId}::uuid
-                  AND ba.accepted_at IS NOT NULL
-                  AND ba.permission IN ('edit', 'owner')
-              )
-          `;
-
-            // Receipt lifecycle hook (receipt plan 1 section 6): timing
-            // changes and schedule deletions invalidate event positions, so
-            // unresolved receipts attached to these schedules detach in the
-            // same transaction. Resolved (history-stamped) receipts are
-            // immune. Publishes receipt.updated / receipt.bulk.updated via
-            // the shared post-commit event queue.
-            const receiptRepository = createReceiptRepository({
-              transactionClient: this.transactionClient,
-              firebaseUid: this.firebaseUid,
-              correlationId: this.correlationId,
-              eventQueue: this.eventQueue,
-            });
-            await receiptRepository.detachReceiptsForSchedules(
-              pgUserId,
-              budgetId,
-              scheduleIdsWithTimingChanges,
-            );
-
-            // Publish delete event for changes if any were deleted
-            if (changesToDelete.length > 0 && this.firebaseUid) {
-              const changeIds = changesToDelete.map((c) => c.id);
-              const sharedUsers = await this.getBudgetUserIds(
+        // SMART CASCADE: only schedules whose timing moved lose records, and
+        // an end date that cuts a schedule off clears only the positions it
+        // excludes. Truncated schedules have their res/del pruned here, so
+        // the client's arrays are not synced for them below.
+        const truncatedScheduleIds =
+          schedulesChanged && data.sch
+            ? await this.cascadeScheduleTimingChanges(
                 pgUserId,
                 budgetId,
-              );
-
-              await this.publishEvent(
-                createCompositeEvent(
-                  'deleted',
-                  changeIds.map((id) => ({
-                    entityType: 'flow-event',
-                    entityId: id,
-                  })),
-                  budgetId,
-                  this.firebaseUid,
-                  this.correlationId,
-                  undefined,
-                  sharedUsers,
-                ),
-              );
-            }
-          } else {
-            console.log(
-              `[Flow Update] No timing changes detected for flow ${flowId}, preserving customizations`,
-            );
-          }
-        }
+                flowId,
+                data.sch,
+              )
+            : new Set<string>();
 
         // Update flow fields if any
         if (Object.keys(updateData).length > 0) {
@@ -887,10 +674,15 @@ export class FlowRepository extends BaseRepository<Flow> {
             `;
             }
 
-            // Sync positions if provided (res/del arrays)
+            // Sync positions if provided (res/del arrays). A truncated
+            // schedule was already pruned server-side: an old client that
+            // still sends `res: []` must not widen the clear.
             const hasResolvedUpdate = schedule.res !== undefined;
             const hasDeletedUpdate = schedule.del !== undefined;
-            if (hasResolvedUpdate || hasDeletedUpdate) {
+            if (
+              (hasResolvedUpdate || hasDeletedUpdate) &&
+              !truncatedScheduleIds.has(scheduleId)
+            ) {
               await this.syncSchedulePositions(
                 scheduleId,
                 schedule.res || [],
@@ -980,6 +772,367 @@ export class FlowRepository extends BaseRepository<Flow> {
         `A flow named "${data.nm}" already exists in this budget`,
       );
     }
+  }
+
+  /**
+   * Clears the records a schedule edit invalidates, inside update()'s
+   * transaction. Deleted schedules and `reset` edits lose every record;
+   * `truncate` edits (an end date added or moved earlier) lose only the
+   * positions after the new end. One composite SSE event lists exactly the
+   * change ids removed.
+   *
+   * @returns ids of the truncated schedules (their res/del were pruned here)
+   */
+  private async cascadeScheduleTimingChanges(
+    pgUserId: string,
+    budgetId: string,
+    flowId: string,
+    incoming: NonNullable<UpdateFlow['sch']>,
+  ): Promise<Set<string>> {
+    const existing = await this.loadScheduleTimings(flowId);
+    const incomingIds = new Set(
+      incoming.filter((s) => s.id).map((s) => s.id as string),
+    );
+    // Deleted schedules (in the DB but not in the payload) always reset.
+    const resetIds = [...existing.keys()].filter((id) => !incomingIds.has(id));
+    const truncations: Array<{ scheduleId: string; lastKept: number }> = [];
+
+    for (const newSch of incoming) {
+      const old = newSch.id ? existing.get(newSch.id) : undefined;
+      if (!newSch.id || !old) continue; // new schedules have nothing to clear
+      const timing = classifyScheduleTimingChange(old, {
+        rep: newSch.rep ?? false,
+        weekly: Boolean(('wkly' in newSch && newSch.wkly) || newSch.weekly),
+        evy: newSch.evy ?? 1,
+        on: this.normalizeDateToNoonUTC(newSch.on) ?? undefined,
+        beg: this.normalizeDateToNoonUTC(newSch.beg) ?? undefined,
+        end: this.normalizeDateToNoonUTC(newSch.end) ?? undefined,
+        dts: newSch.dts ?? [],
+        dys: newSch.dys ?? [],
+        startPos: newSch.startPos || 1,
+      });
+      if (timing.kind === 'reset') resetIds.push(newSch.id);
+      if (timing.kind === 'truncate') {
+        truncations.push({
+          scheduleId: newSch.id,
+          lastKept: timing.lastKeptPosition,
+        });
+      }
+    }
+
+    if (resetIds.length === 0 && truncations.length === 0) {
+      console.log(
+        `[Flow Update] No timing changes detected for flow ${flowId}, preserving customizations`,
+      );
+      return new Set();
+    }
+
+    const receiptRepository = createReceiptRepository({
+      transactionClient: this.transactionClient,
+      firebaseUid: this.firebaseUid,
+      correlationId: this.correlationId,
+      eventQueue: this.eventQueue,
+    });
+    const removedChangeIds = await this.resetScheduleRecords(
+      pgUserId,
+      budgetId,
+      flowId,
+      resetIds,
+    );
+    if (resetIds.length > 0) {
+      // Receipt lifecycle hook (receipt plan 1 section 6): unresolved
+      // receipts on these schedules detach; resolved ones are immune.
+      await receiptRepository.detachReceiptsForSchedules(
+        pgUserId,
+        budgetId,
+        resetIds,
+      );
+    }
+    for (const { scheduleId, lastKept } of truncations) {
+      removedChangeIds.push(
+        ...(await this.truncateScheduleRecords(
+          pgUserId,
+          budgetId,
+          flowId,
+          scheduleId,
+          lastKept,
+        )),
+      );
+      await receiptRepository.detachReceiptsForSchedules(
+        pgUserId,
+        budgetId,
+        [scheduleId],
+        { afterPosition: lastKept },
+      );
+    }
+
+    if (removedChangeIds.length > 0 && this.firebaseUid) {
+      const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
+      await this.publishEvent(
+        createCompositeEvent(
+          'deleted',
+          removedChangeIds.map((id) => ({
+            entityType: 'flow-event',
+            entityId: id,
+          })),
+          budgetId,
+          this.firebaseUid,
+          this.correlationId,
+          undefined,
+          sharedUsers,
+        ),
+      );
+    }
+    return new Set(truncations.map((t) => t.scheduleId));
+  }
+
+  /** The saved timing of each of a flow's schedules, dates at noon UTC. */
+  private async loadScheduleTimings(
+    flowId: string,
+  ): Promise<Map<string, ScheduleTiming>> {
+    // row-security-ignore: flow already verified with RLS by update()'s FOR UPDATE lock; schedules inherit via flow_id
+    const schedules = await this.sqlClient<
+      Array<{
+        id: string;
+        is_repeating: boolean | null;
+        is_weekly: boolean | null;
+        interval_every: number | null;
+        one_time_date: Date | null;
+        start_date: Date | null;
+        end_date: Date | null;
+        starting_position: number | null;
+      }>
+    >`
+      SELECT s.id, s.is_repeating, s.is_weekly, s.interval_every,
+             s.one_time_date, s.start_date, s.end_date, s.starting_position
+      FROM schedules s
+      WHERE s.flow_id = ${flowId}
+    `;
+    // row-security-ignore: flow already verified with RLS by update()'s FOR UPDATE lock; schedules inherit via flow_id
+    const monthlyDates = await this.sqlClient<
+      Array<{ schedule_id: string; day_of_month: number }>
+    >`
+      SELECT smd.schedule_id, smd.day_of_month
+      FROM schedule_monthly_dates smd
+      INNER JOIN schedules s ON s.id = smd.schedule_id
+      WHERE s.flow_id = ${flowId}
+    `;
+    // row-security-ignore: flow already verified with RLS by update()'s FOR UPDATE lock; schedules inherit via flow_id
+    const weekDays = await this.sqlClient<
+      Array<{ schedule_id: string; day_of_week: number }>
+    >`
+      SELECT sw.schedule_id, sw.day_of_week
+      FROM schedule_weekdays sw
+      INNER JOIN schedules s ON s.id = sw.schedule_id
+      WHERE s.flow_id = ${flowId}
+    `;
+
+    const timings = new Map<string, ScheduleTiming>();
+    for (const sch of schedules) {
+      timings.set(sch.id, {
+        rep: sch.is_repeating ?? false,
+        weekly: sch.is_weekly ?? false,
+        evy: sch.interval_every ?? 1,
+        on: this.normalizeDateToNoonUTC(sch.one_time_date) ?? undefined,
+        beg: this.normalizeDateToNoonUTC(sch.start_date) ?? undefined,
+        end: this.normalizeDateToNoonUTC(sch.end_date) ?? undefined,
+        dts: monthlyDates
+          .filter((d) => d.schedule_id === sch.id)
+          .map((d) => d.day_of_month),
+        dys: weekDays
+          .filter((d) => d.schedule_id === sch.id)
+          .map((d) => d.day_of_week),
+        startPos: sch.starting_position ?? 1,
+      });
+    }
+    return timings;
+  }
+
+  /**
+   * `reset`: clears every customization, active transaction and unresolved
+   * position record on the schedules. History rows and archived transactions
+   * stay, and balances are not reversed. The flow-wide transaction_hashes
+   * delete is the existing behavior (logged as a defect, not changed here).
+   *
+   * @returns ids of the removed flow_event_changes
+   */
+  private async resetScheduleRecords(
+    pgUserId: string,
+    budgetId: string,
+    flowId: string,
+    scheduleIds: string[],
+  ): Promise<string[]> {
+    if (scheduleIds.length === 0) return [];
+    console.log(
+      `[Flow Update] ${scheduleIds.length} schedule(s) have timing changes for flow ${flowId}, cascading delete`,
+    );
+
+    // Get IDs of changes to be deleted for SSE notification
+    const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
+      SELECT iec.id FROM flow_event_changes iec
+      INNER JOIN budget_access ba ON ba.budget_id = iec.budget_id
+      WHERE iec.schedule_id = ANY(${scheduleIds}::uuid[])
+        AND iec.budget_id = ${budgetId}
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.accepted_at IS NOT NULL
+    `;
+
+    // Only delete active transactions for affected schedules
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    await this.sqlClient`
+      DELETE FROM transactions t
+      WHERE t.schedule_id = ANY(${scheduleIds}::uuid[])
+        AND t.in_history = false
+        AND EXISTS (
+          SELECT 1 FROM flows i
+          INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+          WHERE i.id = t.flow_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+    `;
+
+    // Clean up transaction hashes for affected schedules
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    await this.sqlClient`
+      DELETE FROM transaction_hashes th
+      WHERE th.flow_id = ${flowId}
+        AND EXISTS (
+          SELECT 1 FROM flows i
+          INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+          WHERE i.id = th.flow_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+    `;
+
+    // Delete flow_event_changes for affected schedules
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    await this.sqlClient`
+      DELETE FROM flow_event_changes iec
+      WHERE iec.schedule_id = ANY(${scheduleIds}::uuid[])
+        AND iec.budget_id = ${budgetId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = iec.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+    `;
+    return changesToDelete.map((c) => c.id);
+  }
+
+  /**
+   * `truncate`: clears only positions after `lastKept` on one schedule: their
+   * customizations (active and archived), active transactions and those
+   * transactions' hashes, and their resolved/deleted markers. History rows,
+   * archived transactions and balances are kept (L2).
+   *
+   * @returns ids of the removed flow_event_changes
+   */
+  private async truncateScheduleRecords(
+    pgUserId: string,
+    budgetId: string,
+    flowId: string,
+    scheduleId: string,
+    lastKept: number,
+  ): Promise<string[]> {
+    console.log(
+      `[Flow Update] schedule ${scheduleId} end date excludes positions after ${lastKept}, clearing only those`,
+    );
+
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    const removedTransactions = await this.sqlClient<
+      Array<{ hash: string | null }>
+    >`
+      DELETE FROM transactions t
+      WHERE t.schedule_id = ${scheduleId}::uuid
+        AND t.position > ${lastKept}
+        AND t.in_history = false
+        AND EXISTS (
+          SELECT 1 FROM flows i
+          INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+          WHERE i.id = t.flow_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+      RETURNING t.hash
+    `;
+    const hashes = removedTransactions
+      .map((t) => t.hash)
+      .filter((h): h is string => Boolean(h));
+    if (hashes.length > 0) {
+      // Only the removed transactions' hashes, so a later bank import can
+      // match them again; every other hash on the flow stays.
+      // toctou-ignore: DELETE with atomic EXISTS check embedded
+      await this.sqlClient`
+        DELETE FROM transaction_hashes th
+        WHERE th.flow_id = ${flowId}
+          AND th.hash = ANY(${hashes}::text[])
+          AND EXISTS (
+            SELECT 1 FROM flows i
+            INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+            WHERE i.id = th.flow_id
+              AND ba.shared_with_user_id = ${pgUserId}::uuid
+              AND ba.accepted_at IS NOT NULL
+              AND ba.permission IN ('edit', 'owner')
+          )
+      `;
+    }
+
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    const removedChanges = await this.sqlClient<Array<{ id: string }>>`
+      DELETE FROM flow_event_changes iec
+      WHERE iec.schedule_id = ${scheduleId}::uuid
+        AND iec.position > ${lastKept}
+        AND iec.budget_id = ${budgetId}
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = iec.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+      RETURNING iec.id
+    `;
+
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    await this.sqlClient`
+      DELETE FROM schedule_resolved_positions p
+      WHERE p.schedule_id = ${scheduleId}::uuid
+        AND p.position > ${lastKept}
+        AND EXISTS (
+          SELECT 1 FROM schedules s
+          INNER JOIN flows i ON i.id = s.flow_id
+          INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+          WHERE s.id = p.schedule_id
+            AND i.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+    `;
+    // toctou-ignore: DELETE with atomic EXISTS check embedded
+    await this.sqlClient`
+      DELETE FROM schedule_deleted_positions p
+      WHERE p.schedule_id = ${scheduleId}::uuid
+        AND p.position > ${lastKept}
+        AND EXISTS (
+          SELECT 1 FROM schedules s
+          INNER JOIN flows i ON i.id = s.flow_id
+          INNER JOIN budget_access ba ON ba.budget_id = i.budget_id
+          WHERE s.id = p.schedule_id
+            AND i.budget_id = ${budgetId}::uuid
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+    `;
+    return removedChanges.map((c) => c.id);
   }
 
   /**

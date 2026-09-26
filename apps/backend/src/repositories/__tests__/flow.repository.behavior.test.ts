@@ -450,6 +450,177 @@ describe('FlowRepository bulk/composite SSE wire (slice 5.2)', () => {
 });
 
 /**
+ * R015: an end date that cuts a schedule off clears only the positions after
+ * the new end, prunes res/del server-side, and never runs the flow-wide
+ * reset statements.
+ */
+describe('FlowRepository end-date truncation (R015)', () => {
+  const CHG_LATE = '88888888-8888-4888-8888-888888888888';
+
+  /** Monthly on the 28th from 2026-09-28, no end (the bug report). */
+  function truncateRepo(captured: Captured[], queue: DataChangeEvent[]) {
+    return makeRepoWith(captured, queue, (q) => {
+      if (/SELECT s\.id, s\.is_repeating/.test(q)) {
+        return [
+          {
+            id: SCH,
+            is_repeating: true,
+            is_weekly: false,
+            interval_every: 1,
+            one_time_date: null,
+            // DATE columns come back at midnight UTC; the repo normalizes.
+            start_date: new Date('2026-09-28T00:00:00.000Z'),
+            end_date: null,
+            starting_position: 1,
+          },
+        ];
+      }
+      if (/FROM schedule_monthly_dates smd/.test(q))
+        return [{ schedule_id: SCH, day_of_month: 28 }];
+      if (/DELETE FROM transactions t/.test(q))
+        return [{ hash: 'h-late' }, { hash: null }];
+      if (/DELETE FROM flow_event_changes iec/.test(q))
+        return [{ id: CHG_LATE }];
+      if (/UPDATE schedules SET/.test(q)) return [{ id: SCH }];
+      return undefined;
+    });
+  }
+
+  const addEnd = (extra: Record<string, unknown> = {}) => ({
+    sch: [
+      {
+        id: SCH,
+        amt: 1000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [28],
+        beg: '2026-09-28T12:00:00.000Z',
+        hasEnd: true,
+        end: '2027-05-28T12:00:00.000Z',
+        startPos: 1,
+        ...extra,
+      },
+    ],
+  });
+
+  const find = (captured: Captured[], re: RegExp) =>
+    captured.filter((c) => re.test(c.query));
+
+  it('deletes only positions after the last kept one, each with an embedded edit/owner check', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    await truncateRepo(captured, queue).update(
+      PG_USER,
+      FLOW,
+      addEnd({ res: [1] }) as never,
+    );
+
+    for (const re of [
+      /DELETE FROM transactions t/,
+      /DELETE FROM flow_event_changes iec/,
+      /DELETE FROM schedule_resolved_positions p/,
+      /DELETE FROM schedule_deleted_positions p/,
+    ]) {
+      const [stmt] = find(captured, re);
+      expect(stmt).toBeDefined();
+      expect(stmt.query).toContain('position > ');
+      expect(stmt.query).toContain("ba.permission IN ('edit', 'owner')");
+      // Position 9 (2027-05-28) is the last kept occurrence.
+      expect(stmt.values).toContain(9);
+    }
+    // Hashes: only the removed transactions' hashes, never the whole flow.
+    const [hashes] = find(captured, /DELETE FROM transaction_hashes th/);
+    expect(hashes.query).toContain('th.hash = ANY(');
+    expect(hashes.values).toContainEqual(['h-late']);
+    // Receipts: only unresolved ones after position 9.
+    const [receipts] = find(captured, /UPDATE receipts r/);
+    expect(receipts.query).toContain('r."position" > ');
+    expect(receipts.values).toContain(9);
+  });
+
+  it('publishes exactly the removed change ids and skips the client res/del sync', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    // An old client clears res/del on any end-date edit.
+    await truncateRepo(captured, queue).update(
+      PG_USER,
+      FLOW,
+      addEnd({ res: [], del: [] }) as never,
+    );
+
+    const composite = queue.find(
+      (e) => e.eventType === 'composite',
+    ) as CompositeEvt;
+    expect(composite.affectedEntities!.flowEvents).toEqual([CHG_LATE]);
+    // The reset path's pre-select and flow-wide statements never ran.
+    expect(find(captured, /SELECT iec\.id FROM flow_event_changes/)).toEqual(
+      [],
+    );
+    // syncSchedulePositions would issue an unscoped position delete.
+    expect(
+      find(captured, /schedule_resolved_positions/).every((c) =>
+        c.query.includes('position > '),
+      ),
+    ).toBe(true);
+    expect(find(captured, /INSERT INTO schedule_resolved_positions/)).toEqual(
+      [],
+    );
+  });
+
+  it('skips the hash delete when no removed transaction carried a hash', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepoWith(captured, [], (q) => {
+      if (/SELECT s\.id, s\.is_repeating/.test(q)) {
+        return [
+          {
+            id: SCH,
+            is_repeating: true,
+            is_weekly: false,
+            interval_every: 1,
+            one_time_date: null,
+            start_date: new Date('2026-09-28T00:00:00.000Z'),
+            end_date: null,
+            starting_position: 1,
+          },
+        ];
+      }
+      if (/FROM schedule_monthly_dates smd/.test(q))
+        return [{ schedule_id: SCH, day_of_month: 28 }];
+      return undefined;
+    });
+    await repo.update(PG_USER, FLOW, addEnd() as never);
+    expect(find(captured, /DELETE FROM transaction_hashes/)).toEqual([]);
+  });
+
+  it('an unchanged-timing save still syncs the res/del the client sent', async () => {
+    const captured: Captured[] = [];
+    await truncateRepo(captured, []).update(PG_USER, FLOW, {
+      sch: [{ ...addEnd().sch[0], hasEnd: false, end: undefined, res: [1, 2] }],
+    } as never);
+    // No cascade at all, and the client's arrays are written as sent.
+    expect(find(captured, /DELETE FROM flow_event_changes/)).toEqual([]);
+    const [insert] = find(captured, /INSERT INTO schedule_resolved_positions/);
+    expect(insert.values).toContainEqual([1, 2]);
+  });
+
+  it('a start-position change with the new end is a full reset', async () => {
+    const captured: Captured[] = [];
+    await truncateRepo(captured, []).update(
+      PG_USER,
+      FLOW,
+      addEnd({ startPos: 3 }) as never,
+    );
+    expect(
+      find(captured, /SELECT iec\.id FROM flow_event_changes/),
+    ).toHaveLength(1);
+    expect(find(captured, /DELETE FROM transactions t/)[0].query).not.toContain(
+      'position > ',
+    );
+  });
+});
+
+/**
  * Slice 6.1 read-path coverage: the find/list surface over the RENAMED
  * `flows` table (migration 107) and its batched relations, the create/update
  * guard branches, the delete receipt-detach hook, the schedule-position RLS

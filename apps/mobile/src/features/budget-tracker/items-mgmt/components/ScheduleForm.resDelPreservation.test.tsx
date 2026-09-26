@@ -358,6 +358,42 @@ describe('ScheduleForm Integration - res/del preservation with real component', 
     });
   });
 
+  describe('End date keeps res/del on or before it (R015)', () => {
+    it('sends only the positions the new end date keeps', async () => {
+      const onChange = vi.fn();
+      const originalSchedule: ScheduleForFlowUpdate = {
+        id: 'schedule-end',
+        amt: 10000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [28],
+        beg: new Date('2026-09-28T12:00:00.000Z'),
+        res: [1, 10],
+        del: [11],
+      };
+
+      render(
+        <ScheduleForm
+          schedule={{
+            ...originalSchedule,
+            hasEnd: true,
+            // Position 9 is 2027-05-28; 10 and 11 fall after it.
+            end: new Date('2027-05-28T12:00:00.000Z'),
+          }}
+          originalSchedule={originalSchedule}
+          onChange={onChange}
+          onValidationChange={vi.fn()}
+        />,
+      );
+
+      await waitFor(() => expect(onChange).toHaveBeenCalled());
+      const last = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+      expect(last.res).toEqual([1]);
+      expect(last.del).toEqual([]);
+    });
+  });
+
   describe('Timing change clears res/del', () => {
     it('should clear res/del when schedule prop has different timing than originalSchedule', async () => {
       const onChange = vi.fn();

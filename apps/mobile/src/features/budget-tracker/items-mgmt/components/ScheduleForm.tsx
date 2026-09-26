@@ -18,9 +18,18 @@ import {
   IonText,
   IonNote,
 } from '@ionic/react';
-import type { ScheduleForFlowUpdate } from '@my-eb-app/shared/schemas';
+import type {
+  FlowEventChange,
+  ScheduleForFlowUpdate,
+} from '@my-eb-app/shared/schemas';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils, hasSignificantScheduleChange } from '@my-eb-app/shared';
+import {
+  DateUtils,
+  analyzeScheduleChange,
+  classifyScheduleTimingChange,
+  isPositionAffected,
+  type ScheduleTiming,
+} from '@my-eb-app/shared';
 import CurrencyInput from '@/core/components/CurrencyInput';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import FormError from '@/core/components/FormError';
@@ -39,17 +48,13 @@ interface ScheduleFormProps {
   isTracking?: boolean;
   /** Original schedule from the item (for detecting timing changes) */
   originalSchedule?: ScheduleForFlowUpdate;
-  /** Number of item_event_changes for this schedule (customizations that will be cleared on timing change) */
-  eventChangesCount?: number;
   /**
-   * Number of *active* transactions attached to this schedule's event
-   * changes (those not yet archived to history). When timing changes,
-   * `item.repository.update` deletes these transactions, but their
-   * insert-time balance impact has already been applied to
-   * `accounts.balance` and is NOT reversed by the wipe. Surface a
-   * manual-balance-fixup warning when this is > 0 and timing changes.
+   * This schedule's active customizations, each with its active (not yet
+   * archived) transactions. A timing edit clears the ones on affected
+   * positions; the transactions' balance impact is NOT reversed, so the
+   * warning names how many are removed.
    */
-  activeTransactionsCount?: number;
+  scheduleChanges?: FlowEventChange[];
 }
 
 interface FormState {
@@ -114,6 +119,8 @@ const FREQUENCY_OPTIONS = [
   { value: 'custom', label: 'Every ...', periodType: 'custom', everyCount: 0 },
 ];
 
+const NO_CHANGES: FlowEventChange[] = [];
+
 const ScheduleForm: React.FC<ScheduleFormProps> = ({
   schedule,
   onChange,
@@ -122,8 +129,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   disabled = false,
   isTracking = false,
   originalSchedule,
-  eventChangesCount = 0,
-  activeTransactionsCount = 0,
+  scheduleChanges = NO_CHANGES,
 }) => {
   const { currency } = useApp();
   const dateFormat = useDateFormatPreference();
@@ -209,20 +215,18 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   // Track event count for display
   const [eventCount, setEventCount] = useState(0);
 
-  // Detect if timing has changed from original schedule (for existing schedules)
-  const hasTimingChanged = useMemo(() => {
-    if (!originalSchedule) return false;
+  // The saved schedule and the edited one, normalized the same way, so the
+  // shared classifier sees only real timing differences.
+  const timingPair = useMemo((): {
+    original: ScheduleTiming;
+    current: ScheduleTiming;
+  } | null => {
+    if (!originalSchedule) return null;
 
-    // Normalize original schedule values (handle undefined vs false/empty)
     const origRep = originalSchedule.rep ?? false;
     const origWeekly = originalSchedule.weekly ?? false;
-    const origEvy = originalSchedule.evy ?? 1;
-    const origDts = originalSchedule.dts ?? [];
-    const origDys = originalSchedule.dys ?? [];
 
-    // Build a comparable schedule from current form state with same normalization
-    const currentSchedule: ScheduleForFlowUpdate = {
-      amt: 0, // Amount doesn't matter for timing comparison
+    const current: ScheduleTiming = {
       rep: formState.frequencyType === 'every',
       weekly: formState.periodType === 'week',
       evy: formState.everyCount ?? 1,
@@ -240,16 +244,15 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         formState.frequencyType === 'once' && formState.onDate
           ? DateUtils.toDateAtNoon(formState.onDate)
           : undefined,
+      startPos: formState.startPos,
     };
 
-    // Build normalized original for comparison
-    const normalizedOriginal: ScheduleForFlowUpdate = {
-      amt: 0,
+    const original: ScheduleTiming = {
       rep: origRep,
       weekly: origWeekly,
-      evy: origEvy,
-      dts: origRep && !origWeekly ? origDts : [],
-      dys: origRep && origWeekly ? origDys : [],
+      evy: originalSchedule.evy ?? 1,
+      dts: origRep && !origWeekly ? (originalSchedule.dts ?? []) : [],
+      dys: origRep && origWeekly ? (originalSchedule.dys ?? []) : [],
       beg: originalSchedule.beg
         ? DateUtils.toDateAtNoon(originalSchedule.beg)
         : undefined,
@@ -260,9 +263,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         !origRep && originalSchedule.on
           ? DateUtils.toDateAtNoon(originalSchedule.on)
           : undefined,
+      startPos: originalSchedule.startPos || 1,
     };
-
-    return hasSignificantScheduleChange(normalizedOriginal, currentSchedule);
+    return { original, current };
   }, [
     originalSchedule,
     formState.frequencyType,
@@ -273,7 +276,30 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     formState.startDate,
     formState.endDate,
     formState.onDate,
+    formState.startPos,
   ]);
+
+  // unchanged / truncate / reset: decides which res/del the form sends.
+  const timingChange = useMemo(
+    () =>
+      timingPair
+        ? classifyScheduleTimingChange(timingPair.original, timingPair.current)
+        : ({ kind: 'unchanged' } as const),
+    [timingPair],
+  );
+
+  // What the edit clears, for the warning (same classification as above).
+  const impact = useMemo(
+    () =>
+      timingPair
+        ? analyzeScheduleChange(timingPair.original, timingPair.current, {
+            changes: scheduleChanges,
+            res: originalSchedule?.res,
+            del: originalSchedule?.del,
+          })
+        : null,
+    [timingPair, scheduleChanges, originalSchedule],
+  );
 
   // Check if start date matches selected dates/days
   const checkStartDateMatch = useCallback((state: FormState): boolean => {
@@ -633,19 +659,20 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       rep: formState.frequencyType === 'every',
     };
 
-    // Handle res/del arrays based on timing changes
+    // Handle res/del arrays based on the timing change: a reset clears them,
+    // a truncate keeps the positions on or before the new end date, and an
+    // unchanged edit keeps the originals from the spread of baseSchedule.
     if (
-      hasTimingChanged &&
+      timingChange.kind !== 'unchanged' &&
       originalSchedule &&
       ((originalSchedule.res?.length || 0) > 0 ||
         (originalSchedule.del?.length || 0) > 0)
     ) {
-      // When timing changes and there was history, explicitly clear res/del
-      // This tells the backend to delete the position records
-      newSchedule.res = [];
-      newSchedule.del = [];
+      const kept = (positions?: number[]) =>
+        (positions ?? []).filter((p) => !isPositionAffected(timingChange, p));
+      newSchedule.res = kept(originalSchedule.res);
+      newSchedule.del = kept(originalSchedule.del);
     }
-    // Otherwise res/del are preserved from the spread of baseSchedule
 
     if (formState.frequencyType === 'once') {
       // Clear recurring-specific fields
@@ -700,7 +727,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     }
 
     onChangeRef.current(newSchedule);
-  }, [formState, currency, isTracking, hasTimingChanged, originalSchedule]);
+  }, [formState, currency, isTracking, timingChange, originalSchedule]);
 
   // Update validation errors
   useEffect(() => {
@@ -822,32 +849,37 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       {/* History or timing change warning - only for recurring schedules with history or event changes */}
       {formState.frequencyType === 'every' &&
         originalSchedule &&
+        impact &&
         ((originalSchedule.res?.length || 0) > 0 ||
           (originalSchedule.del?.length || 0) > 0 ||
-          eventChangesCount > 0) &&
+          scheduleChanges.length > 0) &&
         (() => {
-          const resCount = originalSchedule.res?.length || 0;
-          const delCount = originalSchedule.del?.length || 0;
-          const hasResDel = resCount + delCount > 0;
           const plural = (n: number, s = 's') => (n === 1 ? '' : s);
 
-          if (hasTimingChanged && !disabled) {
+          if (impact.requiresClearing && !disabled) {
             // Build the summary as a single string. The active-tx tail
             // stays a separate <span> so it can be queried by testid
             // and styled with <strong>.
-            const parts: string[] = ['Schedule timing changed.'];
-            if (eventChangesCount > 0) {
-              parts.push(
-                `${eventChangesCount} event customization${plural(eventChangesCount)}${hasResDel ? ',' : ''}`,
+            const truncate =
+              impact.timing.kind === 'truncate' ? impact.timing : null;
+            const changeCount = impact.affectedChanges.length;
+            const resCount = impact.affectedRes.length;
+            const delCount = impact.affectedDel.length;
+            const counts: string[] = [];
+            if (changeCount > 0) {
+              counts.push(
+                `${changeCount} ${truncate ? '' : 'event '}customization${plural(changeCount)}`,
               );
             }
-            if (hasResDel) {
-              parts.push(
+            if (resCount + delCount > 0) {
+              counts.push(
                 `${resCount} resolved and ${delCount} deleted event${plural(resCount + delCount)}`,
               );
             }
-            parts.push('will be cleared (history is preserved).');
-            const summary = parts.join(' ');
+            const summary = truncate
+              ? `End date excludes later events. ${counts.join(', ')} after ${DateUtils.formatDate(truncate.cutoff, dateFormat)} will be cleared (history is preserved).`
+              : `Schedule timing changed. ${counts.join(', ')} will be cleared (history is preserved).`;
+            const txCount = impact.transactionCount;
 
             return (
               <IonNote
@@ -864,12 +896,12 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 }}
               >
                 {summary}
-                {activeTransactionsCount > 0 && (
+                {txCount > 0 && (
                   <span data-testid="schedule-timing-change-tx-warning">
                     {' '}
                     <strong>
-                      {activeTransactionsCount} active transaction
-                      {plural(activeTransactionsCount)} will be removed,
+                      {txCount} active transaction
+                      {plural(txCount)} will be removed,
                     </strong>{' '}
                     but the balance change they already made to your account
                     will stay in place. Update your account balance manually
@@ -880,14 +912,16 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
             );
           }
 
-          // No timing change: just show the counts inline.
+          // Nothing cleared: just show the counts inline.
+          const resCount = originalSchedule.res?.length || 0;
+          const delCount = originalSchedule.del?.length || 0;
           const counts: string[] = [];
-          if (eventChangesCount > 0) {
+          if (scheduleChanges.length > 0) {
             counts.push(
-              `${eventChangesCount} customization${plural(eventChangesCount)}`,
+              `${scheduleChanges.length} customization${plural(scheduleChanges.length)}`,
             );
           }
-          if (hasResDel) {
+          if (resCount + delCount > 0) {
             counts.push(`${resCount} resolved, ${delCount} deleted`);
           }
 
