@@ -386,6 +386,14 @@ describe('prices report', () => {
     ]);
     expect(detail!.points[2].rate).toBeCloseTo(340, 0);
     expect(detail!.community).toBeNull(); // not sharing
+    // Product basis: the four eligible milk receipts (R1 to R4) and their
+    // dates; the refund, duplicate, review, held, failed and EUR receipts
+    // are not evidence.
+    expect(detail!.window).toEqual({
+      receipts: 4,
+      firstDate: '2026-01-10',
+      lastDate: '2026-04-10',
+    });
 
     const none = await buildPriceDetailReport(
       userId,
@@ -395,6 +403,34 @@ describe('prices report', () => {
       sql,
     );
     expect(none).toBeNull();
+  });
+
+  test("a product's basis window is its own receipts, smaller than the overview's (D-123)", async () => {
+    // Eggs are on R1 (Kroger, Jan 10) and R3 (Walmart, Feb 10) only.
+    const eggs = await buildPriceDetailReport(
+      userId,
+      budgetId,
+      'eggs',
+      null,
+      sql,
+    );
+    expect(eggs).not.toBeNull();
+    expect(eggs!.window).toEqual({
+      receipts: 2,
+      firstDate: '2026-01-10',
+      lastDate: '2026-02-10',
+    });
+    expect(eggs!.points).toHaveLength(2);
+    expect(eggs!.stores.map((s) => s.store).sort()).toEqual([
+      'Kroger',
+      'Walmart',
+    ]);
+
+    const overview = await buildOverviewReport(userId, budgetId, sql, NOW);
+    const list = await buildPricesReport(userId, budgetId, sql);
+    expect(list.window).toEqual(overview.window);
+    expect(overview.window.receipts).toBe(4);
+    expect(eggs!.window.receipts).toBeLessThan(overview.window.receipts);
   });
 });
 

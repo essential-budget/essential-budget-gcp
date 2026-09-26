@@ -204,6 +204,11 @@ const DETAIL: ReceiptPriceDetail = {
     },
   ],
   bestIdx: 1,
+  window: {
+    receipts: 2,
+    firstDate: `${YEAR}-01-10`,
+    lastDate: `${YEAR}-02-10`,
+  },
   stores: [
     { store: 'Kroger', median: 300, purchases: 1, lastDate: `${YEAR}-01-10` },
     { store: 'Walmart', median: 280, purchases: 1, lastDate: `${YEAR}-02-10` },
@@ -705,5 +710,212 @@ describe('PricesReport', () => {
     expect(chevron.children.length).toBeGreaterThan(0);
     fireEvent.click(chevron);
     expect(await screen.findByText('4 purchases')).toBeInTheDocument();
+  });
+
+  describe('product basis (D-123)', () => {
+    it('states the product basis and the list scope as different numbers', async () => {
+      render(<PricesReport budgetId="b1" currency="USD" />);
+      expect(
+        await screen.findByTestId('prices-product-basis'),
+      ).toHaveTextContent(
+        'Based on 2 purchases on 2 receipts, Jan 10 to Feb 10.',
+      );
+      // The footer keeps its test id and names what it covers.
+      expect(screen.getByTestId('report-basis')).toHaveTextContent(
+        'Your product list covers 6 receipts, Jan 10 to Apr 10.',
+      );
+      // The product line sits under the store legend.
+      const stores = screen.getByTestId('prices-stores');
+      expect(
+        stores.compareDocumentPosition(
+          screen.getByTestId('prices-product-basis'),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('the reported case: two receipts at one store read as 2 receipts beside one store row', async () => {
+      mockService.getPriceDetail.mockResolvedValue({
+        ...DETAIL,
+        points: [
+          { ...DETAIL.points[0], store: 'Kroger', rcptId: 'r1' },
+          {
+            ...DETAIL.points[1],
+            store: 'Kroger',
+            rcptId: 'r2',
+            date: `${YEAR}-03-10`,
+          },
+        ],
+        bestIdx: 0,
+        window: {
+          receipts: 2,
+          firstDate: `${YEAR}-01-10`,
+          lastDate: `${YEAR}-03-10`,
+        },
+        stores: [
+          {
+            store: 'Kroger',
+            median: 290,
+            purchases: 2,
+            lastDate: `${YEAR}-03-10`,
+          },
+        ],
+        community: null,
+      });
+      render(<PricesReport budgetId="b1" currency="USD" />);
+      expect(
+        await screen.findByTestId('prices-product-basis'),
+      ).toHaveTextContent(
+        'Based on 2 purchases on 2 receipts, Jan 10 to Mar 10.',
+      );
+      const rows = screen.getByTestId('prices-stores').querySelectorAll('li');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toHaveTextContent('Kroger');
+      expect(rows[0]).toHaveTextContent('2 purchases');
+    });
+
+    it('three purchases on one receipt print one date', async () => {
+      mockService.getPriceDetail.mockResolvedValue({
+        ...DETAIL,
+        points: [0, 1, 2].map((i) => ({
+          date: `${YEAR}-08-09`,
+          rate: 300 + i,
+          store: 'Kroger',
+          rcptId: 'r1',
+          size: null,
+        })),
+        bestIdx: 0,
+        window: {
+          receipts: 1,
+          firstDate: `${YEAR}-08-09`,
+          lastDate: `${YEAR}-08-09`,
+        },
+        stores: [
+          {
+            store: 'Kroger',
+            median: 301,
+            purchases: 3,
+            lastDate: `${YEAR}-08-09`,
+          },
+        ],
+        community: null,
+      });
+      render(<PricesReport budgetId="b1" currency="USD" />);
+      const basis = await screen.findByTestId('prices-product-basis');
+      expect(basis.textContent).toBe(
+        'Based on 3 purchases on 1 receipt, Aug 9.',
+      );
+    });
+
+    it('a date zoom that hides a purchase leaves the product basis all-time', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 7, 5));
+      try {
+        mockService.getPriceDetail.mockResolvedValue({
+          ...DETAIL,
+          points: [
+            {
+              date: '2024-03-10',
+              rate: 300,
+              store: 'Kroger',
+              rcptId: 'r1',
+              size: '1 gal',
+            },
+            {
+              date: '2026-08-03',
+              rate: 280,
+              store: 'Kroger',
+              rcptId: 'r2',
+              size: '1 gal',
+            },
+          ],
+          bestIdx: 1,
+          window: {
+            receipts: 2,
+            firstDate: '2024-03-10',
+            lastDate: '2026-08-03',
+          },
+          community: null,
+        });
+        render(
+          <PricesReport
+            budgetId="b1"
+            currency="USD"
+            selectedPeriod="yearly"
+            periodOffset={0}
+          />,
+        );
+        expect(
+          await screen.findByTestId('prices-window-note'),
+        ).toHaveTextContent('Showing 1 of 2 purchases in 2026.');
+        expect(screen.getByTestId('prices-product-basis')).toHaveTextContent(
+          'Based on 2 purchases on 2 receipts, Mar 10, 2024 to Aug 3, 2026.',
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('choosing a receipt-name variant refetches and updates the product basis', async () => {
+      mockService.getPriceDetail.mockImplementation(
+        async (_b: string, _p: string, name?: string) =>
+          name === 'WHL MLK GAL'
+            ? {
+                ...DETAIL,
+                points: [DETAIL.points[1]],
+                bestIdx: 0,
+                window: {
+                  receipts: 1,
+                  firstDate: `${YEAR}-02-10`,
+                  lastDate: `${YEAR}-02-10`,
+                },
+                stores: [DETAIL.stores[1]],
+              }
+            : DETAIL,
+      );
+      render(<PricesReport budgetId="b1" currency="USD" />);
+      expect(
+        await screen.findByTestId('prices-product-basis'),
+      ).toHaveTextContent('Based on 2 purchases on 2 receipts');
+      fireEvent.click(await screen.findByTestId('legend-toggle-milk'));
+      fireEvent.click(await screen.findByText('WHL MLK GAL'));
+      await waitFor(() =>
+        expect(screen.getByTestId('prices-product-basis').textContent).toBe(
+          'Based on 1 purchase on 1 receipt, Feb 10.',
+        ),
+      );
+      expect(mockService.getPriceDetail).toHaveBeenLastCalledWith(
+        'b1',
+        'milk',
+        'WHL MLK GAL',
+      );
+      // The list footer is unaffected by the variant.
+      expect(screen.getByTestId('report-basis')).toHaveTextContent(
+        'Your product list covers 6 receipts',
+      );
+    });
+
+    it('hides the product basis when the server sends no window', async () => {
+      const { window: _omitted, ...withoutWindow } = DETAIL;
+      mockService.getPriceDetail.mockResolvedValue(withoutWindow);
+      render(<PricesReport budgetId="b1" currency="USD" />);
+      await screen.findAllByTestId('price-point');
+      expect(screen.queryByTestId('prices-product-basis')).toBeNull();
+      expect(screen.getByTestId('report-basis')).toBeInTheDocument();
+    });
+
+    it('a one-day list window prints its day once', async () => {
+      mockService.getPricesReport.mockResolvedValue({
+        ...REPORT,
+        window: {
+          receipts: 1,
+          firstDate: `${YEAR}-08-09`,
+          lastDate: `${YEAR}-08-09`,
+        },
+      });
+      render(<PricesReport budgetId="b1" currency="USD" />);
+      expect((await screen.findByTestId('report-basis')).textContent).toBe(
+        'Your product list covers 1 receipt, Aug 9.',
+      );
+    });
   });
 });
