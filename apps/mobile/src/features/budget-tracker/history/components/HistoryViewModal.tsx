@@ -755,21 +755,22 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                       </IonItem>
                     )}
                   </div>
-                </IonList>
 
-                {/* Attached receipts + scan entry point (receipt plan 1,
-                    7.2/7.4): a scan from History lands as a history_id
-                    attachment */}
-                {historyItem?.id && historyItem.bgtId && (
-                  <EventReceiptsStrip
-                    budgetId={historyItem.bgtId}
-                    schId={historyItem.schId}
-                    pos={historyItem.pos}
-                    histId={historyItem.id}
-                    onBusyChange={setReceiptBusy}
-                    onOpenReceipt={openReceiptDetail}
-                  />
-                )}
+                  {/* Attached receipts + scan entry point (receipt plan 1,
+                      7.2/7.4): a scan from History lands as a history_id
+                      attachment. Inside the list so its rows line up with
+                      the fields above (R001). */}
+                  {historyItem?.id && historyItem.bgtId && (
+                    <EventReceiptsStrip
+                      budgetId={historyItem.bgtId}
+                      schId={historyItem.schId}
+                      pos={historyItem.pos}
+                      histId={historyItem.id}
+                      onBusyChange={setReceiptBusy}
+                      onOpenReceipt={openReceiptDetail}
+                    />
+                  )}
+                </IonList>
               </>
             )}
 

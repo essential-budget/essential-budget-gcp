@@ -1683,18 +1683,20 @@ const FlowEventEditModal: React.FC<FlowEventEditModalProps> = ({
                 </IonItem>
               </>
             )}
-          </IonList>
 
-          {/* Attached receipts + scan entry point (receipt plan 1, 7.2) */}
-          {flowEvent?.schId && (
-            <EventReceiptsStrip
-              budgetId={flowEvent.item.bgt}
-              schId={flowEvent.schId}
-              pos={flowEvent.pos}
-              onBusyChange={setReceiptBusy}
-              onOpenReceipt={openReceiptDetail}
-            />
-          )}
+            {/* Attached receipts + scan entry point (receipt plan 1, 7.2).
+                Inside the list, after Transactions, so its rows line up
+                with the fields above (R001). */}
+            {flowEvent?.schId && (
+              <EventReceiptsStrip
+                budgetId={flowEvent.item.bgt}
+                schId={flowEvent.schId}
+                pos={flowEvent.pos}
+                onBusyChange={setReceiptBusy}
+                onOpenReceipt={openReceiptDetail}
+              />
+            )}
+          </IonList>
 
           {/* Delete Button */}
           {!isReadOnly && (

@@ -64,8 +64,11 @@ vi.mock('../services/ReceiptApiService', () => ({
 vi.mock('../utils/receiptMoney', () => ({
   formatCents: (cents?: number) => `$${((cents ?? 0) / 100).toFixed(2)}`,
 }));
+// Renders only the slot, which is what the layout contract below checks.
 vi.mock('@/core/components/Icon', () => ({
-  Icon: () => null,
+  Icon: ({ slot }: { slot?: string }) => (
+    <span data-testid="strip-icon" data-slot={slot} />
+  ),
 }));
 
 import EventReceiptsStrip from './EventReceiptsStrip';
@@ -367,5 +370,78 @@ describe('EventReceiptsStrip photo-quality pre-check (v2 pricing P2, D4)', () =>
 
     await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
     expect(mockPresent).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * R001: the scan control is a field row of its host modal's list, not a
+ * small clear button floating under it. As an ion-item it takes the item
+ * padding (so its icon starts on the labels' edge) and the item type scale
+ * (so its text follows the app font size); the rendered geometry is pinned
+ * by receipt-scan-control-layout.spec.ts.
+ */
+describe('EventReceiptsStrip scan control layout (R001)', () => {
+  it('renders the scan control as a list item with a start icon and a label', async () => {
+    const { findByTestId, getByTestId, container } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={vi.fn()}
+      />,
+    );
+
+    const scan = await findByTestId('scan-for-event');
+    expect(scan.tagName).toBe('ION-ITEM');
+    expect(scan).toHaveProperty('disabled', false);
+    expect(scan.textContent).toBe('Scan receipt');
+    expect(scan.querySelector('ion-label')?.textContent).toBe('Scan receipt');
+    expect(
+      scan
+        .querySelector('[data-testid="strip-icon"]')
+        ?.getAttribute('data-slot'),
+    ).toBe('start');
+    // No small clear button anywhere in the strip.
+    expect(container.querySelector('ion-button')).toBeNull();
+    // The rows sit in an item group, not a bare wrapper div, so the host
+    // list's item rules still reach them.
+    const strip = getByTestId('event-receipts-strip');
+    expect(strip.tagName).toBe('ION-ITEM-GROUP');
+    expect(strip.contains(scan)).toBe(true);
+  });
+
+  it('keeps receipt rows and the scan control in the same group', async () => {
+    mockListForAttachment.mockResolvedValue([
+      { id: 'r-1', pst: 'C', mer: 'Store', tot: 1000 },
+    ]);
+    const { findByTestId, getByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={vi.fn()}
+      />,
+    );
+
+    const row = await findByTestId('event-receipt-row');
+    const strip = getByTestId('event-receipts-strip');
+    expect(strip.contains(row)).toBe(true);
+    // The receipt row precedes the scan control.
+    expect(strip.lastElementChild).toBe(getByTestId('scan-for-event'));
+  });
+
+  it('disables the scan control while a receipt is being read', async () => {
+    mockListForAttachment.mockResolvedValue([{ id: 'r-1', pst: 'P' }]);
+    const { findByTestId } = render(
+      <EventReceiptsStrip
+        budgetId="b-1"
+        schId="s-1"
+        pos={0}
+        onOpenReceipt={vi.fn()}
+      />,
+    );
+
+    const scan = await findByTestId('scan-for-event');
+    await waitFor(() => expect(scan).toHaveProperty('disabled', true));
   });
 });
