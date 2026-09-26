@@ -113,6 +113,15 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
   // Rule 1: Check if budget has Plaid data (restricts owner invitations)
   const hasPlaidData = budget.plaid === true;
 
+  // Public eligibility, stated once: a budget with bank lineage can never be
+  // published, and a Shared budget must go back to Private first. This one
+  // value drives both the Public option and the username advice, so the card
+  // never suggests a username would unlock publishing when something else
+  // blocks it (D-120). The backend enforces the same rules independently.
+  const publicOptionAvailable = !hasPlaidData && accessLevel !== 'shared';
+  const showUsernameAdvice =
+    publicOptionAvailable && !hasUsername && accessLevel !== 'public';
+
   // Computed sharing values
   const shareOwnerCount = shares.filter((s) => s.permission === 'owner').length;
 
@@ -827,7 +836,7 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
                 <IonSelectOption value="private">Private</IonSelectOption>
                 <IonSelectOption value="shared">Shared</IonSelectOption>
                 {/* Hide Public option if budget has Plaid data or is in shared mode */}
-                {!budget.plaid && accessLevel !== 'shared' && (
+                {publicOptionAvailable && (
                   <IonSelectOption value="public">Public</IonSelectOption>
                 )}
               </IonSelect>
@@ -848,8 +857,8 @@ export const BudgetSharingSection: React.FC<BudgetSharingSectionProps> = ({
               </IonNote>
             )}
 
-            {/* Username required warning for public */}
-            {!hasUsername && accessLevel !== 'public' && (
+            {/* Username advice: only when a username is the one thing missing */}
+            {showUsernameAdvice && (
               <IonNote color="medium" className="username-required-notice">
                 To make this budget public, first{' '}
                 <span

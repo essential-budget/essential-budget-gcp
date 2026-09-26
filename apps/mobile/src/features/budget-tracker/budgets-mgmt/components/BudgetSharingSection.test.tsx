@@ -21,13 +21,26 @@ const {
   mockBudgetTrackerService,
   mockGetBudgetShares,
   mockSseSubscribe,
+  serviceMethodsRead,
 } = vi.hoisted(() => {
   const subscribers: Array<() => void> = [];
+  // Every property the component reads off the budget service, so a test can
+  // prove no request beyond the share list is made (R009: no new request).
+  const serviceMethodsRead: string[] = [];
   return {
     mockPresentAlert: vi.fn(),
     mockRequest: vi.fn(),
     mockGetBudgetShares: vi.fn(),
-    mockBudgetTrackerService: { getBudgetShares: vi.fn() },
+    serviceMethodsRead,
+    mockBudgetTrackerService: new Proxy<Record<string, unknown>>(
+      { getBudgetShares: vi.fn() },
+      {
+        get(target, prop, receiver) {
+          if (typeof prop === 'string') serviceMethodsRead.push(prop);
+          return Reflect.get(target, prop, receiver);
+        },
+      },
+    ),
     mockSseSubscribe: Object.assign(
       vi.fn().mockImplementation(() => () => {
         subscribers.length = 0;
@@ -61,8 +74,14 @@ vi.mock('@ionic/react', () => ({
   IonSelectOption: ({ children, value }: any) => (
     <option value={value}>{children}</option>
   ),
-  IonNote: ({ children }: any) => <span>{children}</span>,
+  IonNote: ({ children, className }: any) => (
+    <span className={className}>{children}</span>
+  ),
   IonSpinner: () => <span data-testid="spinner" />,
+  // The Shared view's empty share list renders EmptyListMessage (IonText).
+  IonText: ({ children, className }: any) => (
+    <span className={className}>{children}</span>
+  ),
   useIonAlert: () => [mockPresentAlert],
 }));
 
@@ -322,5 +341,140 @@ describe('BudgetSharingSection — sole-owner demote alert', () => {
       'bank merchant names on flows will be hidden from viewers',
     );
     expect(args.message).not.toContain('on items');
+  });
+});
+
+// R009 (D-120): the username advice follows the Public option's own
+// eligibility rule. A bank-created budget said it can never be public and then,
+// right under that, told the owner to create a username "to make this budget
+// public". The matrix covers every Plaid x username x access-level cell, so a
+// fix that drops the advice everywhere fails the eligible cell, and a fix that
+// only handles Plaid fails the Shared cells.
+describe('BudgetSharingSection — username advice follows public eligibility', () => {
+  const ACCESS = { private: 1, shared: 2, public: 3 } as const;
+  type Level = keyof typeof ACCESS;
+
+  beforeEach(() => {
+    mockPresentAlert.mockReset();
+    mockRequest.mockReset();
+    mockGetBudgetShares.mockReset();
+    mockSseSubscribe.mockClear();
+    serviceMethodsRead.length = 0;
+  });
+
+  async function renderCard(opts: {
+    plaid: boolean;
+    hasUsername: boolean;
+    level: Level;
+    onOpenProfileEdit?: () => void;
+  }) {
+    setShares([]);
+    // setShares assigns the share loader through the service proxy; only
+    // reads made while the component renders count.
+    serviceMethodsRead.length = 0;
+    const budget = {
+      id: BUDGET_ID,
+      nm: 'Family Budget',
+      acc: ACCESS[opts.level],
+      plaid: opts.plaid,
+      shrVis: false,
+    } as any;
+    let container: HTMLElement | null = null;
+    await act(async () => {
+      ({ container } = render(
+        <BudgetSharingSection
+          budget={budget}
+          isOwner={true}
+          hasUsername={opts.hasUsername}
+          currentUserId={SOLE_OWNER_USER_ID}
+          onOpenProfileEdit={opts.onOpenProfileEdit ?? vi.fn()}
+        />,
+      ));
+    });
+    return container!;
+  }
+
+  const cells = (['private', 'shared', 'public'] as const).flatMap((level) =>
+    [true, false].flatMap((plaid) =>
+      [true, false].map((hasUsername) => ({ level, plaid, hasUsername })),
+    ),
+  );
+
+  it.each(cells)(
+    'plaid=$plaid, hasUsername=$hasUsername, $level: advice only when a username is the one thing missing',
+    async ({ level, plaid, hasUsername }) => {
+      const container = await renderCard({ plaid, hasUsername, level });
+
+      const advice = container.querySelector('.username-required-notice');
+      const plaidWarning = container.querySelector('.plaid-warning');
+      const sharedNotice = container.querySelector('.shared-public-notice');
+      const publicOption = container.querySelector(
+        'select.access-level-select option[value="public"]',
+      );
+
+      // The Public option's own rule, unchanged by this fix.
+      const publicAvailable = !plaid && level !== 'shared';
+      expect(publicOption !== null).toBe(publicAvailable);
+
+      // The advice appears exactly when publishing is otherwise allowed, the
+      // budget is not already public, and the username is missing.
+      const expectAdvice =
+        publicAvailable && !hasUsername && level !== 'public';
+      expect(advice !== null).toBe(expectAdvice);
+      if (expectAdvice) {
+        expect(advice!.textContent).toContain(
+          'To make this budget public, first',
+        );
+        expect(advice!.textContent).toContain('create a username');
+      }
+
+      // The Plaid and Shared notes are unchanged.
+      expect(plaidWarning !== null).toBe(plaid && level !== 'public');
+      expect(sharedNotice !== null).toBe(level === 'shared' && !plaid);
+
+      // Never both "cannot be made public" and "do this to make it public".
+      if (plaidWarning || sharedNotice) expect(advice).toBeNull();
+
+      // No request beyond the owner's share list: the advice reads the
+      // hasUsername prop and the budget, never a service or profile call.
+      expect(new Set(serviceMethodsRead)).toEqual(new Set(['getBudgetShares']));
+      expect(mockGetBudgetShares).toHaveBeenCalledTimes(1);
+      expect(mockGetBudgetShares).toHaveBeenCalledWith(BUDGET_ID);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('the reported case: a bank-created private budget without a username shows only the bank note', async () => {
+    const container = await renderCard({
+      plaid: true,
+      hasUsername: false,
+      level: 'private',
+    });
+
+    expect(container.querySelector('.plaid-warning')?.textContent).toContain(
+      'cannot be made public',
+    );
+    expect(container.textContent).not.toContain('create a username');
+    expect(container.textContent).not.toContain('To make this budget public');
+  });
+
+  it('the advice link still opens the profile editor where publishing is allowed', async () => {
+    const onOpenProfileEdit = vi.fn();
+    const container = await renderCard({
+      plaid: false,
+      hasUsername: false,
+      level: 'private',
+      onOpenProfileEdit,
+    });
+
+    const link = Array.from(
+      container.querySelectorAll('.username-required-notice span'),
+    ).find((el) => el.textContent === 'create a username') as HTMLElement;
+    expect(link).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(link);
+    });
+    expect(onOpenProfileEdit).toHaveBeenCalledTimes(1);
   });
 });
