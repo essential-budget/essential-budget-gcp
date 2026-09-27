@@ -5,7 +5,7 @@
  * while it was up and accepting connections: a bare `pg_isready -q` probed
  * the Unix socket, which Docker does not provide (D-145), and `dev.sh`'s
  * `pgrep -x postgres` looked for a host process that lives inside the Docker
- * VM (D-150), then tried to brew-start a Postgres 17 that is not installed.
+ * VM (D-156), then tried to brew-start a Postgres 17 that is not installed.
  *
  * The pg_isready cases run the helper against a shim that records its
  * arguments, on a PATH holding only the shim, so they pass whether or not

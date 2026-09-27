@@ -6,7 +6,7 @@
 # the Unix socket and never the process list. Local Postgres is Postgres 18 in
 # Docker (docs/failure-archaeology.md, "Local Postgres must be version 18"):
 # it has no Unix socket (D-145) and its process lives inside the Docker VM
-# where the host's `pgrep` cannot see it (D-150). Every server we run listens
+# where the host's `pgrep` cannot see it (D-156). Every server we run listens
 # on TCP, so TCP is the one check that is right for all of them.
 
 postgres_target() {

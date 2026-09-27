@@ -223,7 +223,7 @@ cleanup() {
 start_postgres() {
     echo -e "${CYAN}Checking PostgreSQL...${NC}"
 
-    # TCP, not pgrep: the Docker server's process is invisible to the host (D-150)
+    # TCP, not pgrep: the Docker server's process is invisible to the host (D-156)
     if postgres_ready; then
         echo -e "${GREEN}✓ PostgreSQL accepting connections on $(postgres_target)${NC}"
         return
