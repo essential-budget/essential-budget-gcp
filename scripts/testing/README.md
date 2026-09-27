@@ -13,17 +13,6 @@ testing/
 
 ## Integration Tests
 
-### Single-instance: API Integration Tests
-```bash
-./scripts/testing/integration/test-api-integration.sh
-```
-Starts the Firebase Auth emulator, resets the test database, runs every migration in `apps/backend/migrations/` (which includes `059_extend_notifications_type_check.sql`), starts a single backend instance, and runs `bun test integration-tests/*.test.ts`. Use this for fast local iteration.
-
-Pass an optional file name to run a single test:
-```bash
-./scripts/testing/integration/test-api-integration.sh plaid-budget-sync.test.ts
-```
-
 ### Multi-instance: Distributed Integration Tests
 ```bash
 ./scripts/testing/integration/test-distributed-integration.sh
@@ -150,8 +139,8 @@ Required secrets (stored in macOS Keychain):
 # Run mobile unit tests (Vitest)
 cd apps/mobile && bun run test
 
-# Run backend integration tests (single-instance)
-./scripts/testing/integration/test-api-integration.sh
+# Run backend integration tests
+bun run test:integration
 
 # Or, if a test server is already running, re-run the suite without paying the startup cost
 ./scripts/testing/integration/run-all-tests.sh

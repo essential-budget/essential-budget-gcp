@@ -3,10 +3,10 @@
 # Run integration tests for the backend.
 #
 # This script is a thin wrapper around `bun test`. It assumes a backend test
-# server is already running on $TEST_PORT (default 3456) — see
-# test-api-integration.sh and test-distributed-integration.sh for the start
-# scripts. It exists for fast iteration: once the server is up, you can re-run
-# the suite (or a subset) without paying the start-up cost again.
+# server is already running on $TEST_PORT (default 3456). It exists for fast
+# iteration: once the server is up, you can re-run the suite (or a subset)
+# without paying the start-up cost again. To start everything, run the suite
+# and tear it down in one go, use test-distributed-integration.sh instead.
 #
 # Usage:
 #   ./run-all-tests.sh                 # run every integration test
@@ -139,8 +139,7 @@ main() {
 
     if ! check_server; then
         echo -e "${RED}Error: Test server is not running on port ${TEST_PORT}.${NC}"
-        echo "Start one of:"
-        echo "  ./scripts/testing/integration/test-api-integration.sh        (single instance)"
+        echo "Start a backend test server on port ${TEST_PORT}, or run the full suite with:"
         echo "  ./scripts/testing/integration/test-distributed-integration.sh (3-instance with Redis + nginx)"
         exit 1
     fi
