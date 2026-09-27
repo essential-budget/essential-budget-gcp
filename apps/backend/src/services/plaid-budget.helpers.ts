@@ -26,7 +26,10 @@ import type { PlaidRecurringStreamInfo } from './PlaidService';
 import type { PlaidCounterparty } from './TransactionNormalizer';
 import { getPlaidCategoryMapping } from '../utils/plaid-category-map';
 import { mapFrequencyToSchedule } from '../utils/stream-matching';
-import type { FileSection } from '@my-eb-app/shared';
+import {
+  FIRST_OCCURRENCE_WINDOW_DAYS,
+  type FileSection,
+} from '@my-eb-app/shared';
 
 // ============================================================================
 // Types
@@ -443,8 +446,12 @@ export interface PlaidAnalysisData {
  * deterministic inactive check uses this both as the lookback window for the
  * "no matching transactions" question and as the gate before we trust the
  * answer. See plan §3c, mirrored in compare-budget.deterministic.ts.
+ *
+ * It is also the read window of the first-occurrence list (R004), whose copy
+ * says "seen once in the last N days", so it is that one shared constant
+ * rather than a second literal that could drift from the copy.
  */
-const ANALYSIS_LOOKBACK_DAYS = 90;
+const ANALYSIS_LOOKBACK_DAYS = FIRST_OCCURRENCE_WINDOW_DAYS;
 
 /**
  * Narrow the stored `counterparties` jsonb to the `{name, type}` array the

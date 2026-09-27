@@ -167,6 +167,33 @@ describe('identifyTransaction', () => {
     expect(identity?.viaPaymentApp).toBe(false);
   });
 
+  it('rule 1: a payment app beats a bank listed first (Zelle via Chase)', () => {
+    const tx = zelle('JOHN SMITH', {
+      counterparties: [
+        { name: 'Chase', type: 'financial_institution' },
+        { name: 'Zelle', type: 'payment_app' },
+      ],
+    });
+    expect(identifyTransaction(tx)).toMatchObject({
+      key: 'ZELLE|JOHN SMITH',
+      source: 'payment_person',
+      viaPaymentApp: true,
+    });
+  });
+
+  it('viaPaymentApp follows any payment_app counterparty, whichever rule keyed the row', () => {
+    const venmo = makeTx({
+      merchantName: 'Venmo',
+      counterparties: [{ name: 'Venmo', type: 'payment_app' }],
+    });
+    expect(identifyTransaction(venmo)).toMatchObject({
+      key: 'VENMO',
+      source: 'merchant_name',
+      viaPaymentApp: true,
+    });
+    expect(identifyTransaction(makeTx())?.viaPaymentApp).toBe(false);
+  });
+
   it('rule 2: merchant_name when there is no person', () => {
     expect(identifyTransaction(makeTx())?.key).toBe('GOOGLE');
     expect(identifyTransaction(makeTx())?.source).toBe('merchant_name');
@@ -245,6 +272,18 @@ describe('findMatchText', () => {
     expect(findMatchText(tx, identifyTransaction(tx)!)).toBe('JOHN SMITH');
   });
 
+  it('a person payment never falls back to the app or bank name', () => {
+    // "Zelle" and "Chase" are both in the description; the person is not.
+    const tx = zelle('John Smith', {
+      description: 'ZELLE TO SMITH J REF 99 CHASE',
+      counterparties: [
+        { name: 'Chase', type: 'financial_institution' },
+        { name: 'Zelle', type: 'payment_app' },
+      ],
+    });
+    expect(findMatchText(tx, identifyTransaction(tx)!)).toBe(null);
+  });
+
   it('falls back to a later component that the description does contain', () => {
     const tx = makeTx({
       merchantName: 'Store #123',
@@ -297,6 +336,26 @@ describe('isOwnAccountTransfer', () => {
     expect(isOwnAccountTransfer(tx, identifyTransaction(tx)!)).toBe(false);
   });
 
+  it('a Zelle transfer stays in when the bank counterparty is listed first', () => {
+    const tx = zelle('JOHN SMITH', {
+      counterparties: [
+        { name: 'Chase', type: 'financial_institution' },
+        { name: 'Zelle', type: 'payment_app' },
+      ],
+    });
+    expect(isOwnAccountTransfer(tx, identifyTransaction(tx)!)).toBe(false);
+  });
+
+  it('a Venmo transfer keyed by merchant_name with no payee stays in', () => {
+    const tx = makeTx({
+      merchantName: 'Venmo',
+      description: 'VENMO PAYMENT 1044',
+      counterparties: [{ name: 'Venmo', type: 'payment_app' }],
+      categoryPrimary: 'TRANSFER_OUT',
+    });
+    expect(isOwnAccountTransfer(tx, identifyTransaction(tx)!)).toBe(false);
+  });
+
   it('a non-transfer category is never a transfer', () => {
     const tx = makeTx({ categoryPrimary: null });
     expect(isOwnAccountTransfer(tx, identifyTransaction(tx)!)).toBe(false);
@@ -324,6 +383,17 @@ describe('isMerchantRefund', () => {
     );
     const spend = makeTx();
     expect(isMerchantRefund(spend, identifyTransaction(spend)!)).toBe(false);
+  });
+
+  it('money in through a payment app keyed by merchant_name is not a refund', () => {
+    const tx = makeTx({
+      amount: 40000,
+      merchantName: 'Venmo',
+      description: 'VENMO CASHOUT 5521',
+      counterparties: [{ name: 'Venmo', type: 'payment_app' }],
+      categoryPrimary: 'TRANSFER_IN',
+    });
+    expect(isMerchantRefund(tx, identifyTransaction(tx)!)).toBe(false);
   });
 });
 
@@ -521,6 +591,56 @@ describe('computeFirstOccurrences', () => {
       description: 'NETFLIX',
     });
     expect(ids(run([unrelated, now]))).toEqual([now.plaidTransactionId]);
+  });
+
+  it('a keyless post-migration row whose description contains the match text hides it', () => {
+    const keyless = makeTx({
+      merchantName: null,
+      counterparties: [],
+      description: 'GOOGLE *CLOUD 7781',
+    });
+    const now = makeTx();
+    expect(ids(run([keyless, now]))).toEqual([]);
+    // It still never becomes a candidate itself.
+    expect(ids(run([keyless]))).toEqual([]);
+  });
+
+  it('a pre-migration Zelle to someone else does not hide a payee missing from the bank text', () => {
+    const before = makeTx({
+      identityCaptured: false,
+      merchantName: null,
+      counterparties: [],
+      description: 'ZELLE TO DOE JANE REF 12',
+    });
+    const john = zelle('John Smith', {
+      plaidTransactionId: 'z-john-short',
+      description: 'ZELLE TO SMITH J REF 99',
+    });
+    const result = run([before, john]);
+    expect(ids(result)).toEqual(['z-john-short']);
+    expect(result.firstOccurrences[0]).not.toHaveProperty('bnk');
+  });
+
+  it('Venmo keyed by merchant_name: the transfer out and the money in are both listed', () => {
+    const venmo = {
+      merchantName: 'Venmo',
+      counterparties: [{ name: 'Venmo', type: 'payment_app' }],
+    };
+    const out = makeTx({
+      ...venmo,
+      plaidTransactionId: 'v-out',
+      description: 'VENMO PAYMENT 1044',
+      categoryPrimary: 'TRANSFER_OUT',
+    });
+    const incoming = makeTx({
+      ...venmo,
+      plaidTransactionId: 'v-in',
+      amount: 40000,
+      description: 'VENMO CASHOUT 5521',
+      categoryPrimary: 'TRANSFER_IN',
+    });
+    expect(ids(run([out]))).toEqual(['v-out']);
+    expect(ids(run([incoming]))).toEqual(['v-in']);
   });
 
   it('a pre-migration row hides a candidate with no match text by its name', () => {

@@ -209,7 +209,8 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       }
 
       // Hash deterministic inputs — flow ids+versions+amounts, stream
-      // ids+lastAmounts, transaction-coverage window. This is what actually
+      // ids+lastAmounts, every transaction's id+stream+amount+identity-captured
+      // flag, transaction-coverage window. This is what actually
       // determines the output; hashing the AI prompt text would be a misleading
       // proxy on the deterministic path. NOTE: the `items` key below is part
       // of the hash input, so renaming it would change dataHash for identical
@@ -226,8 +227,14 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
           .sort(),
         // Every transaction and its stream: first occurrences change when a
         // payment lands INSIDE the window, which moves neither coverage end.
+        // Amount and identityCaptured too: Plaid modifies a transaction in
+        // place (same id), and a re-sync can capture a stored row's identity,
+        // and either one changes the list without adding a transaction.
         transactions: plaidData.recentTransactions
-          .map((t) => `${t.plaidTransactionId}:${t.streamId ?? ''}`)
+          .map(
+            (t) =>
+              `${t.plaidTransactionId}:${t.streamId ?? ''}:${t.amount}:${t.identityCaptured}`,
+          )
           .sort(),
         coverage: `${plaidData.syncStatus.oldestTransactionDate?.toISOString() ?? 'none'}:${plaidData.syncStatus.newestTransactionDate?.toISOString() ?? 'none'}`,
         syncOk: `${plaidData.syncStatus.recurringSyncSucceededForAllItems}:${plaidData.syncStatus.transactionSyncSucceededForAllItems}`,
@@ -264,7 +271,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       // newFlows back into the account-name string the frontend expects —
       // already correct from computeNewFlows, no remapping needed.
 
-      const firstOccurrenceCount = result.firstOccurrences?.length ?? 0;
+      const firstOccurrenceCount = result.firstOccurrences.length;
       recordCompareBudgetInvocation({
         source: 'plaid',
         path: 'plaid-deterministic',

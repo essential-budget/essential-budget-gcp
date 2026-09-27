@@ -51,13 +51,18 @@ export const FIRST_OCCURRENCE_COUNT = 1;
  * key rule that reads them. Plaid has no "person" type: a person is the
  * payee/payer of a payment made through a payment app or a bank.
  */
-const PAYMENT_CHANNEL_TYPES = new Set(['payment_app', 'financial_institution']);
+const PAYMENT_APP_TYPE = 'payment_app';
+/**
+ * Rule 1's channel, most specific first. A Zelle payment often lists the
+ * sending bank before the app, and keying it by the bank would both split
+ * one payee across two keys and make it look like a bank transfer.
+ */
+const PAYMENT_CHANNEL_PREFERENCE = [PAYMENT_APP_TYPE, 'financial_institution'];
 const MERCHANT_COUNTERPARTY_TYPES = new Set([
   'merchant',
   'marketplace',
   'payment_terminal',
 ]);
-const PAYMENT_APP_TYPE = 'payment_app';
 const INCOME_SOURCE_TYPE = 'income_source';
 
 /** Plaid personal_finance_category.primary values the exclusions read. */
@@ -82,7 +87,11 @@ export interface TransactionIdentity {
   /** The name as Plaid sent it (trimmed), used for the suggested flow name. */
   displayName: string;
   source: IdentitySource;
-  /** True when a payment_app counterparty (not a bank) is part of the key. */
+  /**
+   * True when any counterparty on the row is a payment_app, whichever rule
+   * produced the key: a Venmo row keyed by merchant_name "Venmo" is still a
+   * payment through an app, not a bank transfer or a store refund.
+   */
   viaPaymentApp: boolean;
 }
 
@@ -103,6 +112,22 @@ function usableName(value: string | null | undefined): string | null {
     : null;
 }
 
+/** Any counterparty on the row is a payment app (see `viaPaymentApp`). */
+function hasPaymentAppCounterparty(tx: PlaidAnalysisTransaction): boolean {
+  return tx.counterparties.some((c) => c.type === PAYMENT_APP_TYPE);
+}
+
+/** The usable payment-channel name, a payment app before a bank. */
+function paymentChannelName(tx: PlaidAnalysisTransaction): string | null {
+  for (const type of PAYMENT_CHANNEL_PREFERENCE) {
+    for (const c of tx.counterparties) {
+      const name = c.type === type ? usableName(c.name) : null;
+      if (name) return name;
+    }
+  }
+  return null;
+}
+
 /**
  * Rule 1: a payment made through a payment app or a bank to (or from) a
  * named person. Keyed by app AND person, so a second Zelle to a different
@@ -111,17 +136,14 @@ function usableName(value: string | null | undefined): string | null {
 function personPaymentIdentity(
   tx: PlaidAnalysisTransaction,
 ): TransactionIdentity | null {
-  const channel = tx.counterparties.find((c) =>
-    PAYMENT_CHANNEL_TYPES.has(c.type),
-  );
-  const channelName = usableName(channel?.name);
+  const channelName = paymentChannelName(tx);
   const person = usableName(isIncome(tx) ? tx.paymentPayer : tx.paymentPayee);
-  if (!channel || !channelName || !person) return null;
+  if (!channelName || !person) return null;
   return {
     key: `${normalizeMerchantString(channelName)}|${normalizeMerchantString(person)}`,
     displayName: person,
     source: 'payment_person',
-    viaPaymentApp: channel.type === PAYMENT_APP_TYPE,
+    viaPaymentApp: hasPaymentAppCounterparty(tx),
   };
 }
 
@@ -135,7 +157,7 @@ function merchantNameIdentity(
     key: normalizeMerchantString(merchant),
     displayName: merchant,
     source: 'merchant_name',
-    viaPaymentApp: false,
+    viaPaymentApp: hasPaymentAppCounterparty(tx),
   };
 }
 
@@ -157,7 +179,7 @@ function counterpartyIdentity(
       key: normalizeMerchantString(name),
       displayName: name,
       source: isMerchant ? 'merchant_counterparty' : 'income_source',
-      viaPaymentApp: false,
+      viaPaymentApp: hasPaymentAppCounterparty(tx),
     };
   }
   return null;
@@ -204,18 +226,26 @@ export function identifyTransaction(
  * saved from the candidate is matched to this same payment on the next
  * analysis by the unchanged substring rule. Null when no component appears
  * (the description was cleaned of it), in which case no `bnk` is offered.
+ *
+ * A person payment (rule 1) may only match on the person. The app or bank
+ * name is in every payment through that channel, so as a `bnk` it would make
+ * a flow for one payee cover every Zelle, and as hide text a pre-migration
+ * Zelle to anyone would hide this payee.
  */
 export function findMatchText(
   tx: PlaidAnalysisTransaction,
   identity: TransactionIdentity,
 ): string | null {
   const description = normalizeMerchantString(tx.description);
-  const components = [
-    identity.displayName,
-    isIncome(tx) ? tx.paymentPayer : tx.paymentPayee,
-    tx.merchantName,
-    ...tx.counterparties.map((c) => c.name),
-  ];
+  const components =
+    identity.source === 'payment_person'
+      ? [identity.displayName]
+      : [
+          identity.displayName,
+          isIncome(tx) ? tx.paymentPayer : tx.paymentPayee,
+          tx.merchantName,
+          ...tx.counterparties.map((c) => c.name),
+        ];
   for (const component of components) {
     const name = usableName(component);
     if (name && description.includes(normalizeMerchantString(name)))
@@ -236,7 +266,8 @@ export function isLoanPayment(tx: PlaidAnalysisTransaction): boolean {
 /**
  * A transfer is an own-account move unless it went through a payment app:
  * Zelle/Venmo to a person is categorized as a transfer too, and that is
- * exactly the rent or babysitter payment the list exists for.
+ * exactly the rent or babysitter payment the list exists for. "Through a
+ * payment app" is any payment_app counterparty, not the key rule used.
  */
 export function isOwnAccountTransfer(
   tx: PlaidAnalysisTransaction,
@@ -247,12 +278,16 @@ export function isOwnAccountTransfer(
   return !identity.viaPaymentApp;
 }
 
-/** Money in from a store is a refund, not income to schedule. */
+/**
+ * Money in from a store is a refund, not income to schedule. Money in
+ * through a payment app is a person paying the user, even when Plaid named
+ * the app as the merchant ("Venmo").
+ */
 export function isMerchantRefund(
   tx: PlaidAnalysisTransaction,
   identity: TransactionIdentity,
 ): boolean {
-  if (!isIncome(tx)) return false;
+  if (!isIncome(tx) || identity.viaPaymentApp) return false;
   return (
     identity.source === 'merchant_name' ||
     identity.source === 'merchant_counterparty'
@@ -298,16 +333,18 @@ export function matchesActiveStream(
 }
 
 /**
- * A pre-migration row (identity unknown) whose description contains the
- * candidate's match text counts toward it (F3), so a payment already seen
- * before the migration is not listed as new.
+ * A keyless row whose description contains the candidate's match text counts
+ * toward it (F3), so a payment already seen is not listed as new. Keyless
+ * means no identity: a row stored before migration 156, or a captured row
+ * with no usable name (rule 5). Either way the description is the only
+ * evidence of what it paid.
  */
 export function seenBeforeIdentityCapture(
   matchText: string,
-  preMigrationDescriptions: string[],
+  keylessDescriptions: string[],
 ): boolean {
   const needle = normalizeMerchantString(matchText);
-  return preMigrationDescriptions.some((d) => d.includes(needle));
+  return keylessDescriptions.some((d) => d.includes(needle));
 }
 
 // ============================================================================
@@ -397,13 +434,12 @@ export function computeFirstOccurrences(
   input: FirstOccurrenceInput,
 ): FirstOccurrenceResult {
   const transactions = dedupeByPlaidTransactionId(input.transactions);
-  const preMigrationDescriptions = transactions
-    .filter((tx) => !tx.identityCaptured)
-    .map((tx) => normalizeMerchantString(tx.description));
+  const keylessDescriptions: string[] = [];
   const identified: IdentifiedTransaction[] = [];
   for (const tx of transactions) {
     const identity = identifyTransaction(tx);
     if (identity) identified.push({ tx, identity });
+    else keylessDescriptions.push(normalizeMerchantString(tx.description));
   }
 
   const candidates: AnalysisFirstOccurrence[] = [];
@@ -411,7 +447,7 @@ export function computeFirstOccurrences(
     if (group.length !== FIRST_OCCURRENCE_COUNT) continue;
     const row = group[0];
     const matchText = findMatchText(row.tx, row.identity);
-    if (!isCandidate(row, matchText, input, preMigrationDescriptions)) continue;
+    if (!isCandidate(row, matchText, input, keylessDescriptions)) continue;
     candidates.push(toFirstOccurrence(row, matchText));
   }
 
@@ -429,13 +465,14 @@ function isCandidate(
   { tx, identity }: IdentifiedTransaction,
   matchText: string | null,
   input: FirstOccurrenceInput,
-  preMigrationDescriptions: string[],
+  keylessDescriptions: string[],
 ): boolean {
   if (tx.amount === 0) return false;
   if (belongsToStream(tx)) return false;
   if (isExcluded(tx, identity)) return false;
   if (matchesActiveStream(tx, identity, input.streams)) return false;
   if (findExistingFlowForTransaction(tx, input.flows)) return false;
+  // For a person payment both are the person (findMatchText), never the app.
   const hideText = matchText ?? identity.displayName;
-  return !seenBeforeIdentityCapture(hideText, preMigrationDescriptions);
+  return !seenBeforeIdentityCapture(hideText, keylessDescriptions);
 }

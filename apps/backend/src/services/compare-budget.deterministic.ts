@@ -27,7 +27,10 @@ import type { FlowPersisted } from '@my-eb-app/shared';
 import { buildCompareBudgetSummary } from '@my-eb-app/shared';
 import type { PlaidSyncedTransactionRow } from '../repositories/plaid-sync.repository';
 import type { PlaidAnalysisTransaction } from './plaid-budget.helpers';
-import { computeFirstOccurrences } from './compare-budget.first-occurrences';
+import {
+  computeFirstOccurrences,
+  type FirstOccurrenceResult,
+} from './compare-budget.first-occurrences';
 
 // ============================================================================
 // Constants — every threshold is named. Tune from here, not from grep results.
@@ -576,11 +579,13 @@ export function computeInactive(
 /**
  * Plaid compare-budget: short ordered sequence of helper calls, so a reviewer
  * can see the full algorithm in <15 lines. No business logic lives here.
+ * Always carries `firstOccurrences` (optional on the wire, where the file
+ * and AI paths omit it).
  */
 export function computeCompareBudgetForPlaid(
   input: CompareBudgetInput,
   now: Date = new Date(),
-): BudgetAnalysisResponse {
+): BudgetAnalysisResponse & FirstOccurrenceResult {
   const newFlows = computeNewFlows(input.streams, input.budgetFlows);
   const updates = computeAmountChanges(
     input.budgetFlows,

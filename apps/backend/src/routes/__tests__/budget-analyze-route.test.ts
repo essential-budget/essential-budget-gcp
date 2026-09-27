@@ -691,6 +691,22 @@ describe('first occurrences (R004)', () => {
     expect(streamed.dataHash).not.toBe(before.dataHash);
   });
 
+  it('an in-place change to a stored transaction changes the dataHash; identical data keeps it', async () => {
+    activeLinkedAccountCount = 1;
+    plaidRecentTransactions = [storedTransaction()];
+    const before = await analyze('?hashOnly=true');
+    plaidRecentTransactions = [storedTransaction()];
+    expect((await analyze('?hashOnly=true')).dataHash).toBe(before.dataHash);
+    // Plaid modified the amount of the same transaction id.
+    plaidRecentTransactions = [storedTransaction({ amount: -2499 })];
+    const modified = await analyze('?hashOnly=true');
+    expect(modified.dataHash).not.toBe(before.dataHash);
+    // A re-sync captured the identity of a row stored before migration 156.
+    plaidRecentTransactions = [storedTransaction({ identityCaptured: false })];
+    const uncaptured = await analyze('?hashOnly=true');
+    expect(uncaptured.dataHash).not.toBe(before.dataHash);
+  });
+
   it('hashOnly and the no-data envelope carry no first occurrences', async () => {
     activeLinkedAccountCount = 1;
     plaidRecentTransactions = [storedTransaction()];

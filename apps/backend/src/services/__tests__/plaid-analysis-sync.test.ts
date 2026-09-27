@@ -21,6 +21,7 @@ import {
   plaidSyncPersistenceDeps,
   type PlaidSyncResultInput,
 } from '../plaid-sync-persistence';
+import { FIRST_OCCURRENCE_WINDOW_DAYS } from '@my-eb-app/shared';
 
 const PG_USER = '22222222-2222-4222-8222-222222222222';
 const ITEM = { id: 'item-uuid', transactions_cursor: 'cursor-old' };
@@ -339,6 +340,7 @@ describe('syncPlaidDataForAnalysis wiring', () => {
     syncTransactions?: () => Promise<never>;
     getRecurringTransactions?: () => Promise<never>;
     storedRows?: unknown[];
+    onReadSince?: (since: Date) => void;
   }) {
     plaidAnalysisDeps.createPlaidRepository = (() => ({
       getBudgetAccountLinks: async () => [LINK],
@@ -355,8 +357,14 @@ describe('syncPlaidDataForAnalysis wiring', () => {
     plaidAnalysisDeps.createPlaidSyncRepository = (() => ({
       upsertRecurringStreams: async () => undefined,
       deleteOrphanedStreams: async () => undefined,
-      getSyncedTransactionsByAccountIdsSince: async () =>
-        overrides.storedRows ?? [],
+      getSyncedTransactionsByAccountIdsSince: async (
+        _pgUserId: string,
+        _accountIds: string[],
+        since: Date,
+      ) => {
+        overrides.onReadSince?.(since);
+        return overrides.storedRows ?? [];
+      },
       getActiveStreamsByAccountIds: async () => [],
     })) as unknown as typeof plaidAnalysisDeps.createPlaidSyncRepository;
     plaidAnalysisDeps.createPlaidClient = async () => ({
@@ -428,6 +436,19 @@ describe('syncPlaidDataForAnalysis wiring', () => {
     ]);
     expect(result?.syncStatus.transactionSyncSucceededForAllItems).toBe(true);
     expect(result?.syncStatus.recurringSyncSucceededForAllItems).toBe(true);
+  });
+
+  it('reads stored rows over the shared first-occurrence window (R004)', async () => {
+    // One constant for the read window and the "seen once in the last N
+    // days" copy, so the list can never cover a different span than it says.
+    let since: Date | null = null;
+    wireAnalysisDeps({ onReadSince: (d) => (since = d) });
+    const before = Date.now();
+    await syncPlaidDataForAnalysis('user-1', 'budget-1', 'corr-1');
+    const windowMs = FIRST_OCCURRENCE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+    const read = (since as Date | null)?.getTime() ?? 0;
+    expect(read).toBeGreaterThanOrEqual(before - windowMs);
+    expect(read).toBeLessThanOrEqual(Date.now() - windowMs);
   });
 
   it('passes each stored row through with its identity, Plaid id, stream and account name (R004)', async () => {
