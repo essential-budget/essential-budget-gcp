@@ -20,6 +20,7 @@ import type postgres from 'postgres';
 import { FlowRepository, createFlowRepository } from '../flow.repository';
 import type { DataChangeEvent } from '../../types/events';
 import { InvalidReplacementCategoryError } from '../../errors/category.errors';
+import { InvalidReplacementAccountError } from '../../errors/account.errors';
 
 const PG_USER = '11111111-1111-4111-8111-111111111111';
 const BUDGET = '22222222-2222-4222-8222-222222222222';
@@ -27,6 +28,7 @@ const FLOW = '33333333-3333-4333-8333-333333333333';
 const CAT = '44444444-4444-4444-8444-444444444444';
 const ACC = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CAT_OLD = '55555555-5555-4555-8555-555555555555';
+const ACC_OLD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 const NOW = new Date('2026-07-01T12:00:00.000Z');
 
@@ -90,6 +92,8 @@ function stubSql(captured: Captured[]) {
     if (/SELECT i\.budget_id FROM flows i/.test(q))
       return Promise.resolve([{ budget_id: BUDGET }]);
     if (/UPDATE flows i/.test(q) && /SET category_id =/.test(q))
+      return Promise.resolve([{ destination_valid: true, id: FLOW }]);
+    if (/UPDATE flows i/.test(q) && /SET account_id =/.test(q))
       return Promise.resolve([{ destination_valid: true, id: FLOW }]);
     if (/UPDATE flows i/.test(q))
       return Promise.resolve([{ ...dbFlowRow(), name: 'Rent' }]);
@@ -262,6 +266,12 @@ describe('FlowRepository (renamed surface, legacy SQL + SSE strings intact)', ()
     expect(upd!.query).toContain('nc.budget_id =');
     expect(upd!.query).toContain('SELECT oc.type FROM categories oc');
     expect(upd!.query).toContain('AND (SELECT valid FROM destination)');
+    // D-128 review: the destination itself requires the caller's edit access,
+    // so a caller without it gets the same refusal for any id. One access
+    // check in the destination, one in the UPDATE.
+    expect(upd!.query.match(/budget_access ba/g)).toHaveLength(2);
+    expect(upd!.query).toContain('ba.budget_id = nc.budget_id');
+    expect(upd!.values).toContain(PG_USER);
     expect(upd!.values).toContain(CAT);
     expect(upd!.values).toContain(CAT_OLD);
     expect(upd!.values).toContain(BUDGET);
@@ -296,6 +306,78 @@ describe('FlowRepository (renamed surface, legacy SQL + SSE strings intact)', ()
     );
 
     expect(result).toEqual({ count: 0, flows: [] });
+  });
+
+  it('updateAccountReferences moves account and transfer references in one statement that checks the destination', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepo(captured, []);
+
+    const count = await repo.updateAccountReferences(
+      PG_USER,
+      BUDGET,
+      ACC_OLD,
+      ACC,
+    );
+
+    expect(count).toBe(1);
+    const moves = captured.filter((c) => /UPDATE flows i/.test(c.query));
+    // D-128: ONE statement carries the verdict and both moves (one snapshot,
+    // no check-then-act gap), and the destination must be another account in
+    // the flows' own budget.
+    expect(moves).toHaveLength(1);
+    const upd = moves[0];
+    expect(upd.query).toContain('WITH destination AS');
+    expect(upd.query).toContain('na.budget_id =');
+    expect(upd.query).toContain('na.id <>');
+    expect(upd.query).toContain('SET account_id =');
+    expect(upd.query).toContain('SET transfer_to_account_id =');
+    expect(
+      upd.query.match(/AND \(SELECT valid FROM destination\)/g),
+    ).toHaveLength(2);
+    // One access check per UPDATE, plus one in the destination itself (D-128
+    // review), so a caller without edit access gets the same refusal for any
+    // id instead of 400-for-missing and 0-for-existing.
+    expect(upd.query.match(/budget_access ba/g)).toHaveLength(3);
+    expect(upd.query).toContain('ba.budget_id = na.budget_id');
+    expect(upd.values).toContain(PG_USER);
+    expect(upd.values).toContain(ACC);
+    expect(upd.values).toContain(ACC_OLD);
+    expect(upd.values).toContain(BUDGET);
+  });
+
+  it('updateAccountReferences throws InvalidReplacementAccountError for a refused destination', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    const repo = makeRepoWith(captured, queue, (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: false, id: null }]
+        : undefined,
+    );
+
+    await expect(
+      repo.updateAccountReferences(PG_USER, BUDGET, ACC_OLD, ACC),
+    ).rejects.toBeInstanceOf(InvalidReplacementAccountError);
+    expect(queue).toHaveLength(0);
+  });
+
+  it('updateAccountReferences returns 0 and publishes nothing for a valid destination with nothing to move', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    const repo = makeRepoWith(captured, queue, (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: true, id: null }]
+        : undefined,
+    );
+
+    const count = await repo.updateAccountReferences(
+      PG_USER,
+      BUDGET,
+      ACC_OLD,
+      ACC,
+    );
+
+    expect(count).toBe(0);
+    expect(queue).toHaveLength(0);
   });
 
   it('findScheduleAmountsByFlowIds returns a map keyed by flow id (RLS join intact)', async () => {
@@ -388,7 +470,7 @@ describe('FlowRepository bulk/composite SSE wire (slice 5.2)', () => {
     const queue: DataChangeEvent[] = [];
     const repo = makeRepo(captured, queue);
 
-    await repo.updateAccountReferences(PG_USER, BUDGET, ACC, ACC);
+    await repo.updateAccountReferences(PG_USER, BUDGET, ACC_OLD, ACC);
 
     const bulk = queue.find((e) => e.eventType === 'bulk') as BulkEvt;
     expect(bulk).toBeDefined();

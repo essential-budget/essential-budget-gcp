@@ -22,6 +22,12 @@ const ACC2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const CAT = '44444444-4444-4444-8444-444444444444';
 const CAT2 = '55555555-5555-4555-8555-555555555555';
 
+/** The id-ordered lock over the account and its replacement. */
+const lockedAccounts = [
+  { id: ACC, plaid_account_id: null, permission: 'owner' },
+  { id: ACC2, plaid_account_id: null, permission: 'owner' },
+];
+
 /** The id-ordered lock over the target and its (same-type) replacement. */
 const lockedCategories = [
   { id: CAT, parent_id: null, type: 'E' },
@@ -46,20 +52,11 @@ function stubSql(captured: Captured[]) {
       return Promise.resolve(
         rows([{ access_type: 1, firebase_uid: 'fb-uid' }]),
       );
-    // The locked account row now also carries plaid_account_id and the
-    // caller's permission, for the owner-only guard on bank-linked accounts.
-    if (/SELECT a\.id, a\.budget_id, a\.name, a\.plaid_account_id/.test(q))
-      return Promise.resolve(
-        rows([
-          {
-            id: ACC,
-            budget_id: BUDGET,
-            name: 'Checking',
-            plaid_account_id: null,
-            permission: 'owner',
-          },
-        ]),
-      );
+    // The id-ordered lock over the account and its replacement carries
+    // plaid_account_id and the caller's permission, for the owner-only guard
+    // on bank-linked accounts.
+    if (/SELECT a\.id, a\.plaid_account_id, ba\.permission/.test(q))
+      return Promise.resolve(rows(lockedAccounts));
     if (/SELECT c\.id, c\.parent_id, c\.type FROM categories c/.test(q))
       return Promise.resolve(rows(lockedCategories));
     if (/AS children/.test(q))
@@ -89,6 +86,7 @@ describe('account delete cascades into flows through FlowRepository', () => {
     const captured: Captured[] = [];
     await createAccountRepository(options(captured, [])).delete(
       PG_USER,
+      BUDGET,
       ACC,
       ACC2,
     );
@@ -102,7 +100,11 @@ describe('account delete cascades into flows through FlowRepository', () => {
 
   it('bulk-deletes the flows when no replacement is given (DELETE items with RLS)', async () => {
     const captured: Captured[] = [];
-    await createAccountRepository(options(captured, [])).delete(PG_USER, ACC);
+    await createAccountRepository(options(captured, [])).delete(
+      PG_USER,
+      BUDGET,
+      ACC,
+    );
     const del = captured.find(
       (c) =>
         /DELETE FROM flows i/.test(c.query) && /account_id = /.test(c.query),

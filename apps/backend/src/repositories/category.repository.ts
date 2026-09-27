@@ -506,9 +506,17 @@ export class CategoryRepository extends BaseRepository<Category> {
   async delete(
     pgUserId: string,
     budgetId: string,
-    categoryId: string,
-    replacementCategoryId?: string,
+    rawCategoryId: string,
+    rawReplacementCategoryId?: string,
   ): Promise<void> {
+    // Postgres returns uuids lower-case and the checks below compare strings,
+    // so an upper-case id from the URL would miss its own locked row: the
+    // target would read as missing (a 200 that deleted nothing) and a valid
+    // replacement as refused. Normalizing once here makes every comparison,
+    // the self-replacement and child checks included, case-insensitive.
+    const categoryId = rawCategoryId.toLowerCase();
+    const replacementCategoryId = rawReplacementCategoryId?.toLowerCase();
+
     // Refused before any SQL: moving flows onto the category being deleted
     // would leave them nowhere once it is gone.
     if (replacementCategoryId === categoryId) {

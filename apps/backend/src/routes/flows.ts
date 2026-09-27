@@ -22,6 +22,7 @@ import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
 import { isCategoryError } from '../errors/category.errors';
+import { isAccountError } from '../errors/account.errors';
 import { stripBankFields } from '../utils/data-transformers';
 
 // Inline schemas for bulk operations
@@ -317,6 +318,15 @@ flowsApp.put(
 
       return c.json({ success: true, updatedCount });
     } catch (error) {
+      // A refused destination (the old account itself, another budget's
+      // account, or a missing one) is the caller's error, not a silent
+      // success with nothing moved.
+      if (isAccountError(error)) {
+        return c.json(
+          { error: error.message, code: error.code },
+          error.statusCode,
+        );
+      }
       console.error('Error updating account references:', error);
       return c.json({ error: 'Failed to update account references' }, 500);
     }

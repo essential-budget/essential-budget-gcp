@@ -77,9 +77,18 @@ export const UpdateBalanceSchema = z.object({
     .int('Balance must be an integer (stored in minor units, e.g., cents)'),
 });
 
+// Account delete query (DELETE /budgets/:budgetId/accounts/:id).
+// With a replacement, the account's flows (and transfers into it) move there
+// before it is deleted; the server checks that the replacement is another
+// account in the same budget. Without one, the account's flows are deleted.
+export const DeleteAccountQuerySchema = z.object({
+  replacementAccountId: z.uuid().optional(),
+});
+
 // Type exports
 export type AccountBase = z.infer<typeof AccountBaseSchema>;
 export type Account = z.infer<typeof AccountSchema>;
 export type CreateAccount = z.infer<typeof CreateAccountSchema>;
 export type UpdateAccount = z.infer<typeof UpdateAccountSchema>;
 export type UpdateBalance = z.infer<typeof UpdateBalanceSchema>;
+export type DeleteAccountQuery = z.infer<typeof DeleteAccountQuerySchema>;

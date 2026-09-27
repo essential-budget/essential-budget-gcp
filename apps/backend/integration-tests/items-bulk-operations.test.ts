@@ -357,6 +357,47 @@ describe('Items & Bulk Operations Tests', () => {
       expect(itemData.act).toBe(secondAccountId);
     });
 
+    it('answers success with 0 when a valid account destination has nothing to move', async () => {
+      // The test above moved every flow off accountId.
+      const response = await apiCall({
+        method: 'PUT',
+        path: `/api/budgets/${budgetId}/flows/update-account-refs`,
+        token: testUser.token,
+        body: {
+          oldAccountId: accountId,
+          newAccountId: secondAccountId,
+        },
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toEqual({ success: true, updatedCount: 0 });
+    });
+
+    it('refuses the same account or a missing one with 400 INVALID_REPLACEMENT_ACCOUNT', async () => {
+      for (const newAccountId of [secondAccountId, crypto.randomUUID()]) {
+        const response = await apiCall({
+          method: 'PUT',
+          path: `/api/budgets/${budgetId}/flows/update-account-refs`,
+          token: testUser.token,
+          body: { oldAccountId: secondAccountId, newAccountId },
+          expectedStatus: 400,
+        });
+        expect(response.data).toHaveProperty(
+          'code',
+          'INVALID_REPLACEMENT_ACCOUNT',
+        );
+      }
+
+      // Nothing moved.
+      const itemResponse = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/flows/${itemId}`,
+        token: testUser.token,
+        expectedStatus: 200,
+      });
+      expect((itemResponse.data as { act: string }).act).toBe(secondAccountId);
+    });
+
     it('should bulk update category references', async () => {
       const response = await apiCall({
         method: 'PUT',

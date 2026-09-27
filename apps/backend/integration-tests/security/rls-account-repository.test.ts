@@ -189,7 +189,11 @@ describe('Account Repository RLS (ACC-R01 to ACC-W04)', () => {
           expect(afterCount).toBe(beforeCount + 1);
 
           // Cleanup
-          await accountRepo.delete(fixture.owner.pgUserId, account.id);
+          await accountRepo.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            account.id,
+          );
         },
       );
     });
@@ -325,7 +329,11 @@ describe('Account Repository RLS (ACC-R01 to ACC-W04)', () => {
             )
           ).length;
 
-          await accountRepo.delete(user.pgUserId, tempAccount.id);
+          await accountRepo.delete(
+            user.pgUserId,
+            fixture.budget.id,
+            tempAccount.id,
+          );
 
           const afterCount = (
             await accountRepo.findByBudgetId(
@@ -360,7 +368,11 @@ describe('Account Repository RLS (ACC-R01 to ACC-W04)', () => {
           ).length;
 
           try {
-            await accountRepo.delete(user.pgUserId, targetAccount.id);
+            await accountRepo.delete(
+              user.pgUserId,
+              fixture.budget.id,
+              targetAccount.id,
+            );
           } catch {
             // Expected
           }

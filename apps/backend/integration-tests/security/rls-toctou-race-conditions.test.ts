@@ -561,7 +561,11 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
           sort: 999,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any),
-        accountRepo.delete(fixture.owner.pgUserId, tempAccountId),
+        accountRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          tempAccountId,
+        ),
       ]);
 
       // Either:
