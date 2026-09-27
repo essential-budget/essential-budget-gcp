@@ -18,7 +18,7 @@ bug in the test, not an accepted cost. See "Determinism" below.
 
 ## Prerequisites
 
-- PostgreSQL running locally (`brew services start postgresql@17`)
+- PostgreSQL 18 accepting TCP connections on `localhost:5432` (see `docs/failure-archaeology.md`, "Local Postgres must be version 18")
 - Docker running (Redis is started automatically via docker-compose)
 - Firebase CLI installed (the auth emulator is started automatically)
 - Playwright browsers installed: `npx playwright install`
