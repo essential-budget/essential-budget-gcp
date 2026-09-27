@@ -38,6 +38,8 @@ NC='\033[0m' # No Color
 # Configuration
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 REPO_ROOT="$( cd "$SCRIPT_DIR/../.." && pwd )"
+# shellcheck source=postgres-ready.sh
+source "$SCRIPT_DIR/postgres-ready.sh"
 REDIS_PORT=6379
 NGINX_PORT=8080
 BACKEND_PORT_1=3000
@@ -221,43 +223,16 @@ cleanup() {
 start_postgres() {
     echo -e "${CYAN}Checking PostgreSQL...${NC}"
 
-    # Check if postgres is running (handle EAGAIN errors gracefully)
-    if pgrep -x "postgres" > /dev/null 2>&1; then
-        echo -e "${GREEN}✓ PostgreSQL already running${NC}"
+    # TCP, not pgrep: the Docker server's process is invisible to the host (D-156)
+    if postgres_ready; then
+        echo -e "${GREEN}✓ PostgreSQL accepting connections on $(postgres_target)${NC}"
         return
-    elif [ $? -eq 35 ]; then
-        # EAGAIN error - system resources temporarily unavailable
-        echo -e "${YELLOW}⚠️  System busy, retrying PostgreSQL check...${NC}"
-        sleep 2
-        if pgrep -x "postgres" > /dev/null 2>&1; then
-            echo -e "${GREEN}✓ PostgreSQL already running${NC}"
-            return
-        fi
     fi
 
-    echo -e "${YELLOW}⚠️  PostgreSQL not running, starting via Homebrew...${NC}"
-
-    # Start PostgreSQL via Homebrew
-    if ! brew services start postgresql@17 2>/dev/null; then
-        echo -e "${RED}✗ Failed to start PostgreSQL${NC}"
-        echo -e "${RED}   Please install PostgreSQL via: brew install postgresql@17${NC}"
-        exit 1
-    fi
-
-    # Wait for postgres to start (check for process)
-    for i in {1..15}; do
-        # Use lsof as fallback if pgrep fails
-        if pgrep -x "postgres" > /dev/null 2>&1 || lsof -Pi :5432 -sTCP:LISTEN -t >/dev/null 2>&1; then
-            echo -e "${GREEN}✓ PostgreSQL started${NC}"
-            # Give it one more second to fully initialize
-            sleep 1
-            return
-        fi
-        sleep 1
-    done
-
-    echo -e "${RED}✗ PostgreSQL failed to start${NC}"
-    echo -e "${RED}   Please check PostgreSQL: brew services list${NC}"
+    # No auto-start: the local server is Postgres 18 in Docker, and the old
+    # Homebrew 17 fallback could not run the migrations anyway.
+    echo -e "${RED}✗ PostgreSQL is not accepting connections on $(postgres_target)${NC}"
+    echo -e "${RED}   Start your local Postgres 18 server (see docs/failure-archaeology.md, \"Local Postgres must be version 18\")${NC}"
     exit 1
 }
 

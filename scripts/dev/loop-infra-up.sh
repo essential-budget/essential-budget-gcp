@@ -8,6 +8,8 @@ set -uo pipefail
 export PATH="$HOME/.bun/bin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 2
+# shellcheck source=postgres-ready.sh
+source "$ROOT/scripts/dev/postgres-ready.sh"
 mkdir -p logs; rm -f logs/.loop-emulator-owned   # clear the TRANSIENT marker; the SESSION marker
 # (logs/.loop-emulator-session-owned) is owned by the main session and intentionally NOT cleared here.
 ok()   { echo "✅ $1"; }
@@ -19,14 +21,9 @@ docker-compose -f docker-compose.local.yml up -d redis >/dev/null 2>&1 \
   && ok "redis up (docker)" || stop "Could not start redis." "Check docker-compose.local.yml."
 
 # 2. Postgres / dev DB: verify; the loop won't start your database for you.
-if command -v pg_isready >/dev/null 2>&1; then
-  pg_isready -h localhost -p 5432 >/dev/null 2>&1 \
-    || stop "Postgres is not accepting connections on localhost:5432." "Start your local Postgres, then re-run."
-else
-  (exec 3<>/dev/tcp/localhost/5432) 2>/dev/null \
-    || stop "Nothing is listening on localhost:5432 (Postgres)." "Start your local Postgres, then re-run."
-fi
-ok "Postgres up (localhost:5432)"
+postgres_ready \
+  || stop "Postgres is not accepting connections on $(postgres_target)." "Start your local Postgres 18 server, then re-run."
+ok "Postgres up ($(postgres_target))"
 
 # 3. Firebase auth emulator (port 9099): a persistent process the MAIN SESSION owns for the
 #    whole run via the supervisor (scripts/dev/loop-emulator-supervise.sh). Per-slice workers

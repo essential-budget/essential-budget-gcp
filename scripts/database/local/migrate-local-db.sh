@@ -9,14 +9,16 @@ DATABASE_NAME="my_eb_app_dev"
 DATABASE_USER="${USER}"  # Use current system user
 # PostgreSQL tools (psql, pg_isready) must be on PATH
 # See getting-started.md for Homebrew PostgreSQL 18 setup
+# Connect over TCP: the local Docker Postgres 18 server has no Unix socket
+# (D-145), and every tool below (pg_isready, psql, createdb) reads PGHOST.
+export PGHOST="${PGHOST:-localhost}"
 
 # Check if PostgreSQL server is running
 echo "Checking if PostgreSQL server is running..."
 if ! pg_isready -q 2>/dev/null; then
-    echo "ERROR: PostgreSQL server is not running"
+    echo "ERROR: PostgreSQL is not accepting connections on $PGHOST:${PGPORT:-5432}"
     echo ""
-    echo "Please start PostgreSQL and try again:"
-    echo "  brew services start postgresql@18"
+    echo "Please start your local Postgres 18 server and try again."
     exit 1
 fi
 

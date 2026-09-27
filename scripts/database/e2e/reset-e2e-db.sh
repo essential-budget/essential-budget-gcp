@@ -69,7 +69,7 @@ check_postgres_running() {
     if ! "$PG_ISREADY" -h "$DATABASE_HOST" -q 2>/dev/null; then
         log_error "PostgreSQL server is not running"
         if [ -z "${CI:-}" ]; then
-            echo "Please start PostgreSQL (brew services start postgresql@17) and try again"
+            echo "Please start your local Postgres 18 server on $DATABASE_HOST:${PGPORT:-5432} and try again"
         fi
         exit 1
     fi
