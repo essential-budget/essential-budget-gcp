@@ -44,7 +44,11 @@ import { createUserRepository } from '../repositories/user.repository';
 const BATCH_SIZE = 200;
 /** Wall-clock budget; the run reports hasMore=true when exceeded. */
 const TIME_BUDGET_MS = 60_000;
-/** The digest payload caps the per-bill breakdown (schema .max(50)). */
+/**
+ * The digest payload caps the per-bill breakdown (schema .max(50)). Migration
+ * 155's budget-delete trigger relies on this value (c_digest_cap) to tell a
+ * complete bill list from a truncated one; change both together.
+ */
 const MAX_BILLS = 50;
 /**
  * Forecast horizon (FUTURE tail). The digest's upcoming window is at most 7

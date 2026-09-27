@@ -69,6 +69,55 @@ describe('useFlowEventEditing', () => {
     });
   });
 
+  describe('editFlowEvent intent', () => {
+    it('opens a plain editor (no intent) for a one-argument call', () => {
+      const service = makeService();
+      const { result } = renderHook(() =>
+        useFlowEventEditing({ budgetTrackerService: service, fullFlows: [] }),
+      );
+
+      act(() => result.current.editFlowEvent(makeEvent()));
+
+      expect(result.current.editingFlowEventIntent).toBeUndefined();
+    });
+
+    it('carries the add-transaction intent and still selects the raw event', () => {
+      const service = makeService();
+      const { result } = renderHook(() =>
+        useFlowEventEditing({ budgetTrackerService: service, fullFlows: [] }),
+      );
+
+      const event = makeEvent();
+      act(() =>
+        result.current.editFlowEvent(event, { intent: 'addTransaction' }),
+      );
+
+      expect(result.current.editingFlowEvent).toBe(event);
+      expect(result.current.editingFlowEventIntent).toBe('addTransaction');
+      expect(service.selectFlowEvent).toHaveBeenCalledWith(event);
+    });
+
+    it('resets the intent on the next plain open and clears it on close', () => {
+      const service = makeService();
+      const { result } = renderHook(() =>
+        useFlowEventEditing({ budgetTrackerService: service, fullFlows: [] }),
+      );
+
+      act(() =>
+        result.current.editFlowEvent(makeEvent(), { intent: 'addTransaction' }),
+      );
+      act(() => result.current.editFlowEvent(makeEvent({ id: 'e2' })));
+      expect(result.current.editingFlowEventIntent).toBeUndefined();
+
+      act(() =>
+        result.current.editFlowEvent(makeEvent(), { intent: 'addTransaction' }),
+      );
+      act(() => result.current.closeFlowEvent());
+      expect(result.current.editingFlowEvent).toBeNull();
+      expect(result.current.editingFlowEventIntent).toBeUndefined();
+    });
+  });
+
   describe('editFlow', () => {
     it('hydrates the item from fullFlows by id before opening', () => {
       const service = makeService();

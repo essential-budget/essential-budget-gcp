@@ -9,11 +9,22 @@
  * Locks the handler -> repository wiring: pgUserId + budgetId threading,
  * public-path branching, validation 400s, 404s, and the resolve/delete-event
  * delegation to createHistoryEntry with the FlowEventStatus enum.
+ *
+ * The same harness covers the account delete route (D-128): its query
+ * validation, the route budget it passes down, and the mapping of the
+ * repository's typed refusals. It lives here because bun's module mock of the
+ * account repository is process-wide, so a second file mocking it would
+ * collide with this one.
  */
 
 import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
+import { InvalidReplacementCategoryError } from '../../errors/category.errors';
+import {
+  InvalidReplacementAccountError,
+  OwnerRequiredForLinkedAccountError,
+} from '../../errors/account.errors';
 
 process.env.DATABASE_URL ||= 'postgresql://localhost:5432/unused';
 process.env.FIREBASE_PROJECT_ID ||= 'test-project';
@@ -31,6 +42,7 @@ const realBarrel = { ...realRepos };
 const realCreateFlowRepository = realRepos.createFlowRepository;
 const realCreateHistoryRepository = realRepos.createHistoryRepository;
 const realCreateCategoryRepository = realRepos.createCategoryRepository;
+const realCreateAccountRepository = realRepos.createAccountRepository;
 let routeMockActive = true;
 
 afterAll(() => {
@@ -85,6 +97,20 @@ const categoryRepo = {
   findById: mock(async (): Promise<unknown> => null),
 };
 
+const XFR = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const OTHER_BUDGET = '66666666-6666-4666-8666-666666666666';
+const storedAccounts: Record<string, unknown> = {
+  [ACC]: { id: ACC, bgt: BUDGET, nm: 'Checking', bal: 7500, ver: 5 },
+  [XFR]: { id: XFR, bgt: BUDGET, nm: 'Savings', bal: 12500, ver: 3 },
+};
+const accountRepo = {
+  findById: mock(
+    async (_pgUserId: string, id: string): Promise<unknown> =>
+      storedAccounts[id] ?? null,
+  ),
+  delete: mock(async (): Promise<void> => {}),
+};
+
 mock.module('../../middleware/auth', () => ({
   authMiddleware: async (c: Context, next: Next) => {
     c.set('user', { uid: 'fb-uid' });
@@ -137,17 +163,27 @@ const delegatingCategoryFactory = (
       >)
     : realCreateCategoryRepository(...args);
 
+const delegatingAccountFactory = (
+  ...args: Parameters<typeof realCreateAccountRepository>
+) =>
+  routeMockActive
+    ? (accountRepo as unknown as ReturnType<typeof realCreateAccountRepository>)
+    : realCreateAccountRepository(...args);
+
 mock.module('../../repositories', () => ({
   ...realBarrel,
   createFlowRepository: delegatingFlowFactory,
   createHistoryRepository: delegatingHistoryFactory,
   createCategoryRepository: delegatingCategoryFactory,
+  createAccountRepository: delegatingAccountFactory,
 }));
 
 const { default: flowsApp } = await import('../flows');
+const { default: accountsApp } = await import('../accounts');
 
 const app = new Hono();
 app.route('/api', flowsApp);
+app.route('/api', accountsApp);
 
 const json = (method: string, body: unknown) => ({
   method,
@@ -170,6 +206,12 @@ beforeEach(() => {
   for (const m of Object.values(flowRepo)) m.mockClear();
   historyRepo.createHistoryEntry.mockClear();
   categoryRepo.findById.mockClear();
+  accountRepo.findById.mockClear();
+  accountRepo.delete.mockReset();
+  accountRepo.delete.mockResolvedValue(undefined);
+  accountRepo.findById.mockImplementation(
+    async (_pgUserId: string, id: string) => storedAccounts[id] ?? null,
+  );
   flowRepo.findById.mockResolvedValue(storedFlow);
   flowRepo.update.mockResolvedValue(storedFlow);
   categoryRepo.findById.mockResolvedValue(null);
@@ -334,10 +376,45 @@ describe('flow mutations (/flows paths, Flow-named repository)', () => {
     );
   });
 
+  it('answers 400 INVALID_REPLACEMENT_ACCOUNT when the repository refuses the account destination', async () => {
+    flowRepo.updateAccountReferences.mockImplementationOnce(async () => {
+      throw new InvalidReplacementAccountError();
+    });
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-account-refs`,
+      json('PUT', { oldAccountId: ACC, newAccountId: XFR }),
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code: string; success?: boolean };
+    expect(body.code).toBe('INVALID_REPLACEMENT_ACCOUNT');
+    expect(body.success).toBeUndefined();
+  });
+
+  it('still succeeds with 0 when a valid account destination has nothing to move', async () => {
+    flowRepo.updateAccountReferences.mockImplementationOnce(async () => 0);
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-account-refs`,
+      json('PUT', { oldAccountId: ACC, newAccountId: XFR }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, updatedCount: 0 });
+  });
+
+  it('answers 500 for an unexpected account-refs failure', async () => {
+    flowRepo.updateAccountReferences.mockImplementationOnce(async () => {
+      throw new Error('boom');
+    });
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-account-refs`,
+      json('PUT', { oldAccountId: ACC, newAccountId: XFR }),
+    );
+    expect(res.status).toBe(500);
+  });
+
   it('bulk-updates category references', async () => {
     const res = await app.request(
       `/api/budgets/${BUDGET}/flows/update-category-refs`,
-      json('PUT', { oldCategoryId: CAT }),
+      json('PUT', { oldCategoryId: CAT, newCategoryId: ACC }),
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, updatedCount: 4 });
@@ -345,8 +422,46 @@ describe('flow mutations (/flows paths, Flow-named repository)', () => {
       PG_USER_ID,
       BUDGET,
       CAT,
-      undefined,
+      ACC,
     );
+  });
+
+  it('answers 400 INVALID_REPLACEMENT_CATEGORY when the repository refuses the destination', async () => {
+    flowRepo.updateCategoryReferencesWithEvent.mockImplementationOnce(
+      async () => {
+        throw new InvalidReplacementCategoryError();
+      },
+    );
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-category-refs`,
+      json('PUT', { oldCategoryId: CAT, newCategoryId: ACC }),
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code: string; success?: boolean };
+    expect(body.code).toBe('INVALID_REPLACEMENT_CATEGORY');
+    expect(body.success).toBeUndefined();
+  });
+
+  it('still succeeds with 0 when a valid destination has nothing to move', async () => {
+    flowRepo.updateCategoryReferencesWithEvent.mockImplementationOnce(
+      async () => ({ count: 0 }),
+    );
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-category-refs`,
+      json('PUT', { oldCategoryId: CAT, newCategoryId: ACC }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, updatedCount: 0 });
+  });
+
+  it('refuses a category-refs update with no destination (R013: never a blank category)', async () => {
+    flowRepo.updateCategoryReferencesWithEvent.mockClear();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/update-category-refs`,
+      json('PUT', { oldCategoryId: CAT }),
+    );
+    expect(res.status).toBe(400);
+    expect(flowRepo.updateCategoryReferencesWithEvent).not.toHaveBeenCalled();
   });
 });
 
@@ -385,11 +500,114 @@ describe('flow event position + history endpoints', () => {
       json('POST', resolveEventPayload()),
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, historyId: 'hist-1' });
+    // No account on the event: nothing to re-read.
+    expect(await res.json()).toEqual({
+      success: true,
+      historyId: 'hist-1',
+      accounts: [],
+    });
     const call = historyRepo.createHistoryEntry.mock.calls[0] as unknown[];
     expect(call[0]).toBe(PG_USER_ID);
     expect(call[1]).toBe(BUDGET);
     expect(call[3]).toBe('R');
+    expect(accountRepo.findById).not.toHaveBeenCalled();
+  });
+
+  it('resolve-event returns the event and transfer accounts re-read AFTER the resolve (R005)', async () => {
+    let resolved = false;
+    historyRepo.createHistoryEntry.mockImplementationOnce(async () => {
+      resolved = true;
+      return 'hist-1';
+    });
+    accountRepo.findById.mockImplementation(
+      async (_pgUserId: string, id: string) => {
+        // Read-after-commit: a re-read before the resolve would return the
+        // pre-resolve version and defeat the point.
+        expect(resolved).toBe(true);
+        return storedAccounts[id] ?? null;
+      },
+    );
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: {
+          ...payload.flowEvent,
+          item: { id: FLOW, act: ACC, xfr: XFR },
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { accounts: unknown[] };
+    expect(body.accounts).toEqual([storedAccounts[ACC], storedAccounts[XFR]]);
+    // Every read is the RLS-checked findById for THIS user.
+    for (const call of accountRepo.findById.mock.calls) {
+      expect(call[0]).toBe(PG_USER_ID);
+    }
+  });
+
+  it("resolve-event prefers the change's accounts and reads each id once", async () => {
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: {
+          ...payload.flowEvent,
+          item: { id: FLOW, act: XFR, xfr: ACC },
+          change: { act: ACC, xfr: ACC },
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { accounts: unknown[] };
+    expect(body.accounts).toEqual([storedAccounts[ACC]]);
+    expect(accountRepo.findById).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolve-event drops accounts it cannot read or that belong to another budget', async () => {
+    accountRepo.findById.mockImplementation(
+      async (_pgUserId: string, id: string) =>
+        id === ACC
+          ? { ...(storedAccounts[ACC] as object), bgt: OTHER_BUDGET }
+          : null,
+    );
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: {
+          ...payload.flowEvent,
+          item: { id: FLOW, act: ACC, xfr: XFR },
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { accounts: unknown[] }).accounts).toEqual(
+      [],
+    );
+  });
+
+  it('resolve-event still succeeds when the account re-read fails (the resolve committed)', async () => {
+    accountRepo.findById.mockImplementation(async () => {
+      throw new Error('db blip');
+    });
+    const payload = resolveEventPayload();
+    const res = await app.request(
+      `/api/budgets/${BUDGET}/flows/${FLOW}/resolve-event`,
+      json('POST', {
+        flowEvent: { ...payload.flowEvent, item: { id: FLOW, act: ACC } },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      historyId: 'hist-1',
+      accounts: [],
+    });
   });
 
   it('delete-event delegates to createHistoryEntry with status D (FlowEventStatus enum)', async () => {
@@ -736,5 +954,75 @@ describe('flow route error and validation branches', () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.bnk).toBeUndefined();
     expect(body.nm).toBe('Groceries');
+  });
+});
+
+describe('DELETE /budgets/:budgetId/accounts/:id (D-128)', () => {
+  const del = (query = '') =>
+    app.request(`/api/budgets/${BUDGET}/accounts/${ACC}${query}`, {
+      method: 'DELETE',
+    });
+
+  it('passes the route budget and the replacement to the repository', async () => {
+    const res = await del(`?replacementAccountId=${XFR}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(accountRepo.delete).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      ACC,
+      XFR,
+    );
+  });
+
+  it('deletes with no replacement (the flows go with the account)', async () => {
+    const res = await del();
+    expect(res.status).toBe(200);
+    expect(accountRepo.delete).toHaveBeenCalledWith(
+      PG_USER_ID,
+      BUDGET,
+      ACC,
+      undefined,
+    );
+  });
+
+  it('answers 400 for a replacement that is not a UUID, before the repository runs', async () => {
+    const res = await del('?replacementAccountId=nope');
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      'Invalid input',
+    );
+    expect(accountRepo.delete).not.toHaveBeenCalled();
+  });
+
+  it('maps an invalid replacement to 400 INVALID_REPLACEMENT_ACCOUNT', async () => {
+    accountRepo.delete.mockImplementationOnce(async () => {
+      throw new InvalidReplacementAccountError();
+    });
+    const res = await del(`?replacementAccountId=${XFR}`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'The replacement must be another account in this budget.',
+      code: 'INVALID_REPLACEMENT_ACCOUNT',
+    });
+  });
+
+  it('still maps the bank-linked owner rule to 403', async () => {
+    accountRepo.delete.mockImplementationOnce(async () => {
+      throw new OwnerRequiredForLinkedAccountError();
+    });
+    const res = await del();
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe(
+      'OWNER_REQUIRED_FOR_LINKED_ACCOUNT',
+    );
+  });
+
+  it('answers 500 for an unexpected failure', async () => {
+    accountRepo.delete.mockImplementationOnce(async () => {
+      throw new Error('boom');
+    });
+    const res = await del();
+    expect(res.status).toBe(500);
   });
 });

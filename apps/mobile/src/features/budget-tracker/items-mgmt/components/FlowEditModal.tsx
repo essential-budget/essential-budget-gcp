@@ -1064,20 +1064,12 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
               originalIndex !== null && originalIndex !== undefined
                 ? flow?.sch?.[originalIndex]
                 : undefined;
-            // Get count of event changes for this schedule (will be cleared if timing changes)
+            // This schedule's customizations (with their active
+            // transactions): ScheduleForm counts the ones a timing edit
+            // would clear, scoped to the positions it actually affects.
             const scheduleChanges = originalSchedule?.id
               ? budgetTrackerService.getChangesForSchedule(originalSchedule.id)
-              : [];
-            const eventChangesCount = scheduleChanges.length;
-            // Active transactions live inside change.txs. A schedule
-            // timing change wipes these via flow.repository.update, but
-            // their insert-time balance impact stays applied to
-            // accounts.balance. Surface the count so ScheduleForm can
-            // warn the user about the manual balance fixup.
-            const activeTransactionsCount = scheduleChanges.reduce(
-              (sum, c) => sum + (c.txs?.length ?? 0),
-              0,
-            );
+              : undefined;
 
             return (
               <IonAccordion
@@ -1142,8 +1134,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
                     }
                     disabled={isReadOnly}
                     isTracking={formData.rng || false}
-                    eventChangesCount={eventChangesCount}
-                    activeTransactionsCount={activeTransactionsCount}
+                    scheduleChanges={scheduleChanges}
                   />
                 </div>
               </IonAccordion>
@@ -1165,7 +1156,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
 
         {/* Delete Button — only when editing a saved flow. The Compare Budget
             "Add" flow opens this dialog with a prefilled Flow that has id:''
-            (CompareBudgetResults.tsx:108); rendering Delete there would fire
+            (buildAnalysisPrefillFlow.ts); rendering Delete there would fire
             DELETE /flows/ with no id and 404 (issue #2 in the 2026-05-01 incident). */}
         {isEditing && !!flow?.id && !isReadOnly && (
           <div className="modal-delete-button-container">

@@ -10,20 +10,19 @@ import { describe, it, expect } from 'bun:test';
 import {
   VersionConflictError,
   isVersionConflictError,
+  versionConflictMessage,
 } from '../../errors/version-conflict.error';
 
 describe('VersionConflictError', () => {
   it('has correct properties', () => {
     const error = new VersionConflictError(
-      'Item event change was modified by another user',
+      'This event changed since you opened it.',
       5,
       { id: 'change-1', schId: 'sch-1', pos: 0, nm: 'Server Name', ver: 5 },
     );
 
     expect(error.name).toBe('VersionConflictError');
-    expect(error.message).toBe(
-      'Item event change was modified by another user',
-    );
+    expect(error.message).toBe('This event changed since you opened it.');
     expect(error.statusCode).toBe(409);
     expect(error.code).toBe('VERSION_CONFLICT');
     expect(error.currentVersion).toBe(5);
@@ -92,7 +91,7 @@ describe('VersionConflictError - HTTP response format', () => {
     };
 
     const error = new VersionConflictError(
-      'This record was modified by another user. Please refresh and try again.',
+      'This event changed since you opened it. Please refresh and try again.',
       7,
       serverData,
     );
@@ -108,7 +107,7 @@ describe('VersionConflictError - HTTP response format', () => {
     expect(responseBody).toEqual({
       code: 'VERSION_CONFLICT',
       error:
-        'This record was modified by another user. Please refresh and try again.',
+        'This event changed since you opened it. Please refresh and try again.',
       currentVersion: 7,
       currentData: serverData,
     });
@@ -122,5 +121,15 @@ describe('VersionConflictError - HTTP response format', () => {
     expect(error.code).toBe('VERSION_CONFLICT');
     expect(typeof error.currentVersion).toBe('number');
     expect(error.currentData).toBeDefined();
+  });
+});
+
+describe('versionConflictMessage (bug batch plan L1)', () => {
+  it('names the entity and never guesses who changed it', () => {
+    const message = versionConflictMessage('receipt');
+    expect(message).toBe(
+      'This receipt changed since you opened it. Please refresh and try again.',
+    );
+    expect(message).not.toMatch(/another user|someone else/i);
   });
 });

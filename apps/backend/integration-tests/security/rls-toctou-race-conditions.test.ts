@@ -44,7 +44,11 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
     fixture = await createRLSTestFixture('TOCTOU');
     itemRepo = new FlowRepository({});
     accountRepo = new AccountRepository({});
-    categoryRepo = new CategoryRepository({});
+    // Deletes publish SSE events, which need a Firebase UID to route; without
+    // one the delete always rolls back and TOC-12 would race nothing.
+    categoryRepo = new CategoryRepository({
+      firebaseUid: fixture.owner.firebaseUid,
+    });
   });
 
   afterAll(async () => {
@@ -557,7 +561,11 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
           sort: 999,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any),
-        accountRepo.delete(fixture.owner.pgUserId, tempAccountId),
+        accountRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          tempAccountId,
+        ),
       ]);
 
       // Either:
@@ -597,11 +605,15 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       const originalCat = targetItem.cat;
 
       // Race: Update item while deleting category
-      const [_updateResult, _deleteResult3] = await Promise.allSettled([
+      const [_updateResult, deleteResult] = await Promise.allSettled([
         itemRepo.update(fixture.owner.pgUserId, targetItem.id, {
           cat: tempCategoryId,
         }),
-        categoryRepo.delete(fixture.owner.pgUserId, tempCategoryId),
+        categoryRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          tempCategoryId,
+        ),
       ]);
 
       // Verify item has valid category (either original or new)
@@ -614,6 +626,11 @@ describe('TOCTOU Race Conditions (TOC-01 to TOC-13)', () => {
       expect(item).not.toBeNull();
       if (item) {
         expect([originalCat, tempCategoryId]).toContain(item.cat);
+        // R013: a category a flow points at is never deleted (the flow would
+        // go with it, ON DELETE CASCADE); the delete is refused instead.
+        if (item.cat === tempCategoryId) {
+          expect(deleteResult.status).toBe('rejected');
+        }
 
         // Reset item to original category if changed
         if (item.cat !== originalCat) {

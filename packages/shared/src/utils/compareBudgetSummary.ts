@@ -15,6 +15,9 @@ export function buildCompareBudgetSummary(
   newCount: number,
   updateCount: number,
   removalCount: number,
+  // Charges seen only once (R004). Optional so every three-count caller, and
+  // every path that never produces first occurrences, reads exactly as before.
+  firstOccurrenceCount = 0,
 ): string {
   const parts: string[] = [];
   if (newCount > 0)
@@ -23,8 +26,13 @@ export function buildCompareBudgetSummary(
     parts.push(`${updateCount} budget update${updateCount === 1 ? '' : 's'}`);
   if (removalCount > 0)
     parts.push(`${removalCount} inactive flow${removalCount === 1 ? '' : 's'}`);
+  if (firstOccurrenceCount > 0)
+    parts.push(
+      `${firstOccurrenceCount} payment${firstOccurrenceCount === 1 ? '' : 's'} seen once`,
+    );
   if (parts.length === 0) return '';
   if (parts.length === 1) return `Found ${parts[0]}.`;
   if (parts.length === 2) return `Found ${parts[0]} and ${parts[1]}.`;
-  return `Found ${parts[0]}, ${parts[1]}, and ${parts[2]}.`;
+  // Three or more: serial list with a final "and" (American English).
+  return `Found ${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}.`;
 }

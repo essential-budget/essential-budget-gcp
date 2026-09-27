@@ -21,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { IonButton, IonItem, IonLabel, IonNote } from '@ionic/react';
+import { IonItem, IonItemGroup, IonLabel, IonNote } from '@ionic/react';
 import { attachOutline, cameraOutline } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
@@ -227,8 +227,13 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
   if (receipts === null) return null;
   if (receipts.length === 0 && isReadOnly) return null;
 
+  // The strip renders INSIDE its host modal's IonList, as rows of that list:
+  // an IonItemGroup (not a bare div, which would sit between the list and its
+  // items) whose items inherit the host's item padding and type scale. The
+  // scan control is a field row like its neighbours, so its icon starts on the
+  // same edge as their labels and its text follows the app font size (R001).
   return (
-    <div className="event-receipts-strip" data-testid="event-receipts-strip">
+    <IonItemGroup data-testid="event-receipts-strip">
       {receipts.map((receipt) => (
         <IonItem
           key={receipt.id}
@@ -246,18 +251,19 @@ const EventReceiptsStrip: React.FC<EventReceiptsStripProps> = ({
         </IonItem>
       ))}
       {!isReadOnly && schId && pos !== undefined && (
-        <IonButton
-          fill="clear"
-          size="small"
+        <IonItem
+          button
+          detail={false}
+          lines="none"
           disabled={busy}
           onClick={() => void handleScan()}
           data-testid="scan-for-event"
         >
-          <Icon ionIcon={cameraOutline} />
-          &nbsp;Scan receipt
-        </IonButton>
+          <Icon ionIcon={cameraOutline} slot="start" />
+          <IonLabel>Scan receipt</IonLabel>
+        </IonItem>
       )}
-    </div>
+    </IonItemGroup>
   );
 };
 

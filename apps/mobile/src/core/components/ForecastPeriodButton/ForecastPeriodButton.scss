@@ -6,8 +6,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  // A pill, not a circle: the label is the full period ("1 Year"), which is
-  // wider than the icon-button square; the height still matches it.
+  // A pill, not a circle: the short period label ("1 Y") can be wider than
+  // the icon-button square; the height still matches it. The full period
+  // ("1 Year") is the button's accessible name and the dialog's row labels.
   width: auto;
   height: var(--eb-icon-button-size);
   min-width: var(--eb-icon-button-size);

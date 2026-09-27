@@ -22,6 +22,13 @@ import {
 } from '../utils/rls-test-fixture';
 import { closeTestDatabaseConnection } from '../utils/rls-test-helpers';
 import { FlowRepository } from '../../src/repositories/flow.repository';
+import { CategoryRepository } from '../../src/repositories/category.repository';
+import {
+  CategoryReplacementRequiredError,
+  InvalidReplacementCategoryError,
+} from '../../src/errors/category.errors';
+import { InvalidReplacementAccountError } from '../../src/errors/account.errors';
+import { randomUUID } from 'crypto';
 
 describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
   let fixture: RLSTestFixture;
@@ -738,7 +745,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
 
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
       it.each(PERMISSION_MATRIX.writeDenied)(
-        '%s cannot update account references',
+        '%s cannot update account references, and cannot tell a real destination from a missing one',
         async (role: PermissionLevel) => {
           const user = getUser(role);
 
@@ -755,14 +762,20 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
             firebaseUid: user.firebaseUid,
           });
 
-          const updated = await repoWithUid.updateAccountReferences(
-            user.pgUserId,
-            fixture.budget.id,
-            fixture.accounts[0].id,
-            fixture.accounts[1].id,
-          );
-
-          expect(updated).toBe(0); // Should update 0 items
+          // The destination check carries the caller's edit access, so a
+          // real account and a random id are refused identically: the
+          // answer never says whether the id exists in a budget the caller
+          // cannot edit.
+          for (const destination of [fixture.accounts[1].id, randomUUID()]) {
+            await expect(
+              repoWithUid.updateAccountReferences(
+                user.pgUserId,
+                fixture.budget.id,
+                fixture.accounts[0].id,
+                destination,
+              ),
+            ).rejects.toBeInstanceOf(InvalidReplacementAccountError);
+          }
 
           // Verify unchanged
           const afterItem = await flowRepo.findById(
@@ -776,6 +789,57 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
     });
   });
 
+  describe('ITM-W05: updateAccountReferences destination checks (D-128)', () => {
+    it("an owner cannot move flows onto the same account, another budget's account, or a missing one", async () => {
+      const repoWithUid = new FlowRepository({
+        firebaseUid: fixture.owner.firebaseUid,
+      });
+      const before = await flowRepo.findById(
+        fixture.owner.pgUserId,
+        fixture.items[0].id,
+        fixture.budget.id,
+      );
+      const from = before!.act;
+
+      // Refused, not silently empty: the caller can tell a bad destination
+      // from "no flow used the old account".
+      for (const destination of [
+        from,
+        fixture.publicAccounts[0].id,
+        randomUUID(),
+      ]) {
+        await expect(
+          repoWithUid.updateAccountReferences(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            from,
+            destination,
+          ),
+        ).rejects.toBeInstanceOf(InvalidReplacementAccountError);
+      }
+
+      const after = await flowRepo.findById(
+        fixture.owner.pgUserId,
+        fixture.items[0].id,
+        fixture.budget.id,
+      );
+      expect(after?.act).toBe(from);
+    });
+
+    it('a valid destination with nothing to move returns 0', async () => {
+      const repoWithUid = new FlowRepository({
+        firebaseUid: fixture.owner.firebaseUid,
+      });
+      const updated = await repoWithUid.updateAccountReferences(
+        fixture.owner.pgUserId,
+        fixture.budget.id,
+        randomUUID(),
+        fixture.accounts[1].id,
+      );
+      expect(updated).toBe(0);
+    });
+  });
+
   // ==========================================================================
   // ITM-W06: updateCategoryReferences
   // ==========================================================================
@@ -783,7 +847,7 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
   describe('ITM-W06: updateCategoryReferences', () => {
     describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
       it.each(PERMISSION_MATRIX.writeDenied)(
-        '%s cannot update category references',
+        '%s cannot update category references, and cannot tell a real destination from a missing one',
         async (role: PermissionLevel) => {
           const user = getUser(role);
 
@@ -800,14 +864,18 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
             firebaseUid: user.firebaseUid,
           });
 
-          const updated = await repoWithUid.updateCategoryReferences(
-            user.pgUserId,
-            fixture.budget.id,
-            fixture.categories[0].id,
-            fixture.categories[1].id,
-          );
-
-          expect(updated.count).toBe(0); // Should update 0 items
+          // The destination check carries the caller's edit access, so a
+          // real category and a random id are refused identically.
+          for (const destination of [fixture.categories[1].id, randomUUID()]) {
+            await expect(
+              repoWithUid.updateCategoryReferences(
+                user.pgUserId,
+                fixture.budget.id,
+                fixture.categories[0].id,
+                destination,
+              ),
+            ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
+          }
 
           // Verify unchanged
           const afterItem = await flowRepo.findById(
@@ -818,6 +886,57 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
           expect(afterItem?.cat).toBe(originalCategoryId);
         },
       );
+    });
+  });
+
+  describe('ITM-W06: updateCategoryReferences destination checks (R013)', () => {
+    it('an owner cannot move flows to a category of another type or another budget', async () => {
+      const categoryRepo = new CategoryRepository({
+        firebaseUid: fixture.owner.firebaseUid,
+      });
+      const income = await categoryRepo.create(fixture.owner.pgUserId, {
+        bgt: fixture.budget.id,
+        nm: `W06 Income ${Date.now()}`,
+        typ: 'I',
+        sort: 990,
+      });
+      const repoWithUid = new FlowRepository({
+        firebaseUid: fixture.owner.firebaseUid,
+      });
+      try {
+        // Refused, not silently empty: the caller can tell a bad destination
+        // from "no flow used the old category".
+        await expect(
+          repoWithUid.updateCategoryReferences(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            fixture.categories[0].id,
+            income.id,
+          ),
+        ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
+
+        await expect(
+          repoWithUid.updateCategoryReferences(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            fixture.categories[0].id,
+            fixture.publicCategories[0].id,
+          ),
+        ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
+
+        const afterItem = await flowRepo.findById(
+          fixture.owner.pgUserId,
+          fixture.items[0].id,
+          fixture.budget.id,
+        );
+        expect(afterItem?.cat).toBe(fixture.categories[0].id);
+      } finally {
+        await categoryRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          income.id,
+        );
+      }
     });
   });
 
@@ -863,43 +982,32 @@ describe('Item Repository RLS (ITM-R01 to ITM-W09)', () => {
   });
 
   // ==========================================================================
-  // ITM-W08: bulkDeleteByCategoryId
+  // ITM-W08: category delete never bulk-deletes flows (R013)
+  // bulkDeleteByCategoryId was removed: a category with flows can only be
+  // deleted by moving them to a replacement, whoever asks.
   // ==========================================================================
 
-  describe('ITM-W08: bulkDeleteByCategoryId', () => {
-    describe('Denied: viewer, pending, rejected, revoked, outsider', () => {
-      it.each(PERMISSION_MATRIX.writeDenied)(
-        '%s cannot bulk delete items by category',
-        async (role: PermissionLevel) => {
-          const user = getUser(role);
-          const beforeCount = (
-            await flowRepo.findByBudgetId(
-              fixture.owner.pgUserId,
-              fixture.budget.id,
-            )
-          ).length;
+  describe('ITM-W08: category delete never bulk-deletes flows', () => {
+    it('an owner deleting an in-use category without a replacement is refused and keeps every flow', async () => {
+      const categoryRepo = new CategoryRepository({
+        firebaseUid: fixture.owner.firebaseUid,
+      });
+      const beforeCount = (
+        await flowRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
+      ).length;
 
-          const repoWithUid = new FlowRepository({
-            firebaseUid: user.firebaseUid,
-          });
+      await expect(
+        categoryRepo.delete(
+          fixture.owner.pgUserId,
+          fixture.budget.id,
+          fixture.categories[0].id,
+        ),
+      ).rejects.toBeInstanceOf(CategoryReplacementRequiredError);
 
-          const deleted = await repoWithUid.bulkDeleteByCategoryId(
-            user.pgUserId,
-            fixture.budget.id,
-            fixture.categories[0].id,
-          );
-
-          expect(deleted).toBe(0);
-
-          const afterCount = (
-            await flowRepo.findByBudgetId(
-              fixture.owner.pgUserId,
-              fixture.budget.id,
-            )
-          ).length;
-          expect(afterCount).toBe(beforeCount);
-        },
-      );
+      const afterCount = (
+        await flowRepo.findByBudgetId(fixture.owner.pgUserId, fixture.budget.id)
+      ).length;
+      expect(afterCount).toBe(beforeCount);
     });
   });
 

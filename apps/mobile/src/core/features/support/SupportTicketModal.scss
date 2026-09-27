@@ -1,26 +1,24 @@
-// The "Send a message" form (support modal A2, R4 to R7).
+// The "Send a message" form (support modal A2, R4 to R7; R016).
+//
+// The fields are the shared `eb-form` rows with `FieldLabel`; this sheet only
+// lays out the field bodies and the two notes under the form. Every size is
+// rem and at least 0.875rem (IonNote's own size), so the notes follow the
+// Font Size setting instead of shrinking below the rest of the app (R016).
 .support-ticket-modal {
-  &__content {
+  &__field {
+    width: 100%;
+  }
+
+  &__notes {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 0.5rem;
+    padding: 0.5rem 16px 16px;
   }
 
-  &__field-label {
-    font-size: 0.85rem;
+  &__note {
+    display: block;
+    font-size: 0.875rem;
     line-height: 1.4;
-    color: var(--ion-color-medium);
-  }
-
-  &__disclosure,
-  &__reply {
-    font-size: 0.8rem;
-    line-height: 1.4;
-  }
-
-  &__facts {
-    font-size: 0.75rem;
-    line-height: 1.4;
-    color: var(--ion-color-medium);
   }
 }

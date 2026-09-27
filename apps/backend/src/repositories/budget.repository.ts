@@ -10,13 +10,27 @@ import {
 import {
   createBudgetChangeEvent,
   createCompositeChangeEvent,
+  createNotificationsInvalidatedEvent,
 } from '../types/events';
 import type { BudgetRow } from '../db/types.generated';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import { createReceiptRepository } from './receipt.repository';
 import { scheduleReceiptImageCleanup } from '../services/receipt-storage.service';
 import { enqueueStorageDeletions } from './storage-deletion.repository';
 import { isBudgetCreationLimitRelaxed } from '../utils/resource-limits';
+
+/**
+ * A user whose notification list changes when a budget is deleted, and the
+ * budget that changes it. Only users with a Firebase UID are listed: the UID is
+ * the SSE routing key and nothing else is done with the row.
+ */
+export interface BudgetDeletionNotificationRecipient {
+  budgetId: string;
+  firebaseUid: string;
+}
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -618,7 +632,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         if (current.version !== expectedVersion) {
           const currentBudget = await this.findById(budgetId, userId);
           throw new VersionConflictError(
-            'Budget was modified by another user. Please refresh and try again.',
+            versionConflictMessage('budget'),
             current.version,
             currentBudget,
           );
@@ -1097,6 +1111,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
         budgetId,
       );
 
+      // Migration 155's trigger deletes every notification about the budget
+      // inside fn_delete_budget, so who held one must be read first.
+      const notificationRecipients =
+        await this.findNotificationRecipientsForBudgetDeletion(userId, [
+          budgetId,
+        ]);
+
       // Delete the budget (cascades to accounts, which sets
       // plaid_accounts.budget_account_id = NULL via ON DELETE SET NULL).
       // Plaid Items/accounts are NOT deleted — they are user-level resources
@@ -1145,10 +1166,73 @@ export class BudgetRepository extends BaseRepository<Budget> {
           this.correlationId,
         ),
       );
+
+      // Last in the transaction, so a delete that fails at any step above
+      // queues nothing; the queue is flushed only after commit.
+      await this.publishNotificationInvalidations(notificationRecipients);
     });
 
     // Post-commit: best-effort image cleanup (orphan sweep is the backstop)
     scheduleReceiptImageCleanup(receiptImagePaths);
+  }
+
+  /**
+   * Who must refetch notifications when these budgets are deleted: every user
+   * holding a notification about one of them (owners, members, invitees and
+   * former members alike), matched with the same SQL predicate the delete
+   * trigger uses (`fn_notification_references_budget`, migration 155).
+   *
+   * Owner-gated in SQL: only budgets `pgUserId` owns (accepted) are read.
+   * Call inside the deleting transaction and BEFORE the delete: the trigger
+   * removes the rows this reads.
+   */
+  async findNotificationRecipientsForBudgetDeletion(
+    pgUserId: string,
+    budgetIds: string[],
+  ): Promise<BudgetDeletionNotificationRecipient[]> {
+    if (budgetIds.length === 0) return [];
+
+    // row-security-ignore: Reads other users' notification rows only to route a
+    // refetch signal (Firebase UID); returns no notification content. Gated by
+    // the caller's accepted owner row in budget_access for each budget.
+    const rows = await this.sqlClient<
+      Array<{ budget_id: string; firebase_uid: string }>
+    >`
+      SELECT DISTINCT ba.budget_id, u.firebase_uid
+      FROM budget_access ba
+      INNER JOIN notifications n
+        ON fn_notification_references_budget(n.type, n.data, ba.budget_id)
+      INNER JOIN users u ON u.id = n.user_id
+      WHERE ba.budget_id = ANY(${budgetIds}::uuid[])
+        AND ba.shared_with_user_id = ${pgUserId}::uuid
+        AND ba.permission = 'owner'
+        AND ba.accepted_at IS NOT NULL
+        AND u.firebase_uid IS NOT NULL
+    `;
+
+    return rows.map((row) => ({
+      budgetId: row.budget_id,
+      firebaseUid: row.firebase_uid,
+    }));
+  }
+
+  /**
+   * Queue one "notifications changed" event per recipient (routed to that
+   * user alone). Inside a transaction the events wait for commit, so a
+   * rolled-back delete never tells anyone to refresh.
+   */
+  async publishNotificationInvalidations(
+    recipients: BudgetDeletionNotificationRecipient[],
+  ): Promise<void> {
+    for (const recipient of recipients) {
+      await this.publishEvent(
+        createNotificationsInvalidatedEvent(
+          recipient.firebaseUid,
+          recipient.budgetId,
+          this.correlationId,
+        ),
+      );
+    }
   }
 
   /**

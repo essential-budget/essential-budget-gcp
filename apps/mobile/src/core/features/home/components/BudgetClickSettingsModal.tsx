@@ -15,8 +15,8 @@ const CHART_OPTIONS = [
   { id: 'account-balance', label: 'Account Balances' },
   { id: 'category', label: 'All Expenses by Category' },
   { id: 'unresolved-expenses', label: 'Unresolved expenses' },
-  { id: 'cashflow-bars', label: 'Cash Flow - Bar Chart' },
-  { id: 'cashflow-sankey', label: 'Cash Flow - Flow Diagram' },
+  { id: 'cashflow-bars', label: 'Cash Flow Bar Chart' },
+  { id: 'cashflow-sankey', label: 'Cash Flow Diagram' },
 ];
 
 interface BudgetClickSettingsModalProps {

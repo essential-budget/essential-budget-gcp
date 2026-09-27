@@ -2,16 +2,18 @@ import { Hono } from 'hono';
 import { createCategoryRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
-import { jsonValidator } from '../utils/validation-helpers';
+import { jsonValidator, queryValidator } from '../utils/validation-helpers';
 import {
   CreateCategorySchema,
   UpdateCategorySchema,
+  DeleteCategoryQuerySchema,
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
+import { isCategoryError } from '../errors/category.errors';
 
 const categoriesApp = new Hono<{
   Variables: {
@@ -213,14 +215,18 @@ categoriesApp.put(
   },
 );
 
-// DELETE /api/budgets/:budgetId/categories/:id - Delete a category (and its children)
+// DELETE /api/budgets/:budgetId/categories/:id - Delete a category, moving its
+// flows to ?replacementCategoryId. A category with subcategories, or with flows
+// and no valid replacement, is refused and nothing changes.
 categoriesApp.delete(
   '/budgets/:budgetId/categories/:id',
   requireBudgetAccess('edit'),
+  queryValidator(DeleteCategoryQuerySchema),
   async (c) => {
     const categoryId = c.req.param('id');
+    const budgetId = c.get('budgetId');
     const pgUserId = c.get('pgUserId');
-    const replacementCategoryId = c.req.query('replacementCategoryId'); // Optional replacement category
+    const { replacementCategoryId } = c.req.valid('query');
 
     try {
       const options = getRepositoryOptions(c);
@@ -228,11 +234,15 @@ categoriesApp.delete(
 
       await categoryRepository.delete(
         pgUserId,
+        budgetId,
         categoryId,
         replacementCategoryId,
       );
       return c.json({ success: true });
     } catch (error) {
+      if (isCategoryError(error)) {
+        return c.json(error.toResponseBody(), error.statusCode);
+      }
       console.error('Error deleting category:', error);
       return c.json({ error: 'Failed to delete category' }, 500);
     }

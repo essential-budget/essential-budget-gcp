@@ -9,7 +9,10 @@ import {
   IonPage,
 } from '@ionic/react';
 import { Redirect, useLocation } from 'react-router-dom';
-import { chatbubbleEllipsesOutline } from 'ionicons/icons';
+import {
+  chatbubbleEllipsesOutline,
+  chevronForwardOutline,
+} from 'ionicons/icons';
 import {
   SUPPORT_CATEGORY_LABELS,
   SupportCategorySchema,
@@ -18,6 +21,7 @@ import {
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
+import { IconButton } from '@/core/components/IconButton';
 import { useNavigation } from '@/core/hooks/useNavigation';
 import { ROUTES, supportTicketPath } from '@/core/features/app/Routes';
 import {
@@ -44,10 +48,17 @@ import './SupportPage.scss';
  * preset (R8) and the query is then replaced away, so going back to the list
  * does not reopen the form. An unknown category is ignored rather than sent.
  *
- * The status chip shows "Open" for a `pending` ticket here on purpose: the
+ * The status shows "Open" for a `pending` ticket here on purpose: the
  * list carries no messages, so it cannot know whether the newest one is
  * staff's, and the thread page (which does) is where "Waiting for you"
  * appears (representation decision 4).
+ *
+ * A row opens its ticket through ONE explicit control: the chevron
+ * `IconButton` every entity list uses (`eb-list-row-chevron`, as on
+ * Shopping Lists and Recipes). The row itself is not a button, and the
+ * status beside the chevron is plain text (R016, bug batch L12): before, the
+ * whole row was a button and the status an outlined chip, so the one thing
+ * that looked tappable was the one thing that did nothing.
  */
 const SupportPage: React.FC = () => {
   const { status, tickets, error, reload } = useSupportTickets();
@@ -137,16 +148,14 @@ const SupportPage: React.FC = () => {
         )}
 
         {status === 'ready' && tickets.length > 0 && (
-          <IonList className="support-page__list">
+          <IonList className="support-page__list eb-lined-list">
             {tickets.map((ticket) => (
               <IonItem
                 key={ticket.id}
-                button
-                lines="full"
+                lines="none"
                 data-testid="support-ticket-row"
-                onClick={() => navigate(supportTicketPath(ticket.id))}
               >
-                <IonLabel>
+                <IonLabel className="ion-text-wrap">
                   <h3 className="support-page__subject">{ticket.subject}</h3>
                   <p className="support-page__meta">
                     {SUPPORT_CATEGORY_LABELS[ticket.category]}
@@ -157,7 +166,16 @@ const SupportPage: React.FC = () => {
                     )}
                   </IonNote>
                 </IonLabel>
-                <TicketStatusChip status={ticket.status} />
+                <TicketStatusChip status={ticket.status} slot="end" />
+                <span slot="end">
+                  <IconButton
+                    ionIcon={chevronForwardOutline}
+                    ariaLabel={SUPPORT_STRINGS.list.openTicket(ticket.subject)}
+                    testId="support-ticket-open"
+                    className="eb-list-row-chevron"
+                    onClick={() => navigate(supportTicketPath(ticket.id))}
+                  />
+                </span>
               </IonItem>
             ))}
           </IonList>

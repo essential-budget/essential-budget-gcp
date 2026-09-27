@@ -62,20 +62,40 @@ export const ReportStat: React.FC<{
   </div>
 );
 
+/** "1 receipt" / "42 receipts". */
+export function receiptCountLabel(receipts: number): string {
+  return `${receipts} receipt${receipts === 1 ? '' : 's'}`;
+}
+
+/** "1 purchase" / "3 purchases". */
+export function purchaseCountLabel(purchases: number): string {
+  return `${purchases} purchase${purchases === 1 ? '' : 's'}`;
+}
+
 /** "Based on 42 receipts, Jan 12 to Jul 3." A range crossing a year
  * boundary carries the years ("Aug 12, 2025 to Aug 4, 2026"): without them
- * the range reads backwards (D-048). */
-export const BasisNote: React.FC<{ window: ReportWindow }> = ({ window }) => {
+ * the range reads backwards (D-048). A window on one day prints that day
+ * once ("Aug 9"). `lead` names what the window covers when the default
+ * "Based on N receipts" would not say it (the Price History product basis
+ * and list footer, D-123); the dates always come from `window`. */
+export const BasisNote: React.FC<{
+  window: ReportWindow;
+  lead?: string;
+  testId?: string;
+}> = ({ window, lead, testId = 'report-basis' }) => {
   if (window.receipts === 0 || !window.firstDate || !window.lastDate) {
     return null;
   }
   const crossesYear =
     window.firstDate.slice(0, 4) !== window.lastDate.slice(0, 4);
   const day = crossesYear ? formatDayKeyYear : formatDayKey;
+  const dates =
+    window.firstDate === window.lastDate
+      ? day(window.firstDate)
+      : `${day(window.firstDate)} to ${day(window.lastDate)}`;
   return (
-    <p className="rr-basis" data-testid="report-basis">
-      Based on {window.receipts} receipt{window.receipts === 1 ? '' : 's'},{' '}
-      {day(window.firstDate)} to {day(window.lastDate)}.
+    <p className="rr-basis" data-testid={testId}>
+      {lead ?? `Based on ${receiptCountLabel(window.receipts)}`}, {dates}.
     </p>
   );
 };

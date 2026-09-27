@@ -14,7 +14,7 @@
  */
 
 import { test as setup, expect } from '@playwright/test';
-import { execSync, spawn } from 'child_process';
+import { execFileSync, execSync, spawn } from 'child_process';
 import { existsSync, mkdirSync } from 'fs';
 import { resolve } from 'path';
 import {
@@ -28,6 +28,10 @@ import {
   TEST_BUDGET_ID,
 } from '../../fixtures/test-users';
 import { E2E_DATABASE_URL } from '../../fixtures/test-env';
+import {
+  pgIsReadyArgs,
+  postgresNotRunningMessage,
+} from '../../utils/postgres-readiness';
 
 // Project root is 3 levels up from this file (e2e/tests/setup/global.setup.ts)
 const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
@@ -174,20 +178,11 @@ setup('setup infrastructure', async () => {
   // 1. Check if PostgreSQL is running
   console.log('[1/6] Checking PostgreSQL...');
   try {
-    if (IS_CI) {
-      // In CI, PostgreSQL is available via service container
-      execSync('pg_isready -h localhost -q', { stdio: 'ignore' });
-    } else {
-      // Local: Use pg_isready from PATH (Homebrew)
-      execSync('pg_isready -q', { stdio: 'ignore' });
-    }
+    // TCP in CI and locally: the local Docker server has no Unix socket (D-145)
+    execFileSync('pg_isready', pgIsReadyArgs(), { stdio: 'ignore' });
     console.log('  ✓ PostgreSQL is running');
   } catch {
-    throw new Error(
-      IS_CI
-        ? 'PostgreSQL service is not running.'
-        : 'PostgreSQL is not running. Please start it: brew services start postgresql@17',
-    );
+    throw new Error(postgresNotRunningMessage(IS_CI));
   }
 
   // 2. Check Redis

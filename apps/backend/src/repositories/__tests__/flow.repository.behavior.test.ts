@@ -19,6 +19,8 @@ import { describe, it, expect } from 'bun:test';
 import type postgres from 'postgres';
 import { FlowRepository, createFlowRepository } from '../flow.repository';
 import type { DataChangeEvent } from '../../types/events';
+import { InvalidReplacementCategoryError } from '../../errors/category.errors';
+import { InvalidReplacementAccountError } from '../../errors/account.errors';
 
 const PG_USER = '11111111-1111-4111-8111-111111111111';
 const BUDGET = '22222222-2222-4222-8222-222222222222';
@@ -26,6 +28,7 @@ const FLOW = '33333333-3333-4333-8333-333333333333';
 const CAT = '44444444-4444-4444-8444-444444444444';
 const ACC = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CAT_OLD = '55555555-5555-4555-8555-555555555555';
+const ACC_OLD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 const NOW = new Date('2026-07-01T12:00:00.000Z');
 
@@ -89,7 +92,9 @@ function stubSql(captured: Captured[]) {
     if (/SELECT i\.budget_id FROM flows i/.test(q))
       return Promise.resolve([{ budget_id: BUDGET }]);
     if (/UPDATE flows i/.test(q) && /SET category_id =/.test(q))
-      return Promise.resolve([{ id: FLOW }]);
+      return Promise.resolve([{ destination_valid: true, id: FLOW }]);
+    if (/UPDATE flows i/.test(q) && /SET account_id =/.test(q))
+      return Promise.resolve([{ destination_valid: true, id: FLOW }]);
     if (/UPDATE flows i/.test(q))
       return Promise.resolve([{ ...dbFlowRow(), name: 'Rent' }]);
     if (/DELETE FROM flows i/.test(q)) return Promise.resolve([]);
@@ -253,6 +258,126 @@ describe('FlowRepository (renamed surface, legacy SQL + SSE strings intact)', ()
     );
     expect(upd!.query).toContain('EXISTS');
     expect(upd!.query).toContain('budget_access ba');
+    // R013: the destination is checked in the same statement, same budget and
+    // same type as the old category, so no caller can move flows across
+    // budgets or flip their money direction. The verdict feeds the UPDATE
+    // (one statement, one snapshot), never a separate check first.
+    expect(upd!.query).toContain('WITH destination AS');
+    expect(upd!.query).toContain('nc.budget_id =');
+    expect(upd!.query).toContain('SELECT oc.type FROM categories oc');
+    expect(upd!.query).toContain('AND (SELECT valid FROM destination)');
+    // D-128 review: the destination itself requires the caller's edit access,
+    // so a caller without it gets the same refusal for any id. One access
+    // check in the destination, one in the UPDATE.
+    expect(upd!.query.match(/budget_access ba/g)).toHaveLength(2);
+    expect(upd!.query).toContain('ba.budget_id = nc.budget_id');
+    expect(upd!.values).toContain(PG_USER);
+    expect(upd!.values).toContain(CAT);
+    expect(upd!.values).toContain(CAT_OLD);
+    expect(upd!.values).toContain(BUDGET);
+  });
+
+  it('updateCategoryReferences throws InvalidReplacementCategoryError for a refused destination', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepoWith(captured, [], (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: false, id: null }]
+        : undefined,
+    );
+
+    await expect(
+      repo.updateCategoryReferences(PG_USER, BUDGET, CAT_OLD, CAT),
+    ).rejects.toBeInstanceOf(InvalidReplacementCategoryError);
+  });
+
+  it('updateCategoryReferences returns 0 for a valid destination with nothing to move', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepoWith(captured, [], (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: true, id: null }]
+        : undefined,
+    );
+
+    const result = await repo.updateCategoryReferences(
+      PG_USER,
+      BUDGET,
+      CAT_OLD,
+      CAT,
+    );
+
+    expect(result).toEqual({ count: 0, flows: [] });
+  });
+
+  it('updateAccountReferences moves account and transfer references in one statement that checks the destination', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepo(captured, []);
+
+    const count = await repo.updateAccountReferences(
+      PG_USER,
+      BUDGET,
+      ACC_OLD,
+      ACC,
+    );
+
+    expect(count).toBe(1);
+    const moves = captured.filter((c) => /UPDATE flows i/.test(c.query));
+    // D-128: ONE statement carries the verdict and both moves (one snapshot,
+    // no check-then-act gap), and the destination must be another account in
+    // the flows' own budget.
+    expect(moves).toHaveLength(1);
+    const upd = moves[0];
+    expect(upd.query).toContain('WITH destination AS');
+    expect(upd.query).toContain('na.budget_id =');
+    expect(upd.query).toContain('na.id <>');
+    expect(upd.query).toContain('SET account_id =');
+    expect(upd.query).toContain('SET transfer_to_account_id =');
+    expect(
+      upd.query.match(/AND \(SELECT valid FROM destination\)/g),
+    ).toHaveLength(2);
+    // One access check per UPDATE, plus one in the destination itself (D-128
+    // review), so a caller without edit access gets the same refusal for any
+    // id instead of 400-for-missing and 0-for-existing.
+    expect(upd.query.match(/budget_access ba/g)).toHaveLength(3);
+    expect(upd.query).toContain('ba.budget_id = na.budget_id');
+    expect(upd.values).toContain(PG_USER);
+    expect(upd.values).toContain(ACC);
+    expect(upd.values).toContain(ACC_OLD);
+    expect(upd.values).toContain(BUDGET);
+  });
+
+  it('updateAccountReferences throws InvalidReplacementAccountError for a refused destination', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    const repo = makeRepoWith(captured, queue, (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: false, id: null }]
+        : undefined,
+    );
+
+    await expect(
+      repo.updateAccountReferences(PG_USER, BUDGET, ACC_OLD, ACC),
+    ).rejects.toBeInstanceOf(InvalidReplacementAccountError);
+    expect(queue).toHaveLength(0);
+  });
+
+  it('updateAccountReferences returns 0 and publishes nothing for a valid destination with nothing to move', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    const repo = makeRepoWith(captured, queue, (q) =>
+      /WITH destination AS/.test(q)
+        ? [{ destination_valid: true, id: null }]
+        : undefined,
+    );
+
+    const count = await repo.updateAccountReferences(
+      PG_USER,
+      BUDGET,
+      ACC_OLD,
+      ACC,
+    );
+
+    expect(count).toBe(0);
+    expect(queue).toHaveLength(0);
   });
 
   it('findScheduleAmountsByFlowIds returns a map keyed by flow id (RLS join intact)', async () => {
@@ -345,7 +470,7 @@ describe('FlowRepository bulk/composite SSE wire (slice 5.2)', () => {
     const queue: DataChangeEvent[] = [];
     const repo = makeRepo(captured, queue);
 
-    await repo.updateAccountReferences(PG_USER, BUDGET, ACC, ACC);
+    await repo.updateAccountReferences(PG_USER, BUDGET, ACC_OLD, ACC);
 
     const bulk = queue.find((e) => e.eventType === 'bulk') as BulkEvt;
     expect(bulk).toBeDefined();
@@ -378,23 +503,6 @@ describe('FlowRepository bulk/composite SSE wire (slice 5.2)', () => {
     );
 
     const count = await repo.bulkDeleteByAccountId(PG_USER, BUDGET, ACC);
-
-    expect(count).toBe(1);
-    const composite = queue.find(
-      (e) => e.eventType === 'composite',
-    ) as CompositeEvt;
-    expect(composite).toBeDefined();
-    expect(composite.affectedEntities!.flows).toEqual([FLOW]);
-  });
-
-  it('bulkDeleteByCategoryId publishes a composite whose affectedEntities key is flows', async () => {
-    const captured: Captured[] = [];
-    const queue: DataChangeEvent[] = [];
-    const repo = makeRepoWith(captured, queue, (q) =>
-      /DELETE FROM flows i/.test(q) ? [{ id: FLOW }] : undefined,
-    );
-
-    const count = await repo.bulkDeleteByCategoryId(PG_USER, BUDGET, CAT);
 
     expect(count).toBe(1);
     const composite = queue.find(
@@ -446,6 +554,177 @@ describe('FlowRepository bulk/composite SSE wire (slice 5.2)', () => {
     // The cascade-deleted change records ride the composite under the
     // flowEvents key ('flow-event' entities since the 5.2 wire rename).
     expect(composite.affectedEntities!.flowEvents).toEqual([CHG]);
+  });
+});
+
+/**
+ * R015: an end date that cuts a schedule off clears only the positions after
+ * the new end, prunes res/del server-side, and never runs the flow-wide
+ * reset statements.
+ */
+describe('FlowRepository end-date truncation (R015)', () => {
+  const CHG_LATE = '88888888-8888-4888-8888-888888888888';
+
+  /** Monthly on the 28th from 2026-09-28, no end (the bug report). */
+  function truncateRepo(captured: Captured[], queue: DataChangeEvent[]) {
+    return makeRepoWith(captured, queue, (q) => {
+      if (/SELECT s\.id, s\.is_repeating/.test(q)) {
+        return [
+          {
+            id: SCH,
+            is_repeating: true,
+            is_weekly: false,
+            interval_every: 1,
+            one_time_date: null,
+            // DATE columns come back at midnight UTC; the repo normalizes.
+            start_date: new Date('2026-09-28T00:00:00.000Z'),
+            end_date: null,
+            starting_position: 1,
+          },
+        ];
+      }
+      if (/FROM schedule_monthly_dates smd/.test(q))
+        return [{ schedule_id: SCH, day_of_month: 28 }];
+      if (/DELETE FROM transactions t/.test(q))
+        return [{ hash: 'h-late' }, { hash: null }];
+      if (/DELETE FROM flow_event_changes iec/.test(q))
+        return [{ id: CHG_LATE }];
+      if (/UPDATE schedules SET/.test(q)) return [{ id: SCH }];
+      return undefined;
+    });
+  }
+
+  const addEnd = (extra: Record<string, unknown> = {}) => ({
+    sch: [
+      {
+        id: SCH,
+        amt: 1000,
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [28],
+        beg: '2026-09-28T12:00:00.000Z',
+        hasEnd: true,
+        end: '2027-05-28T12:00:00.000Z',
+        startPos: 1,
+        ...extra,
+      },
+    ],
+  });
+
+  const find = (captured: Captured[], re: RegExp) =>
+    captured.filter((c) => re.test(c.query));
+
+  it('deletes only positions after the last kept one, each with an embedded edit/owner check', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    await truncateRepo(captured, queue).update(
+      PG_USER,
+      FLOW,
+      addEnd({ res: [1] }) as never,
+    );
+
+    for (const re of [
+      /DELETE FROM transactions t/,
+      /DELETE FROM flow_event_changes iec/,
+      /DELETE FROM schedule_resolved_positions p/,
+      /DELETE FROM schedule_deleted_positions p/,
+    ]) {
+      const [stmt] = find(captured, re);
+      expect(stmt).toBeDefined();
+      expect(stmt.query).toContain('position > ');
+      expect(stmt.query).toContain("ba.permission IN ('edit', 'owner')");
+      // Position 9 (2027-05-28) is the last kept occurrence.
+      expect(stmt.values).toContain(9);
+    }
+    // Hashes: only the removed transactions' hashes, never the whole flow.
+    const [hashes] = find(captured, /DELETE FROM transaction_hashes th/);
+    expect(hashes.query).toContain('th.hash = ANY(');
+    expect(hashes.values).toContainEqual(['h-late']);
+    // Receipts: only unresolved ones after position 9.
+    const [receipts] = find(captured, /UPDATE receipts r/);
+    expect(receipts.query).toContain('r."position" > ');
+    expect(receipts.values).toContain(9);
+  });
+
+  it('publishes exactly the removed change ids and skips the client res/del sync', async () => {
+    const captured: Captured[] = [];
+    const queue: DataChangeEvent[] = [];
+    // An old client clears res/del on any end-date edit.
+    await truncateRepo(captured, queue).update(
+      PG_USER,
+      FLOW,
+      addEnd({ res: [], del: [] }) as never,
+    );
+
+    const composite = queue.find(
+      (e) => e.eventType === 'composite',
+    ) as CompositeEvt;
+    expect(composite.affectedEntities!.flowEvents).toEqual([CHG_LATE]);
+    // The reset path's pre-select and flow-wide statements never ran.
+    expect(find(captured, /SELECT iec\.id FROM flow_event_changes/)).toEqual(
+      [],
+    );
+    // syncSchedulePositions would issue an unscoped position delete.
+    expect(
+      find(captured, /schedule_resolved_positions/).every((c) =>
+        c.query.includes('position > '),
+      ),
+    ).toBe(true);
+    expect(find(captured, /INSERT INTO schedule_resolved_positions/)).toEqual(
+      [],
+    );
+  });
+
+  it('skips the hash delete when no removed transaction carried a hash', async () => {
+    const captured: Captured[] = [];
+    const repo = makeRepoWith(captured, [], (q) => {
+      if (/SELECT s\.id, s\.is_repeating/.test(q)) {
+        return [
+          {
+            id: SCH,
+            is_repeating: true,
+            is_weekly: false,
+            interval_every: 1,
+            one_time_date: null,
+            start_date: new Date('2026-09-28T00:00:00.000Z'),
+            end_date: null,
+            starting_position: 1,
+          },
+        ];
+      }
+      if (/FROM schedule_monthly_dates smd/.test(q))
+        return [{ schedule_id: SCH, day_of_month: 28 }];
+      return undefined;
+    });
+    await repo.update(PG_USER, FLOW, addEnd() as never);
+    expect(find(captured, /DELETE FROM transaction_hashes/)).toEqual([]);
+  });
+
+  it('an unchanged-timing save still syncs the res/del the client sent', async () => {
+    const captured: Captured[] = [];
+    await truncateRepo(captured, []).update(PG_USER, FLOW, {
+      sch: [{ ...addEnd().sch[0], hasEnd: false, end: undefined, res: [1, 2] }],
+    } as never);
+    // No cascade at all, and the client's arrays are written as sent.
+    expect(find(captured, /DELETE FROM flow_event_changes/)).toEqual([]);
+    const [insert] = find(captured, /INSERT INTO schedule_resolved_positions/);
+    expect(insert.values).toContainEqual([1, 2]);
+  });
+
+  it('a start-position change with the new end is a full reset', async () => {
+    const captured: Captured[] = [];
+    await truncateRepo(captured, []).update(
+      PG_USER,
+      FLOW,
+      addEnd({ startPos: 3 }) as never,
+    );
+    expect(
+      find(captured, /SELECT iec\.id FROM flow_event_changes/),
+    ).toHaveLength(1);
+    expect(find(captured, /DELETE FROM transactions t/)[0].query).not.toContain(
+      'position > ',
+    );
   });
 });
 
@@ -748,7 +1027,7 @@ describe('FlowRepository read/guard paths (renamed flows schema)', () => {
       repo.update(PG_USER, FLOW, { nm: 'Rent', ver: 3 } as never),
     ).rejects.toMatchObject({
       message:
-        'Flow was modified by another user. Please refresh and try again.',
+        'This flow changed since you opened it. Please refresh and try again.',
       currentVersion: 7,
     });
   });

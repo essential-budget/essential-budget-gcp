@@ -1,6 +1,9 @@
 import { afterAll, describe, expect, it, mock, spyOn } from 'bun:test';
 import { Hono } from 'hono';
-import { getCorsHeaders, parseAllowedOrigins } from '../../middleware/cors';
+import {
+  createCorsMiddleware,
+  parseAllowedOrigins,
+} from '../../middleware/cors';
 
 const originalAllowedOrigins = process.env.ALLOWED_ORIGINS;
 process.env.ALLOWED_ORIGINS = 'https://my.eb.app,https://preview.eb.app';
@@ -78,29 +81,8 @@ const { default: sseApp } = await import('../sse');
 const app = new Hono();
 const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
 
-app.use('*', async (c, next) => {
-  const corsHeaders = getCorsHeaders(c.req.header('origin'), allowedOrigins, {
-    includeMaxAge: true,
-  });
-
-  if (c.req.method === 'OPTIONS') {
-    if (corsHeaders) {
-      for (const [name, value] of Object.entries(corsHeaders)) {
-        c.header(name, value);
-      }
-    }
-
-    return c.body(null, 204);
-  }
-
-  await next();
-
-  if (corsHeaders) {
-    for (const [name, value] of Object.entries(corsHeaders)) {
-      c.header(name, value);
-    }
-  }
-});
+// The app's real CORS middleware (index.ts registers the same one first).
+app.use('*', createCorsMiddleware(allowedOrigins));
 
 app.route('/api/sse', sseApp);
 

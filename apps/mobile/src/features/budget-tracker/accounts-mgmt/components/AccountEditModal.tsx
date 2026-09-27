@@ -14,6 +14,11 @@ import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { isVersionConflictError } from '@eb-app/sse-client';
 import { VersionConflictModal } from '@/core/components/VersionConflictModal';
 import { conflictVersion } from '@/features/budget-tracker/utils/conflictVersion';
+import {
+  AccountSchema,
+  parseConflictModifiedBy,
+  type ConflictModifiedBy,
+} from '@my-eb-app/shared/schemas';
 import { Account, AccountType } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import IconPicker from '@/core/components/IconPicker';
@@ -42,6 +47,17 @@ interface AccountFormProps {
   className?: string;
 }
 
+/**
+ * The version an edit is based on: the live store entry or the caller's copy,
+ * whichever is newer (the live entry wins a tie). A caller can hand over a
+ * copy captured before an SSE update landed; the store cannot be older than
+ * what it last received.
+ */
+function newerAccount(live: Account | undefined, prop: Account): Account {
+  if (!live) return prop;
+  return (prop.ver ?? 0) > (live.ver ?? 0) ? prop : live;
+}
+
 const AccountForm: React.FC<AccountFormProps> = ({
   isOpen,
   onClose,
@@ -56,9 +72,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const askDiscard = useConfirmDiscard();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
   const { isReadOnly, permission } = useBudgetPermission();
-  // Deleting a bank-linked account detaches its bank link, and unlinking is
-  // owner-only, so the delete has to be too.
-  const canDeleteAccount = !account?.plaidAccountId || permission === 'owner';
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
 
   const { palette } = useTheme();
@@ -75,6 +88,36 @@ const AccountForm: React.FC<AccountFormProps> = ({
     return () => subscription.unsubscribe();
   }, [budgetTrackerService, selectedBudget]);
 
+  // The edit baseline is pinned ONCE per open (R005): the form and the `ver`
+  // the save sends both come from it. Pinning from the live store covers a
+  // caller that passed a stale copy; never re-pinning while open means an
+  // update arriving mid-edit (a collaborator, an SSE echo) neither resets the
+  // user's edits nor quietly moves the precondition past the version they
+  // were looking at, so a real concurrent change still surfaces as a
+  // conflict. A ref, not state: the pin must be in place on the same render
+  // the modal opens, before the form hook reads it. The one exception: a
+  // modal mounted already open has no store list on its first render, so a
+  // pin taken from the prop alone is replaced once, when the list arrives
+  // (the subscription emits the current list on subscribe, before any input).
+  const pinRef = useRef<{ account: Account; fromLive: boolean } | null>(null);
+  if (!isOpen || !isEditing || !account) {
+    pinRef.current = null;
+  } else if (
+    pinRef.current?.account.id !== account.id ||
+    !pinRef.current.fromLive
+  ) {
+    const live = accounts.find((a) => a.id === account.id);
+    pinRef.current = {
+      account: newerAccount(live, account),
+      fromLive: !!live,
+    };
+  }
+  const baseline = pinRef.current?.account ?? account;
+
+  // Deleting a bank-linked account detaches its bank link, and unlinking is
+  // owner-only, so the delete has to be too.
+  const canDeleteAccount = !baseline?.plaidAccountId || permission === 'owner';
+
   // Use the form hook for state management
   const {
     formData,
@@ -89,7 +132,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
     markAsClosing,
     resetTouched,
   } = useAccountForm({
-    account,
+    account: baseline,
     accounts,
     isOpen,
     isEditing,
@@ -102,7 +145,9 @@ const AccountForm: React.FC<AccountFormProps> = ({
   // Set when a save loses a race with a collaborator's save.
   const [versionConflict, setVersionConflict] = useState<{
     version: number;
-    data: Account;
+    // Undefined when the 409 body's account failed validation.
+    data: Account | undefined;
+    modifiedBy?: ConflictModifiedBy;
   } | null>(null);
 
   // Refs
@@ -140,21 +185,21 @@ const AccountForm: React.FC<AccountFormProps> = ({
     const bal = NumberUtils.currencyToMinorUnits(formData.bal, currency);
 
     const accountToSave: Account = {
-      id: isEditing ? account!.id : '',
+      id: isEditing ? baseline!.id : '',
       bgt: formData.bgt,
       nm: formData.nm.trim(),
       des: formData.des.trim(),
       bal,
       icn: formData.icn,
       sort: isEditing
-        ? account!.sort
+        ? baseline!.sort
         : Math.max(...accounts.map((a) => a.sort), 99) + 1,
       typ: formData.typ,
       upd: new Date().toISOString(),
       // Sending the version is what turns a concurrent edit into a rejection
       // instead of a silent overwrite: account.repository.update only checks
       // when `ver` is present. See conflictVersion for the legacy ver-0 case.
-      ...(isEditing && conflictVersion(versionOverride ?? account?.ver)),
+      ...(isEditing && conflictVersion(versionOverride ?? baseline?.ver)),
     };
 
     markAsClosing();
@@ -175,9 +220,14 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const handleConflict = (error: unknown): boolean => {
     if (!isVersionConflictError(error)) return false;
     isClosingRef.current = false;
+    // Untrusted network data: validate, and drop a malformed account rather
+    // than hand it on. The version and the user's choice still stand.
+    const serverAccount = AccountSchema.safeParse(error.currentData);
     setVersionConflict({
       version: error.currentVersion,
-      data: error.currentData as Account,
+      data: serverAccount.success ? serverAccount.data : undefined,
+      // Who made the newer change, so the dialog can say (R005c).
+      modifiedBy: parseConflictModifiedBy(error.modifiedBy),
     });
     return true;
   };
@@ -450,6 +500,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
           serverVersion={versionConflict.version}
           entityType="account"
           entityName={formData.nm}
+          modifiedBy={versionConflict.modifiedBy}
           isRetrying={isSaving}
           onRetry={(serverVersion) => void handleConflictRetry(serverVersion)}
           onUseServerVersion={handleConflictUseServer}

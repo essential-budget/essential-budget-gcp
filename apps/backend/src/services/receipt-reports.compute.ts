@@ -141,18 +141,32 @@ function priorMonth(month: string): string {
   return d.toISOString().slice(0, 7);
 }
 
-function buildWindow(receipts: ReportReceipt[]): ReportWindow {
-  if (receipts.length === 0) {
+/**
+ * The disclosure window over dated evidence: how many DISTINCT receipts it
+ * came from, and its first and last dates. One builder for every report's
+ * footer (items are receipts) and the price detail's product basis (items are
+ * purchases, several of which can share one receipt, so they are counted by
+ * receipt id, never by row: D-123).
+ */
+function buildWindow<T extends { date: string }>(
+  items: readonly T[],
+  receiptIdOf: (item: T) => string,
+): ReportWindow {
+  if (items.length === 0) {
     return { receipts: 0, firstDate: null, lastDate: null };
   }
-  let first = receipts[0].date;
-  let last = receipts[0].date;
-  for (const r of receipts) {
-    if (r.date < first) first = r.date;
-    if (r.date > last) last = r.date;
+  const receiptIds = new Set<string>();
+  let first = items[0].date;
+  let last = items[0].date;
+  for (const item of items) {
+    receiptIds.add(receiptIdOf(item));
+    if (item.date < first) first = item.date;
+    if (item.date > last) last = item.date;
   }
-  return { receipts: receipts.length, firstDate: first, lastDate: last };
+  return { receipts: receiptIds.size, firstDate: first, lastDate: last };
 }
+
+const receiptIdOfReceipt = (r: ReportReceipt) => r.id;
 
 /**
  * Allocate an integer total across weights exactly (largest remainder), so
@@ -477,7 +491,7 @@ export function computeSpending(
 
   return {
     cur,
-    window: buildWindow(facts.receipts),
+    window: buildWindow(facts.receipts, receiptIdOfReceipt),
     months: orderedMonths,
     departments,
     stores,
@@ -576,7 +590,7 @@ export function computePrices(
     : summaries;
   return {
     cur,
-    window: buildWindow(facts.receipts),
+    window: buildWindow(facts.receipts, receiptIdOfReceipt),
     products: matching.slice(0, PRICES_MAX_PRODUCTS),
     totalProducts: matching.length,
   };
@@ -665,6 +679,9 @@ export function computePriceDetail(
     basis: toReportBasis(p),
     points,
     bestIdx,
+    // From the same (variant-filtered) purchases as the points, so the
+    // product basis line always describes the series on screen.
+    window: buildWindow(purchases, (x) => x.rcptId),
     stores,
     sizes,
     community: band,
@@ -796,7 +813,7 @@ export function computeStores(
 
   return {
     cur,
-    window: buildWindow(facts.receipts),
+    window: buildWindow(facts.receipts, receiptIdOfReceipt),
     communityStatus,
     communityProgressPct,
     communityLevel: area?.level ?? null,
@@ -921,7 +938,7 @@ export function computeOverview(
 
   return {
     cur,
-    window: buildWindow(facts.receipts),
+    window: buildWindow(facts.receipts, receiptIdOfReceipt),
     months,
     thisMonth: {
       month: thisMonthKey,

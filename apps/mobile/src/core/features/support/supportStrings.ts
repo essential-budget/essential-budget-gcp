@@ -9,8 +9,8 @@
  *
  * Entries that carry a value are functions of that value. The five-word
  * rule is checked on the template with a sentinel argument, so a value
- * (a wait computed by `date-fns`, a version, a platform) may say what it
- * must without the table ever promising it.
+ * (a wait computed by `date-fns`, a relative age) may say what it must
+ * without the table ever promising it.
  */
 export const SUPPORT_STRINGS = {
   /** The feature's name: the header, the hamburger item, the settings card. */
@@ -30,12 +30,13 @@ export const SUPPORT_STRINGS = {
     retryUpload: 'Retry',
     uploading: 'Uploading',
     screenshotAlt: 'Screenshot',
-    /** R5, verbatim (L2, D44). */
+    /**
+     * R5, verbatim (L2, D44). The values it names (version, platform) are
+     * sent with the message but not shown: R016 (bug batch L12) removed the
+     * "App v..., platform" line from the form, and the payload keeps them.
+     */
     disclosure:
       "We'll include your app version, device, plan, and recent error reports so we can help faster.",
-    /** R5: the two values the disclosure line names. */
-    disclosureFacts: (version: string, platform: string) =>
-      `App v${version}, ${platform}`,
     /** R6: the one reply promise, verbatim. */
     replyExpectation:
       'We read every message and reply in the app and by email when we can.',
@@ -50,9 +51,11 @@ export const SUPPORT_STRINGS = {
     loadFailed: "We couldn't load your messages.",
     retry: 'Retry',
     updated: (relative: string) => `Updated ${relative}`,
+    /** The row's chevron (R016): the one control that opens a ticket. */
+    openTicket: (subject: string) => `Open ${subject}`,
   },
 
-  /** The status chip (R9; representation decision 4). */
+  /** The ticket status, shown as plain text (R9, R016; representation decision 4). */
   status: {
     open: 'Open',
     pending: 'Waiting for you',
@@ -62,8 +65,13 @@ export const SUPPORT_STRINGS = {
 
   /** The thread page (R10). */
   thread: {
-    /** The header control that returns where the reader came from (S2). */
+    /**
+     * The page toolbar's control that returns where the reader came from
+     * (S2). It sits in the page's own toolbar under the app header (R016).
+     */
     back: 'Back',
+    /** The reply field's label (R016, bug batch L12). */
+    replyLabel: 'Your reply',
     you: 'You',
     staff: 'Support',
     composerPlaceholder: 'Write a reply',

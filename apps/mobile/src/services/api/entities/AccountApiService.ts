@@ -10,7 +10,7 @@
 
 import { ApiClient } from '../ApiClient';
 import { EntityStateStore } from '../EntityStateStore';
-import { MutationPipeline } from '@eb-app/sse-client';
+import { MutationPipeline, isVersionConflictError } from '@eb-app/sse-client';
 import { AccountSchema, UpdateAccountSchema } from '@my-eb-app/shared/schemas';
 import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
@@ -153,63 +153,85 @@ export class AccountApiService {
       throw new Error('Account not found');
     }
 
-    await this.mutationPipeline.executeMutation<Account>(
-      'account',
-      `budget:${this.stateManager.budgetId}:account:${id}`,
-      {
-        operation: `update-account:${id}`,
+    // `ver` is the version this edit was based on (the precondition sent to
+    // the server), not the version the account will have. Keeping it out of
+    // the optimistic copy leaves the local version at what the server last
+    // confirmed, so the server's newer version (response or SSE) is never
+    // mistaken for stale and skipped.
+    const { ver: _baseVersion, ...fields } = updates;
+    const optimisticAccount: Account = {
+      ...currentAccount,
+      ...fields,
+      upd: new Date().toISOString(),
+    };
 
-        validate: () => {
-          const result = UpdateAccountSchema.safeParse(updates);
-          if (!result.success) {
-            console.error(
-              '[OPTIMISTIC:update-account] Validation failed:',
-              result.error,
+    let saved: Account;
+    try {
+      saved = await this.mutationPipeline.executeMutation<Account>(
+        'account',
+        `budget:${this.stateManager.budgetId}:account:${id}`,
+        {
+          operation: `update-account:${id}`,
+
+          validate: () => {
+            const result = UpdateAccountSchema.safeParse(updates);
+            if (!result.success) {
+              console.error(
+                '[OPTIMISTIC:update-account] Validation failed:',
+                result.error,
+              );
+              return false;
+            }
+            return true;
+          },
+
+          optimisticUpdate: () => {
+            this.stateManager.setAccounts(
+              currentAccounts.map((a) => (a.id === id ? optimisticAccount : a)),
             );
-            return false;
-          }
-          return true;
+            if (currentSelectedAccount?.id === id) {
+              this.stateManager.setSelectedAccount(optimisticAccount);
+            }
+            return optimisticAccount;
+          },
+
+          apiCall: async () => {
+            return this.apiClient.request<Account>(
+              'PUT',
+              `/api/budgets/${this.stateManager.budgetId}/accounts/${id}`,
+              updates,
+              { correlationId: opts?.correlationId },
+            );
+          },
+
+          rollback: () => {
+            this.stateManager.rollbackOptimisticAccounts(
+              [optimisticAccount],
+              [currentAccount],
+            );
+          },
         },
+      );
+    } catch (error) {
+      // The 409 carries the server's current account: adopt it (when newer)
+      // so the next edit starts from the version that actually won. The body
+      // is untrusted network data: a malformed one is skipped (the SSE event
+      // or the next load still brings the account) rather than written into
+      // the store.
+      if (isVersionConflictError(error)) {
+        const parsed = AccountSchema.safeParse(error.currentData);
+        if (parsed.success && parsed.data.id === id) {
+          this.stateManager.upsertAccountsIfNewer([parsed.data]);
+        }
+      }
+      throw error;
+    }
 
-        optimisticUpdate: () => {
-          const updatedAccounts = currentAccounts.map((a) =>
-            a.id === id
-              ? { ...a, ...updates, upd: new Date().toISOString() }
-              : a,
-          );
-
-          this.stateManager.setAccounts(updatedAccounts);
-
-          const optimisticAccount = updatedAccounts.find((a) => a.id === id)!;
-          if (currentSelectedAccount?.id === id) {
-            this.stateManager.setSelectedAccount(optimisticAccount);
-          }
-
-          return optimisticAccount;
-        },
-
-        apiCall: async () => {
-          return this.apiClient.request<Account>(
-            'PUT',
-            `/api/budgets/${this.stateManager.budgetId}/accounts/${id}`,
-            updates,
-            { correlationId: opts?.correlationId },
-          );
-        },
-
-        rollback: () => {
-          this.stateManager.setAccounts(currentAccounts);
-
-          if (currentSelectedAccount?.id === id) {
-            this.stateManager.setSelectedAccount(currentSelectedAccount);
-          }
-        },
-      },
-    );
-
-    // Don't update state with server response - let SSE handle it
-    // SSE events contain properly masked data for public budgets
-    // Updating from API response would overwrite masked names with real names
+    // The update response is the authoritative, UNMASKED account
+    // (account.repository.update), the same shape the SSE event carries.
+    // Applying it (only when newer) means the next edit starts from the
+    // version this save produced even if the SSE event is late or lost.
+    if (saved) this.stateManager.upsertAccountsIfNewer([saved]);
   }
 
   async deleteAccount(

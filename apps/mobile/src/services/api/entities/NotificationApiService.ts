@@ -28,6 +28,18 @@ import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 const MAX_MARK_READ_IDS_PER_REQUEST = 100;
 
 /**
+ * Per-attempt deadline for the notification reads the bell waits on (the list
+ * here, the alert preferences in PushApiService). The ApiClient default (30s
+ * per attempt, 3 attempts) kept the panel on a spinner for well over 30s when
+ * the API was unreachable (D-148); two 10s attempts reach the visible error
+ * with its Retry in about 21s at worst. Both are idempotent GETs.
+ */
+export const NOTIFICATION_READ_REQUEST_OPTIONS = {
+  timeoutMs: 10_000,
+  maxRetries: 2,
+} as const;
+
+/**
  * Response from block user endpoint
  */
 interface BlockUserResponse {
@@ -65,7 +77,12 @@ export class NotificationApiService {
     const url = currentVersion
       ? `/api/notifications?currentVersion=${encodeURIComponent(currentVersion)}`
       : '/api/notifications';
-    return this.client.request<NotificationListResponse>('GET', url);
+    return this.client.request<NotificationListResponse>(
+      'GET',
+      url,
+      undefined,
+      NOTIFICATION_READ_REQUEST_OPTIONS,
+    );
   }
 
   /**

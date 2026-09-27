@@ -97,6 +97,14 @@ if [ -n "$(changed_src packages/shared)" ]; then
   assert_fresh packages/shared/coverage/lcov.info
   ENTRIES+=("packages/shared=packages/shared/coverage/lcov.info")
 fi
+# packages/sse-client/src is gated by diff-coverage-check (isGatedSourceFile
+# matches every packages/*/src), so a slice that touched it failed as "no test
+# loaded them" even with passing tests: this block was simply missing.
+if [ -n "$(changed_src packages/sse-client)" ]; then
+  run_cov packages/sse-client "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
+  assert_fresh packages/sse-client/coverage/lcov.info
+  ENTRIES+=("packages/sse-client=packages/sse-client/coverage/lcov.info")
+fi
 if [ -n "$(changed_src packages/admin-shared)" ]; then
   run_cov packages/admin-shared "${VITEST_COV[@]}" --coverage.reportsDirectory=coverage
   assert_fresh packages/admin-shared/coverage/lcov.info

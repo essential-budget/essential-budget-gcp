@@ -8,7 +8,10 @@ import {
   createReceiptSyncEvent,
   type ReceiptSyncEventData,
 } from '../types/events';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import { ReceiptAdjustLinkError } from '../errors/receipt.errors';
 import type {
   Receipt,
@@ -1879,7 +1882,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -2008,7 +2011,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -2783,7 +2786,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -3035,7 +3038,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -3236,7 +3239,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         current.version !== expectedVersion
       ) {
         throw new VersionConflictError(
-          'Receipt was modified by another user. Please refresh and try again.',
+          versionConflictMessage('receipt'),
           current.version,
           this.transformToFrontend(current),
         );
@@ -3521,19 +3524,25 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
    * Hook: schedule timing edit / schedule delete (smart cascade) and item
    * delete. Detaches every unresolved receipt attached to the given
    * schedules. Resolved attachments (history_id set) are immune.
+   *
+   * `afterPosition` scopes the detach to positions after it: an end date
+   * that cuts a schedule off only orphans the events it excludes.
    */
   async detachReceiptsForSchedules(
     pgUserId: string,
     budgetId: string,
     scheduleIds: string[],
+    options: { afterPosition?: number } = {},
   ): Promise<ReceiptSummary[]> {
     if (scheduleIds.length === 0) return [];
+    const afterPosition = options.afterPosition ?? null;
     // toctou-ignore: UPDATE with atomic EXISTS check embedded
     const rows = await this.sqlClient<ReceiptRow[]>`
       UPDATE receipts r
       SET schedule_id = NULL, "position" = NULL, version = r.version + 1
       WHERE r.budget_id = ${budgetId}::uuid
         AND r.schedule_id = ANY(${scheduleIds}::uuid[])
+        AND (${afterPosition}::int IS NULL OR r."position" > ${afterPosition}::int)
         AND r.history_id IS NULL
         AND EXISTS (
           SELECT 1 FROM budget_access ba
@@ -3780,7 +3789,7 @@ export class ReceiptRepository extends BaseRepository<Receipt> {
         receipt.version !== expectedVersion
       ) {
         throw new Error(
-          `Receipt was modified by another user (version ${receipt.version}, expected ${expectedVersion})`,
+          `${versionConflictMessage('receipt')} (version ${receipt.version}, expected ${expectedVersion})`,
         );
       }
 

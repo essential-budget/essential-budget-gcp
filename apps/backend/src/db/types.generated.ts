@@ -30,6 +30,8 @@ export interface Accounts {
   type: number;
   version: number;
   plaid_account_id: string | null;
+  /** pgUserId of the user whose transaction last changed this row (from app.actor_user_id); NULL for system/bank writes or rows unchanged since migration 154. No FK: resolved by join, never exposed as an id. */
+  last_modified_by: string | null;
 }
 export interface AccountsInput {
   id?: string;
@@ -45,10 +47,12 @@ export interface AccountsInput {
   type?: number;
   version?: number;
   plaid_account_id?: string | null;
+  /** pgUserId of the user whose transaction last changed this row (from app.actor_user_id); NULL for system/bank writes or rows unchanged since migration 154. No FK: resolved by join, never exposed as an id. */
+  last_modified_by?: string | null;
 }
 const accounts = {
   tableName: 'accounts',
-  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type', 'version', 'plaid_account_id'],
+  columns: ['id', 'budget_id', 'name', 'description', 'balance', 'icon_name', 'sort_order', 'created_at', 'updated_at', 'type', 'version', 'plaid_account_id', 'last_modified_by'],
   requiredForInsert: ['budget_id', 'name'],
   primaryKey: 'id',
   foreignKeys: {
@@ -9305,6 +9309,12 @@ export interface PlaidSyncedTransactions {
   hash: string;
   synced_at: Date;
   stream_id: string | null;
+  merchant_name: string | null;
+  counterparties: Json | null;
+  payment_payee: string | null;
+  payment_payer: string | null;
+  category_primary: string | null;
+  identity_captured: boolean;
 }
 export interface PlaidSyncedTransactionsInput {
   id?: string;
@@ -9316,10 +9326,16 @@ export interface PlaidSyncedTransactionsInput {
   hash: string;
   synced_at?: Date;
   stream_id?: string | null;
+  merchant_name?: string | null;
+  counterparties?: Json | null;
+  payment_payee?: string | null;
+  payment_payer?: string | null;
+  category_primary?: string | null;
+  identity_captured?: boolean;
 }
 const plaid_synced_transactions = {
   tableName: 'plaid_synced_transactions',
-  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id'],
+  columns: ['id', 'plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash', 'synced_at', 'stream_id', 'merchant_name', 'counterparties', 'payment_payee', 'payment_payer', 'category_primary', 'identity_captured'],
   requiredForInsert: ['plaid_account_id', 'plaid_transaction_id', 'date', 'description', 'amount', 'hash'],
   primaryKey: 'id',
   foreignKeys: { plaid_account_id: { table: 'plaid_accounts', column: 'id', $type: null as unknown as PlaidAccounts }, },

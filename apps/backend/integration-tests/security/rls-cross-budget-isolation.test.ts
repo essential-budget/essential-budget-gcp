@@ -212,15 +212,23 @@ describe('Cross-Budget Isolation (ISO-01 to ISO-19)', () => {
         )
       ).length;
 
-      // Attempt to delete
-      try {
-        await categoryRepo.delete(
+      // Through A's own budget the category is not there, and through B's
+      // budget A has no edit access: both are the idempotent no-op, never a
+      // delete (and never a flow cascade).
+      await expect(
+        categoryRepo.delete(
           fixtureA.owner.pgUserId,
+          fixtureA.budget.id,
           fixtureB.categories[0].id,
-        );
-      } catch {
-        // Expected
-      }
+        ),
+      ).resolves.toBeUndefined();
+      await expect(
+        categoryRepo.delete(
+          fixtureA.owner.pgUserId,
+          fixtureB.budget.id,
+          fixtureB.categories[0].id,
+        ),
+      ).resolves.toBeUndefined();
 
       // Verify no deletion occurred
       const afterCount = (

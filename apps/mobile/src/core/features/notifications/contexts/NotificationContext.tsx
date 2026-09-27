@@ -54,6 +54,36 @@ import type {
   UpdateNotificationPrefs,
 } from '@my-eb-app/shared/schemas';
 
+/**
+ * What the backend sends on the 'notification' SSE channel
+ * (NotificationChangeEvent in apps/backend/src/types/events.ts): one new
+ * notification, or a bulk removal the client must refetch. `reason` stays a
+ * string so a reason this build does not know is ignored, not misread.
+ */
+type NotificationSseEvent =
+  | { operation?: 'created'; data: { notification: Notification } }
+  | { operation: 'deleted'; data: { reason: string; budgetId: string } };
+
+/**
+ * Where the notification list stands, derived from the list and the last
+ * load error (never stored on its own, so it cannot disagree with them):
+ * - `ready`: a list has loaded (it may be empty). A later background refresh
+ *   that fails keeps the loaded list on screen.
+ * - `error`: nothing has loaded and the last attempt failed. Consumers show
+ *   the error with a Retry, never the empty state and never a spinner.
+ * - `loading`: nothing has loaded and no attempt has failed yet (or a retry
+ *   is in flight: each attempt clears the previous error when it starts).
+ */
+export type NotificationLoadStatus = 'loading' | 'ready' | 'error';
+
+export function deriveNotificationLoadStatus(
+  notifications: Notification[] | null,
+  notificationError: string | null,
+): NotificationLoadStatus {
+  if (notifications !== null) return 'ready';
+  return notificationError ? 'error' : 'loading';
+}
+
 interface NotificationContextType {
   /**
    * All notifications for the current user (null = not yet loaded)
@@ -76,17 +106,20 @@ interface NotificationContextType {
   shouldAnimateBadge: boolean;
 
   /**
-   * Loading state for notifications
+   * The one load status every consumer reads (panel, page, home card): see
+   * `NotificationLoadStatus`.
    */
-  isLoading: boolean;
+  loadStatus: NotificationLoadStatus;
 
   /**
-   * Last notification load error. Cleared after a successful refresh.
+   * Last notification load error. Cleared when the next attempt starts, so a
+   * retry reads as `loading` until it settles.
    */
   notificationError: string | null;
 
   /**
-   * Open the notification panel
+   * Open the notification panel. When the list failed to load, opening it
+   * also retries (a double open coalesces onto the one in-flight fetch).
    */
   openPanel: () => void;
 
@@ -182,8 +215,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const [unreadCount, setUnreadCount] = useState(0);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [shouldAnimateBadge, setShouldAnimateBadge] = useState(false);
-  // isLoading only true for initial load, not background refreshes
-  const [isLoading, setIsLoading] = useState(true);
   const [notificationError, setNotificationError] = useState<string | null>(
     null,
   );
@@ -193,6 +224,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const prefsRef = useRef<NotificationPrefs | null>(null);
   prefsRef.current = prefs;
   const { present: presentToast } = useAppToast();
+  // The signed-in user as of the latest render. A fetch started for one user
+  // must not publish its list or its error after sign-out or an account
+  // switch (AGENTS.md rule 9: ignore stale responses from an earlier user).
+  const currentUidRef = useRef<string | null>(null);
+  currentUidRef.current = user?.uid ?? null;
 
   // Track if we've done initial load
   const initialLoadDone = useRef(false);
@@ -220,7 +256,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!user) {
         setNotifications(null);
         setUnreadCount(0);
-        setIsLoading(false);
+        setNotificationError(null);
         return false;
       }
 
@@ -229,16 +265,19 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         return inFlightRefresh.current;
       }
 
+      const requestUid = user.uid;
+      const isCurrentUser = () => currentUidRef.current === requestUid;
+
       const doFetch = async (): Promise<boolean> => {
+        // A new attempt clears the previous failure: with nothing loaded yet
+        // the status reads `loading` (spinner) until this attempt settles.
+        // With a list loaded the status stays `ready` either way.
+        setNotificationError(null);
         try {
-          // Only show loading spinner on initial load
-          // Background refreshes (SSE reconnect) shouldn't show loading
-          if (!initialLoadDone.current) {
-            setIsLoading(true);
-          }
           const currentVersion = getCurrentVersion();
           const response =
             await notificationApi.getNotifications(currentVersion);
+          if (!isCurrentUser()) return false;
 
           // Filter out app_update notifications where the user already has the new version
           // This handles the case where browser cache served an old bundle when the notification was created,
@@ -282,10 +321,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
             '[NotificationContext] Failed to fetch notifications:',
             error,
           );
-          setNotificationError('Notifications could not load. Try again.');
+          if (isCurrentUser()) {
+            setNotificationError('Notifications could not load. Try again.');
+          }
           return false;
-        } finally {
-          setIsLoading(false);
         }
       };
 
@@ -303,11 +342,30 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   /**
-   * Handle new notification from SSE
-   * The SSE service passes the entire event object, not just data
+   * Handle a notification SSE event. The SSE service passes the entire event
+   * object, not just data.
+   *
+   * `deleted` with reason `budget-deleted`: a budget was deleted, and the
+   * server removed every notification about it (and pruned it from bill
+   * digests). No row is delivered, so the list is refetched: no toast, no
+   * badge change beyond what the refetched unread count says. Budget SSE
+   * events are deliberately NOT listened to here: revoking access also sends
+   * one, and revocation must leave the list alone.
    */
-  const handleNewNotification = useCallback(
-    async (event: { data: { notification: Notification } }) => {
+  const handleNotificationEvent = useCallback(
+    async (event: NotificationSseEvent) => {
+      if (event.operation === 'deleted') {
+        if (event.data?.reason !== 'budget-deleted') return;
+        // A fetch already in flight may have read the list before the server
+        // removed the rows, and refreshNotifications would coalesce onto it.
+        // Wait for it, then fetch again. Its own `finally` clears the ref
+        // before this continuation runs (it awaited the promise first).
+        const inFlight = inFlightRefresh.current;
+        if (inFlight) await inFlight;
+        await refreshNotifications();
+        return;
+      }
+
       const notification = event.data?.notification;
 
       if (!notification) {
@@ -375,7 +433,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         });
       }
     },
-    [presentToast],
+    [presentToast, refreshNotifications],
   );
 
   /**
@@ -388,9 +446,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       setNotifications(null);
       setUnreadCount(0);
       setPrefs(null);
-      setIsLoading(true); // Reset to initial loading state
+      setNotificationError(null); // No failure carries over to the next user
       initialLoadDone.current = false;
       lastSuccessfulRefreshAt.current = 0;
+      // The next user's first load must not coalesce onto a fetch that was
+      // started for this one (its result is dropped by the user check).
+      inFlightRefresh.current = null;
       return;
     }
 
@@ -421,11 +482,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
         });
     }
 
-    // Subscribe to notification events from SSE
-    // The backend will emit 'notification' event type with the new notification
+    // Subscribe to notification events from SSE: a new notification
+    // ('created') or a bulk removal to refetch ('deleted')
     const unsubscribeNotification = dataSyncSSE.subscribe(
       'notification',
-      handleNewNotification,
+      handleNotificationEvent,
     );
 
     // Subscribe to app-update events from SSE
@@ -478,7 +539,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       unsubscribeAppUpdate();
       unsubscribeConnected();
     };
-  }, [user, isPostgresUserReady, refreshNotifications, handleNewNotification]);
+  }, [
+    user,
+    isPostgresUserReady,
+    refreshNotifications,
+    handleNotificationEvent,
+  ]);
 
   /**
    * Service Worker update detection (backup mechanism)
@@ -511,14 +577,24 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [needRefresh, user, isPostgresUserReady, refreshNotifications]);
 
+  const loadStatus = deriveNotificationLoadStatus(
+    notifications,
+    notificationError,
+  );
+
   /**
-   * Open the notification panel
+   * Open the notification panel. After a failed load, opening it is also the
+   * retry: the user asked to see the list, so fetch it again rather than show
+   * the stale failure. Two quick opens share one request (`inFlightRefresh`).
    */
   const openPanel = useCallback(() => {
     setIsPanelOpen(true);
     // Clear badge animation when panel is opened
     setShouldAnimateBadge(false);
-  }, []);
+    if (loadStatus === 'error') {
+      void refreshNotifications();
+    }
+  }, [loadStatus, refreshNotifications]);
 
   /**
    * Close the notification panel
@@ -781,7 +857,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       unreadCount,
       isPanelOpen,
       shouldAnimateBadge,
-      isLoading,
+      loadStatus,
       notificationError,
       openPanel,
       closePanel,
@@ -801,7 +877,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       unreadCount,
       isPanelOpen,
       shouldAnimateBadge,
-      isLoading,
+      loadStatus,
       notificationError,
       openPanel,
       closePanel,

@@ -119,13 +119,13 @@ export const chartTypes: ChartType[] = [
     children: [
       {
         id: 'cashflow-bars',
-        name: 'Bar Chart',
+        name: 'Cash Flow Bar Chart',
         icon: <BarChart3 size={18} />,
         description: 'Income vs expenses over time',
       },
       {
         id: 'cashflow-sankey',
-        name: 'Flow Diagram',
+        name: 'Cash Flow Diagram',
         icon: <GitBranch size={18} />,
         description: 'Visualize money flow',
       },

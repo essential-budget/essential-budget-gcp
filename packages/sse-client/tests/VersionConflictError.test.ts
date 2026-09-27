@@ -53,6 +53,28 @@ describe('VersionConflictError', () => {
     });
   });
 
+  describe('modifiedBy (R005c)', () => {
+    it('carries the attribution the API client validated', () => {
+      const error = new VersionConflictError(
+        'msg',
+        4,
+        {},
+        {
+          kind: 'member',
+          label: 'sam',
+        },
+      );
+
+      expect(error.modifiedBy).toEqual({ kind: 'member', label: 'sam' });
+    });
+
+    it('is absent when the server sent none (every non-account 409)', () => {
+      const error = new VersionConflictError('msg', 4, {});
+
+      expect(error.modifiedBy).toBeUndefined();
+    });
+  });
+
   describe('isVersionConflictError', () => {
     it('returns true for VersionConflictError instances', () => {
       const error = new VersionConflictError('msg', 1, {});

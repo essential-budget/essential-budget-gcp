@@ -34,6 +34,16 @@ describe('migrateReportId', () => {
   });
 });
 
+describe('Cash Flow report names (R014)', () => {
+  it('names the two Cash Flow reports exactly as requested', () => {
+    const cashflow = chartTypes.find((c) => c.id === 'cashflow');
+    expect(cashflow?.children?.map((c) => [c.id, c.name])).toEqual([
+      ['cashflow-bars', 'Cash Flow Bar Chart'],
+      ['cashflow-sankey', 'Cash Flow Diagram'],
+    ]);
+  });
+});
+
 describe('Receipts report group', () => {
   it('groups the six rebuilt reports under a Receipts parent', () => {
     const receipts = chartTypes.find((c) => c.id === 'receipts');

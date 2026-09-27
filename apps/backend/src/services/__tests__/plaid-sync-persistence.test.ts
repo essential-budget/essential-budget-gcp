@@ -92,6 +92,11 @@ function row(id: string, accountId = 'db-account-1') {
     description: 'Coffee',
     amount: -450,
     hash: `hash-${id}`,
+    merchantName: null,
+    counterparties: [],
+    paymentPayee: null,
+    paymentPayer: null,
+    categoryPrimary: null,
   };
 }
 
@@ -273,10 +278,66 @@ describe('normalizePlaidSyncResult', () => {
     amount: 4.5,
     isoCurrencyCode: 'USD',
     pending: false,
+    counterparties: [],
+    paymentPayee: null,
+    paymentPayer: null,
     ...overrides,
   });
 
   const map = new Map([['plaid-account-1', 'db-account-1']]);
+
+  it('carries identity onto added and modified rows without changing description or hash', async () => {
+    const identity = {
+      merchantName: null,
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      paymentPayee: 'JOHN SMITH',
+      paymentPayer: null,
+      personalFinanceCategory: { primary: 'TRANSFER_OUT' },
+    };
+    const bare = await normalizePlaidSyncResult(
+      {
+        added: [plaidTx({ name: 'Zelle payment to JOHN SMITH Conf# 88213' })],
+        modified: [],
+        removed: [],
+      },
+      map,
+    );
+    const rows = await normalizePlaidSyncResult(
+      {
+        added: [
+          plaidTx({
+            ...identity,
+            name: 'Zelle payment to JOHN SMITH Conf# 88213',
+          }),
+        ],
+        modified: [
+          plaidTx({
+            ...identity,
+            transactionId: 'plaid-tx-2',
+            paymentPayee: null,
+            paymentPayer: 'JANE DOE',
+          }),
+        ],
+        removed: [],
+      },
+      map,
+    );
+
+    expect(rows.added[0]).toMatchObject({
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      paymentPayee: 'JOHN SMITH',
+      paymentPayer: null,
+      merchantName: null,
+      categoryPrimary: 'TRANSFER_OUT',
+    });
+    expect(rows.modified[0]).toMatchObject({
+      paymentPayee: null,
+      paymentPayer: 'JANE DOE',
+    });
+    // Identity rides along; the stored description and hash do not move.
+    expect(rows.added[0].description).toBe(bare.added[0].description);
+    expect(rows.added[0].hash).toBe(bare.added[0].hash);
+  });
 
   it('maps Plaid accounts to our account ids and money to minor units', async () => {
     const rows = await normalizePlaidSyncResult(

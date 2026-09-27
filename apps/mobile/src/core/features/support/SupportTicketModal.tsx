@@ -24,6 +24,7 @@ import {
   type CreateTicket,
   type SupportCategory,
 } from '@my-eb-app/shared/schemas/support';
+import FieldLabel from '@/core/components/FieldLabel';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApiRequest } from '@/core/hooks/useApiRequest';
 import { useAppToast } from '@/core/hooks/useAppToast';
@@ -44,6 +45,14 @@ import './SupportTicketModal.scss';
  * name, plus the five facts the client knows (the originating route, the app
  * version, the platform, the locale and the timezone) which R5's disclosure
  * line tells the user about before they send.
+ *
+ * LAYOUT (R016, bug batch L12). The fields are `eb-form` rows with the app's
+ * `FieldLabel` (the pattern of every other form), the textarea is the app's
+ * borderless auto-growing one, and every line of copy is at least 0.875rem
+ * so it follows the Font Size setting. The version and platform are NOT
+ * displayed: the disclosure sentence says they are included, and they are,
+ * in the request body (`clientFacts`), but the user does not need to read a
+ * build number (this supersedes the "shows the values" clause of A2 R5).
  *
  * Save runs through `requestOrThrow` with `showErrorToast: false`, so a
  * refusal reaches `StandardModalLayout`'s handler and is toasted with the
@@ -74,8 +83,8 @@ const SupportTicketModal: React.FC<SupportTicketModalProps> = ({
   /** A prefill that lands after the user has typed must not overwrite them. */
   const nameEdited = useRef(false);
 
-  // The facts R5 promises and R4 sends: read once, so the line the user sees
-  // and the body the server gets cannot disagree.
+  // The facts R5's disclosure promises and R4 sends, read once per mount so
+  // every create from this modal carries the same values.
   const clientFacts = useMemo(
     () => ({
       appVersion: getCurrentVersion(),
@@ -161,65 +170,71 @@ const SupportTicketModal: React.FC<SupportTicketModalProps> = ({
       saveDisabled={!canSave}
       asyncTimeout={15000}
     >
-      <div className="support-ticket-modal__content ion-padding">
-        <IonLabel className="support-ticket-modal__field-label">
-          {SUPPORT_STRINGS.modal.categoryLabel}
-        </IonLabel>
-        <IonList>
+      <div className="support-ticket-modal__content">
+        <IonList className="eb-form support-ticket-modal__form">
           <IonRadioGroup
             value={category}
             onIonChange={(event) =>
               setCategory(event.detail.value as SupportCategory)
             }
           >
+            <IonItem lines="none">
+              <FieldLabel label={SUPPORT_STRINGS.modal.categoryLabel} stacked />
+            </IonItem>
             {SUPPORT_CATEGORIES.map((option) => (
-              <IonItem key={option} lines="full">
+              <IonItem key={option} lines="none">
                 <IonLabel>{SUPPORT_CATEGORY_LABELS[option]}</IonLabel>
                 <IonRadio slot="start" value={option} />
               </IonItem>
             ))}
           </IonRadioGroup>
+
+          <IonItem lines="none">
+            <div className="support-ticket-modal__field">
+              <FieldLabel label={SUPPORT_STRINGS.modal.messageLabel} stacked />
+              <IonTextarea
+                className="no-underline"
+                value={message}
+                onIonInput={(event) => setMessage(event.detail.value ?? '')}
+                aria-label={SUPPORT_STRINGS.modal.messageLabel}
+                placeholder={SUPPORT_STRINGS.modal.messagePlaceholder}
+                maxlength={SUPPORT_MESSAGE_MAX}
+                rows={6}
+                autoGrow
+                counter
+              />
+            </div>
+          </IonItem>
+
+          <IonItem lines="none">
+            <div className="support-ticket-modal__field">
+              <FieldLabel label={SUPPORT_STRINGS.modal.nameLabel} stacked />
+              <IonInput
+                value={providedName}
+                onIonInput={(event) => {
+                  nameEdited.current = true;
+                  setProvidedName(event.detail.value ?? '');
+                }}
+                aria-label={SUPPORT_STRINGS.modal.nameLabel}
+                placeholder={SUPPORT_STRINGS.modal.namePlaceholder}
+                maxlength={SUPPORT_PROVIDED_NAME_MAX}
+              />
+            </div>
+          </IonItem>
+
+          <IonItem lines="none">
+            <SupportAttachmentPicker attachments={attachments} />
+          </IonItem>
         </IonList>
 
-        <IonLabel className="support-ticket-modal__field-label">
-          {SUPPORT_STRINGS.modal.messageLabel}
-        </IonLabel>
-        <IonTextarea
-          value={message}
-          onIonInput={(event) => setMessage(event.detail.value ?? '')}
-          placeholder={SUPPORT_STRINGS.modal.messagePlaceholder}
-          maxlength={SUPPORT_MESSAGE_MAX}
-          rows={6}
-          counter
-        />
-
-        <IonLabel className="support-ticket-modal__field-label">
-          {SUPPORT_STRINGS.modal.nameLabel}
-        </IonLabel>
-        <IonInput
-          value={providedName}
-          onIonInput={(event) => {
-            nameEdited.current = true;
-            setProvidedName(event.detail.value ?? '');
-          }}
-          placeholder={SUPPORT_STRINGS.modal.namePlaceholder}
-          maxlength={SUPPORT_PROVIDED_NAME_MAX}
-        />
-
-        <SupportAttachmentPicker attachments={attachments} />
-
-        <IonNote className="support-ticket-modal__disclosure">
-          {SUPPORT_STRINGS.modal.disclosure}
-        </IonNote>
-        <IonNote className="support-ticket-modal__facts">
-          {SUPPORT_STRINGS.modal.disclosureFacts(
-            clientFacts.appVersion,
-            clientFacts.platform,
-          )}
-        </IonNote>
-        <IonNote className="support-ticket-modal__reply">
-          {SUPPORT_STRINGS.modal.replyExpectation}
-        </IonNote>
+        <div className="support-ticket-modal__notes">
+          <IonNote className="support-ticket-modal__note">
+            {SUPPORT_STRINGS.modal.disclosure}
+          </IonNote>
+          <IonNote className="support-ticket-modal__note">
+            {SUPPORT_STRINGS.modal.replyExpectation}
+          </IonNote>
+        </div>
       </div>
     </StandardModalLayout>
   );

@@ -2,7 +2,10 @@ import { BaseRepository, RepositoryOptions } from './base.repository';
 import { FlowEventChange } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createFlowEventChangeEvent, BulkChangeEvent } from '../types/events';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
 import { createAccountRepository } from './account.repository';
 import type { ChangeWithFlowData } from '../services/history-builder.service';
 
@@ -765,7 +768,7 @@ export class FlowEventChangeRepository extends BaseRepository<FlowEventChange> {
                 change.budgetId,
               );
               throw new VersionConflictError(
-                'Flow event change was modified by another user. Please refresh and try again.',
+                versionConflictMessage('event'),
                 existing.version,
                 currentChange,
               );

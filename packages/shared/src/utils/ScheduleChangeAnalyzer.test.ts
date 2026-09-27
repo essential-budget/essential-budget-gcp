@@ -1,780 +1,367 @@
-import { describe, it, expect } from 'vitest';
+// Pin the zone before any Date work; the zone tests switch it explicitly.
+process.env.TZ = 'UTC';
+
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   analyzeScheduleChange,
   canDeleteScheduleWithoutWarning,
+  classifyScheduleTimingChange,
   getChangesForSchedule,
-  hasSignificantScheduleChange,
-  type ScheduleChangeAnalysis,
+  isPositionAffected,
+  type ScheduleTimingChange,
 } from './ScheduleChangeAnalyzer';
-import type {
-  Schedule,
-  ScheduleBase,
-} from '../schemas/budget-tracker/schedule.schema';
+import type { ScheduleTiming } from './scheduleOccurrences';
 import type { FlowEventChange } from '../schemas/budget-tracker/change.schema';
+import { DateUtils } from './DateUtils';
 
-/**
- * Test helpers for creating consistent test data
- */
-function createSchedule(overrides: Partial<Schedule> = {}): Schedule {
-  return {
-    id: 'schedule-1',
-    amt: 5000, // $50.00 in cents
-    rep: false,
-    on: new Date('2025-01-15T12:00:00Z'),
-    ...overrides,
-  };
+const noon = (ymd: string) => new Date(`${ymd}T12:00:00.000Z`);
+
+function useZone(zone: string) {
+  process.env.TZ = zone;
+  DateUtils.resetDeviceTimezoneCache();
 }
 
-function createScheduleBase(
-  overrides: Partial<ScheduleBase> = {},
-): ScheduleBase {
-  return {
-    amt: 5000,
-    rep: false,
-    on: new Date('2025-01-15T12:00:00Z'),
-    ...overrides,
-  };
-}
+afterEach(() => useZone('UTC'));
 
-function createChange(
-  overrides: Partial<FlowEventChange> = {},
+/** The bug report's schedule: monthly on the 28th from 2026-09-28. */
+const monthly = (over: Partial<ScheduleTiming> = {}) => ({
+  id: 'sch-1',
+  rep: true,
+  weekly: false,
+  evy: 1,
+  dts: [28],
+  beg: noon('2026-09-28'),
+  ...over,
+});
+
+function change(
+  pos: number,
+  txAmounts: number[] = [],
+  schId = 'sch-1',
 ): FlowEventChange {
   return {
-    id: 'change-1',
-    bgt: 'budget-1',
-    itemId: 'item-1',
-    schId: 'schedule-1',
-    pos: 1,
-    upd: new Date().toISOString(),
-    ...overrides,
-  };
-}
-
-function createChangeWithTransactions(
-  overrides: Partial<FlowEventChange> = {},
-  transactionAmounts: number[] = [1000, 2000],
-): FlowEventChange {
-  return {
-    ...createChange(overrides),
-    txs: transactionAmounts.map((amount, i) => ({
-      id: `tx-${i}`,
+    id: `chg-${schId}-${pos}`,
+    budgetId: 'budget-1',
+    itemId: 'flow-1',
+    schId,
+    pos,
+    upd: '2026-09-01T12:00:00.000Z',
+    txs: txAmounts.map((amount, i) => ({
+      id: `tx-${pos}-${i}`,
       amount,
-      date: new Date().toISOString(),
-      desc: `Transaction ${i}`,
+      date: new Date('2026-09-01T12:00:00.000Z'),
+      description: 'Payment',
     })),
   };
 }
 
-describe('ScheduleChangeAnalyzer', () => {
-  describe('analyzeScheduleChange', () => {
-    describe('when no customizations exist', () => {
-      it('should return requiresClearing=false with no affected changes', () => {
-        const oldSchedule = createSchedule();
-        const newSchedule = createScheduleBase({ rep: true, weekly: true }); // Big timing change
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, []);
-
-        expect(result.requiresClearing).toBe(false);
-        expect(result.affectedChanges).toHaveLength(0);
-        expect(result.transactionCount).toBe(0);
-        expect(result.transactionTotal).toBe(0);
-        expect(result.reason).toBe('No customizations exist');
-      });
-
-      it('should ignore changes for other schedules', () => {
-        const oldSchedule = createSchedule({ id: 'schedule-1' });
-        const newSchedule = createScheduleBase({ rep: true, weekly: true });
-        const otherScheduleChange = createChange({ schId: 'schedule-2' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          otherScheduleChange,
-        ]);
-
-        expect(result.requiresClearing).toBe(false);
-        expect(result.affectedChanges).toHaveLength(0);
-        expect(result.reason).toBe('No customizations exist');
-      });
-    });
-
-    describe('amount-only changes', () => {
-      it('should not require clearing when only amount changes', () => {
-        const oldSchedule = createSchedule({ amt: 5000 });
-        const newSchedule = createScheduleBase({ amt: 10000 }); // Only amount different
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(false);
-        expect(result.affectedChanges).toHaveLength(0);
-        expect(result.reason).toBe(
-          'Amount change only - customizations preserved',
-        );
-      });
-
-      it('should not require clearing for zero to positive amount change', () => {
-        const oldSchedule = createSchedule({ amt: 0 });
-        const newSchedule = createScheduleBase({ amt: 5000 });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(false);
-        expect(result.reason).toBe(
-          'Amount change only - customizations preserved',
-        );
-      });
-    });
-
-    describe('end date extension', () => {
-      it('should not require clearing when end date is removed (infinite extension)', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-01-01'),
-          end: new Date('2025-06-30'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-01-01'),
-          end: undefined, // Removed = extended infinitely
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(false);
-        expect(result.reason).toBe(
-          'End date extended - customizations preserved',
-        );
-      });
-
-      it('should not require clearing when end date is moved later', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-01-01'),
-          end: new Date('2025-06-30'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-01-01'),
-          end: new Date('2025-12-31'), // Moved later
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(false);
-        expect(result.reason).toBe(
-          'End date extended - customizations preserved',
-        );
-      });
-    });
-
-    describe('timing changes that require clearing', () => {
-      it('should require clearing when frequency changes (rep toggle)', () => {
-        const oldSchedule = createSchedule({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-        });
-        const change = createChange({ schId: 'schedule-1', amt: 6000 });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-        expect(result.affectedChanges).toHaveLength(1);
-        expect(result.affectedChanges[0].id).toBe('change-1');
-        expect(result.reason).toBe(
-          'Schedule timing changed - customizations will be cleared',
-        );
-      });
-
-      it('should require clearing when weekly/monthly toggle changes', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1],
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: false,
-          dts: [15],
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-        expect(result.affectedChanges).toHaveLength(1);
-      });
-
-      it('should require clearing when days of week change', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1, 3, 5],
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [2, 4],
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-      });
-
-      it('should require clearing when days of month change', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: false,
-          dts: [1, 15],
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: false,
-          dts: [5, 20],
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-      });
-
-      it('should require clearing when start date changes', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-01-01'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-02-01'), // Start date changed
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-      });
-
-      it('should require clearing when end date is moved earlier', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-12-31'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-06-30'), // Moved earlier
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-      });
-
-      it('should require clearing when end date is added where none existed', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: undefined, // No end
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-12-31'), // Added end
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-      });
-
-      it('should require clearing when every-N-weeks frequency changes', () => {
-        const oldSchedule = createSchedule({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          evy: 1,
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          evy: 2,
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-      });
-
-      it('should require clearing when one-time date changes', () => {
-        const oldSchedule = createSchedule({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: false,
-          on: new Date('2025-01-20'),
-        });
-        const change = createChange({ schId: 'schedule-1' });
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, [
-          change,
-        ]);
-
-        expect(result.requiresClearing).toBe(true);
-      });
-    });
-
-    describe('transaction counting', () => {
-      it('should count transactions across affected changes', () => {
-        const oldSchedule = createSchedule({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-        });
-        const changes = [
-          createChangeWithTransactions(
-            { id: 'c1', schId: 'schedule-1' },
-            [1000, 2000],
-          ),
-          createChangeWithTransactions({ id: 'c2', schId: 'schedule-1' }, [
-            3000,
-          ]),
-        ];
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, changes);
-
-        expect(result.requiresClearing).toBe(true);
-        expect(result.affectedChanges).toHaveLength(2);
-        expect(result.transactionCount).toBe(3); // 2 + 1
-        expect(result.transactionTotal).toBe(6000); // 1000 + 2000 + 3000
-      });
-
-      it('should sum absolute values of negative transactions', () => {
-        const oldSchedule = createSchedule({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-        });
-        const changes = [
-          createChangeWithTransactions(
-            { schId: 'schedule-1' },
-            [-1000, 2000, -3000],
-          ),
-        ];
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, changes);
-
-        expect(result.transactionTotal).toBe(6000); // |-1000| + |2000| + |-3000|
-      });
-
-      it('should handle changes without transactions', () => {
-        const oldSchedule = createSchedule({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-        });
-        const changes = [
-          createChange({ schId: 'schedule-1', amt: 6000 }), // No txs
-        ];
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, changes);
-
-        expect(result.transactionCount).toBe(0);
-        expect(result.transactionTotal).toBe(0);
-      });
-    });
-
-    describe('multiple schedules', () => {
-      it('should only analyze changes for the specified schedule', () => {
-        const oldSchedule = createSchedule({ id: 'schedule-1' });
-        const newSchedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-        });
-        const changes = [
-          createChange({ id: 'c1', schId: 'schedule-1' }),
-          createChange({ id: 'c2', schId: 'schedule-2' }),
-          createChange({ id: 'c3', schId: 'schedule-1' }),
-        ];
-
-        const result = analyzeScheduleChange(oldSchedule, newSchedule, changes);
-
-        expect(result.affectedChanges).toHaveLength(2);
-        expect(result.affectedChanges.map((c) => c.id)).toEqual(['c1', 'c3']);
-      });
+describe('classifyScheduleTimingChange', () => {
+  it('classifies the bug report (end 2027-05-28 added) as truncate at position 9', () => {
+    expect(
+      classifyScheduleTimingChange(
+        monthly(),
+        monthly({ end: noon('2027-05-28') }),
+      ),
+    ).toEqual({
+      kind: 'truncate',
+      lastKeptPosition: 9,
+      cutoff: DateUtils.toDateAtNoon(noon('2027-05-28')),
     });
   });
 
-  describe('hasSignificantScheduleChange', () => {
-    describe('non-significant changes', () => {
-      it('should return false for amount-only changes', () => {
-        const old = createScheduleBase({ amt: 5000 });
-        const updated = createScheduleBase({ amt: 10000 });
+  it('treats moving an end earlier as truncate', () => {
+    const result = classifyScheduleTimingChange(
+      monthly({ end: noon('2027-05-28') }),
+      monthly({ end: noon('2027-01-28') }),
+    );
+    expect(result).toMatchObject({ kind: 'truncate', lastKeptPosition: 5 });
+  });
 
-        expect(hasSignificantScheduleChange(old, updated)).toBe(false);
-      });
-
-      it('should return false for end date extension (removed)', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-12-31'),
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: undefined,
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(false);
-      });
-
-      it('should return false for end date extension (moved later)', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-06-30'),
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-12-31'),
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(false);
-      });
-
-      it('should return false when nothing changes', () => {
-        const schedule = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1, 3, 5],
-          beg: new Date('2025-01-01'),
-        });
-
-        expect(hasSignificantScheduleChange(schedule, schedule)).toBe(false);
-      });
-    });
-
-    describe('significant changes', () => {
-      it('should return true when rep toggles from false to true', () => {
-        const old = createScheduleBase({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when rep toggles from true to false', () => {
-        const old = createScheduleBase({ rep: true, weekly: true, dys: [1] });
-        const updated = createScheduleBase({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when weekly toggles', () => {
-        const old = createScheduleBase({ rep: true, weekly: true, dys: [1] });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: false,
-          dts: [15],
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when frequency (evy) changes', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          evy: 1,
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          evy: 2,
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when days of week change', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1, 3, 5],
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [2, 4],
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when days of month change', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: false,
-          dts: [1, 15],
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: false,
-          dts: [5, 20],
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when start date changes', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-01-01'),
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          beg: new Date('2025-02-01'),
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when end date is added', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: undefined,
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-12-31'),
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when end date is moved earlier', () => {
-        const old = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-12-31'),
-        });
-        const updated = createScheduleBase({
-          rep: true,
-          weekly: true,
-          dys: [1],
-          end: new Date('2025-06-30'),
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-
-      it('should return true when one-time date changes', () => {
-        const old = createScheduleBase({
-          rep: false,
-          on: new Date('2025-01-15'),
-        });
-        const updated = createScheduleBase({
-          rep: false,
-          on: new Date('2025-01-20'),
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(true);
-      });
-    });
-
-    describe('date comparison edge cases', () => {
-      it('should compare dates by date portion only (ignore time)', () => {
-        const old = createScheduleBase({
-          rep: false,
-          on: new Date('2025-01-15T08:00:00Z'),
-        });
-        const updated = createScheduleBase({
-          rep: false,
-          on: new Date('2025-01-15T20:00:00Z'),
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(false);
-      });
-
-      it('should handle string dates', () => {
-        const old = createScheduleBase({
-          rep: false,
-          on: '2025-01-15T12:00:00Z' as unknown as Date,
-        });
-        const updated = createScheduleBase({
-          rep: false,
-          on: '2025-01-15T12:00:00Z' as unknown as Date,
-        });
-
-        expect(hasSignificantScheduleChange(old, updated)).toBe(false);
-      });
+  it.each<[string, Partial<ScheduleTiming>]>([
+    ['amount only (identical timing)', {}],
+    ['start position only', { startPos: 4 }],
+  ])('is unchanged for %s', (_label, over) => {
+    expect(classifyScheduleTimingChange(monthly(), monthly(over))).toEqual({
+      kind: 'unchanged',
     });
   });
 
-  describe('canDeleteScheduleWithoutWarning', () => {
-    it('should return true when no changes exist for the schedule', () => {
-      const changes: FlowEventChange[] = [];
-
-      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(true);
-    });
-
-    it('should return true when changes exist only for other schedules', () => {
-      const changes = [
-        createChange({ schId: 'schedule-2' }),
-        createChange({ schId: 'schedule-3' }),
-      ];
-
-      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(true);
-    });
-
-    it('should return false when changes exist for the schedule', () => {
-      const changes = [createChange({ schId: 'schedule-1' })];
-
-      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(
-        false,
-      );
-    });
-
-    it('should return false when at least one change exists for the schedule', () => {
-      const changes = [
-        createChange({ id: 'c1', schId: 'schedule-2' }),
-        createChange({ id: 'c2', schId: 'schedule-1' }), // One match
-        createChange({ id: 'c3', schId: 'schedule-3' }),
-      ];
-
-      expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(
-        false,
-      );
+  it('is unchanged when the end is pushed later or removed', () => {
+    const ended = monthly({ end: noon('2027-01-28') });
+    expect(
+      classifyScheduleTimingChange(ended, monthly({ end: noon('2027-06-28') })),
+    ).toEqual({ kind: 'unchanged' });
+    expect(classifyScheduleTimingChange(ended, monthly())).toEqual({
+      kind: 'unchanged',
     });
   });
 
-  describe('getChangesForSchedule', () => {
-    it('should return empty array when no changes match', () => {
-      const changes = [
-        createChange({ schId: 'schedule-2' }),
-        createChange({ schId: 'schedule-3' }),
-      ];
+  it('compares dates by calendar day, not time of day', () => {
+    expect(
+      classifyScheduleTimingChange(
+        monthly({ end: new Date('2027-05-28T00:00:00.000Z') }),
+        monthly({ end: new Date('2027-05-28T19:00:00.000Z') }),
+      ),
+    ).toEqual({ kind: 'unchanged' });
+  });
 
-      const result = getChangesForSchedule('schedule-1', changes);
+  it.each<[string, Partial<ScheduleTiming>]>([
+    ['days of month', { dts: [1, 28] }],
+    ['interval', { evy: 2 }],
+    ['start date', { beg: noon('2026-10-28') }],
+    ['weekly toggle', { weekly: true, dys: [2], dts: undefined }],
+    ['repeat toggle', { rep: false, on: noon('2026-10-01') }],
+    ['end plus interval', { end: noon('2027-05-28'), evy: 2 }],
+    ['end plus start position', { end: noon('2027-05-28'), startPos: 3 }],
+  ])('resets on a %s change', (_label, over) => {
+    expect(classifyScheduleTimingChange(monthly(), monthly(over))).toEqual({
+      kind: 'reset',
+    });
+  });
 
-      expect(result).toEqual([]);
+  it('resets when a weekly schedule changes weekdays', () => {
+    const weekly = monthly({ weekly: true, dys: [2], dts: undefined });
+    expect(
+      classifyScheduleTimingChange(weekly, { ...weekly, dys: [3] }),
+    ).toEqual({ kind: 'reset' });
+  });
+
+  describe('one-time schedules', () => {
+    const once = (over: Partial<ScheduleTiming> = {}) => ({
+      rep: false,
+      on: noon('2026-10-01'),
+      end: noon('2026-10-31'),
+      ...over,
     });
 
-    it('should return only changes for the specified schedule', () => {
-      const changes = [
-        createChange({ id: 'c1', schId: 'schedule-1' }),
-        createChange({ id: 'c2', schId: 'schedule-2' }),
-        createChange({ id: 'c3', schId: 'schedule-1' }),
-      ];
-
-      const result = getChangesForSchedule('schedule-1', changes);
-
-      expect(result).toHaveLength(2);
-      expect(result.map((c) => c.id)).toEqual(['c1', 'c3']);
+    it('resets when the date moves', () => {
+      expect(
+        classifyScheduleTimingChange(once(), once({ on: noon('2026-10-02') })),
+      ).toEqual({ kind: 'reset' });
     });
 
-    it('should return all changes when all match', () => {
-      const changes = [
-        createChange({ id: 'c1', schId: 'schedule-1' }),
-        createChange({ id: 'c2', schId: 'schedule-1' }),
-      ];
-
-      const result = getChangesForSchedule('schedule-1', changes);
-
-      expect(result).toHaveLength(2);
+    it('keeps the current reset when a range end moves earlier', () => {
+      expect(
+        classifyScheduleTimingChange(once(), once({ end: noon('2026-10-15') })),
+      ).toEqual({ kind: 'reset' });
     });
+
+    it('is unchanged when a range end moves later', () => {
+      expect(
+        classifyScheduleTimingChange(once(), once({ end: noon('2026-11-15') })),
+      ).toEqual({ kind: 'unchanged' });
+    });
+  });
+
+  it('truncates on a last-day (32) schedule at the month end', () => {
+    const lastDay = monthly({ dts: [32], beg: noon('2027-01-31') });
+    expect(
+      classifyScheduleTimingChange(lastDay, {
+        ...lastDay,
+        end: noon('2027-04-30'),
+      }),
+    ).toMatchObject({ kind: 'truncate', lastKeptPosition: 4 });
+  });
+
+  it('keeps a weekly occurrence that falls on the new end date', () => {
+    // Mondays from 2026-09-28: 9/28 (1), 10/5 (2), 10/12 (3).
+    const weekly = monthly({ weekly: true, dys: [2], dts: undefined });
+    expect(
+      classifyScheduleTimingChange(weekly, {
+        ...weekly,
+        end: noon('2026-10-12'),
+      }),
+    ).toMatchObject({ kind: 'truncate', lastKeptPosition: 3 });
+  });
+
+  it.each(['America/Los_Angeles', 'Asia/Tokyo'])(
+    'gives the same lastKeptPosition in %s as in UTC',
+    (zone) => {
+      const edited = monthly({ end: noon('2027-05-28') });
+      const inUtc = classifyScheduleTimingChange(monthly(), edited);
+      useZone(zone);
+      expect(noon('2026-09-28').getHours()).not.toBe(12);
+      const inZone = classifyScheduleTimingChange(monthly(), edited);
+      expect(inZone).toMatchObject({ kind: 'truncate', lastKeptPosition: 9 });
+      expect(inUtc).toMatchObject({ kind: 'truncate', lastKeptPosition: 9 });
+    },
+  );
+});
+
+describe('isPositionAffected', () => {
+  const truncate: ScheduleTimingChange = {
+    kind: 'truncate',
+    lastKeptPosition: 9,
+    cutoff: noon('2027-05-28'),
+  };
+
+  it('clears only positions after the last kept one on truncate', () => {
+    expect(isPositionAffected(truncate, 9)).toBe(false);
+    expect(isPositionAffected(truncate, 10)).toBe(true);
+  });
+
+  it('clears everything on reset and nothing when unchanged', () => {
+    expect(isPositionAffected({ kind: 'reset' }, 1)).toBe(true);
+    expect(isPositionAffected({ kind: 'unchanged' }, 99)).toBe(false);
+  });
+});
+
+describe('analyzeScheduleChange', () => {
+  it('the bug report: resolved position 1 survives, nothing is cleared', () => {
+    const impact = analyzeScheduleChange(
+      monthly(),
+      monthly({ end: noon('2027-05-28') }),
+      { changes: [], res: [1], del: [] },
+    );
+    expect(impact.timing.kind).toBe('truncate');
+    expect(impact.requiresClearing).toBe(false);
+    expect(impact.keptRes).toEqual([1]);
+    expect(impact.affectedRes).toEqual([]);
+    expect(impact.reason).toBe('No customizations affected');
+  });
+
+  it('scopes a truncate to positions after the cutoff, with counts and cents', () => {
+    const impact = analyzeScheduleChange(
+      monthly(),
+      monthly({ end: noon('2027-05-28') }),
+      {
+        changes: [
+          change(1),
+          change(9, [-2500]),
+          change(10, [-1000, 500]),
+          change(11, [-300]),
+        ],
+        res: [1, 10],
+        del: [11],
+      },
+    );
+    expect(impact.affectedChanges.map((c) => c.pos)).toEqual([10, 11]);
+    expect(impact.affectedRes).toEqual([10]);
+    expect(impact.affectedDel).toEqual([11]);
+    expect(impact.keptRes).toEqual([1]);
+    expect(impact.keptDel).toEqual([]);
+    expect(impact.transactionCount).toBe(3);
+    expect(impact.transactionTotal).toBe(1800);
+    expect(impact.requiresClearing).toBe(true);
+    expect(impact.reason).toMatch(/End date excludes later events/);
+  });
+
+  it('shortening keeps earlier positions and clears later ones', () => {
+    const impact = analyzeScheduleChange(
+      monthly({ end: noon('2027-05-28') }),
+      monthly({ end: noon('2026-12-28') }),
+      { changes: [change(4), change(5)], res: [1, 2, 3, 4, 5], del: [6] },
+    );
+    expect(impact.timing).toMatchObject({ lastKeptPosition: 4 });
+    expect(impact.affectedChanges.map((c) => c.pos)).toEqual([5]);
+    expect(impact.keptRes).toEqual([1, 2, 3, 4]);
+    expect(impact.affectedRes).toEqual([5]);
+    expect(impact.affectedDel).toEqual([6]);
+  });
+
+  it('a reset clears every record on the schedule', () => {
+    const impact = analyzeScheduleChange(monthly(), monthly({ dts: [1] }), {
+      changes: [change(1, [-100]), change(9)],
+      res: [1],
+      del: [2],
+    });
+    expect(impact.affectedChanges).toHaveLength(2);
+    expect(impact.affectedRes).toEqual([1]);
+    expect(impact.affectedDel).toEqual([2]);
+    expect(impact.keptRes).toEqual([]);
+    expect(impact.keptDel).toEqual([]);
+    expect(impact.reason).toMatch(/Schedule timing changed/);
+  });
+
+  it('an unchanged edit keeps every record', () => {
+    const impact = analyzeScheduleChange(monthly(), monthly(), {
+      changes: [change(1)],
+      res: [1],
+      del: [2],
+    });
+    expect(impact.requiresClearing).toBe(false);
+    expect(impact.keptRes).toEqual([1]);
+    expect(impact.keptDel).toEqual([2]);
+    expect(impact.reason).toBe('Timing unchanged - customizations preserved');
+  });
+
+  it("ignores another schedule's changes", () => {
+    const impact = analyzeScheduleChange(monthly(), monthly({ evy: 2 }), {
+      changes: [change(1), change(1, [], 'sch-2')],
+    });
+    expect(impact.affectedChanges.map((c) => c.schId)).toEqual(['sch-1']);
+  });
+
+  it('uses every change given when the old schedule has no id', () => {
+    const { id: _id, ...unsaved } = monthly();
+    const impact = analyzeScheduleChange(unsaved, monthly({ evy: 2 }), {
+      changes: [change(1, [], 'other')],
+    });
+    expect(impact.affectedChanges).toHaveLength(1);
+    expect(impact.keptRes).toEqual([]);
+  });
+});
+
+describe('canDeleteScheduleWithoutWarning', () => {
+  it('should return true when no changes exist for the schedule', () => {
+    const changes: FlowEventChange[] = [];
+
+    expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(true);
+  });
+
+  it('should return true when changes exist only for other schedules', () => {
+    const changes = [change(1, [], 'schedule-2'), change(1, [], 'schedule-3')];
+
+    expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(true);
+  });
+
+  it('should return false when changes exist for the schedule', () => {
+    const changes = [change(1, [], 'schedule-1')];
+
+    expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(false);
+  });
+
+  it('should return false when at least one change exists for the schedule', () => {
+    const changes = [
+      { ...change(1, [], 'schedule-2'), id: 'c1' },
+      { ...change(1, [], 'schedule-1'), id: 'c2' }, // One match
+      { ...change(1, [], 'schedule-3'), id: 'c3' },
+    ];
+
+    expect(canDeleteScheduleWithoutWarning('schedule-1', changes)).toBe(false);
+  });
+});
+
+describe('getChangesForSchedule', () => {
+  it('should return empty array when no changes match', () => {
+    const changes = [change(1, [], 'schedule-2'), change(1, [], 'schedule-3')];
+
+    const result = getChangesForSchedule('schedule-1', changes);
+
+    expect(result).toEqual([]);
+  });
+
+  it('should return only changes for the specified schedule', () => {
+    const changes = [
+      { ...change(1, [], 'schedule-1'), id: 'c1' },
+      { ...change(1, [], 'schedule-2'), id: 'c2' },
+      { ...change(1, [], 'schedule-1'), id: 'c3' },
+    ];
+
+    const result = getChangesForSchedule('schedule-1', changes);
+
+    expect(result).toHaveLength(2);
+    expect(result.map((c) => c.id)).toEqual(['c1', 'c3']);
+  });
+
+  it('should return all changes when all match', () => {
+    const changes = [
+      { ...change(1, [], 'schedule-1'), id: 'c1' },
+      { ...change(1, [], 'schedule-1'), id: 'c2' },
+    ];
+
+    const result = getChangesForSchedule('schedule-1', changes);
+
+    expect(result).toHaveLength(2);
   });
 });

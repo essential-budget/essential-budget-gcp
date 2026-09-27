@@ -58,7 +58,13 @@ import {
 import { resolveRangedPeriod } from './receiptRangedPeriod';
 import { useReceiptReport } from './useReceiptReport';
 import { useThemeSeriesColors } from './useThemeSeriesColors';
-import { BasisNote, ReportNote, starPath } from './ReportPrimitives';
+import {
+  BasisNote,
+  purchaseCountLabel,
+  receiptCountLabel,
+  ReportNote,
+  starPath,
+} from './ReportPrimitives';
 import { formatRate, formatPct, formatDayKey } from './reportFormat';
 import './receipt-reports.scss';
 
@@ -750,6 +756,19 @@ const PricesReport: React.FC<PricesReportProps> = ({
                 ))}
               </ul>
             )}
+            {/* The product basis (D-123): what THIS product's numbers rest
+                on. All-time like the panel stats (the toolbar zoom never
+                changes it), narrowed by the variant like the series, and
+                separate from the list footer below, which covers every
+                receipt. Hidden when a backend without the field answers
+                (the app and the API deploy separately). */}
+            {detail?.window && (
+              <BasisNote
+                window={detail.window}
+                lead={`Based on ${purchaseCountLabel(detail.points.length)} on ${receiptCountLabel(detail.window.receipts)}`}
+                testId="prices-product-basis"
+              />
+            )}
             {detail?.community && (
               <p className="rr-basis" data-testid="prices-community-note">
                 The shaded band is the typical range in your area (anonymous,
@@ -824,7 +843,12 @@ const PricesReport: React.FC<PricesReportProps> = ({
                   : `Showing your top ${data.products.length} of ${data.totalProducts} products by spending. Search to see the rest.`}
               </p>
             )}
-            {data && <BasisNote window={data.window} />}
+            {data && (
+              <BasisNote
+                window={data.window}
+                lead={`Your product list covers ${receiptCountLabel(data.window.receipts)}`}
+              />
+            )}
           </div>
         }
       />

@@ -22,7 +22,11 @@ import {
   UpdateFlowSchema,
   ScheduleBaseSchema,
 } from '@my-eb-app/shared/schemas';
-import type { Flow, FlowEvent } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  Account,
+  Flow,
+  FlowEvent,
+} from '@my-eb-app/shared/types/budget-tracker';
 import type { ApiCallOptions } from '@/core/hooks/useApiRequest';
 
 /**
@@ -67,6 +71,17 @@ export function toResolveEventPayload(flowEvent: FlowEvent) {
         }
       : undefined,
   };
+}
+
+/**
+ * POST .../resolve-event response. `accounts` is the event's account (and a
+ * transfer's destination) re-read after the resolve committed, carrying the
+ * version the resolve produced.
+ */
+interface ResolveEventResponse {
+  success: boolean;
+  historyId: string;
+  accounts?: Account[];
 }
 
 export class FlowApiService {
@@ -356,6 +371,9 @@ export class FlowApiService {
     const currentAccounts = this.stateManager.currentAccounts ?? [];
     const currentSelectedFlow = this.stateManager.currentSelectedFlow;
     const currentSelectedAccount = this.stateManager.currentSelectedAccount;
+    // The account rows this resolve wrote optimistically, so a rollback can
+    // put back exactly those (and only while they still hold these values).
+    let optimisticAccounts: Account[] = [];
 
     const accountId = flowEvent.change?.act || flowEvent.item.act;
     const categoryType = flowEvent.change?.cat
@@ -366,7 +384,7 @@ export class FlowApiService {
           (c) => c.id === flowEvent.item.cat,
         )?.typ;
 
-    return await this.mutationPipeline.executeMutation(
+    const result = await this.mutationPipeline.executeMutation(
       'flow',
       `budget:${this.stateManager.budgetId}:flow:${flowEvent.item.id}`,
       {
@@ -430,6 +448,9 @@ export class FlowApiService {
                 return a;
               });
               this.stateManager.setAccounts(updatedAccounts);
+              optimisticAccounts = updatedAccounts.filter(
+                (a, i) => a !== currentAccounts[i],
+              );
 
               if (currentSelectedAccount) {
                 const updatedSelected = updatedAccounts.find(
@@ -451,16 +472,12 @@ export class FlowApiService {
             actualAmount !== undefined
               ? { flowEvent: { ...slimEvent, actualAmount }, status } // wire key
               : { flowEvent: slimEvent, status }; // wire key
-          const result = await this.apiClient.request<{
-            success: boolean;
-            historyId: string;
-          }>(
+          return this.apiClient.request<ResolveEventResponse>(
             'POST',
             `/api/budgets/${this.stateManager.budgetId}/flows/${flowEvent.item.id}/resolve-event`,
             payload,
             { correlationId: opts?.correlationId },
           );
-          return result;
         },
 
         rollback: () => {
@@ -473,16 +490,25 @@ export class FlowApiService {
           if (currentSelectedFlow?.id === flowEvent.item.id) {
             this.stateManager.setSelectedFlow(currentSelectedFlow);
           }
-
-          if (accountId && status === 'R') {
-            this.stateManager.setAccounts(currentAccounts);
-            if (currentSelectedAccount?.id === accountId) {
-              this.stateManager.setSelectedAccount(currentSelectedAccount);
-            }
-          }
+          // Version-gated: never reverts an account a newer SSE event or
+          // response already replaced, nor any account this resolve did not
+          // touch (the old whole-array restore did both).
+          this.stateManager.rollbackOptimisticAccounts(
+            optimisticAccounts,
+            currentAccounts,
+          );
         },
       },
     );
+
+    // Resolving bumps the account's version server-side. Adopting the
+    // re-read accounts from the response (only when newer) means an account
+    // edit right after a resolve sends the current version even if the SSE
+    // event carrying it is late (R005).
+    if (result?.accounts?.length) {
+      this.stateManager.upsertAccountsIfNewer(result.accounts);
+    }
+    return result;
   }
 
   /**

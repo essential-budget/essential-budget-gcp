@@ -110,3 +110,6 @@ export * from './plaid-limits';
 
 // Canonical category/subcategory tree (E3): seed chart + AI example
 export * from './canonical-categories';
+
+// What deleting a budget removes and keeps (R002): the dialog's only source
+export * from './budget-deletion';

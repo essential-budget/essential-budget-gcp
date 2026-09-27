@@ -23,7 +23,7 @@ import {
   normalizeChangeDates,
   normalizeHistoryDates,
 } from './dateNormalizers';
-import { reconcileById } from './entityReconcile';
+import { deepEqual, reconcileById } from './entityReconcile';
 
 /**
  * Supported entity types for optimistic updates.
@@ -290,6 +290,74 @@ export class EntityStateStore {
 
   setSelectedAccount(account: Account | null): void {
     this.selectedAccountSubject.next(account);
+  }
+
+  /**
+   * Single-entity upsert of authoritative account data: an HTTP response body
+   * or a 409's `currentData`. A stored account is replaced only when the
+   * incoming `ver` is STRICTLY newer, so a late response can never regress a
+   * newer version an SSE event already applied, and a response without a
+   * version (nothing to prove it is newer) is ignored. Unknown ids are never
+   * added: a response reports on accounts this list already holds.
+   */
+  upsertAccountsIfNewer(incoming: readonly Account[]): void {
+    const current = this.currentAccounts;
+    if (!current || incoming.length === 0) return;
+
+    const byId = new Map(incoming.map((a) => [a.id, a]));
+    const isNewer = (next: Account | undefined, local: Account) =>
+      next?.ver !== undefined &&
+      (local.ver === undefined || next.ver > local.ver);
+
+    let changed = false;
+    const updated = current.map((local) => {
+      const next = byId.get(local.id);
+      if (!next || !isNewer(next, local)) return local;
+      changed = true;
+      return next;
+    });
+    if (!changed) return;
+    this.setAccounts(updated);
+
+    const selected = this.currentSelectedAccount;
+    if (selected && isNewer(byId.get(selected.id), selected)) {
+      this.setSelectedAccount(byId.get(selected.id)!);
+    }
+  }
+
+  /**
+   * Undo optimistic account edits after a failed request. Each original goes
+   * back ONLY where the stored entry still holds this mutation's optimistic
+   * content; anything else there (an SSE event, an HTTP response, another
+   * mutation) is newer than the snapshot, and restoring the snapshot would
+   * revert it. Accounts the mutation did not touch are never rewritten, which
+   * a whole-array snapshot restore used to do.
+   */
+  rollbackOptimisticAccounts(
+    optimistic: readonly Account[],
+    originals: readonly Account[],
+  ): void {
+    const current = this.currentAccounts;
+    if (!current) return;
+
+    const restore = new Map<string, Account>();
+    for (const written of optimistic) {
+      const original = originals.find((a) => a.id === written.id);
+      const stored = current.find((a) => a.id === written.id);
+      if (original && stored && deepEqual(stored, written)) {
+        restore.set(written.id, original);
+      }
+    }
+    if (restore.size === 0) return;
+
+    this.setAccounts(current.map((a) => restore.get(a.id) ?? a));
+    const selected = this.currentSelectedAccount;
+    if (selected && restore.has(selected.id)) {
+      const written = optimistic.find((a) => a.id === selected.id);
+      if (deepEqual(selected, written)) {
+        this.setSelectedAccount(restore.get(selected.id)!);
+      }
+    }
   }
 
   setCategories(categories: Category[] | null): void {

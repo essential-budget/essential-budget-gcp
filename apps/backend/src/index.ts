@@ -81,7 +81,11 @@ import {
 
 import { securityMiddleware } from './middleware/security';
 import { correlationIdMiddleware } from './middleware/correlationId';
-import { getCorsHeaders, parseAllowedOrigins } from './middleware/cors';
+import {
+  createCorsMiddleware,
+  getCorsHeaders,
+  parseAllowedOrigins,
+} from './middleware/cors';
 import { createErrorHandler } from './middleware/error-handler';
 import {
   processTelemetryMiddleware,
@@ -109,36 +113,10 @@ const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
 // Global middleware (Hono convention: apply in order)
 
 // Manual CORS middleware (Hono's cors() middleware seems to have issues with Bun)
-// MUST BE FIRST to handle preflight requests immediately
-app.use('*', async (c, next) => {
-  const corsHeaders = getCorsHeaders(c.req.header('origin'), allowedOrigins, {
-    includeMaxAge: true,
-  });
-
-  // Handle preflight requests immediately. Cache the preflight result so a
-  // repeated cross-origin request skips the extra OPTIONS round-trip (browsers
-  // cap this: Chrome ~2h, Firefox ~24h). The allowed methods/headers are static.
-  if (c.req.method === 'OPTIONS') {
-    if (corsHeaders) {
-      for (const [name, value] of Object.entries(corsHeaders)) {
-        c.header(name, value);
-      }
-    }
-
-    return c.body(null, 204);
-  }
-
-  await next();
-
-  // Apply CORS after the route has produced its response. Custom responses such
-  // as the SSE stream replace earlier context headers, while after-route headers
-  // are merged into the actual response like the security middleware.
-  if (corsHeaders) {
-    for (const [name, value] of Object.entries(corsHeaders)) {
-      c.header(name, value);
-    }
-  }
-});
+// MUST BE FIRST to handle preflight requests immediately, before auth or any
+// other middleware (see createCorsMiddleware; pinned by
+// src/middleware/__tests__/cors-preflight.test.ts).
+app.use('*', createCorsMiddleware(allowedOrigins));
 
 app.use('*', processTelemetryMiddleware); // In-flight request tracking for diagnostics
 app.use('*', correlationIdMiddleware); // Add correlation ID

@@ -116,7 +116,7 @@ const ChartsPage: React.FC = () => {
   const { budgetId, chartName } = useParams<RouteParams>();
   const { setConfig } = useAppHeaderConfig();
   const { navigate, replace } = useNavigation();
-  const { request } = useApiRequest();
+  const { request, requestOrThrow } = useApiRequest();
   const [resolveConfirmEvent, setResolveConfirmEvent] =
     useState<FlowEvent | null>(null);
   const { canUsePlaid: isPlaidAvailable } = usePlaidAccess();
@@ -918,20 +918,24 @@ const ChartsPage: React.FC = () => {
   ]);
 
   // Modal save handlers
+  // Throws so the modal stays open on failure (same shape as the Planner and
+  // AccountsToolbar): a version conflict reaches the modal's conflict dialog
+  // with the user's edits kept instead of closing and toasting.
   const handleSaveAccount = useCallback(
     async (account: Account) => {
       setIsSavingAccount(true);
-      await request(
+      await requestOrThrow(
         (opts) => budgetTrackerService.saveAccount(account, false, opts),
         {
           context: 'save account',
+          showErrorToast: false,
           awaitSSEConfirmation: true,
-          onSuccess: () => setEditingAccount(null),
           onSettled: () => setIsSavingAccount(false),
         },
       );
+      setEditingAccount(null);
     },
-    [budgetTrackerService, request],
+    [budgetTrackerService, requestOrThrow],
   );
 
   const handleSaveCategory = useCallback(
@@ -1553,10 +1557,12 @@ const ChartsPage: React.FC = () => {
         onAddTransaction={() => {
           const event = resolveConfirmEvent;
           // Close the resolve-confirm modal first, then open the event in
-          // the shared edit modal via the controller.
+          // the shared edit modal via the controller, with the transaction
+          // form expanded and prefilled. Nothing is saved or resolved until
+          // the user saves.
           setResolveConfirmEvent(null);
           if (event) {
-            editFlowEvent(event);
+            editFlowEvent(event, { intent: 'addTransaction' });
           }
         }}
         onResolveAnyway={async () => {

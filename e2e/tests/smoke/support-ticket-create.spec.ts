@@ -13,6 +13,9 @@
  * spec asserts the create's 201 itself rather than trusting the optimistic
  * UI, for the same reason `mutation-smoke.spec.ts` does.
  *
+ * R016 adds two checks: the form shows no app version while the create
+ * still carries it, and a row opens through its chevron.
+ *
  * Runs in `e2e/tests/smoke/`, so `bun run test:e2e:smoke` and the pre-push
  * critical suite both carry it.
  */
@@ -77,6 +80,12 @@ test.describe('Support ticket create smoke', () => {
       timeout: 20000,
     });
 
+    // --- The form shows no app version (R016), yet sends it ---
+    // The disclosure sentence says the version is included; the value itself
+    // is not displayed any more ("App v1.9.x, web" was removed).
+    await expect(modal).toContainText("We'll include your app version");
+    expect(await modal.innerText()).not.toMatch(/App v\d/);
+
     // --- CREATE (POST /api/support/tickets) ---
     // Registered before the click, so the helper's own click is what it sees.
     const createResponse = authedPage.waitForResponse(
@@ -86,7 +95,14 @@ test.describe('Support ticket create smoke', () => {
       { timeout: 20000 },
     );
     await clickSaveAndWaitForResponse(authedPage, modal, 'support');
-    expect((await createResponse).status()).toBe(201);
+    const created = await createResponse;
+    expect(created.status()).toBe(201);
+    const sent = created.request().postDataJSON() as {
+      appVersion?: string;
+      platform?: string;
+    };
+    expect(sent.appVersion?.trim()).toBeTruthy();
+    expect(sent.platform?.trim()).toBeTruthy();
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // --- The list reloads and carries the new ticket (R9, S11) ---
@@ -98,7 +114,8 @@ test.describe('Support ticket create smoke', () => {
     await expect(row).toBeVisible({ timeout: 15000 });
 
     // --- The thread shows the message and its screenshot (R10, S7) ---
-    await row.click();
+    // A row opens through its chevron, not the row body (R016).
+    await row.locator('[data-testid="support-ticket-open"]').click();
     const bubble = authedPage.locator('[data-testid="support-message"]');
     await expect(bubble).toHaveCount(1);
     await expect(bubble).toContainText(message);

@@ -17,9 +17,12 @@ DATABASE_USER="${USER}"
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 BACKEND_DIR="$SCRIPT_DIR/../../../apps/backend"
 MIGRATIONS_DIR="$BACKEND_DIR/migrations"
+# Connect over TCP: the local Docker Postgres 18 server has no Unix socket
+# (D-145), and every tool below (pg_isready, psql, createdb) reads PGHOST.
+export PGHOST="${PGHOST:-localhost}"
 
 if ! pg_isready -q 2>/dev/null; then
-    echo "ERROR: PostgreSQL server is not running"
+    echo "ERROR: PostgreSQL is not accepting connections on $PGHOST:${PGPORT:-5432}"
     exit 1
 fi
 

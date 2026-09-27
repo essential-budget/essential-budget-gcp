@@ -471,4 +471,132 @@ describe('TransactionNormalizer', () => {
       expect(normalized[1].amount).toBe(-200);
     });
   });
+
+  /**
+   * Migration 156 (R004): identity fields pass through, and `description` and
+   * `hash` stay byte-identical. The expected strings below were RECORDED from
+   * the normalizer at commit 82d7635a, before any identity field existed, so
+   * this pins against the old behavior rather than comparing the new code
+   * with itself. The hash feeds recorded-transaction dedup: if either value
+   * moves, every already-recorded bank transaction resurfaces as new.
+   */
+  describe('identity pass-through (description and hash frozen)', () => {
+    const base = {
+      transaction_id: 'tx-rec-1',
+      account_id: 'acct-1',
+      date: '2026-08-14',
+      iso_currency_code: 'USD',
+      pending: false,
+    };
+
+    const RECORDED = {
+      zelle: {
+        description: 'Zelle payment to JOHN SMITH Conf# 88213',
+        hash: '9ab1eb87b14ef640',
+      },
+      google: { description: 'Google', hash: '0b405d0752c28180' },
+      starbucks: { description: 'STARBUCKS STORE', hash: '2d4ab30eb177ae87' },
+    };
+
+    const zelleRaw: PlaidRawTransaction = {
+      ...base,
+      name: 'Zelle payment to JOHN SMITH Conf# 88213',
+      merchant_name: null,
+      amount: 250,
+    };
+    const googleRaw: PlaidRawTransaction = {
+      ...base,
+      name: 'GOOGLE *YouTubePremium g.co/helppay#',
+      merchant_name: 'Google',
+      amount: 13.99,
+    };
+
+    it('matches the recorded strings for fixtures WITHOUT identity fields', async () => {
+      const zelle =
+        await TransactionNormalizer.normalizePlaidTransaction(zelleRaw);
+      const google =
+        await TransactionNormalizer.normalizePlaidTransaction(googleRaw);
+      const starbucks = await TransactionNormalizer.normalizePlaidTransaction({
+        ...base,
+        name: 'STARBUCKS STORE #1234 **',
+        merchant_name: null,
+        amount: -4.5,
+      });
+
+      expect({ description: zelle.description, hash: zelle.hash }).toEqual(
+        RECORDED.zelle,
+      );
+      expect({ description: google.description, hash: google.hash }).toEqual(
+        RECORDED.google,
+      );
+      expect({
+        description: starbucks.description,
+        hash: starbucks.hash,
+      }).toEqual(RECORDED.starbucks);
+      // Absent identity normalizes to the empty identity, never undefined.
+      expect(zelle).toMatchObject({
+        merchantName: null,
+        counterparties: [],
+        paymentPayee: null,
+        paymentPayer: null,
+        categoryPrimary: null,
+      });
+    });
+
+    it('matches the recorded strings for fixtures WITH identity fields, and passes them through', async () => {
+      const zelle = await TransactionNormalizer.normalizePlaidTransaction({
+        ...zelleRaw,
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+        payment_meta: { payee: 'JOHN SMITH', payer: null },
+        personal_finance_category: {
+          primary: 'TRANSFER_OUT',
+          detailed: 'TRANSFER_OUT_ACCOUNT_TRANSFER',
+        },
+      });
+      const google = await TransactionNormalizer.normalizePlaidTransaction({
+        ...googleRaw,
+        counterparties: [{ name: 'Google', type: 'merchant' }],
+        payment_meta: { payee: null, payer: null },
+      });
+
+      expect({ description: zelle.description, hash: zelle.hash }).toEqual(
+        RECORDED.zelle,
+      );
+      expect({ description: google.description, hash: google.hash }).toEqual(
+        RECORDED.google,
+      );
+      expect(zelle).toMatchObject({
+        merchantName: null,
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+        paymentPayee: 'JOHN SMITH',
+        paymentPayer: null,
+        categoryPrimary: 'TRANSFER_OUT',
+      });
+      expect(google).toMatchObject({
+        merchantName: 'Google',
+        counterparties: [{ name: 'Google', type: 'merchant' }],
+        paymentPayee: null,
+        categoryPrimary: null,
+      });
+    });
+
+    it('stores blank names as null and drops nameless counterparties', async () => {
+      const tx = await TransactionNormalizer.normalizePlaidTransaction({
+        ...zelleRaw,
+        merchant_name: '  ',
+        counterparties: [
+          { name: '', type: 'merchant' },
+          { name: 'Venmo', type: 'payment_app' },
+        ],
+        payment_meta: { payee: ' ', payer: 'JANE DOE' },
+      });
+
+      expect(tx.merchantName).toBeNull();
+      expect(tx.counterparties).toEqual([
+        { name: 'Venmo', type: 'payment_app' },
+      ]);
+      expect(tx.paymentPayee).toBeNull();
+      expect(tx.paymentPayer).toBe('JANE DOE');
+    });
+  });
 });

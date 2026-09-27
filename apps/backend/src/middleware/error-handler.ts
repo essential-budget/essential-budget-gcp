@@ -10,7 +10,8 @@ import { getCorsHeaders } from './cors';
  * `await next()` sees it.
  *
  * - A `VersionConflictError` is `409 { error, code, currentVersion,
- *   currentData }` (optimistic locking).
+ *   currentData }` (optimistic locking), plus `modifiedBy` only when the error
+ *   carries one (account conflicts; the shape is `ConflictModifiedBySchema`).
  * - An `HTTPException` WITH an object `cause` is `{ error, ...cause }` at its
  *   status: the API-wide JSON envelope (`{ error, code, message? }`, plus
  *   fields such as a rate limit's `resetDate`). Every middleware refusal
@@ -39,6 +40,8 @@ export function createErrorHandler(
           code: err.code,
           currentVersion: err.currentVersion,
           currentData: err.currentData,
+          // Only when the repository could say who changed it (accounts).
+          ...(err.modifiedBy && { modifiedBy: err.modifiedBy }),
         },
         409,
       );

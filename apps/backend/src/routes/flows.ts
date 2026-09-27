@@ -7,8 +7,10 @@ import {
   createFlowRepository,
   createHistoryRepository,
   createCategoryRepository,
+  createAccountRepository,
 } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 import {
   CreateFlowSchema,
   UpdateFlowSchema,
@@ -19,6 +21,8 @@ import { getRepositoryOptions } from '../utils/repository-helpers';
 import { sql } from '../db/config';
 import { checkResourceLimit } from '../utils/resource-limits';
 import { isVersionConflictError } from '../errors/version-conflict.error';
+import { isCategoryError } from '../errors/category.errors';
+import { isAccountError } from '../errors/account.errors';
 import { stripBankFields } from '../utils/data-transformers';
 
 // Inline schemas for bulk operations
@@ -38,7 +42,7 @@ const UpdateAccountRefsSchema = z.object({
 
 const UpdateCategoryRefsSchema = z.object({
   oldCategoryId: z.uuid(),
-  newCategoryId: z.uuid().optional(),
+  newCategoryId: z.uuid(),
 });
 
 // Helper to convert null to undefined (database returns null, but our types expect undefined)
@@ -110,6 +114,46 @@ const ResolveEventSchema = z.object({
 const DeleteEventSchema = z.object({
   flowEvent: ResolveEventSchema.shape.flowEvent,
 });
+
+/**
+ * Re-read the accounts a resolve can move (the event's account and a
+ * transfer's destination) AFTER the resolve committed, so the response carries
+ * the version the resolve produced. Without it the client keeps the
+ * pre-resolve version until the SSE event lands, and an account edit made in
+ * that window is rejected as stale (R005).
+ *
+ * Each read goes through the RLS-checked accountRepository.findById (accepted
+ * budget_access for this pgUserId), and anything outside this budget is
+ * dropped, so the ids in the client's payload can never widen what is read.
+ */
+async function readResolvedEventAccounts(
+  pgUserId: string,
+  budgetId: string,
+  flowEvent: z.infer<typeof ResolveEventSchema>['flowEvent'],
+  options: ReturnType<typeof getRepositoryOptions>,
+): Promise<Account[]> {
+  const ids = [
+    flowEvent.change?.act || flowEvent.item.act,
+    flowEvent.change?.xfr || flowEvent.item.xfr,
+  ].filter((id, i, all): id is string => !!id && all.indexOf(id) === i);
+  if (ids.length === 0) return [];
+
+  // The resolve has already committed: a failed re-read must not turn it into
+  // a 500 (the client would roll back a resolve that happened). Fall back to
+  // no accounts; the SSE event still delivers them.
+  try {
+    const accountRepository = createAccountRepository(options);
+    const accounts = await Promise.all(
+      ids.map((id) => accountRepository.findById(pgUserId, id)),
+    );
+    return accounts.filter(
+      (account): account is Account => !!account && account.bgt === budgetId,
+    );
+  } catch (error) {
+    console.error('[RESOLVE-EVENT] Account re-read failed:', error);
+    return [];
+  }
+}
 
 const flowsApp = new Hono<{
   Variables: {
@@ -274,6 +318,15 @@ flowsApp.put(
 
       return c.json({ success: true, updatedCount });
     } catch (error) {
+      // A refused destination (the old account itself, another budget's
+      // account, or a missing one) is the caller's error, not a silent
+      // success with nothing moved.
+      if (isAccountError(error)) {
+        return c.json(
+          { error: error.message, code: error.code },
+          error.statusCode,
+        );
+      }
       console.error('Error updating account references:', error);
       return c.json({ error: 'Failed to update account references' }, 500);
     }
@@ -303,6 +356,11 @@ flowsApp.put(
 
       return c.json({ success: true, updatedCount });
     } catch (error) {
+      // A refused destination (another budget, a different type) is the
+      // caller's error, not a silent success with nothing moved.
+      if (isCategoryError(error)) {
+        return c.json(error.toResponseBody(), error.statusCode);
+      }
       console.error('Error updating category references:', error);
       return c.json({ error: 'Failed to update category references' }, 500);
     }
@@ -728,7 +786,13 @@ flowsApp.post(
         '[RESOLVE-EVENT] Resolve operation completed successfully, historyId:',
         historyId,
       );
-      return c.json({ success: true, historyId });
+      const accounts = await readResolvedEventAccounts(
+        pgUserId,
+        budgetId,
+        flowEvent,
+        options,
+      );
+      return c.json({ success: true, historyId, accounts });
     } catch (error) {
       console.error('Error resolving flow event:', error);
       return c.json({ error: 'Failed to resolve flow event' }, 500);

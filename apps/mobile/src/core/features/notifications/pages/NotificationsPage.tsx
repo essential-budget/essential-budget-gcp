@@ -30,6 +30,7 @@ import { useBulkInviteActions } from '../hooks/useBulkInviteActions';
 import { useResponsiveBreakpoint } from '@/core/hooks/useResponsiveBreakpoint';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import NotificationItem from '../components/NotificationItem';
+import NotificationLoadState from '../components/NotificationLoadState';
 import NotificationListItem from '../components/NotificationListItem';
 import NotificationDetail from '../components/NotificationDetail';
 import NotificationSettingsModal from '../components/NotificationSettingsModal';
@@ -171,13 +172,8 @@ const NotificationsPage: React.FC = () => {
             onOpenSettings={() => setIsSettingsOpen(true)}
           />
 
-          {/* Loading state - shown only when notifications haven't loaded yet */}
-          {notifications === null && (
-            <div className="notification-loading">
-              <IonSpinner name="dots" />
-              <p>Loading notifications...</p>
-            </div>
-          )}
+          {/* Before a list loads: the spinner, or the failure with a Retry */}
+          <NotificationLoadState />
 
           {/* Empty state */}
           {notifications !== null && notifications.length === 0 && (

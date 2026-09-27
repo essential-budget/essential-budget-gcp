@@ -6,13 +6,36 @@
  */
 
 /** Base class for account errors that carry an HTTP status code. */
-abstract class AccountError extends Error {
-  abstract readonly statusCode: number;
+export abstract class AccountError extends Error {
+  abstract readonly statusCode: 400 | 403;
   abstract readonly code: string;
 
   constructor(message: string) {
     super(message);
     this.name = this.constructor.name;
+  }
+}
+
+// ============================================================================
+// 400 BAD REQUEST ERRORS
+// ============================================================================
+
+/**
+ * The named replacement is not a valid destination for an account's flows.
+ *
+ * One shape covers every reason (the account itself, missing, another budget,
+ * or a budget the caller cannot edit), so the answer never tells a caller
+ * whether an id exists in a budget they cannot see. The replacement matters
+ * because `flows.account_id` is ON DELETE CASCADE: flows moved onto the
+ * account being deleted would be deleted with it, and an account from another
+ * budget would leave this budget's flows pointing across budgets.
+ */
+export class InvalidReplacementAccountError extends AccountError {
+  readonly statusCode = 400;
+  readonly code = 'INVALID_REPLACEMENT_ACCOUNT';
+
+  constructor() {
+    super('The replacement must be another account in this budget.');
   }
 }
 
@@ -39,8 +62,6 @@ export class OwnerRequiredForLinkedAccountError extends AccountError {
   }
 }
 
-export function isAccountError(
-  error: unknown,
-): error is OwnerRequiredForLinkedAccountError {
-  return error instanceof OwnerRequiredForLinkedAccountError;
+export function isAccountError(error: unknown): error is AccountError {
+  return error instanceof AccountError;
 }

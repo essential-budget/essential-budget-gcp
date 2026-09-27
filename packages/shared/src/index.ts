@@ -82,11 +82,15 @@ export {
 export {
   BudgetAnalysisResponseSchema,
   BudgetAnalysisAIResponseSchema,
+  AnalysisFirstOccurrenceSchema,
+  MAX_FIRST_OCCURRENCES,
+  FIRST_OCCURRENCE_WINDOW_DAYS,
   type BudgetAnalysisResponse,
   type AnalysisNewFlow,
   type AnalysisUpdate,
   type AnalysisRemoval,
   type AnalysisFrequency,
+  type AnalysisFirstOccurrence,
 } from './schemas/budget-analysis.schema';
 
 export {
@@ -148,6 +152,7 @@ export * from './utils/ColorContrastUtils';
 export * from './utils/ColorValidationUtils';
 export * from './utils/palette-color.utils';
 export * from './utils/ScheduleChangeAnalyzer';
+export * from './utils/scheduleOccurrences';
 export * from './utils/ValidationUtils';
 export * from './utils/compareBudgetSummary';
 

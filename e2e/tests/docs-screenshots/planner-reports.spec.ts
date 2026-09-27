@@ -241,34 +241,34 @@ test.describe('Planner and reports documentation screenshots', () => {
     );
   });
 
-  test('captures the Cash Flow Analysis Bar Chart', async ({ authedPage }) => {
+  test('captures the Cash Flow Bar Chart', async ({ authedPage }) => {
     const page = authedPage as Page;
-    await openReport(page, 'cashflow-bars', 'Bar Chart', 'Net Flow');
+    await openReport(page, 'cashflow-bars', 'Cash Flow Bar Chart', 'Net Flow');
     await setPeriodToMonthly(page);
     await page.mouse.move(0, 0);
     await captureDocShot(page, page.locator('body'), 'reports-cash-flow-bars');
   });
 
-  test('captures the Cash Flow Analysis Flow Diagram', async ({
-    authedPage,
-  }) => {
+  test('captures the Cash Flow Diagram', async ({ authedPage }) => {
     const page = authedPage as Page;
-    await openReport(page, 'cashflow-sankey', 'Flow Diagram', 'Net Flow');
+    await openReport(page, 'cashflow-sankey', 'Cash Flow Diagram', 'Net Flow');
     await setPeriodToMonthly(page);
     await page.mouse.move(0, 0);
     await captureDocShot(page, page.locator('body'), 'reports-flow-diagram');
   });
 
-  test('captures the Flow Diagram chart settings', async ({ authedPage }) => {
+  test('captures the Cash Flow Diagram chart settings', async ({
+    authedPage,
+  }) => {
     const page = authedPage as Page;
-    await openReport(page, 'cashflow-sankey', 'Flow Diagram', 'Net Flow');
+    await openReport(page, 'cashflow-sankey', 'Cash Flow Diagram', 'Net Flow');
     // The gear collapses into "More options" on the phone toolbar, so go
     // through the helper rather than assuming it is on the bar.
     await clickToolbarAction(page, 'Chart Settings');
     const modal = page.locator('ion-modal.show-modal').last();
     await waitForModalInteractive(modal);
     await expect(
-      modal.getByText('Chart Settings - Flow Diagram', { exact: true }),
+      modal.getByText('Chart Settings - Cash Flow Diagram', { exact: true }),
     ).toBeVisible();
     await expect(modal.getByText('Show inner labels')).toBeVisible();
     await captureDocShot(page, modal, 'reports-chart-settings');

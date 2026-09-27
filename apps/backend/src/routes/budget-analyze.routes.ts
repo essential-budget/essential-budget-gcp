@@ -209,7 +209,8 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       }
 
       // Hash deterministic inputs — flow ids+versions+amounts, stream
-      // ids+lastAmounts, transaction-coverage window. This is what actually
+      // ids+lastAmounts, every transaction's id+stream+amount+identity-captured
+      // flag, transaction-coverage window. This is what actually
       // determines the output; hashing the AI prompt text would be a misleading
       // proxy on the deterministic path. NOTE: the `items` key below is part
       // of the hash input, so renaming it would change dataHash for identical
@@ -223,6 +224,17 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
           .sort(),
         streams: plaidData.analysisStreams
           .map((s) => `${s.streamId}:${s.lastAmount}:${s.status}`)
+          .sort(),
+        // Every transaction and its stream: first occurrences change when a
+        // payment lands INSIDE the window, which moves neither coverage end.
+        // Amount and identityCaptured too: Plaid modifies a transaction in
+        // place (same id), and a re-sync can capture a stored row's identity,
+        // and either one changes the list without adding a transaction.
+        transactions: plaidData.recentTransactions
+          .map(
+            (t) =>
+              `${t.plaidTransactionId}:${t.streamId ?? ''}:${t.amount}:${t.identityCaptured}`,
+          )
           .sort(),
         coverage: `${plaidData.syncStatus.oldestTransactionDate?.toISOString() ?? 'none'}:${plaidData.syncStatus.newestTransactionDate?.toISOString() ?? 'none'}`,
         syncOk: `${plaidData.syncStatus.recurringSyncSucceededForAllItems}:${plaidData.syncStatus.transactionSyncSucceededForAllItems}`,
@@ -250,12 +262,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       const result = computeCompareBudgetForPlaid({
         budgetFlows: flows,
         streams: plaidData.analysisStreams,
-        recentTransactions: plaidData.recentTransactions.map((t) => ({
-          date: t.date,
-          description: t.description,
-          amount: t.amount,
-          budgetAccountId: t.budgetAccountId,
-        })),
+        recentTransactions: plaidData.recentTransactions,
         accountMap: new Map(),
         syncStatus: plaidData.syncStatus,
       });
@@ -264,24 +271,27 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
       // newFlows back into the account-name string the frontend expects —
       // already correct from computeNewFlows, no remapping needed.
 
+      const firstOccurrenceCount = result.firstOccurrences.length;
       recordCompareBudgetInvocation({
         source: 'plaid',
         path: 'plaid-deterministic',
         hasResults:
           result.newFlows.length +
             result.updates.length +
-            result.removals.length >
+            result.removals.length +
+            firstOccurrenceCount >
           0,
         findingCounts: {
           new: result.newFlows.length,
           update: result.updates.length,
           removal: result.removals.length,
+          firstOccurrence: firstOccurrenceCount,
         },
         correlationId,
       });
 
       console.log(
-        `[Budget Analyze] [${correlationId}] Deterministic Plaid: ${result.newFlows.length} new, ${result.updates.length} updates, ${result.removals.length} removals`,
+        `[Budget Analyze] [${correlationId}] Deterministic Plaid: ${result.newFlows.length} new, ${result.updates.length} updates, ${result.removals.length} removals, ${firstOccurrenceCount} seen once`,
       );
 
       return c.json({
@@ -605,6 +615,7 @@ budgetAnalyzeRoutes.post('/:budgetId/analyze', async (c) => {
         new: result.newFlows.length,
         update: result.updates.length,
         removal: result.removals.length,
+        firstOccurrence: 0,
       },
       correlationId,
     });

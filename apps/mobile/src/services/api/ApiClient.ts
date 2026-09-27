@@ -19,6 +19,7 @@ import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { withFetchTimeoutAndRetry, TimeoutError } from '@/utils/asyncUtils';
 import { VersionConflictError } from '@eb-app/sse-client';
 import { DateUtils } from '@my-eb-app/shared';
+import { parseConflictModifiedBy } from '@my-eb-app/shared/schemas';
 import { clientEnvironmentFields } from '@/core/features/error-logging/utils/frontendErrorPayload';
 
 /**
@@ -232,6 +233,7 @@ export class ApiClient {
 
         // Handle version conflict errors (optimistic locking failure)
         // Backend returns 409 with code: 'VERSION_CONFLICT', currentVersion, and currentData
+        // (plus modifiedBy on account conflicts)
         if (
           response.status === 409 &&
           typeof errorData === 'object' &&
@@ -244,9 +246,13 @@ export class ApiClient {
           ) {
             throw new VersionConflictError(
               (data.error as string) ||
-                'This record was modified by another user',
+                'This record changed since you opened it',
               data.currentVersion,
               data.currentData,
+              // Who made the newer change (account conflicts). A malformed
+              // value reads as absent, so the dialog falls back to neutral
+              // copy instead of the conflict being lost.
+              parseConflictModifiedBy(data.modifiedBy),
             );
           }
         }

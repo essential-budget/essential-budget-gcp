@@ -1,3 +1,4 @@
+// The field that shows the saved icon, rendered inline in the host form.
 .icon-picker {
   display: flex;
   flex-direction: column;
@@ -9,16 +10,31 @@
     cursor: default;
   }
 
-  .icon-picker-content {
+  .icon-picker-preview {
     display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
+    align-items: center;
 
-  .icon-picker-tabs {
-    margin: 8px 16px;
-  }
+    .icon-picker-preview-icon {
+      margin: 8px 8px 10px 0;
+    }
 
+    .icon-picker-name {
+      font-size: 1rem;
+    }
+  }
+}
+
+// The "Select Icon" dialog. Ionic moves an IonModal to ion-app when it
+// presents, so nothing in the dialog is a descendant of `.icon-picker`: these
+// rules key off the modal's own class (IconPicker passes
+// className="icon-picker-modal" to StandardModalLayout). Nesting them under the
+// trigger (#400) silently dropped all of them, which removed the grid's side
+// padding and the selected-icon enlargement (D-118). Values are the ones in
+// force before #400. The old `ion-searchbar` radius rule is not carried over:
+// Ionic's own scoped searchbar class (`.sc-ion-searchbar-md-h` / `-ios-h`)
+// always outranked it, so it never rendered, and scoping it here would newly
+// change this one search bar.
+ion-modal.icon-picker-modal {
   .search-container {
     position: sticky;
     top: 0;
@@ -32,152 +48,36 @@
     padding: 0 16px;
   }
 
+  // Each icon is a native button, so reset the browser's button chrome and
+  // keep the block box the old div had.
   .icon-wrapper {
-    border-radius: 8px;
+    appearance: none;
+    display: block;
+    box-sizing: border-box;
+    width: calc(100% - 16px);
     margin: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: normal;
     cursor: pointer;
-    transition: all 0.2s ease;
     position: relative;
+    transition: transform 0.2s ease;
 
     &.selected-icon {
       transform: scale(1.8);
-      background: 'none';
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ion-color-primary);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
     }
   }
-
-  .icon-picker-preview {
-    display: flex;
-    align-items: center;
-
-    .icon-picker-preview-icon {
-      margin: 8px 8px 10px 0;
-      // box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-
-      &.icon-loading {
-        width: 1.875rem;
-        height: 1.875rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--ion-color-light);
-        border-radius: 6px;
-        box-shadow: none;
-
-        ion-spinner {
-          width: 1rem;
-          height: 1rem;
-        }
-      }
-    }
-
-    .icon-picker-name {
-      font-size: 1rem;
-    }
-  }
-
-  .icon-picker-grid-icon {
-    border: 1px solid red;
-  }
-
-  ion-searchbar {
-    --border-radius: 8px;
-    margin: 0;
-  }
-
-  // Custom Icons Tab Styles
-  .custom-icons-container {
-    // Subtle create button
-    .create-custom-icon-btn {
-      --color: var(--ion-color-primary);
-      font-size: 0.875rem;
-      font-weight: 500;
-      margin: 0 0 8px;
-      height: 36px;
-
-      ion-icon {
-        font-size: 1rem;
-      }
-    }
-
-    // Search bar within custom icons tab
-    .custom-icons-search {
-      margin-bottom: 12px;
-      --padding-start: 0;
-      --padding-end: 0;
-      --inner-padding-start: 0;
-      --inner-padding-end: 0;
-    }
-
-    // Selected icon name display
-    .selected-icon-header {
-      padding: 0 16px 8px;
-    }
-
-    .selected-icon-name {
-      font-size: 0.875rem;
-      font-weight: 500;
-      color: var(--ion-color-primary);
-    }
-
-    // Legacy header (hidden, replaced by hero)
-    .custom-icons-header {
-      display: none;
-    }
-
-    .custom-icons-loading,
-    .custom-icons-error {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 48px 16px;
-      text-align: center;
-      gap: 12px;
-
-      p {
-        margin: 4px 0;
-      }
-    }
-
-    // Improved empty state
-    .custom-icons-empty {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 20px 16px;
-      text-align: center;
-      gap: 8px;
-
-      .empty-icon {
-        font-size: 2rem;
-        color: var(--ion-color-medium);
-        opacity: 0.5;
-        margin-bottom: 4px;
-      }
-
-      p {
-        margin: 2px 0;
-        font-size: 0.875rem;
-        color: var(--ion-color-medium);
-
-        &:first-of-type {
-          font-weight: 500;
-        }
-      }
-    }
-  }
-
-  .custom-icon-col {
-    margin-bottom: 12px;
-  }
-
-  .custom-icon-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  // Removed: individual icon names no longer shown under each icon
-  // Selected icon name is now shown in the section header
 }

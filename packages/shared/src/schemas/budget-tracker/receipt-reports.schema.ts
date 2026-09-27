@@ -218,6 +218,13 @@ export const ReceiptPriceDetailSchema = z.object({
    * star and the panel's Best stat always name the same purchase; display
    * rounding on the client could pick a different one. */
   bestIdx: z.number().int(),
+  /** This product's own evidence (the product basis line): DISTINCT
+   * receipts behind `points`, and their first and last dates, all-time and
+   * narrowed by the variant filter like the series. Receipts, purchases
+   * (`points.length`) and stores (`stores.length`) are three separate
+   * numbers: one receipt can hold several purchases of one product (D-123).
+   * The list's `ReceiptPricesReport.window` covers every eligible receipt. */
+  window: ReportWindowSchema,
   stores: z.array(PriceStoreStatSchema), // most purchases first
   /** Size history for the shrinkflation story (measure basis only). */
   sizes: z.array(

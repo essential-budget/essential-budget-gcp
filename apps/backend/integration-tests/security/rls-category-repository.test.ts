@@ -29,7 +29,10 @@ describe('Category Repository RLS (CAT-R01 to CAT-W04)', () => {
 
   beforeAll(async () => {
     fixture = await createRLSTestFixture('CategoryRLS');
-    categoryRepo = new CategoryRepository({});
+    // Writes publish SSE events, which need a Firebase UID to route.
+    categoryRepo = new CategoryRepository({
+      firebaseUid: fixture.owner.firebaseUid,
+    });
   });
 
   afterAll(async () => {
@@ -187,7 +190,11 @@ describe('Category Repository RLS (CAT-R01 to CAT-W04)', () => {
           expect(afterCount).toBe(beforeCount + 1);
 
           // Cleanup
-          await categoryRepo.delete(fixture.owner.pgUserId, category.id);
+          await categoryRepo.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            category.id,
+          );
         },
       );
     });
@@ -322,7 +329,11 @@ describe('Category Repository RLS (CAT-R01 to CAT-W04)', () => {
             )
           ).length;
 
-          await categoryRepo.delete(user.pgUserId, tempCategory.id);
+          await categoryRepo.delete(
+            user.pgUserId,
+            fixture.budget.id,
+            tempCategory.id,
+          );
 
           const afterCount = (
             await categoryRepo.findByBudgetId(
@@ -366,11 +377,15 @@ describe('Category Repository RLS (CAT-R01 to CAT-W04)', () => {
             )
           ).length;
 
-          try {
-            await categoryRepo.delete(user.pgUserId, tempCategory.id);
-          } catch {
-            // Expected
-          }
+          // No edit access: the RLS-locked lookup finds nothing, so the
+          // delete is a silent no-op (the same answer as a missing category).
+          await expect(
+            categoryRepo.delete(
+              user.pgUserId,
+              fixture.budget.id,
+              tempCategory.id,
+            ),
+          ).resolves.toBeUndefined();
 
           const afterCount = (
             await categoryRepo.findByBudgetId(
@@ -381,7 +396,11 @@ describe('Category Repository RLS (CAT-R01 to CAT-W04)', () => {
           expect(afterCount).toBe(beforeCount);
 
           // Cleanup
-          await categoryRepo.delete(fixture.owner.pgUserId, tempCategory.id);
+          await categoryRepo.delete(
+            fixture.owner.pgUserId,
+            fixture.budget.id,
+            tempCategory.id,
+          );
         },
       );
     });

@@ -42,15 +42,9 @@ function stubSql(
     captured.push({ query: q, values });
 
     // The locked account row fetched at the top of delete().
-    if (/SELECT a\.id, a\.budget_id, a\.name, a\.plaid_account_id/.test(q)) {
+    if (/SELECT a\.id, a\.plaid_account_id, ba\.permission/.test(q)) {
       return Promise.resolve([
-        {
-          id: ACCOUNT,
-          budget_id: BUDGET,
-          name: 'Checking',
-          plaid_account_id: plaidAccountId,
-          permission,
-        },
+        { id: ACCOUNT, plaid_account_id: plaidAccountId, permission },
       ]);
     }
     if (/DELETE FROM flows i/.test(q)) return Promise.resolve([]);
@@ -85,7 +79,7 @@ describe('AccountRepository.delete - bank-linked accounts are owner-only', () =>
   it('refuses an edit collaborator deleting a bank-linked account', async () => {
     const repo = makeRepo([], 'edit', PLAID_ACCOUNT);
 
-    await expect(repo.delete(PG_USER, ACCOUNT)).rejects.toBeInstanceOf(
+    await expect(repo.delete(PG_USER, BUDGET, ACCOUNT)).rejects.toBeInstanceOf(
       OwnerRequiredForLinkedAccountError,
     );
   });
@@ -94,7 +88,7 @@ describe('AccountRepository.delete - bank-linked accounts are owner-only', () =>
     const captured: Captured[] = [];
     const repo = makeRepo(captured, 'edit', PLAID_ACCOUNT);
 
-    await expect(repo.delete(PG_USER, ACCOUNT)).rejects.toThrow();
+    await expect(repo.delete(PG_USER, BUDGET, ACCOUNT)).rejects.toThrow();
 
     expect(captured.some((c) => /DELETE FROM flows i/.test(c.query))).toBe(
       false,
@@ -108,7 +102,7 @@ describe('AccountRepository.delete - bank-linked accounts are owner-only', () =>
     const captured: Captured[] = [];
     const repo = makeRepo(captured, 'owner', PLAID_ACCOUNT);
 
-    await repo.delete(PG_USER, ACCOUNT);
+    await repo.delete(PG_USER, BUDGET, ACCOUNT);
 
     expect(captured.some((c) => /DELETE FROM accounts a/.test(c.query))).toBe(
       true,
@@ -119,7 +113,7 @@ describe('AccountRepository.delete - bank-linked accounts are owner-only', () =>
     const captured: Captured[] = [];
     const repo = makeRepo(captured, 'edit', null);
 
-    await repo.delete(PG_USER, ACCOUNT);
+    await repo.delete(PG_USER, BUDGET, ACCOUNT);
 
     expect(captured.some((c) => /DELETE FROM accounts a/.test(c.query))).toBe(
       true,
@@ -130,7 +124,7 @@ describe('AccountRepository.delete - bank-linked accounts are owner-only', () =>
     const captured: Captured[] = [];
     const repo = makeRepo(captured, 'owner', PLAID_ACCOUNT);
 
-    await repo.delete(PG_USER, ACCOUNT);
+    await repo.delete(PG_USER, BUDGET, ACCOUNT);
 
     const del = captured.find((c) => /DELETE FROM accounts a/.test(c.query));
     expect(del).toBeDefined();

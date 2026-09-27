@@ -1,10 +1,18 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { Category } from '@my-eb-app/shared/types/budget-tracker';
+import type { Category, Flow } from '@my-eb-app/shared/types/budget-tracker';
 import { ACCESS_TYPE } from '@my-eb-app/shared/schemas';
 import { createCategoryEvent, createCompositeEvent } from '../types/events';
 import type { CategoryRow } from '../db/types.generated';
-import { VersionConflictError } from '../errors/version-conflict.error';
+import {
+  VersionConflictError,
+  versionConflictMessage,
+} from '../errors/version-conflict.error';
+import {
+  CategoryHasSubcategoriesError,
+  CategoryReplacementRequiredError,
+  InvalidReplacementCategoryError,
+} from '../errors/category.errors';
 
 /**
  * CategoryRepository - Backend repository for category operations
@@ -325,7 +333,7 @@ export class CategoryRepository extends BaseRepository<Category> {
           if (current.version !== expectedVersion) {
             const currentCategory = await this.findById(pgUserId, categoryId);
             throw new VersionConflictError(
-              'Category was modified by another user. Please refresh and try again.',
+              versionConflictMessage('category'),
               current.version,
               currentCategory,
             );
@@ -473,155 +481,276 @@ export class CategoryRepository extends BaseRepository<Category> {
   }
 
   /**
-   * Delete a category and all its children
-   * If replacementCategoryId is provided, all items using this category will be updated in bulk
-   * If no replacementCategoryId, all items associated with this category will be deleted in bulk
+   * Delete a category. Nothing that depends on it is ever deleted with it:
+   *
+   * - Flows filed under it move to `replacementCategoryId`, which must be
+   *   another category of the same type in the same budget and not one of its
+   *   children (InvalidReplacementCategoryError, 400). With flows present and
+   *   no replacement the delete is refused (CategoryReplacementRequiredError,
+   *   409). The flows keep their ids, schedules, transactions and event
+   *   changes; only `category_id` changes.
+   * - Subcategories must be moved or deleted first
+   *   (CategoryHasSubcategoriesError, 409).
+   * - A target that does not exist, or that the caller cannot edit in this
+   *   budget, is a no-op, so a repeated delete stays an idempotent success.
+   *
+   * History rows and event-level category overrides keep today's behavior:
+   * their foreign keys set `category_id` to NULL and the history snapshot
+   * keeps the name (locked decision L3).
+   *
+   * Everything runs in one transaction; any refusal rolls it back.
+   *
    * @param pgUserId - PostgreSQL user ID for RLS verification (NOT Firebase UID)
+   * @param budgetId - The route's budget; the target and replacement must both be in it
    */
   async delete(
     pgUserId: string,
-    categoryId: string,
-    replacementCategoryId?: string,
+    budgetId: string,
+    rawCategoryId: string,
+    rawReplacementCategoryId?: string,
   ): Promise<void> {
+    // Postgres returns uuids lower-case and the checks below compare strings,
+    // so an upper-case id from the URL would miss its own locked row: the
+    // target would read as missing (a 200 that deleted nothing) and a valid
+    // replacement as refused. Normalizing once here makes every comparison,
+    // the self-replacement and child checks included, case-insensitive.
+    const categoryId = rawCategoryId.toLowerCase();
+    const replacementCategoryId = rawReplacementCategoryId?.toLowerCase();
+
+    // Refused before any SQL: moving flows onto the category being deleted
+    // would leave them nowhere once it is gone.
+    if (replacementCategoryId === categoryId) {
+      throw new InvalidReplacementCategoryError();
+    }
+
     await this.executeInTransaction(async () => {
-      // Defense-in-depth: Lock and fetch category with RLS check
-      const [categoryRow] = await this.sqlClient<
-        Array<{ id: string; budget_id: string }>
-      >`
-        SELECT c.id, c.budget_id FROM categories c
-        INNER JOIN budget_access ba ON ba.budget_id = c.budget_id
-        WHERE c.id = ${categoryId}
-          AND ba.shared_with_user_id = ${pgUserId}::uuid
-          AND ba.accepted_at IS NOT NULL
-          AND ba.permission IN ('edit', 'owner')
-        FOR UPDATE OF c
-      `;
-      if (!categoryRow) return;
-
-      const budgetId = categoryRow.budget_id;
-
-      // Import FlowRepository dynamically to avoid circular dependency
-      const { FlowRepository } = await import('./flow.repository');
-
-      const flowRepository = new FlowRepository({
-        transactionClient: this.transactionClient,
-        firebaseUid: this.firebaseUid,
-        correlationId: this.correlationId,
-        eventQueue: this.eventQueue,
-        suppressEvents: false,
-      });
-
-      // Track updated flows for composite event (when replacement category provided)
-      let updatedFlows:
-        | import('@my-eb-app/shared/types/budget-tracker').Flow[]
-        | undefined;
+      const locked = await this.lockForDelete(
+        pgUserId,
+        budgetId,
+        categoryId,
+        replacementCategoryId,
+      );
+      const target = locked.find((row) => row.id === categoryId);
+      if (!target) return;
 
       if (replacementCategoryId) {
-        // Replacement category provided - bulk update all items to use the new category
-        // We'll send a composite event with both items and category delete
-        const result = await flowRepository.updateCategoryReferences(
+        const replacement = locked.find(
+          (row) => row.id === replacementCategoryId,
+        );
+        if (
+          !replacement ||
+          replacement.type !== target.type ||
+          replacement.parent_id === categoryId
+        ) {
+          throw new InvalidReplacementCategoryError();
+        }
+      }
+
+      const dependents = await this.countDeleteDependents(budgetId, categoryId);
+      if (dependents.children > 0) throw new CategoryHasSubcategoriesError();
+      if (dependents.flows > 0 && !replacementCategoryId) {
+        throw new CategoryReplacementRequiredError(dependents.flows);
+      }
+
+      let movedFlows: Flow[] = [];
+      if (dependents.flows > 0 && replacementCategoryId) {
+        movedFlows = await this.moveFlowsToReplacement(
           pgUserId,
           budgetId,
           categoryId,
           replacementCategoryId,
         );
-        updatedFlows = result.flows;
-      } else {
-        // No replacement category - bulk delete all flows associated with this category
-        await flowRepository.bulkDeleteByCategoryId(
-          pgUserId,
-          budgetId,
-          categoryId,
-        );
       }
 
-      // Defense-in-depth: Atomic DELETE children with RLS check in WHERE clause
-      await this.sqlClient`
-        DELETE FROM categories c
-        WHERE c.parent_id = ${categoryId}
-          AND c.budget_id = ${budgetId}
-          AND EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = c.budget_id
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-              AND ba.permission IN ('edit', 'owner')
-          )
-      `;
-
-      // Defense-in-depth: Atomic DELETE category with RLS check in WHERE clause
-      await this.sqlClient`
-        DELETE FROM categories c
-        WHERE c.id = ${categoryId}
-          AND c.budget_id = ${budgetId}
-          AND EXISTS (
-            SELECT 1 FROM budget_access ba
-            WHERE ba.budget_id = c.budget_id
-              AND ba.shared_with_user_id = ${pgUserId}::uuid
-              AND ba.accepted_at IS NOT NULL
-              AND ba.permission IN ('edit', 'owner')
-          )
-      `;
-
+      await this.deleteUnreferenced(pgUserId, budgetId, categoryId);
       this.emit('category:deleted', { categoryId });
-
-      // Get shared users for SSE event distribution
-      const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
-
-      // Publish event (will be queued in transaction)
-      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-      if (!this.firebaseUid) {
-        throw new Error(
-          '[CATEGORY DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
-        );
-      }
-
-      // Use composite event when flows were updated - ensures atomic frontend processing
-      // This prevents race conditions where category delete arrives before flow updates
-      if (updatedFlows && updatedFlows.length > 0) {
-        const affectedEntities: Array<{
-          entityType: string;
-          entityId: string;
-          data?: unknown;
-        }> = [
-          // Category being deleted
-          { entityType: 'category', entityId: categoryId },
-          // Flows that were updated with new category
-          ...updatedFlows.map((flow) => ({
-            entityType: 'flow',
-            entityId: flow.id,
-            data: flow,
-          })),
-        ];
-
-        await this.publishEvent(
-          createCompositeEvent(
-            'deleted',
-            affectedEntities,
-            budgetId,
-            this.firebaseUid,
-            this.correlationId,
-            {
-              flows: updatedFlows,
-            },
-            sharedUsers,
-          ),
-        );
-      } else {
-        // No items to update - just send category delete event
-        await this.publishEvent(
-          createCategoryEvent(
-            'delete',
-            this.firebaseUid,
-            budgetId,
-            categoryId,
-            {} as Category,
-            this.correlationId,
-            sharedUsers,
-          ),
-        );
-      }
+      await this.publishDeleteEvent(pgUserId, budgetId, categoryId, movedFlows);
     });
+  }
+
+  /**
+   * Lock the target and the replacement in ONE statement, in id order, so two
+   * opposite concurrent deletes (X into R, and R into X) queue behind each
+   * other instead of deadlocking, and the second then finds its replacement
+   * gone. Both rows must be in the route's budget and the caller must hold
+   * edit access there, so a replacement from another budget, or one the
+   * caller cannot see, is simply absent from the result.
+   *
+   * The lock also closes the insert race: a flow insert or move into the
+   * target takes a KEY SHARE lock on it for its foreign key, so it either
+   * commits before this lock is granted (and is counted below) or waits until
+   * this transaction ends (and then fails its foreign key).
+   */
+  private async lockForDelete(
+    pgUserId: string,
+    budgetId: string,
+    categoryId: string,
+    replacementCategoryId?: string,
+  ): Promise<Array<{ id: string; parent_id: string | null; type: string }>> {
+    const ids = replacementCategoryId
+      ? [categoryId, replacementCategoryId]
+      : [categoryId];
+    return this.sqlClient<
+      Array<{ id: string; parent_id: string | null; type: string }>
+    >`
+      SELECT c.id, c.parent_id, c.type FROM categories c
+      WHERE c.id = ANY(${ids}::uuid[])
+        AND c.budget_id = ${budgetId}::uuid
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = c.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+      ORDER BY c.id
+      FOR UPDATE OF c
+    `;
+  }
+
+  /**
+   * Count what still depends on a locked category.
+   * toctou-ignore: the category row is locked FOR UPDATE by lockForDelete, so
+   * no flow or subcategory can be pointed at it until this transaction ends,
+   * and the final DELETE re-checks both inside its own WHERE clause.
+   */
+  private async countDeleteDependents(
+    budgetId: string,
+    categoryId: string,
+  ): Promise<{ flows: number; children: number }> {
+    const [row] = await this.sqlClient<
+      Array<{ flows: number; children: number }>
+    >`
+      SELECT
+        (SELECT COUNT(*)::int FROM flows f
+          WHERE f.category_id = ${categoryId}::uuid
+            AND f.budget_id = ${budgetId}::uuid) AS flows,
+        (SELECT COUNT(*)::int FROM categories ch
+          WHERE ch.parent_id = ${categoryId}::uuid
+            AND ch.budget_id = ${budgetId}::uuid) AS children
+    `;
+    return {
+      flows: Number(row?.flows ?? 0),
+      children: Number(row?.children ?? 0),
+    };
+  }
+
+  /** Re-point every flow on the category at the (already validated) replacement. */
+  private async moveFlowsToReplacement(
+    pgUserId: string,
+    budgetId: string,
+    categoryId: string,
+    replacementCategoryId: string,
+  ): Promise<Flow[]> {
+    // Imported dynamically to avoid a circular dependency.
+    const { FlowRepository } = await import('./flow.repository');
+    const flowRepository = new FlowRepository({
+      transactionClient: this.transactionClient,
+      firebaseUid: this.firebaseUid,
+      correlationId: this.correlationId,
+      eventQueue: this.eventQueue,
+      suppressEvents: false,
+    });
+    const { flows } = await flowRepository.updateCategoryReferences(
+      pgUserId,
+      budgetId,
+      categoryId,
+      replacementCategoryId,
+    );
+    return flows;
+  }
+
+  /**
+   * The delete itself, guarded again in SQL: it removes the row only while no
+   * flow and no subcategory points at it. `flows.category_id` is ON DELETE
+   * CASCADE, so without this guard any flow that reached the category would
+   * be deleted with it. Zero rows back means a dependent is still there:
+   * refuse, which rolls the whole transaction (including any flow moves) back.
+   */
+  private async deleteUnreferenced(
+    pgUserId: string,
+    budgetId: string,
+    categoryId: string,
+  ): Promise<void> {
+    const deleted = await this.sqlClient<Array<{ id: string }>>`
+      DELETE FROM categories c
+      WHERE c.id = ${categoryId}::uuid
+        AND c.budget_id = ${budgetId}::uuid
+        AND EXISTS (
+          SELECT 1 FROM budget_access ba
+          WHERE ba.budget_id = c.budget_id
+            AND ba.shared_with_user_id = ${pgUserId}::uuid
+            AND ba.accepted_at IS NOT NULL
+            AND ba.permission IN ('edit', 'owner')
+        )
+        AND NOT EXISTS (SELECT 1 FROM flows f WHERE f.category_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM categories ch WHERE ch.parent_id = c.id)
+      RETURNING c.id
+    `;
+    if (deleted.length > 0) return;
+
+    const remaining = await this.countDeleteDependents(budgetId, categoryId);
+    if (remaining.flows > 0) {
+      throw new CategoryReplacementRequiredError(remaining.flows);
+    }
+    if (remaining.children > 0) throw new CategoryHasSubcategoriesError();
+    // The row was locked above, so it cannot have vanished; only a lost edit
+    // permission gets here. Never report that as a successful delete.
+    throw new Error('[CATEGORY DELETE] Category was not deleted.');
+  }
+
+  /**
+   * One event per delete. When flows moved, a composite carries the category
+   * removal and the moved flows together, so a client never sees the category
+   * vanish while flows still point at it.
+   */
+  private async publishDeleteEvent(
+    pgUserId: string,
+    budgetId: string,
+    categoryId: string,
+    movedFlows: Flow[],
+  ): Promise<void> {
+    const sharedUsers = await this.getBudgetUserIds(pgUserId, budgetId);
+    // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+    if (!this.firebaseUid) {
+      throw new Error(
+        '[CATEGORY DELETE] Missing firebaseUid in repository options. SSE events require Firebase UID.',
+      );
+    }
+
+    if (movedFlows.length > 0) {
+      await this.publishEvent(
+        createCompositeEvent(
+          'deleted',
+          [
+            { entityType: 'category', entityId: categoryId },
+            ...movedFlows.map((flow) => ({
+              entityType: 'flow',
+              entityId: flow.id,
+              data: flow,
+            })),
+          ],
+          budgetId,
+          this.firebaseUid,
+          this.correlationId,
+          { flows: movedFlows },
+          sharedUsers,
+        ),
+      );
+      return;
+    }
+
+    await this.publishEvent(
+      createCategoryEvent(
+        'delete',
+        this.firebaseUid,
+        budgetId,
+        categoryId,
+        {} as Category,
+        this.correlationId,
+        sharedUsers,
+      ),
+    );
   }
 
   /**

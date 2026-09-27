@@ -1198,6 +1198,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         account &&
         transactions.length === 0
       ) {
+        // Attribute the balance change to this user (accounts.last_modified_by,
+        // migration 154), so a stale account save names who moved it.
+        await this.setTransactionActor(pgUserId);
         if (category?.type === 'T') {
           // TRANSFER: Update TWO accounts atomically
           // For transfers, use absolute value (transfers are always positive direction)
@@ -1772,6 +1775,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
           if (historyTransactions.length === 0) {
             const amount = Number(history.amount);
+            // Attribute the reversal to this user (migration 154).
+            await this.setTransactionActor(pgUserId);
 
             if (history.category_type === 'T') {
               // TRANSFER (no-tx mark-paid): reverse BOTH accounts.

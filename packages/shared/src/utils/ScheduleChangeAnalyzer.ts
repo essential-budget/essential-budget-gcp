@@ -1,11 +1,32 @@
-import type {
-  Schedule,
-  ScheduleBase,
-} from '../schemas/budget-tracker/schedule.schema';
 import type { FlowEventChange } from '../schemas/budget-tracker/change.schema';
+import { DateUtils } from './DateUtils';
+import {
+  lastPositionOnOrBefore,
+  type ScheduleTiming,
+} from './scheduleOccurrences';
 
 /**
- * Result of analyzing whether a schedule change requires clearing customizations.
+ * How an edit to one schedule's timing affects the records attached to its
+ * positions (customizations, transactions, resolved/deleted markers, receipts).
+ *
+ * - `unchanged`: positions do not move (amount only, end date pushed later or
+ *   removed). Nothing is cleared.
+ * - `truncate`: a recurring schedule whose only timing edit is an end date
+ *   added or moved earlier. Positions up to and including `lastKeptPosition`
+ *   are untouched; only later positions lose their records.
+ * - `reset`: anything else. Positions may have shifted, so every record on the
+ *   schedule is cleared.
+ *
+ * The client (warning copy, res/del it sends) and the server (rows it deletes)
+ * both call this, so they cannot disagree.
+ */
+export type ScheduleTimingChange =
+  | { kind: 'unchanged' }
+  | { kind: 'truncate'; lastKeptPosition: number; cutoff: Date }
+  | { kind: 'reset' };
+
+/**
+ * Cost of a schedule edit or deletion, as shown to the user.
  */
 export interface ScheduleChangeAnalysis {
   /** Whether any customizations need to be cleared */
@@ -20,173 +41,138 @@ export interface ScheduleChangeAnalysis {
   reason: string;
 }
 
-/**
- * Compares two arrays for equality (order-sensitive).
- */
-function arraysEqual(a?: number[], b?: number[]): boolean {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  if (a.length !== b.length) return false;
-  return a.every((v, i) => v === b[i]);
+/** {@link ScheduleChangeAnalysis} plus the position-scoped res/del split. */
+export interface ScheduleEditImpact extends ScheduleChangeAnalysis {
+  timing: ScheduleTimingChange;
+  /** Resolved positions the edit clears */
+  affectedRes: number[];
+  /** Deleted positions the edit clears */
+  affectedDel: number[];
+  /** Resolved positions that survive the edit */
+  keptRes: number[];
+  /** Deleted positions that survive the edit */
+  keptDel: number[];
 }
 
-/**
- * Compares two dates for equality.
- * Handles Date objects, strings, and undefined.
- * Uses UTC methods to avoid timezone issues when comparing database dates
- * (stored at midnight UTC) with API dates (which may have different times).
- */
-function datesEqual(a?: Date | string, b?: Date | string): boolean {
-  if (!a && !b) return true;
-  if (!a || !b) return false;
-  const dateA = a instanceof Date ? a : new Date(a);
-  const dateB = b instanceof Date ? b : new Date(b);
-  // Compare just the date portion in UTC (not time) to avoid timezone issues
+/** The records currently attached to the schedule being edited. */
+export interface ScheduleRecords {
+  changes: FlowEventChange[];
+  res?: number[];
+  del?: number[];
+}
+
+/** Calendar day of a date (UTC components, matching noon-normalized dates). */
+function dayKey(value?: Date | string): number | undefined {
+  if (!value) return undefined;
+  const d = value instanceof Date ? value : new Date(value);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+function sameList(a?: number[], b?: number[]): boolean {
+  const x = [...(a ?? [])].sort((m, n) => m - n);
+  const y = [...(b ?? [])].sort((m, n) => m - n);
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+}
+
+/** Every timing field except the end date is equal. */
+function sameCadence(a: ScheduleTiming, b: ScheduleTiming): boolean {
+  const repeating = a.rep ?? false;
+  if (repeating !== (b.rep ?? false)) return false;
+  if (!repeating) return dayKey(a.on) === dayKey(b.on);
+
+  const weekly = a.weekly ?? false;
   return (
-    dateA.getUTCFullYear() === dateB.getUTCFullYear() &&
-    dateA.getUTCMonth() === dateB.getUTCMonth() &&
-    dateA.getUTCDate() === dateB.getUTCDate()
+    weekly === (b.weekly ?? false) &&
+    (a.evy ?? 1) === (b.evy ?? 1) &&
+    dayKey(a.beg) === dayKey(b.beg) &&
+    (weekly ? sameList(a.dys, b.dys) : sameList(a.dts, b.dts))
   );
 }
 
 /**
- * Counts total transactions across all changes.
+ * Classifies a timing edit. A change to `startPos` alone is not a timing
+ * change (it only renumbers), but it disqualifies `truncate`, because the
+ * cutoff position would be counted on a different numbering.
  */
-function countTransactions(changes: FlowEventChange[]): number {
-  return changes.reduce((sum, c) => sum + (c.txs?.length || 0), 0);
-}
+export function classifyScheduleTimingChange(
+  oldSchedule: ScheduleTiming,
+  newSchedule: ScheduleTiming,
+): ScheduleTimingChange {
+  if (!sameCadence(oldSchedule, newSchedule)) return { kind: 'reset' };
 
-/**
- * Sums the absolute value of all transactions across all changes.
- * Returns total in cents.
- */
-function sumTransactions(changes: FlowEventChange[]): number {
-  return changes.reduce((sum, c) => {
-    if (!c.txs) return sum;
-    return sum + c.txs.reduce((txSum, tx) => txSum + Math.abs(tx.amount), 0);
-  }, 0);
-}
-
-/**
- * Checks if only the amount changed between two schedules.
- * All timing properties must be identical.
- */
-function isAmountOnlyChange(
-  oldSchedule: Schedule | ScheduleBase,
-  newSchedule: Schedule | ScheduleBase,
-): boolean {
-  return (
-    oldSchedule.rep === newSchedule.rep &&
-    oldSchedule.weekly === newSchedule.weekly &&
-    oldSchedule.evy === newSchedule.evy &&
-    arraysEqual(oldSchedule.dts, newSchedule.dts) &&
-    arraysEqual(oldSchedule.dys, newSchedule.dys) &&
-    datesEqual(oldSchedule.beg, newSchedule.beg) &&
-    datesEqual(oldSchedule.end, newSchedule.end) &&
-    datesEqual(oldSchedule.on, newSchedule.on)
-  );
-}
-
-/**
- * Checks if only the end date changed, and it was extended (moved later or removed).
- * This is safe because it only adds positions at the end without affecting existing ones.
- */
-function isEndDateExtension(
-  oldSchedule: Schedule | ScheduleBase,
-  newSchedule: Schedule | ScheduleBase,
-): boolean {
-  // Check if ONLY end date changed
-  const onlyEndChanged =
-    oldSchedule.rep === newSchedule.rep &&
-    oldSchedule.weekly === newSchedule.weekly &&
-    oldSchedule.evy === newSchedule.evy &&
-    arraysEqual(oldSchedule.dts, newSchedule.dts) &&
-    arraysEqual(oldSchedule.dys, newSchedule.dys) &&
-    datesEqual(oldSchedule.beg, newSchedule.beg) &&
-    datesEqual(oldSchedule.on, newSchedule.on) &&
-    !datesEqual(oldSchedule.end, newSchedule.end);
-
-  if (onlyEndChanged) {
-    // End removed = extension (infinite end)
-    if (!newSchedule.end) return true;
-
-    // End moved later = extension
-    if (oldSchedule.end && newSchedule.end) {
-      const oldEnd =
-        oldSchedule.end instanceof Date
-          ? oldSchedule.end
-          : new Date(oldSchedule.end);
-      const newEnd =
-        newSchedule.end instanceof Date
-          ? newSchedule.end
-          : new Date(newSchedule.end);
-      return newEnd > oldEnd;
-    }
+  const oldEnd = dayKey(oldSchedule.end);
+  const newEnd = dayKey(newSchedule.end);
+  if (oldEnd === newEnd) return { kind: 'unchanged' };
+  // Removing the end, or pushing it later, only adds positions at the end.
+  if (newEnd === undefined || (oldEnd !== undefined && newEnd > oldEnd)) {
+    return { kind: 'unchanged' };
   }
-  return false;
+
+  // The end was added or moved earlier.
+  const sameStartPos =
+    (oldSchedule.startPos || 1) === (newSchedule.startPos || 1);
+  if (!(oldSchedule.rep ?? false) || !sameStartPos || !newSchedule.end) {
+    return { kind: 'reset' };
+  }
+  const cutoff = DateUtils.toDateAtNoon(newSchedule.end);
+  return {
+    kind: 'truncate',
+    lastKeptPosition: lastPositionOnOrBefore(oldSchedule, cutoff),
+    cutoff,
+  };
+}
+
+/** Whether the record at `position` is cleared by `change`. */
+export function isPositionAffected(
+  change: ScheduleTimingChange,
+  position: number,
+): boolean {
+  if (change.kind === 'unchanged') return false;
+  if (change.kind === 'reset') return true;
+  return position > change.lastKeptPosition;
 }
 
 /**
- * Analyzes whether a schedule change requires clearing customizations.
+ * What a schedule edit clears, scoped to the positions it actually affects.
  *
- * Conservative approach: if any timing property changes (except amount-only
- * or end date extension), all customizations for that schedule are cleared.
- *
- * @param oldSchedule - The schedule before modification
- * @param newSchedule - The schedule after modification
- * @param existingChanges - All FlowEventChanges for the flow (will filter by schedule)
- * @returns Analysis result indicating whether clearing is required
+ * @param oldSchedule - The schedule as saved (with `id` to filter `changes`)
+ * @param newSchedule - The schedule as edited
+ * @param records - The schedule's customizations and resolved/deleted positions
  */
 export function analyzeScheduleChange(
-  oldSchedule: Schedule,
-  newSchedule: Schedule | ScheduleBase,
-  existingChanges: FlowEventChange[],
-): ScheduleChangeAnalysis {
-  // Filter to only changes for this specific schedule
-  const scheduleChanges = existingChanges.filter(
-    (c) => c.schId === oldSchedule.id,
-  );
+  oldSchedule: ScheduleTiming & { id?: string },
+  newSchedule: ScheduleTiming,
+  records: ScheduleRecords,
+): ScheduleEditImpact {
+  const timing = classifyScheduleTimingChange(oldSchedule, newSchedule);
+  const affects = (pos: number) => isPositionAffected(timing, pos);
 
-  // No customizations = no warning needed
-  if (scheduleChanges.length === 0) {
-    return {
-      requiresClearing: false,
-      affectedChanges: [],
-      transactionCount: 0,
-      transactionTotal: 0,
-      reason: 'No customizations exist',
-    };
-  }
+  const scheduleChanges = oldSchedule.id
+    ? records.changes.filter((c) => c.schId === oldSchedule.id)
+    : records.changes;
+  const affectedChanges = scheduleChanges.filter((c) => affects(c.pos));
+  const res = records.res ?? [];
+  const del = records.del ?? [];
+  const affectedRes = res.filter(affects);
+  const affectedDel = del.filter(affects);
+  const transactions = affectedChanges.flatMap((c) => c.txs ?? []);
+  const requiresClearing =
+    affectedChanges.length + affectedRes.length + affectedDel.length > 0;
 
-  // Amount-only change = no clearing needed
-  if (isAmountOnlyChange(oldSchedule, newSchedule)) {
-    return {
-      requiresClearing: false,
-      affectedChanges: [],
-      transactionCount: 0,
-      transactionTotal: 0,
-      reason: 'Amount change only - customizations preserved',
-    };
-  }
-
-  // End date moved later = no clearing needed
-  if (isEndDateExtension(oldSchedule, newSchedule)) {
-    return {
-      requiresClearing: false,
-      affectedChanges: [],
-      transactionCount: 0,
-      transactionTotal: 0,
-      reason: 'End date extended - customizations preserved',
-    };
-  }
-
-  // All other timing changes = clear all customizations
   return {
-    requiresClearing: true,
-    affectedChanges: scheduleChanges,
-    transactionCount: countTransactions(scheduleChanges),
-    transactionTotal: sumTransactions(scheduleChanges),
-    reason: 'Schedule timing changed - customizations will be cleared',
+    timing,
+    requiresClearing,
+    affectedChanges,
+    affectedRes,
+    affectedDel,
+    keptRes: res.filter((p) => !affects(p)),
+    keptDel: del.filter((p) => !affects(p)),
+    transactionCount: transactions.length,
+    transactionTotal: transactions.reduce(
+      (sum, tx) => sum + Math.abs(tx.amount),
+      0,
+    ),
+    reason: reasonFor(timing, requiresClearing),
   };
 }
 
@@ -220,67 +206,16 @@ export function getChangesForSchedule(
   return changes.filter((c) => c.schId === scheduleId);
 }
 
-/**
- * Checks if a schedule change is significant enough to require user confirmation.
- * This is used by useItemForm to determine when to show the warning dialog.
- *
- * A change is considered significant if any timing property changes,
- * EXCEPT for:
- * - Amount-only changes
- * - End date extension (moved later or removed)
- *
- * @param oldSchedule - The schedule before modification
- * @param newSchedule - The schedule after modification
- * @returns true if the change requires user confirmation
- */
-export function hasSignificantScheduleChange(
-  oldSchedule: ScheduleBase,
-  newSchedule: ScheduleBase,
-): boolean {
-  // rep/weekly toggle = significant
-  if (oldSchedule.rep !== newSchedule.rep) return true;
-  if (oldSchedule.weekly !== newSchedule.weekly) return true;
-
-  // Frequency change = significant
-  if (oldSchedule.evy !== newSchedule.evy) return true;
-
-  // Days of week change = significant
-  if (!arraysEqual(oldSchedule.dys, newSchedule.dys)) return true;
-
-  // Days of month change = significant
-  if (!arraysEqual(oldSchedule.dts, newSchedule.dts)) return true;
-
-  // One-time date change = significant
-  if (oldSchedule.rep === false) {
-    if (!datesEqual(oldSchedule.on, newSchedule.on)) return true;
+function reasonFor(
+  timing: ScheduleTimingChange,
+  requiresClearing: boolean,
+): string {
+  if (!requiresClearing) {
+    return timing.kind === 'unchanged'
+      ? 'Timing unchanged - customizations preserved'
+      : 'No customizations affected';
   }
-
-  // Start date change (any direction) = significant
-  if (!datesEqual(oldSchedule.beg, newSchedule.beg)) return true;
-
-  // End date change - only significant if moved earlier or added
-  if (!datesEqual(oldSchedule.end, newSchedule.end)) {
-    // End date removed = safe (extension)
-    if (!newSchedule.end) return false;
-
-    // End date added where there was none = significant (might cut off events)
-    if (!oldSchedule.end && newSchedule.end) return true;
-
-    // End date moved - check direction
-    if (oldSchedule.end && newSchedule.end) {
-      const oldEnd =
-        oldSchedule.end instanceof Date
-          ? oldSchedule.end
-          : new Date(oldSchedule.end);
-      const newEnd =
-        newSchedule.end instanceof Date
-          ? newSchedule.end
-          : new Date(newSchedule.end);
-      // Only significant if moved earlier
-      if (newEnd < oldEnd) return true;
-    }
-  }
-
-  // Amount-only change = not significant (handled gracefully)
-  return false;
+  return timing.kind === 'truncate'
+    ? 'End date excludes later events - their customizations will be cleared'
+    : 'Schedule timing changed - customizations will be cleared';
 }

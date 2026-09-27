@@ -111,7 +111,11 @@ describe('CategoryDeleteConfirmDialog - impact analysis failure', () => {
     await screen.findByText(/could not check what deleting/i);
 
     mockService.flows$ = of([{ id: 'f1', cat: 'cat-1' }]);
-    mockService.categories$ = of([category]);
+    // A same-type candidate, so the recovered dialog can offer the delete.
+    mockService.categories$ = of([
+      category,
+      { id: 'cat-3', typ: 'E', nm: 'Dining Out' },
+    ]);
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
 
     expect(

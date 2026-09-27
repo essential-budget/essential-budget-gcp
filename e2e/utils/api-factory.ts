@@ -180,6 +180,7 @@ export async function createItem(
     xfr?: string; // transfer destination account id (T items)
     sch?: FactorySchedule[];
     auto?: boolean;
+    rng?: boolean; // Due Over a Date Range
     sort?: number;
     des?: string;
   },
@@ -223,6 +224,7 @@ export async function createBudgetWithData(
     category?: 'income' | 'expense' | 'transfer';
     xfrAccount?: 'checking' | 'savings';
     sch?: FactorySchedule[];
+    rng?: boolean; // Due Over a Date Range
   }> = [],
 ): Promise<BudgetWithData> {
   const budget = await createBudget(client, `${prefix} Budget`);
@@ -269,6 +271,7 @@ export async function createBudgetWithData(
       cat: category.id,
       ...(def.xfrAccount ? { xfr: accountByKey[def.xfrAccount].id } : {}),
       ...(def.sch ? { sch: def.sch } : {}),
+      ...(def.rng ? { rng: true } : {}),
     });
     createdItems.push(created);
   }

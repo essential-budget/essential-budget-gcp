@@ -17,6 +17,11 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { sql } from '../src/db/config';
+import { spyOn } from 'bun:test';
+import { randomBytes } from 'crypto';
+import { analyzeScheduleChange, type FlowEventChange } from '@my-eb-app/shared';
+import { createFlowRepository } from '../src/repositories/flow.repository';
+import { redisService } from '../src/services/redis';
 
 const BASE_URL =
   process.env.API_URL ||
@@ -1412,9 +1417,12 @@ describe('Item Schedule Updates Tests', () => {
    * These tests verify the smart cascade logic that only deletes flow_event_changes
    * when schedule TIMING changes, not for non-timing changes like amount updates.
    *
-   * The cascade delete should trigger when:
-   * - Schedule timing changes (rep, weekly, evy, dts, dys, on, beg, end moved earlier)
+   * The full cascade delete should trigger when:
+   * - Schedule timing changes (rep, weekly, evy, dts, dys, on, beg)
    * - Schedule is deleted
+   *
+   * An end date added or moved earlier clears only the positions after it
+   * (R015; see "End-date truncation" below).
    *
    * The cascade delete should NOT trigger when:
    * - Only amount changes
@@ -1711,7 +1719,7 @@ describe('Item Schedule Updates Tests', () => {
       expect(await itemEventChangeExists(changeId)).toBe(true);
     });
 
-    it('should DELETE flow_event_changes when end date is moved EARLIER', async () => {
+    it('should DELETE only the flow_event_changes after the new end when end date is moved EARLIER', async () => {
       const item = await createItem([
         {
           amt: 10000,
@@ -1726,10 +1734,16 @@ describe('Item Schedule Updates Tests', () => {
       ]);
       const scheduleId = item.sch[0].id!;
 
-      const changeId = await createItemEventChange(item.id, scheduleId, 1);
-      expect(await itemEventChangeExists(changeId)).toBe(true);
+      // Position 1 = 2025-01-15, 6 = 2025-06-15 (on the new end), 7 = 2025-07-15.
+      const earlyChange = await createItemEventChange(item.id, scheduleId, 1);
+      const onCutoffChange = await createItemEventChange(
+        item.id,
+        scheduleId,
+        6,
+      );
+      const lateChange = await createItemEventChange(item.id, scheduleId, 7);
 
-      // Move end date earlier (cuts off events - not safe)
+      // Move end date earlier: cuts off positions 7 onward only
       await updateItem(item.id, {
         sch: [
           {
@@ -1746,8 +1760,9 @@ describe('Item Schedule Updates Tests', () => {
         ],
       });
 
-      // Changes should be DELETED
-      expect(await itemEventChangeExists(changeId)).toBe(false);
+      expect(await itemEventChangeExists(earlyChange)).toBe(true);
+      expect(await itemEventChangeExists(onCutoffChange)).toBe(true);
+      expect(await itemEventChangeExists(lateChange)).toBe(false);
     });
 
     it('should DELETE flow_event_changes when schedule is deleted', async () => {
@@ -2162,6 +2177,389 @@ describe('Item Schedule Updates Tests', () => {
       // Should fail validation - 'non-existent-schedule-id' is not a valid UUID
       // Returns 400 (Bad Request) due to Zod schema validation
       expect(response.status).toBe(400);
+    });
+  });
+
+  /**
+   * R015 (D-126): adding an end date, or moving one earlier, clears only the
+   * records on positions the new end excludes. The bug report: monthly on the
+   * 28th from 2026-09-28, end 2027-05-28 added, so position 9 (2027-05-28) is
+   * the last kept occurrence and 10 onward are excluded.
+   */
+  describe('End-date truncation (R015)', () => {
+    const BEG = '2026-09-28T12:00:00.000Z';
+    const END = '2027-05-28T12:00:00.000Z';
+    let run = 0;
+
+    const monthly28 = (extra: Partial<Schedule> = {}): Schedule => ({
+      amt: 10000,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [28],
+      beg: BEG,
+      startPos: 1,
+      ...extra,
+    });
+
+    interface Fixture {
+      item: Item;
+      scheduleId: string;
+      hashes: { h9: string; h11: string; unrelated: string };
+      receipts: { r9: string; r11: string };
+      balanceBefore: number;
+      historyCountBefore: number;
+      archivedTxCountBefore: number;
+    }
+
+    async function addChange(
+      itemId: string,
+      scheduleId: string,
+      position: number,
+    ): Promise<void> {
+      await sql`
+        INSERT INTO flow_event_changes (budget_id, flow_id, schedule_id, position, amount, status)
+        VALUES (${budgetId}::uuid, ${itemId}::uuid, ${scheduleId}::uuid, ${position}, 12000, 'P')
+      `;
+    }
+
+    async function addTransaction(
+      itemId: string,
+      scheduleId: string,
+      position: number,
+      hash: string,
+    ): Promise<void> {
+      await sql`
+        INSERT INTO transactions (budget_id, flow_id, schedule_id, position, amount, date, description, hash, source)
+        VALUES (${budgetId}::uuid, ${itemId}::uuid, ${scheduleId}::uuid, ${position}, -4500, '2026-09-20', 'Card payment', ${hash}, 'bank-reconciled')
+      `;
+      await sql`
+        INSERT INTO transaction_hashes (flow_id, hash, processed_date)
+        VALUES (${itemId}::uuid, ${hash}, '2026-09-20')
+      `;
+    }
+
+    async function addReceipt(
+      scheduleId: string,
+      position: number,
+    ): Promise<string> {
+      const [row] = await sql<[{ id: string }]>`
+        INSERT INTO receipts (budget_id, receipt_date, merchant_raw, merchant_normalized, subtotal_amount, total_amount, schedule_id, "position", attach_mode)
+        VALUES (${budgetId}::uuid, '2026-09-20', 'Corner Store', 'CORNER STORE', 4500, 4500, ${scheduleId}::uuid, ${position}, 'A')
+        RETURNING id
+      `;
+      return row.id;
+    }
+
+    async function resolve(itemId: string, scheduleId: string, pos: number) {
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${budgetId}/flows/${itemId}/resolve-event`,
+        token: testUser.token,
+        body: {
+          flowEvent: {
+            item: { id: itemId, act: accountId },
+            pos,
+            schId: scheduleId,
+            amt: -10000,
+            dueOn: BEG,
+            header: false,
+          },
+          status: 'R',
+        },
+        expectedStatus: 200,
+      });
+    }
+
+    async function balance(): Promise<number> {
+      const [row] = await sql<[{ balance: number }]>`
+        SELECT balance FROM accounts WHERE id = ${accountId}::uuid
+      `;
+      return Number(row.balance);
+    }
+
+    async function count(query: Promise<Array<{ n: string }>>) {
+      const [row] = await query;
+      return Number(row.n);
+    }
+
+    /** res {1,10}, del {11}; changes at 1 (archived), 9 and 11 with
+     * transactions; receipts at 9 and 11; hashes; history; a known balance. */
+    async function buildFixture(): Promise<Fixture> {
+      run += 1;
+      const item = await createItem([monthly28()]);
+      const scheduleId = item.sch[0].id!;
+      // transaction hashes are 16 hex chars (truncated SHA-256)
+      const hex16 = () => randomBytes(8).toString('hex');
+      const hashes = { h9: hex16(), h11: hex16(), unrelated: hex16() };
+
+      // Position 1: a customization with a transaction, then resolved, so the
+      // change and its transaction are archived into history.
+      await addChange(item.id, scheduleId, 1);
+      await resolve(item.id, scheduleId, 1);
+      // Position 10: resolved (history row, no customization).
+      await resolve(item.id, scheduleId, 10);
+      // Positions 9 and 11: active customizations with transactions + hashes.
+      await addChange(item.id, scheduleId, 9);
+      await addTransaction(item.id, scheduleId, 9, hashes.h9);
+      await addChange(item.id, scheduleId, 11);
+      await addTransaction(item.id, scheduleId, 11, hashes.h11);
+      // A hash on the flow that no excluded transaction carries.
+      await sql`
+        INSERT INTO transaction_hashes (flow_id, hash, processed_date)
+        VALUES (${item.id}::uuid, ${hashes.unrelated}, '2026-09-01')
+      `;
+      const receipts = {
+        r9: await addReceipt(scheduleId, 9),
+        r11: await addReceipt(scheduleId, 11),
+      };
+      // Position 11 deleted: an unchanged-timing save syncs the arrays.
+      await updateItem(item.id, {
+        sch: [{ ...monthly28(), id: scheduleId, res: [1, 10], del: [11] }],
+      });
+
+      return {
+        item,
+        scheduleId,
+        hashes,
+        receipts,
+        balanceBefore: await balance(),
+        historyCountBefore: await count(
+          sql`SELECT COUNT(*) AS n FROM history WHERE flow_id = ${item.id}::uuid`,
+        ),
+        archivedTxCountBefore: await count(
+          sql`SELECT COUNT(*) AS n FROM transactions WHERE flow_id = ${item.id}::uuid AND in_history = true`,
+        ),
+      };
+    }
+
+    async function changePositions(itemId: string): Promise<number[]> {
+      const rows = await sql<Array<{ position: number }>>`
+        SELECT position FROM flow_event_changes WHERE flow_id = ${itemId}::uuid ORDER BY position
+      `;
+      return rows.map((r) => r.position);
+    }
+
+    async function activeTxPositions(itemId: string): Promise<number[]> {
+      const rows = await sql<Array<{ position: number }>>`
+        SELECT position FROM transactions
+        WHERE flow_id = ${itemId}::uuid AND in_history = false ORDER BY position
+      `;
+      return rows.map((r) => r.position);
+    }
+
+    async function hashExists(itemId: string, hash: string) {
+      return (
+        (await count(
+          sql`SELECT COUNT(*) AS n FROM transaction_hashes WHERE flow_id = ${itemId}::uuid AND hash = ${hash}`,
+        )) === 1
+      );
+    }
+
+    async function receiptPosition(id: string): Promise<number | null> {
+      const [row] = await sql<[{ position: number | null }]>`
+        SELECT "position" FROM receipts WHERE id = ${id}::uuid
+      `;
+      return row.position;
+    }
+
+    async function expectTruncatedAtNine(f: Fixture) {
+      const fetched = await getItem(f.item.id);
+      expect(fetched.sch[0].res).toEqual([1]);
+      expect(fetched.sch[0].del).toEqual([]);
+      // Position 1's archived change and position 9's change survive; 11's goes.
+      expect(await changePositions(f.item.id)).toEqual([1, 9]);
+      expect(await activeTxPositions(f.item.id)).toEqual([9]);
+      expect(await hashExists(f.item.id, f.hashes.h9)).toBe(true);
+      expect(await hashExists(f.item.id, f.hashes.h11)).toBe(false);
+      expect(await hashExists(f.item.id, f.hashes.unrelated)).toBe(true);
+      expect(await receiptPosition(f.receipts.r9)).toBe(9);
+      expect(await receiptPosition(f.receipts.r11)).toBeNull();
+      // History, archived transactions and the balance are untouched (L2).
+      expect(
+        await count(
+          sql`SELECT COUNT(*) AS n FROM history WHERE flow_id = ${f.item.id}::uuid`,
+        ),
+      ).toBe(f.historyCountBefore);
+      expect(
+        await count(
+          sql`SELECT COUNT(*) AS n FROM transactions WHERE flow_id = ${f.item.id}::uuid AND in_history = true`,
+        ),
+      ).toBe(f.archivedTxCountBefore);
+      expect(await balance()).toBe(f.balanceBefore);
+    }
+
+    afterAll(async () => {
+      await sql`DELETE FROM receipts WHERE budget_id = ${budgetId}::uuid`;
+    });
+
+    it('the fixture holds what the scenario needs', async () => {
+      const f = await buildFixture();
+      const fetched = await getItem(f.item.id);
+      expect(fetched.sch[0].res).toEqual([1, 10]);
+      expect(fetched.sch[0].del).toEqual([11]);
+      expect(await changePositions(f.item.id)).toEqual([1, 9, 11]);
+      expect(await activeTxPositions(f.item.id)).toEqual([9, 11]);
+      expect(f.historyCountBefore).toBe(2);
+    });
+
+    it('adding the end keeps position 9 and clears only 10 and 11', async () => {
+      const f = await buildFixture();
+      await updateItem(f.item.id, {
+        sch: [
+          {
+            ...monthly28(),
+            id: f.scheduleId,
+            hasEnd: true,
+            end: END,
+            res: [1], // what the new client sends (keptRes)
+            del: [],
+          },
+        ],
+      });
+      await expectTruncatedAtNine(f);
+    });
+
+    it('an old client that sends res: [] cannot widen the clear', async () => {
+      const f = await buildFixture();
+      await updateItem(f.item.id, {
+        sch: [
+          {
+            ...monthly28(),
+            id: f.scheduleId,
+            hasEnd: true,
+            end: END,
+            res: [],
+            del: [],
+          },
+        ],
+      });
+      await expectTruncatedAtNine(f);
+    });
+
+    it('a dts change still resets the schedule fully', async () => {
+      const f = await buildFixture();
+      await updateItem(f.item.id, {
+        sch: [{ ...monthly28(), id: f.scheduleId, dts: [1], res: [], del: [] }],
+      });
+      const fetched = await getItem(f.item.id);
+      expect(fetched.sch[0].res).toEqual([]);
+      expect(fetched.sch[0].del).toEqual([]);
+      expect(await changePositions(f.item.id)).toEqual([]);
+      expect(await activeTxPositions(f.item.id)).toEqual([]);
+      expect(await receiptPosition(f.receipts.r9)).toBeNull();
+      expect(await balance()).toBe(f.balanceBefore);
+    });
+
+    it("publishes exactly the removed ids, and the analyzer's counts equal the rows removed", async () => {
+      const f = await buildFixture();
+
+      // What the client sees before saving: the active customizations with
+      // their active transactions, and the schedule's res/del.
+      const activeChanges = await sql<Array<{ id: string; position: number }>>`
+        SELECT id, position FROM flow_event_changes
+        WHERE flow_id = ${f.item.id}::uuid AND in_history = false
+      `;
+      const txRows = await sql<Array<{ position: number; amount: number }>>`
+        SELECT position, amount FROM transactions
+        WHERE flow_id = ${f.item.id}::uuid AND in_history = false
+      `;
+      const changes: FlowEventChange[] = activeChanges.map((c) => ({
+        id: c.id,
+        budgetId,
+        itemId: f.item.id,
+        schId: f.scheduleId,
+        pos: c.position,
+        upd: new Date().toISOString(),
+        txs: txRows
+          .filter((t) => t.position === c.position)
+          .map((t, i) => ({
+            id: `${c.id}-${i}`,
+            amount: Number(t.amount),
+            date: new Date('2026-09-20T12:00:00.000Z'),
+            description: 'Card payment',
+          })),
+      }));
+      const timing = {
+        rep: true,
+        weekly: false,
+        evy: 1,
+        dts: [28],
+        beg: new Date(BEG),
+        startPos: 1,
+      };
+      const impact = analyzeScheduleChange(
+        { ...timing, id: f.scheduleId },
+        { ...timing, end: new Date(END) },
+        { changes, res: [1, 10], del: [11] },
+      );
+
+      const positionRows = async () =>
+        (await count(
+          sql`SELECT COUNT(*) AS n FROM schedule_resolved_positions WHERE schedule_id = ${f.scheduleId}::uuid`,
+        )) +
+        (await count(
+          sql`SELECT COUNT(*) AS n FROM schedule_deleted_positions WHERE schedule_id = ${f.scheduleId}::uuid`,
+        ));
+      const positionsBefore = await positionRows();
+      const activeTxBefore = (await activeTxPositions(f.item.id)).length;
+
+      // DB-direct, so the post-commit publish is observable here.
+      const published: Array<{
+        eventType: string;
+        affectedEntities?: { flowEvents?: string[] };
+      }> = [];
+      const publishSpy = spyOn(redisService, 'publish').mockImplementation(
+        async (_channel, event) => {
+          published.push(event as (typeof published)[number]);
+        },
+      );
+      try {
+        const [pgUser] = await sql<[{ id: string }]>`
+          SELECT id FROM users WHERE firebase_uid = ${testUser.uid}
+        `;
+        const repo = createFlowRepository({
+          firebaseUid: testUser.uid,
+          correlationId: `r015-${run}`,
+        });
+        await repo.update(pgUser.id, f.item.id, {
+          sch: [
+            {
+              ...monthly28(),
+              id: f.scheduleId,
+              beg: new Date(BEG),
+              hasEnd: true,
+              end: new Date(END),
+              res: [],
+              del: [],
+            },
+          ],
+        } as Parameters<typeof repo.update>[2]);
+      } finally {
+        publishSpy.mockRestore();
+      }
+
+      const removedChangeId = activeChanges.find((c) => c.position === 11)!.id;
+      const composite = published.find((e) => e.eventType === 'composite');
+      expect(composite?.affectedEntities?.flowEvents).toEqual([
+        removedChangeId,
+      ]);
+
+      // The warning's numbers are the rows the server removed.
+      expect(impact.timing).toMatchObject({
+        kind: 'truncate',
+        lastKeptPosition: 9,
+      });
+      expect(impact.affectedChanges.map((c) => c.id)).toEqual([
+        removedChangeId,
+      ]);
+      expect(activeTxBefore - (await activeTxPositions(f.item.id)).length).toBe(
+        impact.transactionCount,
+      );
+      expect(positionsBefore - (await positionRows())).toBe(
+        impact.affectedRes.length + impact.affectedDel.length,
+      );
+      expect(impact.transactionTotal).toBe(4500);
     });
   });
 });

@@ -380,6 +380,168 @@ describe('computePriceDetail', () => {
   });
 });
 
+/**
+ * The product basis (D-123): the detail's `window` counts DISTINCT receipts
+ * behind the selected product's own purchases. Receipts, purchases and
+ * stores are three separate numbers, and none may stand in for another.
+ */
+describe('computePriceDetail product window', () => {
+  const detailOf = (facts: ReportFacts, prod = 'milk', name?: string) =>
+    computePriceDetail(
+      buildPricedProducts(facts).get(prod)!,
+      'USD',
+      null,
+      name ?? null,
+    )!;
+
+  test('two receipts at one store: 2 receipts, 1 store with 2 purchases', () => {
+    const r1 = receipt({ date: '2026-06-01', merchantDisplay: 'Kroger' });
+    const r2 = receipt({ date: '2026-07-01', merchantDisplay: 'Kroger' });
+    const detail = detailOf(factsOf([r1, r2], [line(r1.id), line(r2.id)]));
+    expect(detail.window).toEqual({
+      receipts: 2,
+      firstDate: '2026-06-01',
+      lastDate: '2026-07-01',
+    });
+    // The store legend is ONE row: the receipt count is never reduced to it.
+    expect(detail.stores).toHaveLength(1);
+    expect(detail.stores[0].purchases).toBe(2);
+    expect(detail.points).toHaveLength(2);
+  });
+
+  test('two receipts at different stores: 2 receipts and 2 stores', () => {
+    const r1 = receipt({ date: '2026-06-01', merchantDisplay: 'Kroger' });
+    const r2 = receipt({ date: '2026-07-01', merchantDisplay: 'Walmart' });
+    const detail = detailOf(factsOf([r1, r2], [line(r1.id), line(r2.id)]));
+    expect(detail.window.receipts).toBe(2);
+    expect(detail.stores.map((s) => s.store).sort()).toEqual([
+      'Kroger',
+      'Walmart',
+    ]);
+  });
+
+  test('three lines on one receipt: 1 receipt, 3 purchases, one date', () => {
+    const r1 = receipt({ date: '2026-08-09' });
+    const detail = detailOf(
+      factsOf(
+        [r1],
+        [
+          line(r1.id, { totalCents: 349 }),
+          line(r1.id, { totalCents: 359 }),
+          line(r1.id, { totalCents: 369 }),
+        ],
+      ),
+    );
+    expect(detail.points).toHaveLength(3);
+    expect(detail.window).toEqual({
+      receipts: 1,
+      firstDate: '2026-08-09',
+      lastDate: '2026-08-09',
+    });
+  });
+
+  test("another product's receipt is outside the detail window but inside the list window", () => {
+    const r1 = receipt({ date: '2026-05-01' });
+    const r2 = receipt({ date: '2026-06-01' });
+    const eggsOnly = receipt({ date: '2026-07-20' });
+    const facts = factsOf(
+      [r1, r2, eggsOnly],
+      [
+        line(r1.id),
+        line(r2.id),
+        line(eggsOnly.id, {
+          prod: 'eggs',
+          name: 'Eggs',
+          qty: 12,
+          unit: 'ct',
+          totalCents: 250,
+        }),
+      ],
+    );
+    const detail = detailOf(facts);
+    expect(detail.window).toEqual({
+      receipts: 2,
+      firstDate: '2026-05-01',
+      lastDate: '2026-06-01',
+    });
+    const list = computePrices(facts, buildPricedProducts(facts), 'USD', NOW);
+    expect(list.window).toEqual({
+      receipts: 3,
+      firstDate: '2026-05-01',
+      lastDate: '2026-07-20',
+    });
+  });
+
+  test('the variant filter narrows the window with the series', () => {
+    const r1 = receipt({ date: '2026-05-01' });
+    const r2 = receipt({ date: '2026-06-01' });
+    const r3 = receipt({ date: '2026-07-01' });
+    const facts = factsOf(
+      [r1, r2, r3],
+      [
+        line(r1.id),
+        line(r2.id, { name: 'WHL MLK GAL' }),
+        line(r3.id, { name: 'WHL MLK GAL' }),
+      ],
+    );
+    expect(detailOf(facts).window.receipts).toBe(3);
+    const variant = detailOf(facts, 'milk', 'WHL MLK GAL');
+    expect(variant.points).toHaveLength(2);
+    expect(variant.window).toEqual({
+      receipts: 2,
+      firstDate: '2026-06-01',
+      lastDate: '2026-07-01',
+    });
+  });
+
+  test('a line off the dominant basis is not evidence for the series', () => {
+    // Two gallon purchases and one package-priced line on its own receipt:
+    // the package line is not a point, so its receipt is not in the window.
+    const r1 = receipt({ date: '2026-05-01' });
+    const r2 = receipt({ date: '2026-06-01' });
+    const pkg = receipt({ date: '2026-07-01' });
+    const detail = detailOf(
+      factsOf(
+        [r1, r2, pkg],
+        [
+          line(r1.id),
+          line(r2.id),
+          line(pkg.id, { qty: null, unit: null, totalCents: 400 }),
+        ],
+      ),
+    );
+    expect(detail.points).toHaveLength(2);
+    expect(detail.window.receipts).toBe(2);
+    expect(detail.window.lastDate).toBe('2026-06-01');
+  });
+});
+
+describe('report windows count distinct receipts', () => {
+  test('every list report counts each receipt once, however many lines it has', () => {
+    const r1 = receipt({ date: '2026-06-01' });
+    const r2 = receipt({ date: '2026-07-01' });
+    const facts = factsOf(
+      [r1, r2],
+      [line(r1.id), line(r1.id), line(r1.id), line(r2.id)],
+    );
+    const expected = {
+      receipts: 2,
+      firstDate: '2026-06-01',
+      lastDate: '2026-07-01',
+    };
+    const products = buildPricedProducts(facts);
+    expect(computePrices(facts, products, 'USD', NOW).window).toEqual(expected);
+    expect(computeSpending(facts, 'USD').window).toEqual(expected);
+  });
+
+  test('no receipts gives an empty window', () => {
+    const facts = factsOf([], []);
+    expect(
+      computePrices(facts, buildPricedProducts(facts), 'USD', NOW).window,
+    ).toEqual({ receipts: 0, firstDate: null, lastDate: null });
+  });
+});
+
 describe('computeStores', () => {
   function twoStoreMilk(): ReportFacts {
     const receipts: ReportReceipt[] = [];
