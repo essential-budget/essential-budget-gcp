@@ -1,0 +1,70 @@
+{
+  "newFlows": [
+    {
+      "nm": "Spotify",
+      "bnk": "Spotify",
+      "act": "Everyday Checking",
+      "cat": "ENTERTAINMENT",
+      "amt": 1199,
+      "freq": "monthly",
+      "rng": false,
+      "typ": "E",
+      "pld": "stream-spotify",
+      "reason": "Detected as a recurring monthly charge from Plaid"
+    }
+  ],
+  "updates": [],
+  "removals": [
+    {
+      "flowId": "44444444-4444-4444-8444-444444444444",
+      "reason": "No matching transactions in the last 90 days"
+    }
+  ],
+  "summary": "Found 1 new charge, 1 inactive flow, and 4 payments seen once.",
+  "firstOccurrences": [
+    {
+      "txId": "fx-google",
+      "nm": "Google",
+      "act": "Everyday Checking",
+      "amt": 1999,
+      "typ": "E",
+      "date": "2026-09-12",
+      "reason": "Seen once in the last 90 days",
+      "bnk": "Google",
+      "cat": "GENERAL_SERVICES"
+    },
+    {
+      "txId": "fx-zelle-john",
+      "nm": "JOHN SMITH",
+      "act": "Everyday Checking",
+      "amt": 120000,
+      "typ": "E",
+      "date": "2026-09-10",
+      "reason": "Seen once in the last 90 days",
+      "bnk": "JOHN SMITH",
+      "cat": "TRANSFER_OUT"
+    },
+    {
+      "txId": "fx-payroll",
+      "nm": "Acme Payroll",
+      "act": "Everyday Checking",
+      "amt": 325000,
+      "typ": "I",
+      "date": "2026-09-05",
+      "reason": "Seen once in the last 90 days",
+      "bnk": "Acme Payroll",
+      "cat": "Income"
+    },
+    {
+      "txId": "fx-card-dentist",
+      "nm": "Bright Smiles Dental",
+      "act": "Credit Card",
+      "amt": 18500,
+      "typ": "E",
+      "date": "2026-08-28",
+      "reason": "Seen once in the last 90 days",
+      "bnk": "Bright Smiles Dental",
+      "cat": "MEDICAL"
+    }
+  ]
+}

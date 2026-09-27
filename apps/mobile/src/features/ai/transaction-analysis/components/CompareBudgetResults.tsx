@@ -16,7 +16,8 @@ import type {
   BudgetAnalysisResponse,
   AnalysisNewFlow,
 } from '@my-eb-app/shared';
-import { frequencyToSchedule } from '../utils/frequencyToSchedule';
+import { buildAnalysisPrefillFlow } from '../utils/buildAnalysisPrefillFlow';
+import { FirstOccurrenceSection } from './FirstOccurrenceSection';
 import type {
   Flow,
   Account,
@@ -60,7 +61,8 @@ interface CompareBudgetResultsProps {
 
 /**
  * Results display for the "Compare Budget with Bank Activity" mode.
- * Shows new flows, amount changes, and removals from AI budget analysis.
+ * Shows new flows, amount changes, removals, and (Plaid path only) payments
+ * seen once from the budget analysis.
  *
  * Migrated from BudgetAnalysisModal — this is the content portion only,
  * without the StandardModalLayout wrapper (that's handled by ReconciliationDialog).
@@ -86,6 +88,8 @@ export function CompareBudgetResults({
   const [dismissedRemovals, setDismissedRemovals] = useState<Set<string>>(
     new Set(),
   );
+  // Session-only: "Not recurring" and saved rows (by Plaid transaction id).
+  const [dismissedFirst, setDismissedFirst] = useState<Set<string>>(new Set());
 
   const visibleNew = useMemo(
     () => (analysis.newFlows ?? []).filter((_, i) => !dismissedNew.has(i)),
@@ -102,10 +106,19 @@ export function CompareBudgetResults({
     [analysis.removals, dismissedRemovals],
   );
 
+  const visibleFirst = useMemo(
+    () =>
+      (analysis.firstOccurrences ?? []).filter(
+        (c) => !dismissedFirst.has(c.txId),
+      ),
+    [analysis.firstOccurrences, dismissedFirst],
+  );
+
   const isEmpty =
     visibleNew.length === 0 &&
     visibleUpdates.length === 0 &&
-    visibleRemovals.length === 0;
+    visibleRemovals.length === 0 &&
+    visibleFirst.length === 0;
 
   const liveSummary = useMemo(
     () =>
@@ -113,54 +126,31 @@ export function CompareBudgetResults({
         visibleNew.length,
         visibleUpdates.length,
         visibleRemovals.length,
+        visibleFirst.length,
       ),
-    [visibleNew.length, visibleUpdates.length, visibleRemovals.length],
+    [
+      visibleNew.length,
+      visibleUpdates.length,
+      visibleRemovals.length,
+      visibleFirst.length,
+    ],
   );
 
-  // Pre-fill Flow for the "Add" action
-  const prefillFlow = useMemo((): Flow | undefined => {
-    if (!editingNewFlow) return undefined;
-    const schedule = frequencyToSchedule(
-      editingNewFlow.freq,
-      editingNewFlow.amt,
-    );
-    const accountId =
-      accounts.find((a) => a.nm === editingNewFlow.act)?.id || '';
-
-    // Look up the AI-suggested category by name across the (potentially nested)
-    // category tree. Match the flow's typ to avoid an income flow landing in
-    // an expense-typed category with the same name.
-    let categoryId = '';
-    if (editingNewFlow.cat) {
-      const findByName = (cats: Category[]): Category | undefined => {
-        for (const c of cats) {
-          if (c.nm === editingNewFlow.cat && c.typ === editingNewFlow.typ)
-            return c;
-          const fromChild = c.children ? findByName(c.children) : undefined;
-          if (fromChild) return fromChild;
-        }
-        return undefined;
-      };
-      categoryId = findByName(categories)?.id || '';
-    }
-
-    return {
-      id: '',
-      bgt: budgetId,
-      nm: editingNewFlow.nm,
-      des: '',
-      act: accountId,
-      cat: categoryId,
-      auto: false,
-      sort: 0,
-      bnk: editingNewFlow.bnk,
-      plaidStreamId: editingNewFlow.pld,
-      prg: editingNewFlow.rng,
-      rng: editingNewFlow.rng,
-      upd: new Date().toISOString(),
-      sch: [{ id: '', ...schedule }],
-    } as Flow;
-  }, [editingNewFlow, budgetId, accounts, categories]);
+  // Pre-fill Flow for the "Add" action on a stream suggestion (no anchor
+  // date: a stream's day comes from the fixed defaults).
+  const prefillFlow = useMemo(
+    (): Flow | undefined =>
+      editingNewFlow
+        ? buildAnalysisPrefillFlow({
+            suggestion: editingNewFlow,
+            freq: editingNewFlow.freq,
+            budgetId,
+            accounts,
+            categories,
+          })
+        : undefined,
+    [editingNewFlow, budgetId, accounts, categories],
+  );
 
   // Find the flow for the "Review" action
   const reviewFlow = useMemo(() => {
@@ -419,6 +409,18 @@ export function CompareBudgetResults({
           )}
         </IonList>
       )}
+
+      <FirstOccurrenceSection
+        candidates={visibleFirst}
+        truncated={analysis.firstOccurrencesTruncated === true}
+        onDismiss={(txId) =>
+          setDismissedFirst((prev) => new Set(prev).add(txId))
+        }
+        accounts={accounts}
+        categories={categories}
+        budgetId={budgetId}
+        currency={currency}
+      />
 
       <FlowEditModal
         isOpen={!!editingNewFlow}

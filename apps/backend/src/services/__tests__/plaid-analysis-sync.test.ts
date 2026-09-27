@@ -21,6 +21,7 @@ import {
   plaidSyncPersistenceDeps,
   type PlaidSyncResultInput,
 } from '../plaid-sync-persistence';
+import { FIRST_OCCURRENCE_WINDOW_DAYS } from '@my-eb-app/shared';
 
 const PG_USER = '22222222-2222-4222-8222-222222222222';
 const ITEM = { id: 'item-uuid', transactions_cursor: 'cursor-old' };
@@ -97,6 +98,9 @@ function plaidTx(
     amount: 25,
     isoCurrencyCode: 'USD',
     pending: false,
+    counterparties: [],
+    paymentPayee: null,
+    paymentPayer: null,
     ...overrides,
   };
 }
@@ -167,6 +171,37 @@ describe('syncItemTransactionsForAnalysis (D-065)', () => {
     expect(modified[0].amount).toBe(-3100);
 
     expect(argsOf('removeSyncedTransactions')[1]).toEqual(['plaid-tx-3']);
+  });
+
+  it('carries identity (payee, counterparties, category) into both writes', async () => {
+    // Migration 156: the analysis sync path is the second writer of
+    // plaid_synced_transactions, so it must store identity exactly as the
+    // sync route does, on added AND modified rows.
+    const zelle = {
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      paymentPayee: 'JOHN SMITH',
+      personalFinanceCategory: { primary: 'TRANSFER_OUT' },
+    };
+    await syncItemTransactionsForAnalysis(
+      PG_USER,
+      ITEM,
+      'access-token',
+      deps({
+        added: [plaidTx({ ...zelle, name: 'Zelle payment to JOHN SMITH' })],
+        modified: [plaidTx({ ...zelle, transactionId: 'plaid-tx-2' })],
+      }),
+    );
+
+    for (const op of ['storeSyncedTransactions', 'updateSyncedTransactions']) {
+      const [row] = argsOf(op)[1] as Array<Record<string, unknown>>;
+      expect(row).toMatchObject({
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+        paymentPayee: 'JOHN SMITH',
+        paymentPayer: null,
+        merchantName: null,
+        categoryPrimary: 'TRANSFER_OUT',
+      });
+    }
   });
 
   it('persists every account of the Item, not only the ones this budget links', async () => {
@@ -304,6 +339,8 @@ describe('syncPlaidDataForAnalysis wiring', () => {
   function wireAnalysisDeps(overrides: {
     syncTransactions?: () => Promise<never>;
     getRecurringTransactions?: () => Promise<never>;
+    storedRows?: unknown[];
+    onReadSince?: (since: Date) => void;
   }) {
     plaidAnalysisDeps.createPlaidRepository = (() => ({
       getBudgetAccountLinks: async () => [LINK],
@@ -320,7 +357,14 @@ describe('syncPlaidDataForAnalysis wiring', () => {
     plaidAnalysisDeps.createPlaidSyncRepository = (() => ({
       upsertRecurringStreams: async () => undefined,
       deleteOrphanedStreams: async () => undefined,
-      getSyncedTransactionsByAccountIdsSince: async () => [],
+      getSyncedTransactionsByAccountIdsSince: async (
+        _pgUserId: string,
+        _accountIds: string[],
+        since: Date,
+      ) => {
+        overrides.onReadSince?.(since);
+        return overrides.storedRows ?? [];
+      },
       getActiveStreamsByAccountIds: async () => [],
     })) as unknown as typeof plaidAnalysisDeps.createPlaidSyncRepository;
     plaidAnalysisDeps.createPlaidClient = async () => ({
@@ -392,6 +436,110 @@ describe('syncPlaidDataForAnalysis wiring', () => {
     ]);
     expect(result?.syncStatus.transactionSyncSucceededForAllItems).toBe(true);
     expect(result?.syncStatus.recurringSyncSucceededForAllItems).toBe(true);
+  });
+
+  it('reads stored rows over the shared first-occurrence window (R004)', async () => {
+    // One constant for the read window and the "seen once in the last N
+    // days" copy, so the list can never cover a different span than it says.
+    let since: Date | null = null;
+    wireAnalysisDeps({ onReadSince: (d) => (since = d) });
+    const before = Date.now();
+    await syncPlaidDataForAnalysis('user-1', 'budget-1', 'corr-1');
+    const windowMs = FIRST_OCCURRENCE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+    const read = (since as Date | null)?.getTime() ?? 0;
+    expect(read).toBeGreaterThanOrEqual(before - windowMs);
+    expect(read).toBeLessThanOrEqual(Date.now() - windowMs);
+  });
+
+  it('passes each stored row through with its identity, Plaid id, stream and account name (R004)', async () => {
+    const storedRow = (overrides: Record<string, unknown>) => ({
+      id: 'row',
+      plaid_account_id: 'db-linked',
+      plaid_transaction_id: 'plaid-tx-9',
+      date: new Date('2026-09-01T00:00:00Z'),
+      description: 'Zelle payment to JOHN SMITH Conf# 1',
+      amount: -50000,
+      hash: 'h',
+      synced_at: new Date(),
+      stream_id: null,
+      merchant_name: null,
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      payment_payee: 'JOHN SMITH',
+      payment_payer: null,
+      category_primary: 'TRANSFER_OUT',
+      identity_captured: true,
+      ...overrides,
+    });
+    wireAnalysisDeps({
+      storedRows: [
+        storedRow({}),
+        // Pre-migration: identity unknown, counterparties NULL in storage.
+        storedRow({
+          plaid_transaction_id: 'plaid-tx-old',
+          stream_id: 'stream-7',
+          counterparties: null,
+          payment_payee: null,
+          category_primary: null,
+          identity_captured: false,
+        }),
+        // Malformed jsonb (a string scalar, a bad entry) narrows, not throws.
+        storedRow({
+          plaid_transaction_id: 'plaid-tx-bad-json',
+          counterparties: '[{"name":"Zelle"}]',
+        }),
+        storedRow({
+          plaid_transaction_id: 'plaid-tx-bad-entry',
+          counterparties: [
+            null,
+            { name: 'Zelle' },
+            { name: 'Zelle', type: 'payment_app' },
+          ],
+        }),
+        // An account this budget does not link is left out.
+        storedRow({
+          plaid_account_id: 'db-other-budget',
+          plaid_transaction_id: 'plaid-tx-foreign',
+        }),
+      ],
+    });
+
+    const result = await syncPlaidDataForAnalysis(
+      'user-1',
+      'budget-1',
+      'corr-1',
+    );
+
+    expect(result?.recentTransactions).toEqual([
+      {
+        budgetAccountId: 'budget-account-1',
+        accountName: 'Everyday Checking',
+        plaidTransactionId: 'plaid-tx-9',
+        streamId: null,
+        date: new Date('2026-09-01T00:00:00Z'),
+        description: 'Zelle payment to JOHN SMITH Conf# 1',
+        amount: -50000,
+        merchantName: null,
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+        paymentPayee: 'JOHN SMITH',
+        paymentPayer: null,
+        categoryPrimary: 'TRANSFER_OUT',
+        identityCaptured: true,
+      },
+      expect.objectContaining({
+        plaidTransactionId: 'plaid-tx-old',
+        streamId: 'stream-7',
+        counterparties: [],
+        identityCaptured: false,
+      }),
+      expect.objectContaining({
+        plaidTransactionId: 'plaid-tx-bad-json',
+        counterparties: [],
+      }),
+      expect.objectContaining({
+        plaidTransactionId: 'plaid-tx-bad-entry',
+        counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      }),
+    ]);
   });
 
   it('reports a failed transaction sync in syncStatus and still runs the streams leg', async () => {

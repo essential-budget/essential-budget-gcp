@@ -26,6 +26,11 @@ import type {
 import type { FlowPersisted } from '@my-eb-app/shared';
 import { buildCompareBudgetSummary } from '@my-eb-app/shared';
 import type { PlaidSyncedTransactionRow } from '../repositories/plaid-sync.repository';
+import type { PlaidAnalysisTransaction } from './plaid-budget.helpers';
+import {
+  computeFirstOccurrences,
+  type FirstOccurrenceResult,
+} from './compare-budget.first-occurrences';
 
 // ============================================================================
 // Constants — every threshold is named. Tune from here, not from grep results.
@@ -130,7 +135,10 @@ export interface CompareBudgetFlow {
 export interface CompareBudgetInput {
   budgetFlows: CompareBudgetFlow[];
   streams: PlaidAnalysisStream[];
-  recentTransactions: CompareBudgetTransaction[];
+  // The stored rows with their identity (a superset of
+  // CompareBudgetTransaction), passed through as loaded: first occurrences
+  // need the identity and the Plaid transaction id.
+  recentTransactions: PlaidAnalysisTransaction[];
   accountMap: AccountMap;
   syncStatus: PlaidSyncStatus;
 }
@@ -571,11 +579,13 @@ export function computeInactive(
 /**
  * Plaid compare-budget: short ordered sequence of helper calls, so a reviewer
  * can see the full algorithm in <15 lines. No business logic lives here.
+ * Always carries `firstOccurrences` (optional on the wire, where the file
+ * and AI paths omit it).
  */
 export function computeCompareBudgetForPlaid(
   input: CompareBudgetInput,
   now: Date = new Date(),
-): BudgetAnalysisResponse {
+): BudgetAnalysisResponse & FirstOccurrenceResult {
   const newFlows = computeNewFlows(input.streams, input.budgetFlows);
   const updates = computeAmountChanges(
     input.budgetFlows,
@@ -590,12 +600,18 @@ export function computeCompareBudgetForPlaid(
     input.syncStatus,
     now,
   );
+  const firstOccurrences = computeFirstOccurrences({
+    transactions: input.recentTransactions,
+    flows: input.budgetFlows,
+    streams: input.streams,
+  });
   const summary = buildCompareBudgetSummary(
     newFlows.length,
     updates.length,
     removals.length,
+    firstOccurrences.firstOccurrences.length,
   );
-  return { newFlows, updates, removals, summary };
+  return { newFlows, updates, removals, summary, ...firstOccurrences };
 }
 
 // ============================================================================

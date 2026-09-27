@@ -38,17 +38,18 @@
 import { transaction } from '../db/config';
 import { createPlaidRepository } from '../repositories/plaid.repository';
 import { createPlaidSyncRepository } from '../repositories/plaid-sync.repository';
-import { TransactionNormalizer } from '../services/TransactionNormalizer';
+import {
+  TransactionNormalizer,
+  type NormalizedTransactionWithAccount,
+  type PlaidCounterparty,
+} from '../services/TransactionNormalizer';
 
-/** A row as `plaid_synced_transactions` stores it (amount in minor units). */
-export interface PlaidSyncStorageRow {
-  plaidAccountId: string;
-  plaidTransactionId: string;
-  date: string;
-  description: string;
-  amount: number;
-  hash: string;
-}
+/**
+ * A row as `plaid_synced_transactions` stores it (amount in minor units),
+ * including the identity fields migration 156 added. Every row written
+ * through here is stored with `identity_captured = true`.
+ */
+export type PlaidSyncStorageRow = NormalizedTransactionWithAccount;
 
 /** The storage-side shape of one Item's sync window. */
 export interface PlaidSyncRows {
@@ -78,6 +79,10 @@ export interface PlaidSyncResultInput {
     amount: number;
     isoCurrencyCode: string | null;
     pending: boolean;
+    personalFinanceCategory?: { primary: string };
+    counterparties: PlaidCounterparty[];
+    paymentPayee: string | null;
+    paymentPayer: string | null;
   }>;
   modified: PlaidSyncResultInput['added'];
   removed: Array<{ transactionId: string }>;
@@ -138,6 +143,9 @@ export async function normalizePlaidSyncResult(
           amount: tx.amount,
           iso_currency_code: tx.isoCurrencyCode,
           pending: tx.pending,
+          personal_finance_category: tx.personalFinanceCategory,
+          counterparties: tx.counterparties,
+          payment_meta: { payee: tx.paymentPayee, payer: tx.paymentPayer },
         },
         tx.isoCurrencyCode || 'USD',
       );

@@ -147,3 +147,54 @@ describe('ScheduleForm — validateOnMount surfaces inline errors immediately', 
     ).toBeNull();
   });
 });
+
+/**
+ * The start-date check uses the occurrence engine's clamp: "the 31st" falls
+ * on the 30th in a 30-day month, so a prefilled start of Sep 30 for a
+ * schedule on the 31st is a real occurrence, not a mismatch.
+ */
+describe('ScheduleForm: start date on a clamped day of month', () => {
+  const lastValidation = async (dts: number[], beg: string) => {
+    const onValidationChange = vi.fn();
+    const schedule: ScheduleForFlowUpdate = {
+      id: 'sch-1',
+      amt: 1000,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts,
+      beg: new Date(`${beg}T12:00:00Z`),
+    };
+    render(
+      <ScheduleForm
+        schedule={schedule}
+        originalSchedule={schedule}
+        onChange={vi.fn()}
+        onValidationChange={onValidationChange}
+        validateOnMount
+      />,
+    );
+    await waitFor(() => expect(onValidationChange).toHaveBeenCalled());
+    return onValidationChange.mock.lastCall?.[0];
+  };
+
+  it.each([
+    { dts: [31], beg: '2026-09-30', label: 'the 31st on Sep 30' },
+    { dts: [30], beg: '2027-02-28', label: 'the 30th on Feb 28' },
+    { dts: [29], beg: '2028-02-29', label: 'the 29th on a leap Feb 29' },
+    { dts: [32], beg: '2026-09-30', label: 'the last day on Sep 30' },
+    { dts: [12], beg: '2026-10-12', label: 'the 12th on Oct 12' },
+  ])('accepts $label', async ({ dts, beg }) => {
+    const errors = await lastValidation(dts, beg);
+    expect(errors.startDate).toBeUndefined();
+  });
+
+  it.each([
+    { dts: [31], beg: '2026-09-29', label: 'the 31st on Sep 29' },
+    { dts: [31], beg: '2026-10-30', label: 'the 31st on Oct 30' },
+    { dts: [29], beg: '2027-02-27', label: 'the 29th on Feb 27' },
+  ])('rejects $label', async ({ dts, beg }) => {
+    const errors = await lastValidation(dts, beg);
+    expect(errors.startDate).toMatch(/Start date must match a selected date/);
+  });
+});

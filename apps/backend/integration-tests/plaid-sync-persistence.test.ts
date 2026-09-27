@@ -26,7 +26,11 @@ import {
   beforeEach,
 } from 'bun:test';
 import postgres from 'postgres';
-import { persistPlaidSyncBatches } from '../src/services/plaid-sync-persistence';
+import {
+  normalizePlaidSyncResult,
+  persistPlaidSyncBatches,
+  type PlaidSyncResultInput,
+} from '../src/services/plaid-sync-persistence';
 
 let sql: ReturnType<typeof postgres> | null = null;
 
@@ -147,7 +151,78 @@ describe('Plaid sync persistence (storage before cursor)', () => {
       description: `Store ${id}`,
       amount,
       hash: `hash-${id}`,
+      merchantName: null,
+      counterparties: [],
+      paymentPayee: null,
+      paymentPayer: null,
+      categoryPrimary: null,
     };
+  }
+
+  interface IdentityRow {
+    plaid_transaction_id: string;
+    description: string;
+    hash: string;
+    merchant_name: string | null;
+    counterparties: Array<{ name: string; type: string }> | null;
+    payment_payee: string | null;
+    payment_payer: string | null;
+    category_primary: string | null;
+    identity_captured: boolean;
+  }
+
+  async function identityRows(): Promise<IdentityRow[]> {
+    const db = getTestDb();
+    return db<IdentityRow[]>`
+      SELECT plaid_transaction_id, description, hash, merchant_name,
+             counterparties, payment_payee, payment_payer, category_primary,
+             identity_captured
+      FROM plaid_synced_transactions
+      WHERE plaid_account_id = ${accountId}::uuid
+      ORDER BY plaid_transaction_id
+    `;
+  }
+
+  function plaidTx(
+    overrides: Partial<PlaidSyncResultInput['added'][number]>,
+  ): PlaidSyncResultInput['added'][number] {
+    return {
+      transactionId: 'plaid-tx',
+      accountId: `acct-${SUFFIX}`,
+      date: '2026-08-14',
+      name: 'Zelle payment to JOHN SMITH Conf# 88213',
+      merchantName: null,
+      amount: 250,
+      isoCurrencyCode: 'USD',
+      pending: false,
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      paymentPayee: 'JOHN SMITH',
+      paymentPayer: null,
+      personalFinanceCategory: { primary: 'TRANSFER_OUT' },
+      ...overrides,
+    };
+  }
+
+  /** Normalize one Plaid window the way both sync callers do, then persist it. */
+  async function syncWindow(
+    window: PlaidSyncResultInput,
+    previousCursor: string,
+    nextCursor: string,
+  ): Promise<void> {
+    const rows = await normalizePlaidSyncResult(
+      window,
+      new Map([[`acct-${SUFFIX}`, accountId]]),
+    );
+    await persistPlaidSyncBatches(pgUserId, [
+      {
+        itemId,
+        previousCursor,
+        nextCursor,
+        added: rows.added,
+        modified: rows.modified,
+        removed: rows.removed,
+      },
+    ]);
   }
 
   it('stores the window and advances the cursor on success', async () => {
@@ -312,6 +387,141 @@ describe('Plaid sync persistence (storage before cursor)', () => {
 
     expect(await storedIds()).toEqual(['tx-replay']);
     expect(await cursorOf(itemId)).toBe(NEXT_CURSOR);
+  });
+
+  // ---- Identity capture (migration 156, R004) ----
+
+  it('stores identity with identity_captured = true, description and hash unchanged', async () => {
+    await syncWindow(
+      {
+        added: [plaidTx({ transactionId: 'tx-zelle' })],
+        modified: [],
+        removed: [],
+      },
+      INITIAL_CURSOR,
+      NEXT_CURSOR,
+    );
+
+    const [stored] = await identityRows();
+    expect(stored).toEqual({
+      plaid_transaction_id: 'tx-zelle',
+      // Recorded from the normalizer before migration 156 existed.
+      description: 'Zelle payment to JOHN SMITH Conf# 88213',
+      hash: '9ab1eb87b14ef640',
+      merchant_name: null,
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      payment_payee: 'JOHN SMITH',
+      payment_payer: null,
+      category_primary: 'TRANSFER_OUT',
+      identity_captured: true,
+    });
+  });
+
+  it('a pending transaction is skipped; removed + posted added leaves one row with identity', async () => {
+    // Window 1: Plaid reports the charge as pending. Not final, not stored.
+    await syncWindow(
+      {
+        added: [plaidTx({ transactionId: 'tx-pending', pending: true })],
+        modified: [],
+        removed: [],
+      },
+      INITIAL_CURSOR,
+      'cursor-1',
+    );
+    expect(await identityRows()).toEqual([]);
+
+    // Window 2: it posts. Plaid removes the pending id and adds the posted
+    // transaction under a NEW id (its documented pending-to-posted model).
+    await syncWindow(
+      {
+        added: [plaidTx({ transactionId: 'tx-posted' })],
+        modified: [],
+        removed: [{ transactionId: 'tx-pending' }],
+      },
+      'cursor-1',
+      'cursor-2',
+    );
+
+    const rows = await identityRows();
+    expect(rows.map((r) => r.plaid_transaction_id)).toEqual(['tx-posted']);
+    expect(rows[0]).toMatchObject({
+      payment_payee: 'JOHN SMITH',
+      counterparties: [{ name: 'Zelle', type: 'payment_app' }],
+      identity_captured: true,
+    });
+    expect(await cursorOf(itemId)).toBe('cursor-2');
+  });
+
+  it('a modified row refreshes its identity columns', async () => {
+    await syncWindow(
+      {
+        added: [plaidTx({ transactionId: 'tx-mod' })],
+        modified: [],
+        removed: [],
+      },
+      INITIAL_CURSOR,
+      'cursor-1',
+    );
+
+    await syncWindow(
+      {
+        added: [],
+        modified: [
+          plaidTx({
+            transactionId: 'tx-mod',
+            merchantName: 'Zelle',
+            counterparties: [],
+            paymentPayee: 'JOHN Q SMITH',
+            personalFinanceCategory: undefined,
+          }),
+        ],
+        removed: [],
+      },
+      'cursor-1',
+      'cursor-2',
+    );
+
+    const [stored] = await identityRows();
+    expect(stored).toMatchObject({
+      merchant_name: 'Zelle',
+      counterparties: [],
+      payment_payee: 'JOHN Q SMITH',
+      category_primary: null,
+      identity_captured: true,
+    });
+  });
+
+  it('a row stored before migration 156 reads identity_captured = false until Plaid modifies it', async () => {
+    const db = getTestDb();
+    // The pre-migration INSERT shape (no identity columns at all).
+    await db`
+      INSERT INTO plaid_synced_transactions
+        (plaid_account_id, plaid_transaction_id, date, description, amount, hash)
+      VALUES (${accountId}::uuid, 'tx-legacy', '2026-08-01', 'Zelle payment to JOHN SMITH', -25000, 'legacy-hash')
+    `;
+
+    const [legacy] = await identityRows();
+    expect(legacy).toMatchObject({
+      counterparties: null,
+      payment_payee: null,
+      identity_captured: false,
+    });
+
+    await syncWindow(
+      {
+        added: [],
+        modified: [plaidTx({ transactionId: 'tx-legacy', date: '2026-08-01' })],
+        removed: [],
+      },
+      INITIAL_CURSOR,
+      NEXT_CURSOR,
+    );
+
+    const [captured] = await identityRows();
+    expect(captured).toMatchObject({
+      payment_payee: 'JOHN SMITH',
+      identity_captured: true,
+    });
   });
 
   it('refuses to store a row for another user’s account', async () => {

@@ -1156,7 +1156,7 @@ const FlowEditModal: React.FC<FlowEditModalProps> = ({
 
         {/* Delete Button — only when editing a saved flow. The Compare Budget
             "Add" flow opens this dialog with a prefilled Flow that has id:''
-            (CompareBudgetResults.tsx:108); rendering Delete there would fire
+            (buildAnalysisPrefillFlow.ts); rendering Delete there would fire
             DELETE /flows/ with no id and 404 (issue #2 in the 2026-05-01 incident). */}
         {isEditing && !!flow?.id && !isReadOnly && (
           <div className="modal-delete-button-container">

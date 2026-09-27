@@ -9,6 +9,10 @@
  */
 import { sql } from '../db/config';
 import type postgres from 'postgres';
+import type {
+  NormalizedTransactionWithAccount,
+  PlaidCounterparty,
+} from '../services/TransactionNormalizer';
 
 // ============================================
 // Row Types (database schema)
@@ -23,6 +27,41 @@ export interface PlaidSyncedTransactionRow {
   amount: number;
   hash: string;
   synced_at: Date;
+  /** Plaid recurring stream this transaction belongs to (migration 052). */
+  stream_id: string | null;
+  // Identity (migration 156). NULL on rows stored before it; see
+  // identity_captured for telling those apart from a genuinely empty identity.
+  merchant_name: string | null;
+  counterparties: PlaidCounterparty[] | null;
+  payment_payee: string | null;
+  payment_payer: string | null;
+  category_primary: string | null;
+  /** FALSE only on rows stored before migration 156 (identity unknown). */
+  identity_captured: boolean;
+}
+
+/**
+ * Column arrays for an `unnest` write of synced transactions. ONE builder for
+ * INSERT and UPDATE so the two statements cannot disagree on a column.
+ *
+ * `counterparties` travels as one JSON string per row (`text[]`) and is cast
+ * to jsonb per element after `unnest`: a `text[]::jsonb` cast of the whole
+ * array is not valid SQL, and postgres.js has no jsonb[] parameter type.
+ */
+function toWriteColumns(transactions: NormalizedTransactionWithAccount[]) {
+  return {
+    plaidAccountIds: transactions.map((t) => t.plaidAccountId),
+    plaidTransactionIds: transactions.map((t) => t.plaidTransactionId),
+    dates: transactions.map((t) => t.date),
+    descriptions: transactions.map((t) => t.description),
+    amounts: transactions.map((t) => t.amount),
+    hashes: transactions.map((t) => t.hash),
+    merchantNames: transactions.map((t) => t.merchantName),
+    counterparties: transactions.map((t) => JSON.stringify(t.counterparties)),
+    payees: transactions.map((t) => t.paymentPayee),
+    payers: transactions.map((t) => t.paymentPayer),
+    categoryPrimaries: transactions.map((t) => t.categoryPrimary),
+  };
 }
 
 export interface PlaidRecurringStreamRow {
@@ -93,40 +132,44 @@ export class PlaidSyncRepository {
    * Stores synced transactions with ownership verification.
    * Uses INSERT...SELECT with EXISTS to verify account ownership through
    * plaid_accounts -> plaid_items -> user_id chain.
+   *
+   * Every row written here carries its identity columns and
+   * `identity_captured = true` (migration 156). A replayed row hits
+   * ON CONFLICT DO NOTHING and keeps what it already has.
    */
   async storeSyncedTransactions(
     pgUserId: string,
-    transactions: Array<{
-      plaidAccountId: string;
-      plaidTransactionId: string;
-      date: string;
-      description: string;
-      amount: number;
-      hash: string;
-    }>,
+    transactions: NormalizedTransactionWithAccount[],
   ): Promise<void> {
     if (transactions.length === 0) {
       return;
     }
 
-    const plaidAccountIds = transactions.map((t) => t.plaidAccountId);
-    const plaidTransactionIds = transactions.map((t) => t.plaidTransactionId);
-    const dates = transactions.map((t) => t.date);
-    const descriptions = transactions.map((t) => t.description);
-    const amounts = transactions.map((t) => t.amount);
-    const hashes = transactions.map((t) => t.hash);
+    const c = toWriteColumns(transactions);
 
     await this.sqlClient`
-      INSERT INTO plaid_synced_transactions (plaid_account_id, plaid_transaction_id, date, description, amount, hash)
-      SELECT t.plaid_account_id::uuid, t.plaid_transaction_id, t.date::date, t.description, t.amount::integer, t.hash
+      INSERT INTO plaid_synced_transactions (
+        plaid_account_id, plaid_transaction_id, date, description, amount, hash,
+        merchant_name, counterparties, payment_payee, payment_payer, category_primary,
+        identity_captured
+      )
+      SELECT t.plaid_account_id::uuid, t.plaid_transaction_id, t.date::date, t.description, t.amount::integer, t.hash,
+        t.merchant_name, t.counterparties::jsonb, t.payment_payee, t.payment_payer, t.category_primary,
+        true
       FROM unnest(
-        ${plaidAccountIds}::uuid[],
-        ${plaidTransactionIds}::text[],
-        ${dates}::date[],
-        ${descriptions}::text[],
-        ${amounts}::integer[],
-        ${hashes}::text[]
-      ) AS t(plaid_account_id, plaid_transaction_id, date, description, amount, hash)
+        ${c.plaidAccountIds}::uuid[],
+        ${c.plaidTransactionIds}::text[],
+        ${c.dates}::date[],
+        ${c.descriptions}::text[],
+        ${c.amounts}::integer[],
+        ${c.hashes}::text[],
+        ${c.merchantNames}::text[],
+        ${c.counterparties}::text[],
+        ${c.payees}::text[],
+        ${c.payers}::text[],
+        ${c.categoryPrimaries}::text[]
+      ) AS t(plaid_account_id, plaid_transaction_id, date, description, amount, hash,
+             merchant_name, counterparties, payment_payee, payment_payer, category_primary)
       WHERE EXISTS (
         SELECT 1 FROM plaid_accounts pa
         INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
@@ -140,28 +183,20 @@ export class PlaidSyncRepository {
   /**
    * Updates modified transactions with ownership verification.
    * Adds EXISTS check through plaid_accounts -> plaid_items -> user_id chain.
+   *
+   * A `modified` row also refreshes its identity columns and marks the row
+   * `identity_captured = true`, so a pre-migration row Plaid later modifies
+   * gains its identity.
    */
   async updateSyncedTransactions(
     pgUserId: string,
-    transactions: Array<{
-      plaidAccountId: string;
-      plaidTransactionId: string;
-      date: string;
-      description: string;
-      amount: number;
-      hash: string;
-    }>,
+    transactions: NormalizedTransactionWithAccount[],
   ): Promise<void> {
     if (transactions.length === 0) {
       return;
     }
 
-    const plaidAccountIds = transactions.map((t) => t.plaidAccountId);
-    const plaidTransactionIds = transactions.map((t) => t.plaidTransactionId);
-    const dates = transactions.map((t) => t.date);
-    const descriptions = transactions.map((t) => t.description);
-    const amounts = transactions.map((t) => t.amount);
-    const hashes = transactions.map((t) => t.hash);
+    const c = toWriteColumns(transactions);
 
     await this.sqlClient`
       UPDATE plaid_synced_transactions pst
@@ -169,15 +204,27 @@ export class PlaidSyncRepository {
           description = u.description,
           amount = u.amount::integer,
           hash = u.hash,
+          merchant_name = u.merchant_name,
+          counterparties = u.counterparties::jsonb,
+          payment_payee = u.payment_payee,
+          payment_payer = u.payment_payer,
+          category_primary = u.category_primary,
+          identity_captured = true,
           synced_at = NOW()
       FROM unnest(
-        ${plaidAccountIds}::uuid[],
-        ${plaidTransactionIds}::text[],
-        ${dates}::date[],
-        ${descriptions}::text[],
-        ${amounts}::integer[],
-        ${hashes}::text[]
-      ) AS u(plaid_account_id, plaid_transaction_id, date, description, amount, hash)
+        ${c.plaidAccountIds}::uuid[],
+        ${c.plaidTransactionIds}::text[],
+        ${c.dates}::date[],
+        ${c.descriptions}::text[],
+        ${c.amounts}::integer[],
+        ${c.hashes}::text[],
+        ${c.merchantNames}::text[],
+        ${c.counterparties}::text[],
+        ${c.payees}::text[],
+        ${c.payers}::text[],
+        ${c.categoryPrimaries}::text[]
+      ) AS u(plaid_account_id, plaid_transaction_id, date, description, amount, hash,
+             merchant_name, counterparties, payment_payee, payment_payer, category_primary)
       INNER JOIN plaid_accounts pa ON pa.id = u.plaid_account_id
       INNER JOIN plaid_items pi ON pi.id = pa.plaid_item_id
       WHERE pst.plaid_account_id = u.plaid_account_id
