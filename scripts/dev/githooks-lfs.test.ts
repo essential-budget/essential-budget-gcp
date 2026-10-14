@@ -13,8 +13,8 @@
  * objects behind them. No CI job reads the PNG bytes, so nothing else would
  * notice.
  *
- * pre-push also runs the critical-path e2e suite and the backend integration
- * suite, which no CI job runs (removed from ci.yml 2026-08-23). Those cases
+ * pre-push also runs CI's backend unit command, the critical-path e2e suite,
+ * and the backend integration suite. The last two do not run in CI. These cases
  * pin the order (scan, suites, upload), that a failing suite refuses the push
  * before anything uploads, and the docs-only skip: a push whose commits
  * change only the paths ci.yml ignores runs the scan and the upload but not
@@ -39,6 +39,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -73,9 +74,10 @@ const ONLY_DELETES = `refs/heads/gone ${ZERO_SHA} refs/heads/gone ${'d'.repeat(4
 
 /** The bun scripts pre-push runs, in order, for a push that changes code. */
 const SCAN = 'run security:scan-sql';
+const BACKEND_UNIT = 'run test:backend';
 const E2E_CRITICAL = 'run test:e2e:critical';
 const INTEGRATION = 'run test:integration';
-const FULL_GATE_LOG = `${SCAN}\n${INTEGRATION}\n${E2E_CRITICAL}\n`;
+const FULL_GATE_LOG = `${SCAN}\n${BACKEND_UNIT}\n${INTEGRATION}\n${E2E_CRITICAL}\n`;
 
 let root: string;
 let seq = 0;
@@ -91,6 +93,8 @@ interface Shims {
   bin: string;
   /** One line per `bun` invocation: its arguments joined by spaces. */
   bunLog: string;
+  /** Working directory and process-isolation flag for each bun invocation. */
+  bunContextLog: string;
   /** One line per `git lfs ...` invocation: its arguments joined by spaces. */
   lfsArgsLog: string;
   /** The stdin the last `git lfs ...` invocation received, verbatim. */
@@ -117,13 +121,14 @@ function makeShims(opts: {
   const bin = join(dir, 'bin');
   mkdirSync(bin, { recursive: true });
   const bunLog = join(dir, 'bun.log');
+  const bunContextLog = join(dir, 'bun-context.log');
   const lfsArgsLog = join(dir, 'lfs-args.log');
   const lfsStdinLog = join(dir, 'lfs-stdin.log');
 
   const failing = opts.failingBunScript ?? '';
   writeExecutable(
     join(bin, 'bun'),
-    `#!${REAL_BASH}\nprintf '%s\\n' "$*" >> '${bunLog}'\n[ "$*" != '${failing}' ]\n`,
+    `#!${REAL_BASH}\nprintf '%s\\n' "$*" >> '${bunLog}'\nprintf '%s|%s\\n' "$PWD" "\${PER_FILE_PROCESSES:-}" >> '${bunContextLog}'\n[ "$*" != '${failing}' ]\n`,
   );
   const lfsBranch = opts.gitLfsInstalled
     ? `printf '%s\\n' "$*" >> '${lfsArgsLog}'\n  cat > '${lfsStdinLog}'\n  exit 0`
@@ -138,7 +143,7 @@ function makeShims(opts: {
   if (opts.gitLfsInstalled) {
     writeExecutable(join(bin, 'git-lfs'), `#!${REAL_BASH}\nexit 0\n`);
   }
-  return { bin, bunLog, lfsArgsLog, lfsStdinLog };
+  return { bin, bunLog, bunContextLog, lfsArgsLog, lfsStdinLog };
 }
 
 function runHook(
@@ -315,13 +320,60 @@ describe('hook files', () => {
   });
 });
 
+describe('shared backend unit command', () => {
+  const build =
+    'run build --filter=@my-eb-app/shared --filter=@my-eb-app/admin-shared --filter=@eb-app/sse-server';
+  const unit = 'run test:unit';
+  const pkg = JSON.parse(
+    readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'),
+  ) as {
+    scripts: Record<string, string>;
+  };
+
+  test('CI calls the same root command as pre-push', () => {
+    const workflow = readFileSync(
+      join(REPO_ROOT, '.github/workflows/ci.yml'),
+      'utf8',
+    );
+    const backendJob = workflow
+      .split('  backend-tests:')[1]
+      ?.split('  unit-tests:')[0];
+    expect(backendJob).toContain(`run: bun ${BACKEND_UNIT}`);
+    expect(pkg.scripts['test:backend']).toBeTruthy();
+  });
+
+  test.each(['', build, unit])(
+    'builds dependencies before isolated tests and propagates failure: %s',
+    (failingBunScript) => {
+      const shims = makeShims({ gitLfsInstalled: true, failingBunScript });
+      const cwd = join(root, `backend-command-${seq++}`);
+      mkdirSync(join(cwd, 'apps/backend'), { recursive: true });
+      const r = Bun.spawnSync([REAL_BASH!, '-c', pkg.scripts['test:backend']], {
+        cwd,
+        env: { ...process.env, PATH: shims.bin, PER_FILE_PROCESSES: '0' },
+      });
+      expect(r.exitCode).toBe(failingBunScript ? 1 : 0);
+      expect(readLog(shims.bunLog)).toBe(
+        failingBunScript === build ? `${build}\n` : `${build}\n${unit}\n`,
+      );
+      const contexts = readLog(shims.bunContextLog)!.trim().split('\n');
+      expect(contexts[0]).toBe(`${realpathSync(cwd)}|0`);
+      if (failingBunScript !== build) {
+        expect(contexts[1]).toBe(
+          `${realpathSync(join(cwd, 'apps/backend'))}|1`,
+        );
+      }
+    },
+  );
+});
+
 describe('pre-push', () => {
-  test('runs the scan, then both suites, then forwards the SAME ref list to git lfs pre-push', () => {
+  test('runs the scan, then all suites, then forwards the SAME ref list to git lfs pre-push', () => {
     const shims = makeShims({ gitLfsInstalled: true });
     const r = runHook('pre-push', shims, ['origin', REMOTE_URL], TWO_REFS);
     expect({ code: r.code, stderr: r.stderr }).toEqual({ code: 0, stderr: '' });
     // The scan first, by the exact script name the hook has always used,
-    // then the two suites (the range behind these SHAs cannot be resolved,
+    // then all three suites (the range behind these SHAs cannot be resolved,
     // so the hook must not skip them).
     expect(readLog(shims.bunLog)).toBe(FULL_GATE_LOG);
     // git lfs pre-push received the hook's own arguments (remote name, url)...
@@ -341,6 +393,17 @@ describe('pre-push', () => {
     expect(readLog(shims.lfsArgsLog)).toBeNull();
   });
 
+  test('a failing backend unit suite refuses the push before integration, e2e, and upload', () => {
+    const shims = makeShims({
+      gitLfsInstalled: true,
+      failingBunScript: BACKEND_UNIT,
+    });
+    const r = runHook('pre-push', shims, ['origin', REMOTE_URL], TWO_REFS);
+    expect(r.code).not.toBe(0);
+    expect(readLog(shims.bunLog)).toBe(`${SCAN}\n${BACKEND_UNIT}\n`);
+    expect(readLog(shims.lfsArgsLog)).toBeNull();
+  });
+
   test('a failing integration suite refuses the push before the e2e suite and the upload', () => {
     const shims = makeShims({
       gitLfsInstalled: true,
@@ -348,7 +411,9 @@ describe('pre-push', () => {
     });
     const r = runHook('pre-push', shims, ['origin', REMOTE_URL], TWO_REFS);
     expect(r.code).not.toBe(0);
-    expect(readLog(shims.bunLog)).toBe(`${SCAN}\n${INTEGRATION}\n`);
+    expect(readLog(shims.bunLog)).toBe(
+      `${SCAN}\n${BACKEND_UNIT}\n${INTEGRATION}\n`,
+    );
     expect(readLog(shims.lfsArgsLog)).toBeNull();
   });
 
@@ -434,7 +499,9 @@ describe('pre-push docs-only skip (mirrors the paths-ignore list in ci.yml)', ()
       repo.dir,
     );
     expect({ code: r.code, stderr: r.stderr }).toEqual({ code: 0, stderr: '' });
-    expect(r.stdout).toContain('skipping the e2e and integration suites');
+    expect(r.stdout).toContain(
+      'skipping the backend unit, integration, and e2e suites',
+    );
     expect(readLog(shims.bunLog)).toBe(`${SCAN}\n`);
     expect(readLog(shims.lfsArgsLog)).toBe(
       `lfs pre-push origin ${REMOTE_URL}\n`,
@@ -443,7 +510,7 @@ describe('pre-push docs-only skip (mirrors the paths-ignore list in ci.yml)', ()
     expect(readLog(shims.lfsStdinLog)).toBe(refs.replace(/\n$/, ''));
   });
 
-  test('a push whose commits change code runs both suites', () => {
+  test('a push whose commits change code runs all suites', () => {
     const repo = makeRepo();
     const shims = makeShims({ gitLfsInstalled: true });
     const r = runHook(
@@ -457,7 +524,7 @@ describe('pre-push docs-only skip (mirrors the paths-ignore list in ci.yml)', ()
     expect(readLog(shims.bunLog)).toBe(FULL_GATE_LOG);
   });
 
-  test('one ignored-only ref and one code ref in the same push runs both suites', () => {
+  test('one ignored-only ref and one code ref in the same push runs all suites', () => {
     const repo = makeRepo();
     const shims = makeShims({ gitLfsInstalled: true });
     const refs =

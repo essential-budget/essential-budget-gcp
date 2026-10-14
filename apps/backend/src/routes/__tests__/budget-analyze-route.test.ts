@@ -9,7 +9,16 @@
  * path and the file-upload promptOnly path (no AI spend either way).
  */
 
-import { describe, it, expect, beforeEach, afterAll, mock } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  afterAll,
+  mock,
+  setSystemTime,
+} from 'bun:test';
 import type { Context, Next } from 'hono';
 import { Hono } from 'hono';
 import type { PlaidAnalysisTransaction } from '../../services/plaid-budget.helpers';
@@ -309,6 +318,8 @@ app.use('*', async (c: Context, next: Next) => {
 app.route('/api/budgets', budgetAnalyzeRoutes);
 
 beforeEach(() => {
+  // Keep the June transaction fixtures recent regardless of the wall clock.
+  setSystemTime(new Date('2026-07-01T12:00:00.000Z'));
   activeLinkedAccountCount = 0;
   plaidDataNull = false;
   plaidRecentTransactions = [];
@@ -317,6 +328,10 @@ beforeEach(() => {
   capturedMessages.length = 0;
   flowRepo.findByBudgetId.mockClear();
   categoryRepo.findByBudgetId.mockClear();
+});
+
+afterEach(() => {
+  setSystemTime();
 });
 
 describe('POST /api/budgets/:budgetId/analyze (Flow repository + adapters, legacy wire)', () => {
@@ -491,6 +506,53 @@ describe('POST /api/budgets/:budgetId/analyze (Flow repository + adapters, legac
     expect(body.updates).toEqual([]);
     expect(body.removals).toEqual([]);
   });
+
+  it.each([
+    ['2026-09-27T00:00:00.000Z', false], // 89 days of coverage
+    ['2026-09-28T00:00:00.000Z', true], // Exactly 90 days
+    ['2026-10-14T00:00:00.000Z', true], // Original CI failure date
+  ] as const)(
+    'file-hybrid inactivity honors the 90-day boundary at %s',
+    async (now, shouldRemove) => {
+      setSystemTime(new Date(now));
+      aiResponseContent = JSON.stringify({
+        newFlows: [],
+        updates: [],
+        removals: [],
+        summary: 'No AI suggestions',
+      });
+      const res = await app.request(`/api/budgets/${BUDGET}/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transactions: [
+            {
+              accountName: 'Checking',
+              date: '2026-06-30',
+              description: 'PLUTO GYM MEMBERSHIP',
+              amount: -9999,
+            },
+          ],
+        }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        analysisPath: string;
+        removals: Array<{ flowId: string; reason: string }>;
+      };
+      expect(body.analysisPath).toBe('file-hybrid');
+      expect(body.removals).toEqual(
+        shouldRemove
+          ? [
+              {
+                flowId: FLOW,
+                reason: 'No matching transactions in the last 90 days',
+              },
+            ]
+          : [],
+      );
+    },
+  );
 
   it('pure AI path drops results for unknown flow ids and keeps valid non-stream-linked removals', async () => {
     const UNKNOWN = '44444444-4444-4444-8444-444444444444';

@@ -2,8 +2,8 @@
 # Repo-tracked pre-commit hook. Enable once per clone with:
 #   git config core.hooksPath .githooks
 #
-# Fast gates only; longer operations (the SQL security scan, the
-# critical-path e2e suite and the backend integration suite) run in the
+# Fast gates only; longer operations (the SQL security scan, backend unit
+# and integration suites, and the critical-path e2e suite) run in the
 # pre-push hook instead.
 #
 # Runs:

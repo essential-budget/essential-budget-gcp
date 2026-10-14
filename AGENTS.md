@@ -316,11 +316,13 @@ create/rename/delete round trip and asserts each network call succeeds.
 
 The repo-tracked pre-push hook (`.githooks/pre-push`) enforces this: on
 every local push whose commits change anything outside the docs-only paths
-`ci.yml` ignores, it runs `bun run test:integration` (the backend
-integration suite) and then `bun run test:e2e:critical` (`e2e/tests/smoke/`
-and `e2e/tests/security/` on chromium) before the push leaves the machine.
-Neither suite runs in CI (the `Critical Path E2E` job was removed
-2026-08-23; both need docker, postgres, redis and the Auth emulator). The
+`ci.yml` ignores, it runs `bun run test:backend` (the same backend unit
+command as CI, including dependency builds and per-file process isolation),
+then `bun run test:integration` (the backend integration suite), and then
+`bun run test:e2e:critical` (`e2e/tests/smoke/` and `e2e/tests/security/` on
+chromium) before the push leaves the machine. The integration and e2e
+suites do not run in CI (the `Critical Path E2E` job was removed 2026-08-23;
+both need docker, postgres, redis and the Auth emulator). The
 hook itself does not run in CI either: `bun install`'s postinstall skips
 `core.hooksPath` when `CI` or `GITHUB_ACTIONS` is set, the hook no-ops when
 either is set, and workflow `git push` steps use `--no-verify`. Run the

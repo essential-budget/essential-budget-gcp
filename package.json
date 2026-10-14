@@ -15,6 +15,7 @@
     "format:check": "prettier --check --cache \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,scss,css,html,yml,yaml}\" --ignore-path .gitignore --ignore-path .prettierignore",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
+    "test:backend": "bun run build --filter=@my-eb-app/shared --filter=@my-eb-app/admin-shared --filter=@eb-app/sse-server && cd apps/backend && PER_FILE_PROCESSES=1 bun run test:unit",
     "test:harness": "bun test scripts/testing/capture-screenshots.test.ts scripts/dev/githooks-lfs.test.ts scripts/dev/lfs-tracking.test.ts scripts/dev/postgres-ready.test.ts scripts/lint/stylelint/ scripts/security/admin-no-deploy.test.ts scripts/security/app-dependency-direction.test.ts && vitest run --root . e2e/global-setup.test.ts e2e/postgres-readiness.test.ts",
     "test:admin": "turbo run test --filter='@my-eb-app/admin*'",
     "test:integration": "cd apps/backend && bun test:integration",

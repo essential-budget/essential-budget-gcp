@@ -44,10 +44,11 @@ if [ -z "$FILES" ]; then
 fi
 
 # PER_FILE_PROCESSES=1 runs every test file in its own bun process. The
-# default single process is the stronger contract (it is what catches
-# cross-file mock pollution, D-035) and stays the local gate's mode. CI sets
-# the flag: on GitHub's runners, and nowhere else reproducible, bun's
-# concurrent file preloading races its own test execution and freezes the
+# default single process also catches cross-file mock pollution (D-035)
+# and remains available through the workspace's test/test:unit scripts.
+# CI and pre-push both set the flag through root test:backend: on GitHub's
+# runners, and nowhere else reproducible, bun's concurrent file preloading
+# races its own test execution and freezes the
 # process. The race is probabilistic in the number of files sharing a
 # process (full runs froze five times at the same boundary; every subset,
 # pair, and staged-import probe passed), so the fix is structural: with one
