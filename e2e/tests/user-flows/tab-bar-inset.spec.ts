@@ -22,7 +22,7 @@
  * detection weight); with a blanket 4rem inset under ion-content the detail
  * page's padding check fails at 64px. Measured on the unmodified code, every
  * check passes on both the phone and the desktop project: the audit's
- * captures were scroll position, not content under the bar (run-state D14).
+ * captures were scroll position, not content under the bar.
  */
 import { test, expect } from '../../fixtures/auth.fixture';
 import type { Locator, Page } from '@playwright/test';

@@ -12,7 +12,7 @@
 -- in code (buildPublishSnapshot drops everything else); this table only stores
 -- the already-frozen PublishedSnapshot JSON, so nothing sensitive lands here.
 --
--- Model choice (plan section 8, slice plan 6.1): this is a NEW frozen-snapshot
+-- Model choice: this is a NEW frozen-snapshot
 -- table, NOT the in-place `pub` flag the theme/icon-set publishing uses, because
 -- a published list/recipe must be a point-in-time copy (re-publishable in place,
 -- independent of later edits to the source) and must never leak the live

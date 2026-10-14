@@ -1,4 +1,4 @@
-// coverage-ignore-file: process shim. `src/scripts/__tests__/print-staff-routes.test.ts`
+// process shim. `src/scripts/__tests__/print-staff-routes.test.ts`
 // runs it as a child process and checks its output; the in-process coverage
 // tool cannot attribute a child process's lines.
 /**

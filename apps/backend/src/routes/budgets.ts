@@ -1,4 +1,4 @@
-// coverage-ignore-file: route aggregate, same D-034/D-035 constraint as
+// route aggregate, same D-034/D-035 constraint as
 // users.ts: no unit test may import this file (it preloads the whole
 // sharing/AI/analyze sub-route chain into bun's shared test process, which
 // deadlocks the module registry alongside the route tests' process-global

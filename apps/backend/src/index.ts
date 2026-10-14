@@ -1,9 +1,5 @@
-// coverage-ignore-file: composition root / server wiring. This file mounts route
-// apps and configures global middleware; it has no unit-testable logic of its own
-// and is exercised by the backend integration suite + e2e smoke (the loop's --full
-// gate), not by the unit-coverage run. The diff-coverage gate (scripts/dev/
-// diff-coverage-check.ts) honours this marker, so adding a route mount here does
-// not register as an untested source change.
+// Composition root: mounts routes and configures global middleware.
+// Exercised by the backend integration suite and e2e smoke tests.
 //
 // Load environment variables ONLY in local development
 // In production (Cloud Run), all env vars are set via backend.env.yaml and Dockerfile

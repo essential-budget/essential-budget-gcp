@@ -24,7 +24,7 @@
  * repository over the shared dispatching `sql` stub
  * (`support/receipt-edit-sql-stub.ts`, a `transactionClient` binds
  * `this.sqlClient`), so the same code is exercised by the unit suite that
- * diff-coverage reads, and the stub captures the statements actually issued and
+ * collects coverage from, and the stub captures the statements actually issued and
  * the values actually bound, so the assertions are about the real query rather
  * than a canned response.
  *

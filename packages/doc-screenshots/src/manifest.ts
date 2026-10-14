@@ -1,4 +1,4 @@
-// coverage-ignore-file: declarative screenshot worklist with no executable logic.
+// declarative screenshot worklist with no executable logic.
 export type DocShotStatus = 'capturable' | 'manual' | 'blocked-on-feature';
 
 export type DocShotTarget =

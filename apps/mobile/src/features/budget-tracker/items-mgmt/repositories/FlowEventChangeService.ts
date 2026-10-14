@@ -22,7 +22,7 @@
  * Changes are tied to specific positions in a flow's schedule.
  * Multiple changes can exist for different positions of the same flow.
  *
- * coverage-ignore-file: type-only module (interface declarations, no runtime
+ * type-only module (interface declarations, no runtime
  * code).
  */
 

@@ -1,7 +1,7 @@
 /**
  * What an account deletion takes from the support desk and what it leaves
  * behind, proved against a real Postgres (support tickets A1, requirement
- * R3; migration 148; slice plan representation decision 7: this is a test
+ * R3; migration 148: this is a test
  * of the cascade, not a service change).
  *
  * The act is the real `UserRepository.delete`, the same call

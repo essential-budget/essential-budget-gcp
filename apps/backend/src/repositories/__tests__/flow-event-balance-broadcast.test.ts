@@ -6,7 +6,7 @@
  * real path runs against a DB in the item-event integration suites; this drives the
  * private method over a dispatching `sql` stub (a `transactionClient` binds
  * `this.sqlClient`) and captures the published event via an `eventQueue`, so the
- * unit suite that diff-coverage reads exercises the changed wiring.
+ * unit suite exercises the changed wiring.
  */
 
 import { describe, it, expect } from 'bun:test';

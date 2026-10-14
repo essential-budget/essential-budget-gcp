@@ -3,7 +3,7 @@
  * members are canonical since the Item -> Flow rename, slice 2.1; the
  * deprecated Item-named members at the bottom delegate to them).
  *
- * coverage-ignore-file: type-only module (interface declarations, no runtime
+ * type-only module (interface declarations, no runtime
  * code).
  */
 import { Observable } from 'rxjs';

@@ -20,17 +20,6 @@ apps/mobile/ios/App/Pods/
 apps/mobile/android/app/src/main/assets/
 apps/mobile/android/**/build/
 
-# Installed parallel-slices skill bundles. Their canonical source is
-# ../parallel-slices, which formats them with its own config; reformatting them
-# here would make this copy differ from canonical byte for byte, and the whole
-# point of tracking them is that they do not. Claude/Cursor adapters under
-# .claude/skills and .cursor/skills are one-line pointers and stay formatted here.
-.agents/skills/build-parallel/
-.agents/skills/compile-slice-plan/
-.agents/skills/plan-milestone/
-.agents/skills/review-and-decide/
-.agents/skills/secure-supply-chain/
-
 # Next.js build output and the generated type shim for the admin app. Both are
 # git-ignored by apps/admin/.gitignore, which prettier's root --ignore-path
 # does not read (same reason as apps/mobile/reports/ above).

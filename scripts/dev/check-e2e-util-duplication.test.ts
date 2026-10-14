@@ -5,7 +5,7 @@
  *
  * verify.sh runs this before trusting a clean result: a detector that quietly
  * stops matching is worse than no detector, because it reads as green (same
- * reasoning as the SQL scanner and secret-scan self-tests).
+ * reasoning as the SQL scanner self-tests).
  *
  * The last case is the live regression proof: the REAL e2e tree must be clean.
  * Re-adding a private `monthFirst` to the receipt-first journey spec (the

@@ -7,7 +7,7 @@
  * integration-tests/receipt-capture.test.ts; this drives the real repository
  * over a dispatching `sql` stub (a `transactionClient` binds `this.sqlClient`)
  * so the write and read paths are exercised by the unit suite that
- * diff-coverage reads (the integration suite is not run under coverage). The
+ * collects coverage from (the integration suite is not run under coverage). The
  * stub captures the values actually bound, so the assertions are about the real
  * query, not a canned response.
  */

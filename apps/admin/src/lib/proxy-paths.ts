@@ -1,4 +1,4 @@
-// The proxy's path allowlist (R10, S7, slice plan representation decision 4).
+// The proxy's path allowlist.
 // Only these backend paths are ever reached through `/proxy/<path>`; anything
 // else is a 404 from the proxy with no upstream call, so the admin app can
 // never become an open relay to the API.

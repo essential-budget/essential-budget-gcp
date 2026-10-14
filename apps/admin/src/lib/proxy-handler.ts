@@ -11,7 +11,7 @@ import {
 } from '@/lib/session-store';
 import { getUpstreamIdToken, UpstreamAuthError } from '@/lib/upstream-token';
 
-// The proxy (R9, R10, S7; slice plan representation decision 4), as a plain
+// The proxy, as a plain
 // function over `Request` so it is tested without Next. Order of checks, each
 // answered without an upstream call: same-origin for any non-GET (403, branch
 // review B1), session (401), allowlist (403, R6's per-request check), path

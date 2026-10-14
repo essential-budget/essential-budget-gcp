@@ -6,7 +6,7 @@
  * of `SupportRouteDeps` faked, so what is asserted is the wiring the
  * DB-direct repository test and the HTTP integration suite do not isolate:
  *
- *   - each route's status codes and envelopes, per slice plan decision 6;
+ *   - each route's status codes and envelopes;
  *   - the chain order: the limit runs before validation, validation before
  *     any repository call, and a refusal makes no call past it;
  *   - what reaches the repository: `pgUserId` (never the Firebase uid), the

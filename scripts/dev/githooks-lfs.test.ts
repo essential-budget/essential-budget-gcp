@@ -30,7 +30,7 @@
  * find. Narrowing PATH this far is what lets the "git-lfs absent" case pass
  * on a machine (or a CI runner) that has git-lfs in /usr/bin.
  *
- * Runner: bun test (root `test:harness`, which the loop gate's G2 leg runs).
+ * Runner: bun test (root `test:harness`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {

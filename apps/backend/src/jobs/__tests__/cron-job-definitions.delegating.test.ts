@@ -12,7 +12,7 @@
  *    with nothing to do.
  *
  * The underlying jobs are covered by the integration suites (infra-gated,
- * `loop-gate.sh --full`), not here. These are unit tests: no database, no
+ * `bun run test:integration`), not here. These are unit tests: no database, no
  * network, collaborators injected rather than `mock.module`'d.
  */
 

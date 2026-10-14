@@ -7,7 +7,7 @@
  * integration-tests/receipt-association-confirm.test.ts; this drives both methods
  * over a dispatching `sql` stub (a `transactionClient` makes `executeInTransaction`
  * run the body inline) and captures published events via an `eventQueue`, so the
- * unit suite that diff-coverage reads exercises the threaded-opts lines.
+ * unit suite exercises the threaded-opts lines.
  */
 
 import { describe, it, expect } from 'bun:test';

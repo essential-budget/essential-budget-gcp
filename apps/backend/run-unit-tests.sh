@@ -74,13 +74,6 @@ if [ "${PER_FILE_PROCESSES:-0}" = "1" ]; then
   exit "$status"
 fi
 
-# Forward caller flags to bun test. The loop gate's diff-coverage leg invokes
-# `bun run test -- --coverage --coverage-reporter=lcov --coverage-dir=coverage`;
-# before this forwarding existed the flags were silently dropped, no fresh
-# lcov was written, and the coverage checker judged diffs against whatever
-# stale coverage/lcov.info was lying around (wrong line numbers both ways:
-# false reds on moved lines AND false greens on genuinely untested code).
-# diff-coverage.sh now also fails hard if the lcov is not fresher than the
-# run, so a regression here turns the gate red instead of silently lying.
+# Forward caller flags so coverage runs generate fresh reports.
 # shellcheck disable=SC2086
 exec bun test --preload ./test-preload.ts "$@" $FILES

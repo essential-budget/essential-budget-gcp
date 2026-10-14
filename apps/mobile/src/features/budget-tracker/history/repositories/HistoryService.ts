@@ -1,4 +1,4 @@
-// coverage-ignore-file: interface/type declarations only, no runtime code.
+// interface/type declarations only, no runtime code.
 import {
   HistoryItem,
   FlowEventStatus,

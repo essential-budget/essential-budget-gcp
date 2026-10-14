@@ -22,7 +22,6 @@
 -- writing and reading it; dropping it would force a signature change on the
 -- partitioned history stack for no behavioral gain.
 --
--- Plan: docs/plans/2026-07-26-retire-transaction-tracking-slice-plan.md
 
 -- 1) New columns -------------------------------------------------------------
 

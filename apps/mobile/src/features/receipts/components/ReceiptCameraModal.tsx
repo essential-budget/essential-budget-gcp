@@ -15,8 +15,7 @@
  * part (useReceiptCapture loops openCamera), so each part gets the same crop -
  * keep the overlapping edges inside the box, or the model may fail to stitch
  * the parts. Native builds capture through the system camera and do not reach
- * this crop yet - that is tracked in
- * docs/plans/2026-07-08-native-receipt-crop-slice-plan.md.
+ * this crop yet.
  *
  * `mode='scan'` is the SCAN SESSION (barcode identity B.3, R9; photo-first
  * capture C.2, P8/P11). It captures products, one package per pass, in the

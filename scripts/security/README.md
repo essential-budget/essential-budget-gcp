@@ -21,7 +21,7 @@ security/
 ## Admin-app tripwires
 
 `admin-no-deploy.test.ts` and `app-dependency-direction.test.ts` run from
-the root `test:harness` script (the loop gate's G2 leg and CI's unit-tests
+the root `test:harness` script (also run by CI's unit-tests
 job). They fail when a workflow file names `apps/admin` or the package
 `@my-eb-app/admin` (matched where the name ends, so the staff-side schema
 package `@my-eb-app/admin-shared`, which the backend image and CI build, is

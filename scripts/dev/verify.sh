@@ -4,7 +4,7 @@
 export PATH="$HOME/.bun/bin:$PATH"
 
 # The SQL scanner SELF-TESTS before its clean result is trusted, on the same
-# reasoning as secret-scan.sh: a detector that quietly stops matching is worse
+# principle: a detector that quietly stops matching is worse
 # than no detector, because it reads as green. It also guards the other
 # direction, since the scanner gates every commit: defect D-024 was a false
 # HIGH that held the gate red on a correctly scoped query for weeks, and it
@@ -51,9 +51,7 @@ echo ""
 (cd packages/shared && bun run build)
 
 # Prettier format check - matches the pre-commit hook (.githooks/pre-commit)
-# and CI's Quality Checks. Kept here so the loop gate (which runs `bun run
-# verify`) fails on unformatted code BEFORE it is committed, instead of only
-# catching it in CI.
+# and CI's Quality Checks, catching unformatted code before commit.
 echo "🎨 Checking formatting (prettier)..."
 if ! bun run format:check; then
   echo "❌ Format check failed. Run 'bun run format' to fix."

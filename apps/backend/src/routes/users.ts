@@ -1,4 +1,4 @@
-// coverage-ignore-file: route module, same D-034 constraint as
+// route module, same D-034 constraint as
 // users-login.handler.ts: no unit test may import it without hanging the suite,
 // so unit coverage cannot see it. Its routes are exercised by the integration
 // suite (profile, settings, username, account deletion).

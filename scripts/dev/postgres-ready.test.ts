@@ -145,11 +145,4 @@ describe('dev scripts use the helper', () => {
     expect(src).not.toMatch(/pgrep -x "?postgres/);
     expect(src).not.toMatch(/brew services start postgresql/);
   });
-
-  test('loop-infra-up.sh checks with postgres_ready', () => {
-    const src = read('loop-infra-up.sh');
-    expect(src).toContain('source "$ROOT/scripts/dev/postgres-ready.sh"');
-    expect(src).toContain('postgres_ready');
-    expect(src).not.toContain('pg_isready');
-  });
 });

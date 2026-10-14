@@ -14,8 +14,7 @@ import {
 } from './select';
 
 /**
- * The macro picker and the queue's filters are all this control (slice plan
- * representation decision 8: `select`, not `dropdown-menu`), so every export
+ * The macro picker and the queue's filters all use this `select` control, so every export
  * is exercised here rather than only the three the first screen happens to
  * use. Base UI renders the popup into a portal, so the open cases query
  * `document`, not the render container.

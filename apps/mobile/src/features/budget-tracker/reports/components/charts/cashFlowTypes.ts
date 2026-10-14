@@ -1,4 +1,4 @@
-// coverage-ignore-file: type-only module (interfaces/type aliases, no runtime code).
+// type-only module (interfaces/type aliases, no runtime code).
 import {
   FlowEvent,
   Account,

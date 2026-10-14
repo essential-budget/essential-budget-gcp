@@ -16,7 +16,7 @@ const eslintConfig = defineConfig([
     'out/**',
     'build/**',
     'next-env.d.ts',
-    // The gate's diff-coverage run writes here.
+    // Test coverage reports are written here.
     'coverage/**',
   ]),
 ]);

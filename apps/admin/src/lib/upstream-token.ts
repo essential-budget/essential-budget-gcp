@@ -8,9 +8,8 @@ import {
 
 // The upstream identity (R8): the session's own Firebase ID token, refreshed
 // through Google's Secure Token endpoint when fewer than five minutes remain.
-// One refresh per session at a time (a single-flight map on `globalThis`, the
-// slice plan's representation decision 3), so concurrent proxied calls share
-// it. Any refresh failure drops the session and surfaces as a 401 (S9).
+// One refresh per session at a time (a single-flight map on `globalThis`),
+// so concurrent proxied calls share it. Any refresh failure drops the session and surfaces as a 401 (S9).
 //
 // The refresh token exists only in the session record: it is sent to the
 // token endpoint and nowhere else, and no log line here carries it.

@@ -67,7 +67,7 @@ import { attachmentResponse, uuidParam } from './support-route-helpers';
  *   | GET  /tickets/:id/attachments/:aid    |                           | 200 the bytes, Content-Type from the row           |
  *   | GET  /profile                         |                           | 200 { providedName }                               |
  *
- * REFUSALS (slice plan decision 6, `support-errors.ts`): a body that fails
+ * REFUSALS (`support-errors.ts`): a body that fails
  * the shared schema is `jsonValidator`'s `400 { error: 'Invalid input',
  * details }` before any database work; an ownership miss or a malformed id
  * is `404 NOT_FOUND` (a miss never confirms the row exists); a reply on a
@@ -81,7 +81,7 @@ import { attachmentResponse, uuidParam } from './support-route-helpers';
  * never into the body); an exhausted limit `429 RATE_LIMITED` with
  * `Retry-After` in seconds.
  *
- * THE LIMIT RUNS BEFORE VALIDATION, as the slice plan orders the chain: a
+ * THE LIMIT RUNS BEFORE VALIDATION: a
  * counter bounds what a caller can make the server do, and a malformed body
  * still cost a request. The capsule (R9) is built before the create
  * transaction opens, so a slow or failing lookup degrades a field and never

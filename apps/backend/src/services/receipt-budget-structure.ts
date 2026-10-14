@@ -1,4 +1,4 @@
-// coverage-ignore-file: type-only module (interfaces only, no runtime code
+// type-only module (interfaces only, no runtime code
 // to execute; the shapes are exercised everywhere fetchBudgetStructure's
 // output is consumed).
 

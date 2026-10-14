@@ -1,6 +1,5 @@
 -- Migration 119: Recipe photos.
 --
--- Recipe photos plan (docs/plans/2026-07-27-recipe-photos-slice-plan.md)
 -- slice P.1. A Premium user attaches up to ten photos to a recipe; each is
 -- screened by Vision SafeSearch and a Gemini vision call BEFORE anything is
 -- stored, so a row here always represents an image that passed moderation.

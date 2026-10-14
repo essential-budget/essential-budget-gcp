@@ -4,7 +4,7 @@
  * receipt reversal can later tell which rows moved the bank balance. The behavior
  * is proven against a real DB by the bulk-resolve / receipt-association integration
  * tests; this drives the method over a dispatching `sql` stub (a `transactionClient`
- * binds `this.sqlClient` to it) so the unit suite that diff-coverage reads exercises
+ * binds `this.sqlClient` to it) so the unit suite exercises
  * the query-building lines.
  */
 

@@ -17,7 +17,7 @@
  * The handler suite (C.2) asserts what the DB-direct repository test and the
  * HTTP integration suite do not isolate:
  *
- *   - each route's status codes and envelopes, per slice plan decision 6;
+ *   - each route's status codes and envelopes;
  *   - validation before any repository call, and no call past a refusal;
  *   - what reaches the repository: `staffUserId` (the id `requireStaff` set
  *     after its `users.is_staff` read), never `pgUserId` or the Firebase uid;

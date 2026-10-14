@@ -549,16 +549,6 @@ not fixing: entries are acted on only when I direct it.
 
 When the user pastes a customer support email or question and asks for help replying (or pastes verbatim email text without other framing), follow the **Support email triage** workflow in `docs/user-documentation/CLAUDE.md`. Output is a paste-ready draft reply plus, if the docs do not cover the question, a redacted entry logged to `docs/plans/support-questions.md`. Do not draft a reply or log anything before reading that section.
 
-## SLICE-STRUCTURED PLANS (loop-driven work)
-
-Plans for loop-driven work (the dev loop: `run-loop`, `scripts/dev/loop-gate.sh`) are structured as an **ordered list of slices**, not loose phases. A slice is the smallest change that builds and passes the gate on its own (smaller than a phase; usually one layer of a capability). Define slices as close to final as current knowledge allows; mark later/uncertain phases as **coarse** slices. Each slice carries: what it **builds**, the files it **touches**, which **tests** apply (unit/integration/e2e), what it **depends on**, and **gate** notes (`--full` once at the end if mutation/migration/sse/e2e? tripwire?). The maker runs the fast gate while iterating and `--full` once when the slice looks green. To execute a compiled slice plan, a task note, or a fix note, read `.agents/skills/run-loop/SKILL.md` and follow it.
-
-Small work that is not a milestone is a one-page task note from `.agents/skills/plan-milestone/files/task-note-template.md`, saved under `docs/plans/tasks/`. Run it with `run-loop` on a `task` note (maker + gate + one checker) or a `fix` note (maker + gate, no checker). `fix` is comments, internal docs and config only; published user documentation (`docs/user-documentation/`) is at least `task`.
-
-**Re-slicing is mechanical and owned by the loop - no sign-off.** The loop executes the planned slice list (next not-done slice); when the live code requires it (a slice already built, a wrong boundary, a piece that needs splitting), the loop **re-cuts autonomously and records it** in the run state. **Resolve every known question during planning** (as a locked decision), not as a runtime stop. The loop STOPS only for a genuinely **unanticipated** decision discovered while building (a design/scope/security fork the plan did not foresee). It never stops merely to re-slice.
-
-Template: `docs/plans/_SLICE-PLAN-TEMPLATE.md`. Task note: `.agents/skills/plan-milestone/files/task-note-template.md`. Concept: `docs/core-platform/development/loops-for-beginners.md`. Operate: `docs/core-platform/development/loop-driven-development.md`.
-
 ## REVIEW YOUR CODE
 
 After writing code, always ask yourself:
@@ -572,30 +562,3 @@ After writing code, always ask yourself:
 ---
 
 See `/docs/` for detailed guides: `ARCHITECTURE.md`, `API.md`, `TESTING.md`, `core-platform/development/patterns/modal-patterns.md`, `core-platform/development/patterns/d3-chart-mouse-events.md`, `core-platform/architecture/mutation-pipeline.md`
-
-<!-- parallel-slices skills: start -->
-
-## Agent skills
-
-Installed by parallel-slices. Canonical text is
-`.agents/skills/<name>/SKILL.md`. Claude Code (`.claude/skills/`) and
-Cursor (`.cursor/skills/`) install a pointer to that path. When a task
-matches one of these, read the canonical SKILL.md completely and follow
-it as the authoritative workflow:
-
-- **build-parallel** (`.agents/skills/build-parallel/SKILL.md`): Execute an approved plan with parallel workers in isolated git worktrees. Shared contracts are written and reviewed first, each workstream gets a fresh agent with an explicit boundary, and integration is serial and atomic. Use when an approved plan declares the parallel tier.
-- **compile-slice-plan** (`.agents/skills/compile-slice-plan/SKILL.md`): Compile approved milestone requirements into a verified execution graph an autonomous run can work through without stopping, finding every slice that can run in parallel. Researches every dependency against live documentation, settles every representation decision, and adversarially verifies the plan before the first slice runs. Use after plan-milestone approval, before any executor starts.
-- **plan-milestone** (`.agents/skills/plan-milestone/SKILL.md`): Plan a development milestone so it can run to completion autonomously. Requirements interview, committed ground-truth references, process sizing, and every authorization collected before work begins. Use before starting any substantial build, port, or migration.
-- **review-and-decide** (`.agents/skills/review-and-decide/SKILL.md`): Run one round of independent review on an integrated change set with fresh agents, then decide every finding on the record. Reviews inform the decision and never hold a veto. Use after integration, before declaring a milestone or substantial change complete.
-- **secure-supply-chain** (`.agents/skills/secure-supply-chain/SKILL.md`): Gate dependency and container-image vulnerabilities with the mechanisms the tools already ship: production-only runtime images, native scanner gating, scans at pull request, deploy, and on a schedule, one scoped suppression list per tool, and platform-native failure alerts. Use when adding vulnerability scanning to a delivery pipeline, when a CVE gate blocks a deploy or release, or when suppression lists across tools disagree.
-
-<!-- parallel-slices skills: end -->
-
-## Local executor
-
-This repository's serial build path is **run-loop** (not part of the
-parallel-slices install). Canonical text: `.agents/skills/run-loop/SKILL.md`.
-Claude Code and Cursor pointers live under `.claude/skills/run-loop/` and
-`.cursor/skills/run-loop/`.
-
-- **run-loop** (`.agents/skills/run-loop/SKILL.md`): Drive a compiled slice plan, task note, or fix note to completion slice by slice while the project gate (`scripts/dev/loop-gate.sh`) enforces tests, coverage, and docs, stopping only for a genuine unplanned fork. Use when executing a slice plan or task/fix note, when building from an approved plan whose executor is run-loop, or when the user says run the loop, `/run-loop`, continue the loop, or drive this plan.

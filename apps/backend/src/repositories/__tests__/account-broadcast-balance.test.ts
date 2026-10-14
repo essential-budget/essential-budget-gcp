@@ -5,7 +5,7 @@
  * real wiring is proven against a DB in integration-tests/receipt-association-confirm.test.ts;
  * this drives the method over a dispatching `sql` stub (a `transactionClient` binds
  * `this.sqlClient` to it) and captures published events via an `eventQueue`, so the
- * unit suite that diff-coverage reads exercises the guard + publish lines.
+ * unit suite exercises the guard + publish lines.
  */
 
 import { describe, it, expect } from 'bun:test';

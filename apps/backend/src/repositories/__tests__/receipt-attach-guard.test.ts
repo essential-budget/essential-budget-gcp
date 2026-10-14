@@ -5,7 +5,7 @@
  * receipt-bulk-attach.test.ts; this drives the repository methods over a
  * dispatching `sql` stub - a `transactionClient` makes `executeInTransaction` run
  * the body inline - so the guard's lines are exercised by the unit suite that
- * diff-coverage reads (the integration suite is not run under coverage).
+ * collects coverage from (the integration suite is not run under coverage).
  */
 
 import { describe, it, expect } from 'bun:test';

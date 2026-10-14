@@ -5,7 +5,6 @@ import { z } from 'zod';
  *
  * The server sends this only for accounts today (bug batch R005c); every other
  * entity's 409 omits it and the client shows neutral copy. The visibility rule
- * (locked decision L1 of `docs/plans/2026-09-25-bug-batch-slice-plan.md`):
  *
  * - `self`: the caller made the newer change, in another tab or on another
  *   device. Always identified.

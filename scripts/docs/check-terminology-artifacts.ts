@@ -24,7 +24,7 @@
  * (~220 hits when this was written), and both require a space-separated
  * phrase, so identifiers and wire keys inside diagrams (resolveItemEventAtomic,
  * item.txHsh, /items/:id routes, entityType: 'item') remain untouched.
- * `docs/plans/` is ALWAYS excluded: the rename plan and the loop run logs
+ * `docs/plans/` is ALWAYS excluded: historical plans
  * legitimately quote the artifacts they document.
  *
  * Published copy (any file under a `user-documentation/` directory, except its

@@ -3,7 +3,7 @@
  * claims to catch, and still does NOT flag correctly scoped queries.
  *
  * The scanner runs first in `verify.sh`, so it gates every commit and the whole
- * loop gate. It had no test of its own until 2026-07-31, and that is exactly
+ * verification checks. It had no test of its own until 2026-07-31, and that is exactly
  * how defect D-024 survived: `extractTableReferences` read the table alias from
  * `node.alias.name`, but `pgsql-ast-parser` puts it at `node.name.alias`, so
  * EVERY aliased table silently fell back to its own name. A query filtering
@@ -236,7 +236,7 @@ describe('suppression comments still work', () => {
 
 /**
  * The support desk tables (migration 148) are user-scoped from day one
- * (support tickets A1 slice plan, decision 8). `support_tickets` and
+ * (support tickets). `support_tickets` and
  * `support_attachments` carry `user_id`; `support_messages` and
  * `support_ticket_events` do not, and are scoped THROUGH their ticket, so the
  * rule credits a statement on a child table that joins the parent and filters

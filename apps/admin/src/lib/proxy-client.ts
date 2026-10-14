@@ -1,5 +1,4 @@
-// The browser's one way to the backend (slice plan C.2; representation
-// decision 4 for the URL contract): every call goes to the app's own
+// The browser's one way to the backend: every call goes to the app's own
 // `/proxy/<path>` route, which attaches the staff identity and the admin
 // key server-side. Client-only: import it from client components.
 
@@ -51,7 +50,7 @@ export async function proxyFetch(
 
 /**
  * The same call for a response that carries BYTES rather than JSON
- * (slice plan representation decision 7, milestone Amendment 2): a support
+ * for a support
  * attachment. `proxyFetch` always calls `.json()`, so it would answer `null`
  * for every image; this returns the `Blob` a component turns into an object
  * URL. Attachments must travel this way and never as an

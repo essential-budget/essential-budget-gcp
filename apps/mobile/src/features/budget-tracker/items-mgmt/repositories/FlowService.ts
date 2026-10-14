@@ -25,7 +25,7 @@
  * Flows automatically maintain references to accounts and categories through service subscriptions.
  * Selection state is managed through observable streams.
  *
- * coverage-ignore-file: type-only module (interface declarations, no runtime
+ * type-only module (interface declarations, no runtime
  * code).
  */
 

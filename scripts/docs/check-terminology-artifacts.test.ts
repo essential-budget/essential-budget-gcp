@@ -252,7 +252,7 @@ describe('isLaunchEmailDraft / isPublishedCopy', () => {
   });
 
   it('is false for ordinary plan docs and true for user-doc pages', () => {
-    const plan = join('docs', 'plans', '2026-08-08-slice-plan.md');
+    const plan = join('docs', 'plans', '2026-08-08-feature-plan.md');
     expect(isLaunchEmailDraft(plan)).toBe(false);
     expect(isPublishedCopy(plan)).toBe(false);
     expect(

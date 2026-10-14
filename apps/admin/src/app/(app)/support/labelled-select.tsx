@@ -9,8 +9,7 @@ import {
 } from '@/components/ui/select';
 
 /**
- * The module's one dropdown (slice plan representation decision 8: a
- * `select`, never a `dropdown-menu`).
+ * The module's shared `select` control.
  *
  * The queue's two filters, the ticket's status and category editors and the
  * composer's macro picker are the same control with different options, and a

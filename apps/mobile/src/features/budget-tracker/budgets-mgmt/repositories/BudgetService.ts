@@ -1,4 +1,4 @@
-// coverage-ignore-file: type-only module (a single interface, no runtime
+// type-only module (a single interface, no runtime
 // code); every import of it is `import type`, so no test can "load" it.
 /**
  * BudgetService interface defines operations for managing budgets in the system.
