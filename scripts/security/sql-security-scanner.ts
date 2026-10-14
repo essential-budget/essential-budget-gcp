@@ -184,7 +184,7 @@ let CONFIG = {
     // Support desk (migration 148). Tickets and attachments carry user_id;
     // messages and events are scoped through their ticket (see
     // parentScopedTables). Staff-side statements are suppressed one by one
-    // with a justified row-security-ignore comment (slice plan decision 8).
+    // with a justified row-security-ignore comment.
     'support_tickets',
     'support_attachments',
     'support_messages',

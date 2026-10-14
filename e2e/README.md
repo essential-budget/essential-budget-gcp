@@ -133,8 +133,7 @@ exporting the real env vars before running.
    name. Nothing lints or type-checks `e2e/`, so two copies of a helper drift
    apart silently - one suite moves, the other keeps asserting the old
    behavior, and neither fails. `scripts/dev/check-e2e-util-duplication.ts`
-   enforces this (it runs inside `bun run verify`, so the loop gate's static
-   leg catches it) and self-tests first, so a detector that stops matching
+   enforces this inside `bun run verify` and self-tests first, so a detector that stops matching
    fails loudly instead of reading as green.
 
 ## Determinism (no flaky tests)

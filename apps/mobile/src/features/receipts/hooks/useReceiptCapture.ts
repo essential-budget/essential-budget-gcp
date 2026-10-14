@@ -371,7 +371,7 @@ export function useReceiptCapture() {
    * review's optional crop is offered per part; a part cropped too tightly can
    * lose the overlap the model needs to stitch the parts, so the crop UI keeps a
    * "keep the overlap in the box" hint. Native parts use the system camera and are
-   * not cropped yet (2026-07-08-native-receipt-crop-slice-plan.md).
+   * not cropped yet.
    */
   const captureLongReceipt = useCallback(
     async (

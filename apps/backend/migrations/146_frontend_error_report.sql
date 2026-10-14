@@ -1,7 +1,5 @@
 -- Migration 146: the user-reported frontend error and the read-your-own-rows
--- path (in-app error log, slice A.2; milestone requirements R6 to R8,
--- representation decisions 2 and 3 of the slice plan;
--- docs/core-platform/features/error-log/README.md).
+-- path (docs/core-platform/features/error-log/README.md).
 --
 -- WHAT CHANGES ON THE TABLE. `frontend_errors` (001, owner db_owner since
 -- 011) gains two columns. `user_note` is what the person typed when they

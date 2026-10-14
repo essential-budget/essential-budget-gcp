@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-// The in-memory session store (S4, slice plan representation decision 1).
+// The in-memory session store.
 // One `Map` per process on `globalThis`, so the `/session` and `/proxy`
 // route bundles and the server layout share it under `next dev` and
 // `next start`. A restart drops every session by design (R7).

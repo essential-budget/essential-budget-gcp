@@ -1,6 +1,5 @@
 /**
- * The data layer over a faked `proxyFetch` (slice plan B.1: it needs no live
- * route). What is proved here is what a component depends on and cannot
+ * The data layer over a faked `proxyFetch`, without a live route. What is proved here is what a component depends on and cannot
  * check for itself: the exact path and body each call sends, that a
  * malformed response is a refusal rather than data, that a refusal is worded
  * from its CODE, and that an invalid body never leaves the browser.

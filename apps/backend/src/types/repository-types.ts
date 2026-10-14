@@ -1,4 +1,4 @@
-// coverage-ignore-file: type-only module (interfaces and type aliases only,
+// type-only module (interfaces and type aliases only,
 // imported exclusively via `import type`, so it never loads at runtime and
 // can have no executable coverage).
 /**

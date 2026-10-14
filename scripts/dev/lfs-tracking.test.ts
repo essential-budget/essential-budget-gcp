@@ -33,7 +33,7 @@
  * the runbook must name the `--all` form; the first draft named the plain
  * one and the independent check caught it.
  *
- * Runner: bun test (root `test:harness`, which the loop gate's G2 leg runs).
+ * Runner: bun test (root `test:harness`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';

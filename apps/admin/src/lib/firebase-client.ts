@@ -45,8 +45,7 @@ export function getClientAuth(): Auth {
   if (auth) return auth;
   auth = initializeAuth(getClientApp(), {
     persistence: inMemoryPersistence,
-    // Without this `signInWithPopup` throws auth/argument-error (slice plan,
-    // review F3).
+    // Without this `signInWithPopup` throws auth/argument-error.
     popupRedirectResolver: browserPopupRedirectResolver,
   });
   if (process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true') {

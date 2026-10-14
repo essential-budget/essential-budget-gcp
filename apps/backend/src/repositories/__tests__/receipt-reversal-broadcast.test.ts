@@ -6,7 +6,7 @@
  * reversal returns the per-account `balanceChanges`. The DB behaviour is proven in
  * integration-tests/receipt-association-confirm.test.ts; this drives the function
  * over a dispatching `sql` stub and captures the published events via `eventQueue`,
- * so the unit suite that diff-coverage reads exercises the broadcast branch.
+ * so the unit suite exercises the broadcast branch.
  */
 
 import { describe, it, expect } from 'bun:test';

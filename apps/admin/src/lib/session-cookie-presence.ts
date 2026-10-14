@@ -1,6 +1,6 @@
 import { readSessionId, type SessionCookieReader } from '@/lib/session-cookie';
 
-// The optimistic guard's only input (slice plan C.2, review F6). `src/proxy.ts`
+// The optimistic guard's only input. `src/proxy.ts`
 // runs before any route renders and, per Next's own note, may not rely on
 // shared modules or globals, so it never opens the session store. It asks one
 // question, answered from the request alone: does the request carry something

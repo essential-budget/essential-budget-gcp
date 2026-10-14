@@ -4,7 +4,7 @@
  * `reassertRestoredHashGuards`). The end-to-end behavior is proven against a
  * real DB by transaction-matching.test.ts and undo-reverseBalance-gate.test.ts
  * (integration); this drives the code over a dispatching `sql` stub so the
- * unit suite that diff-coverage reads exercises the query-building lines
+ * unit suite exercises the query-building lines
  * (same pattern as transaction-bulk-insert.test.ts).
  *
  * The load-bearing assertion is the DATE SERIALIZATION: the postgres client

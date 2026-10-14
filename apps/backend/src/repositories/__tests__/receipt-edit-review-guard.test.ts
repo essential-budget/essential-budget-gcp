@@ -9,7 +9,7 @@
  * integration-tests/receipt-capture.test.ts (with a d585d0c6-shaped fixture);
  * this drives `updateReceiptFields` / `replaceLineItems` over the shared
  * dispatching `sql` stub (`support/receipt-edit-sql-stub.ts`), so the new lines
- * are exercised by the unit suite that diff-coverage reads (the integration
+ * are exercised by the unit suite (the integration
  * suite is not run under coverage). The stub echoes the bound flags into the
  * returned row, so each test asserts the ACTUAL computed values.
  *

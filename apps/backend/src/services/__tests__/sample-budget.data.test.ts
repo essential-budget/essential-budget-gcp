@@ -3,8 +3,7 @@
  *
  * The canonical tree (packages/shared/src/constants/canonical-categories.ts)
  * is the ONE chart the Sample Budget, receipt-built budgets, and the Sync
- * engine's AI example share. This suite is the drift guard the slice plan
- * requires: if the sample data stops consuming the tree, or an item points
+ * engine's AI example share. This suite guards against drift: if the sample data stops consuming the tree, or an item points
  * at a category name the tree no longer contains (the importer would then
  * auto-create a stray category), it fails.
  */

@@ -1,8 +1,6 @@
 -- Migration 149: support desk C - canned replies (macros)
 -- (milestone docs/plans/2026-09-06-support-desk-c-milestone.md, R1 and R2,
--- locked decisions S3 and S4; slice plan
--- docs/plans/2026-09-06-support-desk-c-slice-plan.md, slice A.1 and
--- representation decision 1; ground truth
+-- locked decisions S3 and S4; ground truth
 -- docs/plans/2026-09-06-support-desk-c-ground-truth.md §2;
 -- docs/core-platform/features/support-tickets/admin-desk.md).
 --

@@ -6,7 +6,7 @@
  * are proven against a real DB in integration-tests/bulk-resolve-sse-balance.test.ts
  * and receipt-association-confirm.test.ts; this drives the sign/derivation logic
  * over a dispatching `sql` stub (a `transactionClient` binds `this.sqlClient` to
- * it) so the unit suite diff-coverage reads exercise the query + math lines.
+ * it) so the unit suite exercise the query + math lines.
  */
 
 import { describe, it, expect } from 'bun:test';

@@ -11,7 +11,7 @@ import { getServerEnv } from '@/lib/env';
 // `AdminKeyUnavailableError` until a later call succeeds. The proxy (C.1)
 // turns that into `503 ADMIN_KEY_UNAVAILABLE` and makes no upstream call.
 //
-// The cache lives on `globalThis` (slice plan, representation decision 3) so
+// The cache lives on `globalThis` so
 // every route bundle in `next dev` / `next start` shares one copy. The
 // client is imported and constructed lazily, inside the read, so neither
 // `next build` nor module load touches google-gax or any credential.

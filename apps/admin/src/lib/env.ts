@@ -4,7 +4,7 @@ import { z } from 'zod';
 // ONCE, at first use, never at module load: `next build` in CI runs with no
 // admin environment at all and must not touch this (R1).
 //
-// Emulator mode (slice plan, representation decision 2) needs BOTH the public
+// Emulator mode needs BOTH the public
 // flag and a local backend. Unsigned emulator tokens against a remote backend
 // would be an identity bypass, so that combination is a startup error (S9,
 // fail closed).

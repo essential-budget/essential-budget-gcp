@@ -1,9 +1,7 @@
 -- ============================================================================
 -- 107: Rename the budget parent at the database layer: Item -> Flow
 -- ============================================================================
--- Slice 6.1 of the Flow terminology rename
--- (docs/plans/2026-07-02-flow-terminology-rename-slice-plan.md, owner-approved
--- 2026-07-11: complete rename, no dual-contract window).
+-- Flow terminology rename: complete rename, no dual-contract window.
 --
 --   Tables:  items -> flows, item_event_changes -> flow_event_changes
 --   Columns: item_id -> flow_id on schedules, transactions (+ partitions),

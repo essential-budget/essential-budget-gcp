@@ -44,10 +44,11 @@ if [ -z "$FILES" ]; then
 fi
 
 # PER_FILE_PROCESSES=1 runs every test file in its own bun process. The
-# default single process is the stronger contract (it is what catches
-# cross-file mock pollution, D-035) and stays the local gate's mode. CI sets
-# the flag: on GitHub's runners, and nowhere else reproducible, bun's
-# concurrent file preloading races its own test execution and freezes the
+# default single process also catches cross-file mock pollution (D-035)
+# and remains available through the workspace's test/test:unit scripts.
+# CI and pre-push both set the flag through root test:backend: on GitHub's
+# runners, and nowhere else reproducible, bun's concurrent file preloading
+# races its own test execution and freezes the
 # process. The race is probabilistic in the number of files sharing a
 # process (full runs froze five times at the same boundary; every subset,
 # pair, and staged-import probe passed), so the fix is structural: with one
@@ -74,13 +75,6 @@ if [ "${PER_FILE_PROCESSES:-0}" = "1" ]; then
   exit "$status"
 fi
 
-# Forward caller flags to bun test. The loop gate's diff-coverage leg invokes
-# `bun run test -- --coverage --coverage-reporter=lcov --coverage-dir=coverage`;
-# before this forwarding existed the flags were silently dropped, no fresh
-# lcov was written, and the coverage checker judged diffs against whatever
-# stale coverage/lcov.info was lying around (wrong line numbers both ways:
-# false reds on moved lines AND false greens on genuinely untested code).
-# diff-coverage.sh now also fails hard if the lcov is not fresher than the
-# run, so a regression here turns the gate red instead of silently lying.
+# Forward caller flags so coverage runs generate fresh reports.
 # shellcheck disable=SC2086
 exec bun test --preload ./test-preload.ts "$@" $FILES

@@ -27,7 +27,7 @@
  * synthetic offending file through the pure function, so a rule that stopped
  * matching would show here before it showed as a silent pass.
  *
- * Runner: bun test (root `test:harness`, which the loop gate's G2 leg runs).
+ * Runner: bun test (root `test:harness`).
  */
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';

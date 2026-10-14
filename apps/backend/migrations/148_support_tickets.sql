@@ -27,7 +27,7 @@
 --      OR UPDATE OF is_staff ON users. `db_app` holds table-wide INSERT and
 --      UPDATE on `users`, so "set only through fn_set_staff" needs a control,
 --      not a convention. The spec's control was a transaction-local setting
---      the function set before its UPDATE; the slice-plan review showed that
+--      the function set before its UPDATE; review showed that
 --      any role can satisfy it with one `set_config` call, so the guard now
 --      checks the ROLE: it raises unless
 --      `pg_has_role(current_user, 'db_owner', 'MEMBER')`. The runtime role

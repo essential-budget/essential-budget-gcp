@@ -5,7 +5,7 @@
  * the advisory-lock race) is proven in integration-tests/receipt-capture.test.ts
  * and receipt-quota-concurrency.test.ts; this drives the methods over a
  * capturing `sql` stub so the guard's lines are exercised by the unit suite
- * that diff-coverage reads (the integration suite is not run under coverage),
+ * that collects coverage from (the integration suite is not run under coverage),
  * while pinning the query semantics: scans count ('P','C'), attempts count
  * ('P','C','F'), and the grant epoch filters both.
  */

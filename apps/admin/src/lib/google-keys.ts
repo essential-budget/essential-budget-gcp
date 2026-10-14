@@ -4,7 +4,7 @@ import { importX509 } from 'jose';
 // documents, keyed by `kid`, cached until the response's `Cache-Control:
 // max-age` elapses and re-fetched once on an unknown `kid` (key rotation).
 //
-// The cache lives on `globalThis` (slice plan, representation decision 3) so
+// The cache lives on `globalThis` so
 // every route bundle in `next dev` / `next start` shares one copy.
 
 export const GOOGLE_X509_URL =

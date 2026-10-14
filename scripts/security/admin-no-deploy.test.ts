@@ -54,7 +54,7 @@
  * the whole product stack (`dev.sh` ignores the flag) and never the admin
  * app; this check is what would have caught it.
  *
- * Runner: bun test (root `test:harness`, which the loop gate's G2 leg runs).
+ * Runner: bun test (root `test:harness`).
  */
 import { describe, expect, test } from 'bun:test';
 import {

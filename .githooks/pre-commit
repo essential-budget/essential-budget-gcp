@@ -2,8 +2,8 @@
 # Repo-tracked pre-commit hook. Enable once per clone with:
 #   git config core.hooksPath .githooks
 #
-# Fast gates only; longer operations (the SQL security scan, the
-# critical-path e2e suite and the backend integration suite) run in the
+# Fast gates only; longer operations (the SQL security scan, backend unit
+# and integration suites, and the critical-path e2e suite) run in the
 # pre-push hook instead.
 #
 # Runs:
@@ -40,7 +40,7 @@ fi
 # Item -> Flow sweep artifacts (wrong articles like "an flow" / "a item") are
 # unambiguous prose errors; check the whole docs tree whenever any docs page or
 # the checker itself changes. docs/plans is excluded inside the script (rename
-# plans and loop run logs legitimately quote the artifacts they document), with
+# historical plans legitimately quote the artifacts they document), with
 # one exception it also handles: a `*-launch-email.md` draft is copy for every
 # user, so it is scanned as published copy wherever it lives.
 if git diff --cached --name-only --diff-filter=ACMR \

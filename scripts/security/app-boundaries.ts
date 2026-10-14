@@ -20,7 +20,7 @@
  * feed a synthetic offending file through them and prove they still bite. A
  * detector nobody has seen fail reads as green whether or not it works, which
  * is why every tripwire in this repository self-checks before its clean
- * result is trusted (sql-security-scanner.test.ts, secret-scan.sh). The one
+ * result is trusted (sql-security-scanner.test.ts). The one
  * function that touches the disk, `readFileTree`, is here so both tests share
  * a single listing (and a single definition of "unreadable").
  *

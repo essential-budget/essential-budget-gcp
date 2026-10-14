@@ -1,4 +1,4 @@
-// coverage-ignore-file: process shim, no unit-testable logic of its own.
+// process shim, no unit-testable logic of its own.
 /**
  * Process shim for the scheduled-job Cloud Run Job (D-022).
  *

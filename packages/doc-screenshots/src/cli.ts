@@ -1,4 +1,4 @@
-// coverage-ignore-file: thin filesystem and process wrapper around tested pure modules.
+// thin filesystem and process wrapper around tested pure modules.
 import {
   copyFileSync,
   existsSync,

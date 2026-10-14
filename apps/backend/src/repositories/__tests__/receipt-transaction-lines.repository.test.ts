@@ -4,7 +4,7 @@
  * real RLS + the resolve/undo round trip are proven against a real DB in
  * integration-tests/receipt-association-confirm.test.ts; this drives the upsert and
  * read over a dispatching `sql` stub (a `transactionClient` binds `this.sqlClient`
- * to it) so the unit suite diff-coverage reads exercises the query-building lines.
+ * to it) so the unit suite exercises the query-building lines.
  */
 
 import { describe, it, expect } from 'bun:test';

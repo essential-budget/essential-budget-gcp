@@ -129,17 +129,10 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      - name: Build backend workspace packages
-        run: bun run build --filter=@my-eb-app/shared --filter=@my-eb-app/admin-shared --filter=@eb-app/sse-server
-
       - name: Run backend unit tests
-        # One process per file: see the PER_FILE_PROCESSES note in
-        # run-unit-tests.sh. The single-process run (the stronger cross-file
-        # contract) remains the local gate's mode; per-file is what survives
-        # the runner's preload race, proven on the ci-hang-lab branch.
-        run: |
-          cd apps/backend
-          PER_FILE_PROCESSES=1 bun run test
+        # Shared with pre-push: builds the required packages and runs one
+        # process per file to avoid the runner's concurrent-preload race.
+        run: bun run test:backend
 
   # ===========================================================================
   # Stage 2: Unit Tests (Fast, no external dependencies)

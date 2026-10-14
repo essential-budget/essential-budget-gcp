@@ -27,7 +27,7 @@ import { toRefusal, type Refusal } from '@/app/(app)/support/strings';
 import { proxyFetch, proxyFetchBlob } from '@/lib/proxy-client';
 
 /**
- * The support module's data layer (slice plan representation decision 9):
+ * The support module's data layer:
  * one function per staff route, each going out through the app's own proxy,
  * each parsing what comes back with the shared `@my-eb-app/admin-shared`
  * schema, and each answering the same result union. A component never sees

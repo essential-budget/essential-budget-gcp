@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { hasSessionCookie } from '@/lib/session-cookie-presence';
 
 // Next's `proxy` file convention (the renamed middleware), Node.js runtime.
-// An OPTIMISTIC check only (slice plan C.2, review F6; Next's authentication
+// An OPTIMISTIC check only (Next's authentication
 // guide): a request for a module page that carries no session cookie is sent
 // to /sign-in before anything renders. It reads nothing but the request, as
 // the convention requires ("should not attempt relying on shared modules or

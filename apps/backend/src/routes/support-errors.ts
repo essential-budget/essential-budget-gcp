@@ -6,8 +6,7 @@ import { SupportRepositoryError } from '../repositories/support.repository';
 import { SupportAttachmentError } from '../services/support-attachment.service';
 
 /**
- * The support routers' refusals (support tickets A1, slice plan decision 6,
- * milestone S10): every domain error is an `HTTPException` carrying
+ * The support routers' refusals: every domain error is an `HTTPException` carrying
  * `cause.code`, rendered as `{ error, code, ...extra }`.
  *
  * ONE ENVELOPE, TWO RENDERERS. In production the app's `onError`

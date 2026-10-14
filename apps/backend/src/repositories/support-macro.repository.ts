@@ -4,7 +4,7 @@ import { BaseRepository, type RepositoryOptions } from './base.repository';
 
 /**
  * Canned staff replies ("macros") for the support desk (support desk C,
- * milestone R2; migration 149; slice plan representation decision 3;
+ * milestone R2; migration 149;
  * docs/core-platform/features/support-tickets/admin-desk.md).
  *
  * ITS OWN FILE ON PURPOSE. `support.repository.ts` is already over 1100

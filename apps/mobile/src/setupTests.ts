@@ -1,4 +1,4 @@
-// coverage-ignore-file: the vitest setup file itself. It runs BEFORE every
+// the vitest setup file itself. It runs BEFORE every
 // test to patch jsdom gaps (ResizeObserver, scrollIntoView, matchMedia); it
 // cannot be imported by a test and so can never be 'covered' by one.
 // Add to src/setupTests.ts

@@ -18,9 +18,6 @@ scripts/
 
 ## Quick Reference
 
-### Automation
-- `./scripts/claude-task-loop.sh` - Automated Asana task processing via Claude Code
-
 ### Development
 - `./scripts/dev/dev.sh` - Start development environment
 - `./scripts/dev/verify.sh` - Run all checks (lint, type-check, build)
@@ -55,44 +52,6 @@ All scripts should be run from the project root directory:
 # Bad
 cd scripts/dev && ./dev.sh
 ```
-
-## Claude Task Automation
-
-### `claude-task-loop.sh`
-
-Fully automated continuous task processing loop integrating Claude Code with Asana.
-
-**Purpose**: Autonomously process Asana tasks from start to PR creation without manual intervention.
-
-**How it works**:
-1. Spawns fresh Claude Code session for each task
-2. Sends workflow prompt automatically via `expect`
-3. Monitors output for completion status
-4. Reads status from `.claude-task-status` file
-5. Loops until all suitable tasks complete
-
-**Usage**:
-```bash
-./scripts/claude-task-loop.sh
-```
-
-**Output**:
-- Console: Live colored status updates
-- `.claude-task-loop.log`: Complete execution log
-- `.claude-task-status`: Temporary status file
-
-**Status codes**:
-- `TASK_SUCCEEDED`: Task completed, PR created, moved to Review
-- `TASK_FAILED`: Error occurred (retries up to 3 times)
-- `TASK_STOPPED`: No more suitable tasks remain
-
-**Requirements**:
-- `expect` command (pre-installed on macOS)
-- Claude Code CLI in PATH
-- Asana MCP server configured
-- Auto-approve permissions in `.claude/settings.local.json`
-
-**See**: `/docs/claude-asana-workflow.md` for complete workflow details
 
 ## Organization Principles
 

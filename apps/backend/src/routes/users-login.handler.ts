@@ -1,4 +1,4 @@
-// coverage-ignore-file: route module. The bun unit suite must not import any
+// route module. The bun unit suite must not import any
 // route module (D-034: mixing route imports with the route tests' process-wide
 // mock.module calls deadlocks bun's module registry and hangs the whole run),
 // so unit coverage cannot see this file. Its behavior is pinned against the

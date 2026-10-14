@@ -52,7 +52,7 @@ import { BaseRepository, type RepositoryOptions } from './base.repository';
  *     rows (`fn_set_staff(email, false, ...)` takes effect mid-flight, S5).
  *     These statements have no `user_id` predicate by design and each
  *     carries a `row-security-ignore` comment naming the chain and the
- *     embedded predicate (slice plan decision 8); the SQL scanner lists the
+ *     embedded predicate; the SQL scanner lists the
  *     four tables as user-scoped and would flag them otherwise.
  *
  * Multi-row writes run in one `executeInTransaction`. `addUserMessage`'s
@@ -312,7 +312,7 @@ export type SupportRepositoryErrorCode =
   | 'CURSOR_INVALID';
 
 /**
- * A domain refusal the route maps to its status (slice plan decision 6):
+ * A domain refusal the route maps to its status:
  * `ATTACHMENT_INVALID` 400 (an attachment id that is not the caller's, is
  * already bound, or is repeated: the bind wrote fewer rows than ids),
  * `TICKET_CLOSED` 409 with `ticketId`, `CURSOR_INVALID` 400. Thrown inside

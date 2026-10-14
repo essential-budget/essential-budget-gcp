@@ -7,13 +7,15 @@
 #
 # Runs, in this order:
 # 1. The SQL security scan (SQL injection, row-level security, TOCTOU).
-# 2. The backend integration suite (`bun run test:integration`), then the
+# 2. The backend unit suite (`bun run test:backend`), using the same package
+#    builds and per-file process isolation as CI.
+# 3. The backend integration suite (`bun run test:integration`), then the
 #    critical-path e2e suite (`bun run test:e2e:critical`: e2e/tests/smoke/
 #    and e2e/tests/security/ on chromium). Neither runs in CI
 #    (the `Critical Path E2E` job left ci.yml on 2026-08-23; both need
 #    docker, postgres and the Firebase Auth emulator), so this hook is where
-#    they run. They are skipped when every commit being pushed changes only
-#    the paths ci.yml ignores (docs/, root *.md, editor settings, LICENSE,
+#    they run. All three suites are skipped when every commit being pushed
+#    changes only the paths ci.yml ignores (docs/, root *.md, editor settings, LICENSE,
 #    .editorconfig, .gitattributes); a ref whose range cannot be resolved
 #    locally (remote commit not fetched, or a new branch with no origin/main
 #    to compare against) runs them. Budget several minutes for a code push.
@@ -21,7 +23,7 @@
 #    they finish (D-100) and the integration runner takes docker redis down,
 #    so a `bun run dev` session on this machine restarts its emulator after
 #    the push.
-# 3. The Git LFS upload (`git lfs pre-push`), which sends the objects behind
+# 4. The Git LFS upload (`git lfs pre-push`), which sends the objects behind
 #    docs/user-documentation/screenshots/*.png to the remote. git-lfs honours
 #    core.hooksPath and targets THIS directory: a plain `git lfs install`
 #    refuses on this existing file ("Hook already exists: pre-push") and
@@ -125,12 +127,14 @@ echo "pre-push: running SQL security scan..."
 bun run security:scan-sql
 
 if pushed_changes_need_suites; then
+  echo "pre-push: running backend unit suite (same command as CI)..."
+  bun run test:backend
   echo "pre-push: running backend integration suite..."
   bun run test:integration
   echo "pre-push: running critical-path e2e (e2e/tests/smoke + e2e/tests/security, chromium)..."
   bun run test:e2e:critical
 else
-  echo "pre-push: pushed commits change only paths CI ignores; skipping the e2e and integration suites."
+  echo "pre-push: pushed commits change only paths CI ignores; skipping the backend unit, integration, and e2e suites."
 fi
 
 echo "pre-push: uploading Git LFS objects..."

@@ -17,7 +17,7 @@
  * class) whose name a DIFFERENT file in `e2e/utils/` already exports. Import
  * it instead, or give the local one a name of its own.
  *
- * Runner: `scripts/dev/verify.sh` (the loop gate's G1 static leg) runs this
+ * Runner: `scripts/dev/verify.sh` runs this
  * after self-testing it with check-e2e-util-duplication.test.ts, on the same
  * reasoning as the SQL scanner: a detector that quietly stops matching is
  * worse than no detector, because it reads as green.
