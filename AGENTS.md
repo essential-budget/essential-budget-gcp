@@ -116,17 +116,9 @@ For complex loading flows or performance regressions, map the request dependenci
 6. Test signed-in/signed-out and owner/non-owner paths when those distinctions exist.
 7. For a loading-performance regression, inspect a HAR or equivalent request trace and verify that no independent request is serialized behind the slow request.
 
-### No em dashes in user documentation
-
-Never use em dashes (`—`, U+2014) in any file under `docs/user-documentation/`. Use a comma, colon, semicolon, period, parentheses, or a hyphen `-` instead — pick whatever fits the sentence.
-
-This rule applies only to `docs/user-documentation/`. Engineering docs, code comments, commit messages, and PR descriptions are unaffected.
-
-The user-documentation tree is published to a static Astro site for end users; this is its editorial style.
-
 ### American English in user-facing prose
 
-The product is hosted only in the United States. Write American English (en-US) in every string and page a user reads: `docs/user-documentation/`, in-app copy, and support replies. Do not write British English.
+The product is hosted only in the United States. Write American English (en-US) in every string and page a user reads: in-app copy and user documentation. Do not write British English.
 
 Never use British checkbox language: **tick**, **ticked**, **untick**. Write **select**, **check**, or **clear**, matching the control. Copy UI labels verbatim from the app; those labels must themselves be American English.
 
@@ -143,7 +135,7 @@ Engineering docs, code identifiers, and comments are unaffected, except that new
 - **Frontend:** Ionic 8 + React 19 + TypeScript + SASS (NO Tailwind)
 - **Backend:** Bun + Hono + PostgreSQL + Cloud Run
 - **Shared:** Zod schemas in `packages/shared/`
-- **Admin:** Next.js 16 + shadcn/ui at `apps/admin`, run locally on `127.0.0.1:3100`, never deployed; no admin surface in mobile (D72 to D77)
+- **Admin:** Next.js 16 + shadcn/ui at `apps/admin`, run locally on `127.0.0.1:3100`, never deployed; no admin surface in mobile
 
 ### Docker Build
 
@@ -211,7 +203,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON my_table TO db_app;
 
 ### Critical Patterns
 
-- **Mutations:** All mutations flow through `useApiRequest`. Two patterns exist — see `/docs/core-platform/architecture/mutation-pipeline.md` for the full architecture and sequence diagrams.
+- **Mutations:** All mutations flow through `useApiRequest`. Two patterns exist:
 
 ```typescript
 const { request, requestOrThrow } = useApiRequest();
@@ -272,7 +264,7 @@ await request((opts) => themeApiService.delete(themeId, opts), {
 
 - **Low-level fetch:** `fetchWithAuth` (includes correlation ID) - use when `useApiRequest` isn't suitable
 - **Navigation:** `useNavigation` hook (not raw `useHistory`)
-- **Dates:** Use `DateUtils.toDateAtNoonUTC()` for date-only operations, not raw `new Date()` schedule arithmetic. Backend dates arrive at noon UTC while the frontend uses noon local time; normalize with `DateUtils.toDateAtNoon(backendDate)` before comparing. Do not normalize with `setHours(0, 0, 0, 0)`. See [date patterns](docs/core-platform/development/patterns/date-patterns.md).
+- **Dates:** Use `DateUtils.toDateAtNoonUTC()` for date-only operations, not raw `new Date()` schedule arithmetic. Backend dates arrive at noon UTC while the frontend uses noon local time; normalize with `DateUtils.toDateAtNoon(backendDate)` before comparing. Do not normalize with `setHours(0, 0, 0, 0)`.
 - **Money:** All currency values are integer **minor units (cents)** end to end: stored in `integer` columns, validated as `z.number().int()`, and computed in cents. NEVER represent money as floats/decimals/dollars in storage, schemas, or math — JS floating point makes dollar arithmetic wrong (`0.1 + 0.2 !== 0.3`), so sums/diffs/comparisons silently corrupt. Convert to major units ONLY at the display boundary, and ONLY through `NumberUtils` (`formatCurrency(cents, cur)` for display; `currencyToMinorUnits`/`currencyToMajorUnits` for input parse/seed). Never hand-roll money math (`value / 100`, `* 100`, `.toFixed(2)`) or a private currency formatter (`new Intl.NumberFormat(...)`, `'$' + x`) — those are the duplication/precision bugs this rule exists to prevent.
 - **Premium checks:** Use `isPremium` field, not `subscriptionStatus === 'active'`
 - **Modals:** ALL dialogs MUST use `StandardModalLayout`. Async `onSave`/`onNext`/`onBack` handlers get automatic 5s timeout, spinner, and error toast. Let errors propagate—don't wrap in try/catch for toast display.
@@ -350,27 +342,10 @@ bun test integration-tests/file.test.ts     # Single file
 
 - Use `vi.hoisted()` for mock variables referenced by `vi.mock()` factories when imports initialize singletons or services.
 - Mock Firebase modules in unit tests whose imports trigger Firebase initialization. The `GoogleAuthProvider` mock must be constructible; use a class matching the members used by the test.
-- Reuse typed test helpers for required entity fields. See [unit test patterns](docs/core-platform/testing/unit-test-patterns.md) for mocking and fixture examples.
+- Reuse typed test helpers for required entity fields.
 
 ---
-
-## DEFECT LOG
-
-Every defect candidate found while working (docs verification, support
-triage, code reading) is logged to `docs/defects/defects.md`; fixed or
-dismissed entries move to `docs/defects/defects-resolved.md`. IDs are
-permanent sequential `D-NNN` numbers shared across both files. Read
-`docs/defects/CLAUDE.md` before logging or resolving an entry. Logging is
-not fixing: entries are acted on only when I direct it.
-
-## CUSTOMER SUPPORT EMAILS
-
-When the user pastes a customer support email or question and asks for help replying (or pastes verbatim email text without other framing), follow the **Support email triage** workflow in `docs/user-documentation/CLAUDE.md`. Output is a paste-ready draft reply plus, if the docs do not cover the question, a redacted entry logged to `docs/plans/support-questions.md`. Do not draft a reply or log anything before reading that section.
 
 ## Review and verification
 
 Before handing off a change, review the diff for correctness, regressions, security, and appropriate test coverage. Report verification performed, any failures, and remaining uncertainty.
-
----
-
-Detailed guides: [documentation index](docs/README.md), [architecture](docs/core-platform/architecture/overview.md), [API reference](docs/core-platform/architecture/API_REFERENCE.md), [integration testing](docs/core-platform/testing/testing.md), [unit test patterns](docs/core-platform/testing/unit-test-patterns.md), [modal patterns](docs/core-platform/development/patterns/modal-patterns.md), [chart mouse events](docs/core-platform/development/patterns/d3-chart-mouse-events.md), and [mutation pipeline](docs/core-platform/architecture/mutation-pipeline.md).
